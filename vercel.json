@@ -1,5 +1,7 @@
 {
   "framework": null,
+  "installCommand": "",
+  "buildCommand": "if [ -d build/web ]; then echo 'Using prebuilt web bundle'; else git clone https://github.com/flutter/flutter.git --depth 1 -b 3.47.5 _flutter && _flutter/bin/flutter config --enable-web && _flutter/bin/flutter pub get && _flutter/bin/flutter build web --wasm --release; fi",
   "outputDirectory": "build/web",
   "headers": [
     {

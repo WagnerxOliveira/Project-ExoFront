@@ -51,3 +51,6 @@ key.properties
 .vercel/
 supabase/.temp/
 supabase/.branches/
+
+.vercel
+.env*
