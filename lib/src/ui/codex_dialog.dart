@@ -23,17 +23,26 @@ class _CodexDialogState extends State<CodexDialog> {
             .where((o) => o.faction == _filterFaction)
             .toList(growable: false);
 
+    final viewportH = MediaQuery.sizeOf(context).height;
+    final compactH = viewportH < 460;
+
     return Dialog(
       backgroundColor: AppConfig.bgPanel,
-      insetPadding: const EdgeInsets.all(16),
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: compactH ? 8 : 16,
+      ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: AppConfig.cyanTactical.withValues(alpha: 0.35)),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820, maxHeight: 650),
+        constraints: BoxConstraints(
+          maxWidth: 820,
+          maxHeight: (viewportH - 20).clamp(240.0, 650.0),
+        ),
         child: Padding(
-          padding: const EdgeInsets.all(18),
+          padding: EdgeInsets.all(compactH ? 12 : 18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

@@ -53,7 +53,12 @@ class _DiscreteUpdateBadgeState extends State<DiscreteUpdateBadge>
   void _openUpdateDrawer(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: AppConfig.bgPanel,
+      constraints: BoxConstraints(
+        maxWidth: 640,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+      ),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
@@ -135,8 +140,8 @@ class _TacticalUpdateDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
         child: ValueListenableBuilder<UpdateStatusSnapshot>(
           valueListenable: controller,
           builder: (context, state, _) {

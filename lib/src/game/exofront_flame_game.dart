@@ -118,6 +118,7 @@ class ExoFrontFlameGame extends FlameGame {
   double playbackSpeed = 1.0;
   bool revealAllFog = false;
   bool _centeredInitialCamera = false;
+  bool _lastResizeWasLandscape = false;
 
   // Base building placement preview state
   String? pendingBuildSpecId;
@@ -254,9 +255,18 @@ class ExoFrontFlameGame extends FlameGame {
   @override
   void onGameResize(Vector2 size) {
     super.onGameResize(size);
-    if (!_centeredInitialCamera && size.x > 0 && size.y > 0) {
+    if (size.x <= 0 || size.y <= 0) return;
+    final isNowLandscape = size.x >= size.y;
+    final rotatedIntoLandscapeEarly =
+        !_lastResizeWasLandscape && isNowLandscape && simWorld.currentTick < 60;
+    _lastResizeWasLandscape = isNowLandscape;
+
+    if (!_centeredInitialCamera || rotatedIntoLandscapeEarly) {
       _centeredInitialCamera = true;
+      cellSize = (isNowLandscape && size.y < 460) ? 24.0 : 28.0;
       centerCameraOnTeamBase(localTeam);
+    } else {
+      _clampCamera();
     }
   }
 

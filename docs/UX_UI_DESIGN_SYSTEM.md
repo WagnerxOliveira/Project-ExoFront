@@ -47,4 +47,13 @@ Para presença imediata na área de aplicativos do celular (Android e iOS) e no 
 ## 4. UX do Botão Discreto de Atualização
 
 - Localizado exclusivamente no **canto superior direito do Menu Principal** ([`discrete_update_badge.dart`](../lib/src/ui/widgets/discrete_update_badge.dart)).
-- Nunca interrompe partidas em andamento; exibe notas em português, tamanho do download e validação criptográfica `SHA-256` em 1 toque.
+- Nunca interrompe partidas em andamento; exibe notas em português, tamanho do download e validação criptográfica `SHA-256` em 1 toque, com gaveta rolável adaptada à altura horizontal de celulares.
+
+---
+
+## 5. Arquitetura de Orientação Paisagem (Tela Virada Automaticamente — `RN-025`)
+
+Um RTS tático com mapas horizontais (`48x32` a `60x40`) exige visão panorâmica lateral. Por isso, o [`ScreenOrientationService`](../lib/src/services/screen_orientation_service.dart) opera em 3 camadas coordenadas:
+1. **Nativo Android (`sensorLandscape`) e iOS (`LandscapeLeft/Right`):** Assim que o jogo é aberto no celular, a tela vira automaticamente para a horizontal (em qualquer um dos dois lados) em modo `immersiveSticky` sem barras do sistema — mesmo se o usuário estiver com a rotação automática do telefone desativada.
+2. **Navegador Mobile (`Fullscreen + Screen Orientation Lock API`):** Ao tocar para iniciar uma operação, o app solicita tela cheia e trava `landscape` via `dart:js_interop`. Em navegadores que não suportam trava automática por script (como o Safari iOS em aba comum), uma **Guarda Tática de Paisagem** pausa a partida e orienta o giro imediato do aparelho.
+3. **Deck Panorâmico de 2 Colunas e Câmera Auto-Enquadrada:** Em telas horizontais compactas (`altura < 540px`), o Menu Principal organiza-se em duas colunas lado a lado sem necessidade de rolagem longa, e `ExoFrontFlameGame.onGameResize` ajusta automaticamente o zoom (`cellSize = 24`) e centraliza o QG assim que a rotação conclui.

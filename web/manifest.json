@@ -2,11 +2,11 @@
     "name": "Project ExoFront",
     "short_name": "ExoFront",
     "start_url": ".",
-    "display": "standalone",
+    "display": "fullscreen",
     "background_color": "#070B14",
     "theme_color": "#00E5FF",
-    "description": "Estrategia em Tempo Real (RTS) Sci-Fi multiplataforma para Android, iOS e Navegador.",
-    "orientation": "any",
+    "description": "Estrategia em Tempo Real (RTS) Sci-Fi multiplataforma em modo Paisagem para Android, iOS e Navegador.",
+    "orientation": "landscape",
     "prefer_related_applications": false,
     "icons": [
         {

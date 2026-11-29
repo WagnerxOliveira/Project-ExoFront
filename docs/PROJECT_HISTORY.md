@@ -49,6 +49,12 @@ Com a infraestrutura validada em produção, todas as fases planejadas do jogo (
 4. **Multiplayer Online 1v1 Lockstep & Cloud Upgrade:**
    - Nova Edge Function autoritativa `matchmaking-lobby` para criação e entrada segura em salas 1v1 por código, sincronizando comandos e verificando `stateHashHex` sobre canais privados do Supabase Realtime (`match:<uuid>`).
 
+### Etapa 4 — Ergonomia Mobile Paisagem Automática e Tela Cheia Imersiva `v1.1.0+3` (29/11/2026)
+
+Para garantir experiência nativa de RTS panorâmico nos celulares desde o primeiro segundo:
+1. **Rotação Horizontal Automática (`sensorLandscape` + `immersiveSticky`):** Configuração nativa no `AndroidManifest.xml`, `Info.plist` e `web/manifest.json`, somada ao novo [`ScreenOrientationService`](../lib/src/services/screen_orientation_service.dart) com suporte a `Fullscreen + Screen Orientation Lock API` em navegadores mobile e guarda tática automática para Safari iOS.
+2. **Redesign Panorâmico sem Cortes (`360px–430px`):** Menu Principal em deck horizontal de 2 colunas, barras táticas compactas, auto-enquadramento da câmera após rotação e modais roláveis validados por testes automatizados em viewport Paisagem.
+
 ---
 
 ## 3. Registro de Decisões Arquiteturais (ADRs)
@@ -61,3 +67,4 @@ Com a infraestrutura validada em produção, todas as fases planejadas do jogo (
 | **ADR-004** | Auto-atualização discreta via `app_releases` + verificação `SHA-256` | Evitar rate-limit da API pública do GitHub e impedir instalação de pacotes adulterados. | Implementada |
 | **ADR-005** | Síntese de Áudio PCM 16-bit em Memória + Renderização Vetorial Direcional | Eliminar megabytes de arquivos de áudio externos e garantir carregamento instantâneo na Web e no celular. | Implementada |
 | **ADR-006** | Provisionamento de Salas 1v1 via Edge Function `matchmaking-lobby` | Manter `INSERT` direto bloqueado nas tabelas `matches` e `match_players`, preservando 100% do modelo Zero-Trust. | Implementada |
+| **ADR-007** | Orientação Paisagem (`sensorLandscape`) em 3 Camadas (Nativo + Web Lock + Guarda) | Garantir que a tela vire automaticamente assim que o jogo começa no celular, mantendo visão panorâmica em APKs, PWAs e navegadores móveis. | Implementada |

@@ -9,6 +9,7 @@ import '../game/exofront_flame_game.dart';
 import '../services/commander_service.dart';
 import '../services/lockstep_room_service.dart';
 import '../services/progression_and_replay_service.dart';
+import '../services/screen_orientation_service.dart';
 import 'codex_dialog.dart';
 import 'widgets/tactical_minimap.dart';
 
@@ -52,7 +53,8 @@ class BattleScreen extends StatefulWidget {
   State<BattleScreen> createState() => _BattleScreenState();
 }
 
-class _BattleScreenState extends State<BattleScreen> {
+class _BattleScreenState extends State<BattleScreen>
+    with WidgetsBindingObserver {
   late ExoFrontFlameGame _game;
   late BattleLaunchConfig _activeConfig;
   final FocusNode _focusNode = FocusNode();
@@ -62,6 +64,8 @@ class _BattleScreenState extends State<BattleScreen> {
   TacticalTouchMode _touchMode = TacticalTouchMode.select;
   bool _showBuildMenu = false;
   bool _showCampaignBriefing = false;
+  bool _userPaused = false;
+  bool _dismissedPortraitGuard = false;
   bool _secondaryDown = false;
   int _activePointers = 0;
   double _lastScale = 1.0;
@@ -72,14 +76,24 @@ class _BattleScreenState extends State<BattleScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    ScreenOrientationService.instance.enforceLandscapeGameMode();
     _activeConfig = widget.config;
     _showCampaignBriefing = _activeConfig.campaignAct != null;
     _initGameInstance();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ScreenOrientationService.instance.enforceLandscapeGameMode();
+    }
+  }
+
   void _initGameInstance() {
     final cfg = _activeConfig;
-    final isLockstep = cfg.lockstepService != null && cfg.lockstepTicket != null;
+    final isLockstep =
+        cfg.lockstepService != null && cfg.lockstepTicket != null;
     final localTeam = isLockstep
         ? cfg.lockstepTicket!.assignedTeam
         : (cfg.playerFaction == FactionId.synapse
@@ -100,9 +114,7 @@ class _BattleScreenState extends State<BattleScreen> {
           : null,
     );
 
-    if (_showCampaignBriefing) {
-      _game.isPaused = true;
-    }
+    _syncPauseState(portraitGuardActive: false);
 
     if (isLockstep) {
       cfg.lockstepService!.connectPrivateChannel(
@@ -114,10 +126,18 @@ class _BattleScreenState extends State<BattleScreen> {
     _game.hudNotifier.addListener(_onHudTick);
   }
 
+  void _syncPauseState({required bool portraitGuardActive}) {
+    if (_activeConfig.lockstepService != null) {
+      _game.isPaused = false;
+      return;
+    }
+    _game.isPaused =
+        _showCampaignBriefing || _userPaused || portraitGuardActive;
+  }
+
   void _onHudTick() {
     final hud = _game.hudNotifier.value;
 
-    // Periodic state-hash cross-check in Lockstep multiplayer
     if (_activeConfig.lockstepService != null &&
         hud.tick > 0 &&
         hud.tick % 20 == 0 &&
@@ -168,6 +188,7 @@ class _BattleScreenState extends State<BattleScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _game.hudNotifier.removeListener(_onHudTick);
     _activeConfig.lockstepService?.disconnect();
     _focusNode.dispose();
@@ -248,7 +269,7 @@ class _BattleScreenState extends State<BattleScreen> {
         setState(() => _game.audio.muted = !_game.audio.muted);
       } else if (event.logicalKey == LogicalKeyboardKey.keyP &&
           _activeConfig.lockstepService == null) {
-        setState(() => _game.isPaused = !_game.isPaused);
+        setState(() => _userPaused = !_userPaused);
       } else {
         final groupNum = switch (event.logicalKey) {
           LogicalKeyboardKey.digit1 => 1,
@@ -275,12 +296,14 @@ class _BattleScreenState extends State<BattleScreen> {
   }
 
   void _relaunchWithConfig(BattleLaunchConfig nextConfig) {
+    ScreenOrientationService.instance.enterBattleLandscapeFromGesture();
     setState(() {
       _game.hudNotifier.removeListener(_onHudTick);
       _submittedResult = false;
       _lastSavedReplay = null;
       _activeConfig = nextConfig;
       _showCampaignBriefing = nextConfig.campaignAct != null;
+      _userPaused = false;
       _showBuildMenu = false;
       _touchMode = TacticalTouchMode.select;
       _initGameInstance();
@@ -299,8 +322,17 @@ class _BattleScreenState extends State<BattleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final screenW = MediaQuery.sizeOf(context).width;
-    final isCompact = screenW < 680;
+    final screenSize = MediaQuery.sizeOf(context);
+    final screenW = screenSize.width;
+    final screenH = screenSize.height;
+    final isCompactLandscape = screenH < 460;
+    final isMobilePortraitBrowser =
+        screenSize.shortestSide < 560 && screenH > screenW;
+    final showPortraitGuard =
+        isMobilePortraitBrowser && !_dismissedPortraitGuard;
+
+    _syncPauseState(portraitGuardActive: showPortraitGuard);
+
     final mapSpec = TheaterMaps.byId(_game.mapId);
 
     return Scaffold(
@@ -424,11 +456,14 @@ class _BattleScreenState extends State<BattleScreen> {
 
             // 2. Top Tactical Resource, Determinism & Controls Bar
             SafeArea(
+              bottom: false,
               child: Align(
                 alignment: Alignment.topCenter,
                 child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: isCompactLandscape ? 4 : 6,
+                  ),
                   child: ValueListenableBuilder<HudTelemetry>(
                     valueListenable: _game.hudNotifier,
                     builder: (context, hud, _) {
@@ -436,9 +471,9 @@ class _BattleScreenState extends State<BattleScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 7,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: isCompactLandscape ? 5 : 7,
                             ),
                             decoration: BoxDecoration(
                               color: AppConfig.bgPanel.withValues(alpha: 0.92),
@@ -448,150 +483,164 @@ class _BattleScreenState extends State<BattleScreen> {
                                     .withValues(alpha: 0.35),
                               ),
                             ),
-                            child: Wrap(
-                              spacing: 12,
-                              runSpacing: 6,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                InkWell(
-                                  onTap: () => Navigator.of(context).pop(),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.arrow_back_ios_new,
-                                        size: 14,
-                                        color: AppConfig.cyanTactical,
-                                      ),
-                                      SizedBox(width: 4),
-                                      Text(
-                                        'Menu',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  InkWell(
+                                    onTap: () => Navigator.of(context).pop(),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.arrow_back_ios_new,
+                                          size: 14,
                                           color: AppConfig.cyanTactical,
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (!hud.isReplay) ...[
-                                  _ResourceBadge(
-                                    icon: Icons.diamond_rounded,
-                                    color: const Color(0xFF38BDF8),
-                                    label: 'Exocristal',
-                                    value: '${hud.minerals}',
-                                  ),
-                                  _ResourceBadge(
-                                    icon: Icons.bolt_rounded,
-                                    color: AppConfig.emeraldOk,
-                                    label: 'Plasma',
-                                    value: '${hud.plasma}',
-                                  ),
-                                  _ResourceBadge(
-                                    icon: Icons.groups_rounded,
-                                    color: AppConfig.amberCore,
-                                    label: 'Suprimento',
-                                    value: '${hud.supplyUsed}/${hud.supplyCap}',
-                                  ),
-                                ] else ...[
-                                  const Text(
-                                    'MODO REPLAY DETERMINISTICO',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppConfig.amberCore,
+                                        SizedBox(width: 4),
+                                        Text(
+                                          'Menu',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppConfig.cyanTactical,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                  for (final spd in const [1.0, 2.0, 4.0])
+                                  const SizedBox(width: 12),
+                                  if (!hud.isReplay) ...[
+                                    _ResourceBadge(
+                                      icon: Icons.diamond_rounded,
+                                      color: const Color(0xFF38BDF8),
+                                      label: 'Exocristal',
+                                      value: '${hud.minerals}',
+                                    ),
+                                    const SizedBox(width: 12),
+                                    _ResourceBadge(
+                                      icon: Icons.bolt_rounded,
+                                      color: AppConfig.emeraldOk,
+                                      label: 'Plasma',
+                                      value: '${hud.plasma}',
+                                    ),
+                                    const SizedBox(width: 12),
+                                    _ResourceBadge(
+                                      icon: Icons.groups_rounded,
+                                      color: AppConfig.amberCore,
+                                      label: 'Suprimento',
+                                      value:
+                                          '${hud.supplyUsed}/${hud.supplyCap}',
+                                    ),
+                                    const SizedBox(width: 12),
+                                  ] else ...[
+                                    const Text(
+                                      'REPLAY',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppConfig.amberCore,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    for (final spd in const [1.0, 2.0, 4.0]) ...[
+                                      InkWell(
+                                        onTap: () => setState(
+                                          () => _game.playbackSpeed = spd,
+                                        ),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 7,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: _game.playbackSpeed == spd
+                                                ? AppConfig.cyanTactical
+                                                    .withValues(alpha: 0.25)
+                                                : Colors.transparent,
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                            border: Border.all(
+                                              color: AppConfig.cyanTactical
+                                                  .withValues(alpha: 0.4),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            '${spd.toInt()}x',
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
+                                  ],
+                                  Text(
+                                    '${mapSpec.name} • T${hud.tick} • #${hud.stateHashHex}',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontFamily: 'monospace',
+                                      color: AppConfig.textMuted,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  InkWell(
+                                    onTap: () => setState(() =>
+                                        _game.audio.muted = !_game.audio.muted),
+                                    child: Icon(
+                                      _game.audio.muted
+                                          ? Icons.volume_off_rounded
+                                          : Icons.volume_up_rounded,
+                                      size: 18,
+                                      color: _game.audio.muted
+                                          ? AppConfig.textMuted
+                                          : AppConfig.cyanTactical,
+                                    ),
+                                  ),
+                                  if (_activeConfig.lockstepService ==
+                                      null) ...[
+                                    const SizedBox(width: 8),
                                     InkWell(
                                       onTap: () => setState(
-                                        () => _game.playbackSpeed = spd,
+                                        () => _userPaused = !_userPaused,
                                       ),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 7,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: _game.playbackSpeed == spd
-                                              ? AppConfig.cyanTactical
-                                                  .withValues(alpha: 0.25)
-                                              : Colors.transparent,
-                                          borderRadius:
-                                              BorderRadius.circular(6),
-                                          border: Border.all(
-                                            color: AppConfig.cyanTactical
-                                                .withValues(alpha: 0.4),
-                                          ),
-                                        ),
-                                        child: Text(
-                                          '${spd.toInt()}x',
-                                          style: const TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
+                                      child: Icon(
+                                        _userPaused
+                                            ? Icons.play_arrow_rounded
+                                            : Icons.pause_rounded,
+                                        size: 19,
+                                        color: _userPaused
+                                            ? AppConfig.amberCore
+                                            : AppConfig.textMuted,
                                       ),
                                     ),
-                                ],
-                                Text(
-                                  '${mapSpec.name} • Tick ${hud.tick} • #${hud.stateHashHex}',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontFamily: 'monospace',
-                                    color: AppConfig.textMuted,
-                                  ),
-                                ),
-                                InkWell(
-                                  onTap: () => setState(() =>
-                                      _game.audio.muted = !_game.audio.muted),
-                                  child: Icon(
-                                    _game.audio.muted
-                                        ? Icons.volume_off_rounded
-                                        : Icons.volume_up_rounded,
-                                    size: 18,
-                                    color: _game.audio.muted
-                                        ? AppConfig.textMuted
-                                        : AppConfig.cyanTactical,
-                                  ),
-                                ),
-                                if (_activeConfig.lockstepService == null)
+                                  ],
+                                  const SizedBox(width: 8),
                                   InkWell(
-                                    onTap: () => setState(
-                                      () => _game.isPaused = !_game.isPaused,
+                                    onTap: () => showDialog<void>(
+                                      context: context,
+                                      builder: (_) =>
+                                          CodexDialog(catalog: widget.catalog),
                                     ),
-                                    child: Icon(
-                                      _game.isPaused
-                                          ? Icons.play_arrow_rounded
-                                          : Icons.pause_rounded,
-                                      size: 19,
-                                      color: _game.isPaused
-                                          ? AppConfig.amberCore
-                                          : AppConfig.textMuted,
+                                    child: const Icon(
+                                      Icons.info_outline_rounded,
+                                      size: 18,
+                                      color: AppConfig.textMuted,
                                     ),
                                   ),
-                                InkWell(
-                                  onTap: () => showDialog<void>(
-                                    context: context,
-                                    builder: (_) =>
-                                        CodexDialog(catalog: widget.catalog),
-                                  ),
-                                  child: const Icon(
-                                    Icons.info_outline_rounded,
-                                    size: 18,
-                                    color: AppConfig.textMuted,
-                                  ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                           if (hud.pendingBuildSpecId != null)
                             Container(
-                              margin: const EdgeInsets.only(top: 6),
+                              margin: const EdgeInsets.only(top: 4),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
+                                horizontal: 10,
+                                vertical: 4,
                               ),
                               decoration: BoxDecoration(
                                 color: AppConfig.emeraldOk
@@ -604,15 +653,15 @@ class _BattleScreenState extends State<BattleScreen> {
                                 children: [
                                   const Icon(
                                     Icons.grid_on_rounded,
-                                    size: 15,
+                                    size: 14,
                                     color: AppConfig.emeraldOk,
                                   ),
                                   const SizedBox(width: 6),
                                   Flexible(
                                     child: Text(
-                                      'Posicionando ${widget.catalog.byId(hud.pendingBuildSpecId!).name}: toque/clique em area livre',
+                                      'Posicionando ${widget.catalog.byId(hud.pendingBuildSpecId!).name}: toque em area livre',
                                       style: const TextStyle(
-                                        fontSize: 12,
+                                        fontSize: 11.5,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
@@ -625,7 +674,7 @@ class _BattleScreenState extends State<BattleScreen> {
                                     child: const Text(
                                       'Cancelar',
                                       style: TextStyle(
-                                        fontSize: 12,
+                                        fontSize: 11.5,
                                         fontWeight: FontWeight.bold,
                                         color: AppConfig.synapseCrimson,
                                       ),
@@ -644,12 +693,13 @@ class _BattleScreenState extends State<BattleScreen> {
 
             // 3. Left Tactical Minimap + Squad Control Groups (1..4)
             SafeArea(
+              bottom: false,
               child: Align(
                 alignment: Alignment.topLeft,
                 child: Padding(
                   padding: EdgeInsets.only(
                     left: 10,
-                    top: isCompact ? 68 : 56,
+                    top: isCompactLandscape ? 42 : 54,
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -657,11 +707,11 @@ class _BattleScreenState extends State<BattleScreen> {
                     children: [
                       TacticalMinimap(
                         game: _game,
-                        width: isCompact ? 132 : 168,
-                        height: isCompact ? 88 : 112,
+                        width: isCompactLandscape ? 118 : 164,
+                        height: isCompactLandscape ? 78 : 110,
                       ),
                       if (!_game.isReplayMode) ...[
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 5),
                         ValueListenableBuilder<HudTelemetry>(
                           valueListenable: _game.hudNotifier,
                           builder: (context, hud, _) {
@@ -684,8 +734,8 @@ class _BattleScreenState extends State<BattleScreen> {
                                           _game.assignControlGroup(g),
                                       child: Container(
                                         padding: const EdgeInsets.symmetric(
-                                          horizontal: 7,
-                                          vertical: 4,
+                                          horizontal: 6,
+                                          vertical: 3,
                                         ),
                                         decoration: BoxDecoration(
                                           color: AppConfig.bgPanel
@@ -703,7 +753,7 @@ class _BattleScreenState extends State<BattleScreen> {
                                         child: Text(
                                           'G$g:${hud.controlGroupCounts[g] ?? 0}',
                                           style: const TextStyle(
-                                            fontSize: 10.5,
+                                            fontSize: 10,
                                             fontWeight: FontWeight.w700,
                                             color: AppConfig.textPrimary,
                                           ),
@@ -722,26 +772,31 @@ class _BattleScreenState extends State<BattleScreen> {
               ),
             ),
 
-            // 4. Bottom Ergonomic Dual-Control Command & Construction Bar
+            // 4. Bottom Ergonomic Landscape Command & Construction Bar
             if (!_game.isReplayMode)
               SafeArea(
+                top: false,
                 child: Align(
                   alignment: Alignment.bottomCenter,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                    padding: EdgeInsets.fromLTRB(
+                      10,
+                      0,
+                      10,
+                      isCompactLandscape ? 4 : 8,
+                    ),
                     child: ValueListenableBuilder<HudTelemetry>(
                       valueListenable: _game.hudNotifier,
                       builder: (context, hud, _) {
                         return Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            // Optional Structure Construction Strip
                             if (_showBuildMenu)
                               Container(
-                                margin: const EdgeInsets.only(bottom: 6),
+                                margin: const EdgeInsets.only(bottom: 5),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,
-                                  vertical: 8,
+                                  vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
                                   color:
@@ -786,6 +841,7 @@ class _BattleScreenState extends State<BattleScreen> {
                                                 enabled: techOk && canAfford,
                                                 borderColor:
                                                     AppConfig.emeraldOk,
+                                                compact: isCompactLandscape,
                                                 onTap: () {
                                                   setState(() {
                                                     _game.startBuildingPlacement(
@@ -806,11 +862,10 @@ class _BattleScreenState extends State<BattleScreen> {
                                 ),
                               ),
 
-                            // Main Command & Fast Unit Production Strip
                             Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 9,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: isCompactLandscape ? 6 : 9,
                               ),
                               decoration: BoxDecoration(
                                 color:
@@ -830,6 +885,7 @@ class _BattleScreenState extends State<BattleScreen> {
                                       icon: Icons.ads_click,
                                       fallbackIcon: Icons.select_all_rounded,
                                       label: 'Selecionar',
+                                      compact: isCompactLandscape,
                                       active: _touchMode ==
                                           TacticalTouchMode.select,
                                       onTap: () => setState(() {
@@ -842,6 +898,7 @@ class _BattleScreenState extends State<BattleScreen> {
                                       icon: null,
                                       fallbackIcon: Icons.open_with_rounded,
                                       label: 'Mover',
+                                      compact: isCompactLandscape,
                                       active:
                                           _touchMode == TacticalTouchMode.move,
                                       onTap: () => setState(() =>
@@ -852,6 +909,7 @@ class _BattleScreenState extends State<BattleScreen> {
                                       icon: null,
                                       fallbackIcon: Icons.gps_fixed_rounded,
                                       label: 'Atacar (A)',
+                                      compact: isCompactLandscape,
                                       active: _touchMode ==
                                           TacticalTouchMode.attackMove,
                                       activeColor: AppConfig.synapseCrimson,
@@ -863,6 +921,7 @@ class _BattleScreenState extends State<BattleScreen> {
                                       icon: null,
                                       fallbackIcon: Icons.construction_rounded,
                                       label: 'Construir (B)',
+                                      compact: isCompactLandscape,
                                       active: _showBuildMenu,
                                       activeColor: AppConfig.emeraldOk,
                                       onTap: () => setState(
@@ -873,6 +932,7 @@ class _BattleScreenState extends State<BattleScreen> {
                                     _ActionSmallButton(
                                       icon: Icons.military_tech_rounded,
                                       label: 'Tropas',
+                                      compact: isCompactLandscape,
                                       onTap: _game.selectAllCombatUnits,
                                     ),
                                     if (hud.commanderEntityId != null &&
@@ -886,6 +946,7 @@ class _BattleScreenState extends State<BattleScreen> {
                                         enabled:
                                             hud.commanderCooldownTicks == 0,
                                         borderColor: AppConfig.cyanTactical,
+                                        compact: isCompactLandscape,
                                         onTap: _game.triggerCommanderAbility,
                                       ),
                                     ],
@@ -896,16 +957,17 @@ class _BattleScreenState extends State<BattleScreen> {
                                         label:
                                             'Fila (${hud.selectedProdQueueCount}) ×',
                                         borderColor: AppConfig.synapseCrimson,
+                                        compact: isCompactLandscape,
                                         onTap: _game.cancelSelectedProduction,
                                       ),
                                     ],
-                                    const SizedBox(width: 10),
+                                    const SizedBox(width: 8),
                                     Container(
                                       width: 1,
-                                      height: 28,
+                                      height: 24,
                                       color: Colors.white12,
                                     ),
-                                    const SizedBox(width: 10),
+                                    const SizedBox(width: 8),
                                     for (final uId
                                         in _factionFastTrainUnits) ...[
                                       Builder(
@@ -937,6 +999,7 @@ class _BattleScreenState extends State<BattleScreen> {
                                                   ? '+$shortName ($costStr)'
                                                   : '🔒 $shortName',
                                               enabled: techOk,
+                                              compact: isCompactLandscape,
                                               onTap: () => _game
                                                   .queueUnitProduction(uId),
                                             ),
@@ -956,108 +1019,113 @@ class _BattleScreenState extends State<BattleScreen> {
                 ),
               ),
 
-            // 5. Campaign Narrative Briefing Modal Overlay
-            if (_showCampaignBriefing && _activeConfig.campaignAct != null)
+            // 5. Campaign Narrative Briefing Modal Overlay (Landscape-Scrollable)
+            if (_showCampaignBriefing &&
+                _activeConfig.campaignAct != null &&
+                !showPortraitGuard)
               Container(
                 color: Colors.black87,
                 alignment: Alignment.center,
-                child: Container(
-                  constraints: const BoxConstraints(maxWidth: 500),
-                  margin: const EdgeInsets.all(20),
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: AppConfig.bgCard,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: AppConfig.cyanTactical,
-                      width: 1.6,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(14),
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 540),
+                    padding: EdgeInsets.all(isCompactLandscape ? 16 : 24),
+                    decoration: BoxDecoration(
+                      color: AppConfig.bgCard,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: AppConfig.cyanTactical,
+                        width: 1.6,
+                      ),
                     ),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _activeConfig.campaignAct!.yearLabel,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: AppConfig.amberCore,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _activeConfig.campaignAct!.yearLabel,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: AppConfig.amberCore,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _activeConfig.campaignAct!.title,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                          color: AppConfig.textPrimary,
+                        const SizedBox(height: 4),
+                        Text(
+                          _activeConfig.campaignAct!.title,
+                          style: TextStyle(
+                            fontSize: isCompactLandscape ? 17 : 20,
+                            fontWeight: FontWeight.w900,
+                            color: AppConfig.textPrimary,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'Transmissao Tatica — ${_activeConfig.campaignAct!.commanderSpeaker}:',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.bold,
-                          color: AppConfig.cyanTactical,
+                        const SizedBox(height: 8),
+                        Text(
+                          'Transmissao Tatica — ${_activeConfig.campaignAct!.commanderSpeaker}:',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: AppConfig.cyanTactical,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        _activeConfig.campaignAct!.briefingText,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          height: 1.45,
-                          color: AppConfig.textPrimary,
+                        const SizedBox(height: 5),
+                        Text(
+                          _activeConfig.campaignAct!.briefingText,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            height: 1.4,
+                            color: AppConfig.textPrimary,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppConfig.bgVoid,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.flag_rounded,
-                              size: 18,
-                              color: AppConfig.emeraldOk,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                _activeConfig.campaignAct!.tacticalObjective,
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppConfig.emeraldOk,
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppConfig.bgVoid,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.flag_rounded,
+                                size: 17,
+                                color: AppConfig.emeraldOk,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _activeConfig.campaignAct!.tacticalObjective,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppConfig.emeraldOk,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 18),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: FilledButton.icon(
-                          onPressed: () => setState(() {
-                            _showCampaignBriefing = false;
-                            _game.isPaused = false;
-                          }),
-                          icon: const Icon(Icons.play_arrow_rounded),
-                          label: const Text('ASSUMIR COMANDO'),
+                        const SizedBox(height: 14),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: FilledButton.icon(
+                            onPressed: () {
+                              ScreenOrientationService.instance
+                                  .enterBattleLandscapeFromGesture();
+                              setState(() => _showCampaignBriefing = false);
+                            },
+                            icon: const Icon(Icons.play_arrow_rounded),
+                            label: const Text('ASSUMIR COMANDO'),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
 
-            // 6. Match Victory / Defeat Overlay (with Campaign Continuation & Replay)
+            // 6. Match Victory / Defeat Overlay (Landscape-Scrollable)
             ValueListenableBuilder<HudTelemetry>(
               valueListenable: _game.hudNotifier,
               builder: (context, hud, _) {
@@ -1069,114 +1137,193 @@ class _BattleScreenState extends State<BattleScreen> {
                 return Container(
                   color: Colors.black87,
                   alignment: Alignment.center,
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 460),
-                    margin: const EdgeInsets.all(24),
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: AppConfig.bgCard,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: won
-                            ? AppConfig.emeraldOk
-                            : AppConfig.synapseCrimson,
-                        width: 2,
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          won
-                              ? Icons.emoji_events_rounded
-                              : Icons.warning_amber_rounded,
-                          size: 52,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(14),
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 480),
+                      padding: EdgeInsets.all(isCompactLandscape ? 16 : 24),
+                      decoration: BoxDecoration(
+                        color: AppConfig.bgCard,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
                           color: won
-                              ? AppConfig.amberCore
+                              ? AppConfig.emeraldOk
                               : AppConfig.synapseCrimson,
+                          width: 2,
                         ),
-                        const SizedBox(height: 12),
-                        Text(
-                          won
-                              ? 'VITORIA TATICA CONFIRMADA!'
-                              : 'BASE COMPROMETIDA — DERROTA TATICA',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.bold,
-                            color: AppConfig.textPrimary,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            won
+                                ? Icons.emoji_events_rounded
+                                : Icons.warning_amber_rounded,
+                            size: isCompactLandscape ? 40 : 52,
+                            color: won
+                                ? AppConfig.amberCore
+                                : AppConfig.synapseCrimson,
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Ticks simulados: ${hud.tick}  •  Hash final: ${hud.stateHashHex}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontFamily: 'monospace',
-                            color: AppConfig.textMuted,
+                          const SizedBox(height: 10),
+                          Text(
+                            won
+                                ? 'VITORIA TATICA CONFIRMADA!'
+                                : 'BASE COMPROMETIDA — DERROTA TATICA',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: isCompactLandscape ? 17 : 19,
+                              fontWeight: FontWeight.bold,
+                              color: AppConfig.textPrimary,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 18),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 10,
-                          alignment: WrapAlignment.center,
-                          children: [
-                            if (nextAct != null)
-                              FilledButton.icon(
+                          const SizedBox(height: 6),
+                          Text(
+                            'Ticks simulados: ${hud.tick}  •  Hash final: ${hud.stateHashHex}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontFamily: 'monospace',
+                              color: AppConfig.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 8,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              if (nextAct != null)
+                                FilledButton.icon(
+                                  onPressed: () => _relaunchWithConfig(
+                                    BattleLaunchConfig(
+                                      mode: 'campaign',
+                                      mapId: nextAct.mapId,
+                                      playerFaction: nextAct.playerFaction,
+                                      difficulty: nextAct.difficulty,
+                                      rngSeed: nextAct.defaultSeed,
+                                      campaignAct: nextAct,
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.skip_next_rounded),
+                                  label: Text('Avancar: ${nextAct.title}'),
+                                ),
+                              FilledButton.tonalIcon(
                                 onPressed: () => _relaunchWithConfig(
                                   BattleLaunchConfig(
-                                    mode: 'campaign',
-                                    mapId: nextAct.mapId,
-                                    playerFaction: nextAct.playerFaction,
-                                    difficulty: nextAct.difficulty,
-                                    rngSeed: nextAct.defaultSeed,
-                                    campaignAct: nextAct,
+                                    mode: _activeConfig.mode,
+                                    mapId: _activeConfig.mapId,
+                                    playerFaction: _activeConfig.playerFaction,
+                                    difficulty: _activeConfig.difficulty,
+                                    rngSeed:
+                                        DateTime.now().millisecondsSinceEpoch &
+                                            0x7FFFFFFF,
+                                    campaignAct: _activeConfig.campaignAct,
                                   ),
                                 ),
-                                icon: const Icon(Icons.skip_next_rounded),
-                                label: Text('Avancar: ${nextAct.title}'),
+                                icon: const Icon(Icons.replay_rounded),
+                                label: const Text('Nova Operacao'),
                               ),
-                            FilledButton.tonalIcon(
-                              onPressed: () => _relaunchWithConfig(
-                                BattleLaunchConfig(
-                                  mode: _activeConfig.mode,
-                                  mapId: _activeConfig.mapId,
-                                  playerFaction: _activeConfig.playerFaction,
-                                  difficulty: _activeConfig.difficulty,
-                                  rngSeed:
-                                      DateTime.now().millisecondsSinceEpoch &
-                                          0x7FFFFFFF,
-                                  campaignAct: _activeConfig.campaignAct,
-                                ),
-                              ),
-                              icon: const Icon(Icons.replay_rounded),
-                              label: const Text('Nova Operacao'),
-                            ),
-                            if (_lastSavedReplay != null)
-                              OutlinedButton.icon(
-                                onPressed: () => _relaunchWithConfig(
-                                  BattleLaunchConfig(
-                                    mode: 'replay',
-                                    mapId: _lastSavedReplay!.mapId,
-                                    replay: _lastSavedReplay,
+                              if (_lastSavedReplay != null)
+                                OutlinedButton.icon(
+                                  onPressed: () => _relaunchWithConfig(
+                                    BattleLaunchConfig(
+                                      mode: 'replay',
+                                      mapId: _lastSavedReplay!.mapId,
+                                      replay: _lastSavedReplay,
+                                    ),
                                   ),
+                                  icon: const Icon(Icons.movie_outlined),
+                                  label: const Text('Ver Replay'),
                                 ),
-                                icon: const Icon(Icons.movie_outlined),
-                                label: const Text('Ver Replay'),
+                              OutlinedButton(
+                                onPressed: () => Navigator.of(context).pop(),
+                                child: const Text('Menu Principal'),
                               ),
-                            OutlinedButton(
-                              onPressed: () => Navigator.of(context).pop(),
-                              child: const Text('Menu Principal'),
-                            ),
-                          ],
-                        ),
-                      ],
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 );
               },
             ),
+
+            // 7. Mobile Browser Landscape Guard (for browsers like iOS Safari that block JS orientation lock)
+            if (showPortraitGuard)
+              Container(
+                color: const Color(0xF0050A14),
+                alignment: Alignment.center,
+                padding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 360),
+                  child: Container(
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      color: AppConfig.bgCard,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: AppConfig.cyanTactical,
+                        width: 1.8,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.screen_rotation_rounded,
+                          size: 54,
+                          color: AppConfig.cyanTactical,
+                        ),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'VIRE O CELULAR NA HORIZONTAL',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            color: AppConfig.textPrimary,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'O campo de batalha do Project ExoFront opera em modo Paisagem (tela deitada) para visao panoramica total. A partida continuara automaticamente assim que o aparelho virar.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.45,
+                            color: AppConfig.textMuted,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: () {
+                              ScreenOrientationService.instance
+                                  .enterBattleLandscapeFromGesture();
+                            },
+                            icon: const Icon(Icons.fullscreen_rounded),
+                            label: const Text('Virar Automaticamente'),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        TextButton(
+                          onPressed: () =>
+                              setState(() => _dismissedPortraitGuard = true),
+                          child: const Text(
+                            'Continuar mesmo assim',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: AppConfig.textMuted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -1202,16 +1349,16 @@ class _ResourceBadge extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 15, color: color),
+        Icon(icon, size: 14, color: color),
         const SizedBox(width: 4),
         Text(
           '$label: ',
-          style: const TextStyle(fontSize: 11.5, color: AppConfig.textMuted),
+          style: const TextStyle(fontSize: 11, color: AppConfig.textMuted),
         ),
         Text(
           value,
           style: TextStyle(
-            fontSize: 12.5,
+            fontSize: 12,
             fontWeight: FontWeight.bold,
             color: color,
           ),
@@ -1226,6 +1373,7 @@ class _ModeButton extends StatelessWidget {
   final IconData fallbackIcon;
   final String label;
   final bool active;
+  final bool compact;
   final Color activeColor;
   final VoidCallback onTap;
 
@@ -1234,6 +1382,7 @@ class _ModeButton extends StatelessWidget {
     required this.fallbackIcon,
     required this.label,
     required this.active,
+    this.compact = false,
     this.activeColor = AppConfig.cyanTactical,
     required this.onTap,
   });
@@ -1244,7 +1393,10 @@ class _ModeButton extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 10,
+          vertical: compact ? 5 : 7,
+        ),
         decoration: BoxDecoration(
           color: active
               ? activeColor.withValues(alpha: 0.22)
@@ -1259,14 +1411,14 @@ class _ModeButton extends StatelessWidget {
           children: [
             Icon(
               icon ?? fallbackIcon,
-              size: 16,
+              size: compact ? 14 : 16,
               color: active ? activeColor : AppConfig.textMuted,
             ),
             const SizedBox(width: 5),
             Text(
               label,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: compact ? 11.5 : 12,
                 fontWeight: active ? FontWeight.bold : FontWeight.w500,
                 color: active ? activeColor : AppConfig.textPrimary,
               ),
@@ -1282,6 +1434,7 @@ class _ActionSmallButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool enabled;
+  final bool compact;
   final Color borderColor;
   final VoidCallback onTap;
 
@@ -1289,6 +1442,7 @@ class _ActionSmallButton extends StatelessWidget {
     required this.icon,
     required this.label,
     this.enabled = true,
+    this.compact = false,
     this.borderColor = AppConfig.amberCore,
     required this.onTap,
   });
@@ -1301,7 +1455,10 @@ class _ActionSmallButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         onTap: enabled ? onTap : null,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 8 : 10,
+            vertical: compact ? 5 : 7,
+          ),
           decoration: BoxDecoration(
             color: AppConfig.bgCard,
             borderRadius: BorderRadius.circular(10),
@@ -1312,12 +1469,12 @@ class _ActionSmallButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 15, color: borderColor),
+              Icon(icon, size: compact ? 14 : 15, color: borderColor),
               const SizedBox(width: 5),
               Text(
                 label,
-                style: const TextStyle(
-                  fontSize: 12,
+                style: TextStyle(
+                  fontSize: compact ? 11.5 : 12,
                   fontWeight: FontWeight.w600,
                   color: AppConfig.textPrimary,
                 ),

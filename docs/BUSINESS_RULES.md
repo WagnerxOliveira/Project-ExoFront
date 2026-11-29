@@ -1,6 +1,6 @@
 # Regras de Negócio e Regras Operacionais do Jogo — Project ExoFront
 
-> Este documento define de forma clara, objetiva e numerada (`RN-001` a `RN-024`) **todas as regras de negócio, mecânicas táticas, regras de segurança, atualização e governança** do **Project ExoFront**. Qualquer mudança no comportamento do sistema deve respeitar ou atualizar formalmente estas regras.
+> Este documento define de forma clara, objetiva e numerada (`RN-001` a `RN-025`) **todas as regras de negócio, mecânicas táticas, regras de segurança, atualização e governança** do **Project ExoFront**. Qualquer mudança no comportamento do sistema deve respeitar ou atualizar formalmente estas regras.
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [Catálogo de Objetos (30 Entidades)](./GAME_OBJECTS_CATALOG.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [História do Jogo (Lore)](./GAME_LORE.md)
 
@@ -8,7 +8,7 @@
 
 ## Índice Rápido de Regras
 
-1. [Simulação e Gameplay RTS (`RN-001` a `RN-007` e `RN-019` a `RN-024`)](#1-simulacao-e-gameplay-rts)
+1. [Simulação e Gameplay RTS (`RN-001` a `RN-007` e `RN-019` a `RN-025`)](#1-simulacao-e-gameplay-rts)
 2. [Contas, Ranking, Multiplayer e Integridade Competitiva (`RN-008` a `RN-012`)](#2-contas-ranking-e-integridade-competitiva)
 3. [Distribuição Mobile, Releases e Auto-Atualização (`RN-013` a `RN-015`)](#3-distribuicao-mobile-releases-e-auto-atualizacao)
 4. [Produto, Ética e Documentação Viva (`RN-016` a `RN-018`)](#4-produto-etica-e-documentacao-viva)
@@ -75,6 +75,12 @@
 ### `RN-024` — Replays Determinísticos Compactos
 - Toda partida registra a semente `rngSeed`, o mapa, o `catalogChecksum` e a lista ordenada de `CommandIntent`s em JSON compacto (`MatchReplay`), permitindo reprodução idêntica em `1x`, `2x` ou `4x`.
 
+### `RN-025` — Modo Paisagem (Horizontal) Automático e Tela Cheia Imersiva no Celular
+- No celular, o jogo opera obrigatoriamente com a **tela virada na horizontal (Modo Paisagem)**:
+  1. **Aplicativo Nativo (Android & iOS) e PWA:** Assim que o jogo inicia, o sistema força automaticamente `sensorLandscape` (`landscapeLeft` / `landscapeRight` — funcionando mesmo se a rotação automática do celular estiver desligada) e ativa `SystemUiMode.immersiveSticky` (ocultando barras de status e navegação).
+  2. **Navegador Mobile (WebAssembly):** Ao iniciar qualquer operação, o jogo solicita `requestFullscreen()` + `screen.orientation.lock('landscape')` dentro do gesto de toque do usuário; em navegadores que bloqueiam trava via script (como abas do Safari iOS), exibe uma **Guarda Tática de Rotação** pausando os ticks até que o jogador vire o aparelho na horizontal.
+  3. **Ergonomia Horizontal sem Cortes:** O Menu Principal adapta-se para um deck panorâmico de 2 colunas e todos os modais e barras táticas respeitam `SafeArea` lateral (recortes de câmera) sem estouro visual em telas de `360px` a `430px` de altura.
+
 ---
 
 ## 2. Contas, Ranking e Integridade Competitiva
@@ -101,7 +107,7 @@
 ## 3. Distribuição Mobile, Releases e Auto-Atualização
 
 ### `RN-013` — Versionamento Semântico e Publicação em GitHub Releases
-- Toda versão segue `MAJOR.MINOR.PATCH+BUILD` (atual: `1.0.0+2`), disponibilizando nas **Releases do GitHub** os pacotes `.apk` assinados, pacote `.ipa` e arquivos `.sha256`.
+- Toda versão segue `MAJOR.MINOR.PATCH+BUILD` (atual: `1.1.0+3`), disponibilizando nas **Releases do GitHub** os pacotes `.apk` assinados, pacote `.ipa` e arquivos `.sha256`.
 
 ### `RN-014` — Política do Botão Discreto de Atualização
 - A checagem ocorre silenciosamente no Menu Principal via `public.app_releases` (com fallback GitHub) e exibe um **botão discreto no canto superior direito**, jamais interrompendo partidas em andamento.

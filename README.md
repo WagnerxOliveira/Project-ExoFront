@@ -5,7 +5,7 @@
 
   **Estratégia em Tempo Real (RTS) Sci-Fi Completo — Android, iOS e Navegador Web**
 
-  [![Versão](https://img.shields.io/badge/Versão-v1.0.0%2B2-00E5FF)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Versão](https://img.shields.io/badge/Versão-v1.1.0%2B3-00E5FF)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
   [![Plataformas](https://img.shields.io/badge/Plataformas-Android%20%7C%20iOS%20%7C%20WebAssembly-FFB800)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
   [![Catálogo](https://img.shields.io/badge/Objetos%20RTS-30%20Entidades%20(v2.0.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
@@ -45,7 +45,7 @@ Toda a documentação foi escrita em **linguagem simples, objetiva e extremament
 | **[📖 História do Projeto (Do Começo ao Fim)](./docs/PROJECT_HISTORY.md)** | Linha do tempo real completa, do protótipo inicial em Unity até o lançamento completo `v1.0.0+2` e ADRs. |
 | **[📲 Tutorial: Baixar, Instalar e Atualizar no Celular](./docs/MOBILE_INSTALL_AND_UPDATES.md)** | Passo a passo simples para Android (`.apk`), iPhone/iOS (PWA / `.ipa`) e botão discreto de atualização. |
 | **[🛠️ Tutorial de Ferramentas, Arquitetura e Stack](./docs/SETUP_AND_STACK.md)** | Como instalar todas as ferramentas do zero (Flutter, Dart, Android SDK, Xcode, Node, Vercel, Supabase) e compilar o projeto. |
-| **[⚖️ Regras de Negócio (`RN-001` a `RN-024`)](./docs/BUSINESS_RULES.md)** | Todas as regras oficiais de economia, construção livre, árvore tech, aviação, Névoa de Guerra, ELO, segurança e OTA. |
+| **[⚖️ Regras de Negócio (`RN-001` a `RN-025`)](./docs/BUSINESS_RULES.md)** | Todas as regras oficiais de economia, construção livre, árvore tech, aviação, Névoa de Guerra, modo Paisagem automático, ELO, segurança e OTA. |
 | **[🌌 História do Jogo (Lore, Teatros e Campanha)](./docs/GAME_LORE.md)** | A narrativa completa de Kepler-442c, linha do tempo (2184–2235), os 3 Atos da Campanha e os comandantes Kael Voss e Nyx-09. |
 | **[🧬 Catálogo Técnico de Todos os Objetos (30 Entidades)](./docs/GAME_OBJECTS_CATALOG.md)** | Ficha técnica detalhada de cada comandante, estrutura, coletor, infantaria, veículo, aeronave, recurso, obstáculo e projétil, com índice rápido. |
 | **[🏗️ Arquitetura de Software, ECS e Flow Fields](./docs/ARCHITECTURE.md)** | Diagrama Mermaid completo, separação entre `exofront_core` e Flame, áudio procedural e replays. |
@@ -74,7 +74,7 @@ Toda a documentação foi escrita em **linguagem simples, objetiva e extremament
 - [Inicialização (`main.dart`)](./lib/main.dart) e [Configurações & Tema (`app_config.dart`)](./lib/src/config/app_config.dart)
 - [Renderizador Vetorial Flame 60–144 FPS (`exofront_flame_game.dart`)](./lib/src/game/exofront_flame_game.dart) e [Minimapa Interativo (`tactical_minimap.dart`)](./lib/src/ui/widgets/tactical_minimap.dart)
 - [Menu Principal Completo (`main_menu_screen.dart`)](./lib/src/ui/main_menu_screen.dart), [Tela de Batalha (`battle_screen.dart`)](./lib/src/ui/battle_screen.dart) e [Códice Filtrado (`codex_dialog.dart`)](./lib/src/ui/codex_dialog.dart)
-- [Sintetizador de Áudio Tático (`tactical_audio_service.dart`)](./lib/src/services/tactical_audio_service.dart), [Progressão & Replays (`progression_and_replay_service.dart`)](./lib/src/services/progression_and_replay_service.dart) e [Salas Lockstep (`lockstep_room_service.dart`)](./lib/src/services/lockstep_room_service.dart)
+- [Rotação Paisagem & Tela Cheia (`screen_orientation_service.dart`)](./lib/src/services/screen_orientation_service.dart), [Sintetizador de Áudio Tático (`tactical_audio_service.dart`)](./lib/src/services/tactical_audio_service.dart), [Progressão & Replays (`progression_and_replay_service.dart`)](./lib/src/services/progression_and_replay_service.dart) e [Salas Lockstep (`lockstep_room_service.dart`)](./lib/src/services/lockstep_room_service.dart)
 - [Botão Discreto de Atualização (`discrete_update_badge.dart`)](./lib/src/ui/widgets/discrete_update_badge.dart), [Controlador OTA (`update_service.dart`)](./lib/src/services/update_service.dart) e [Instalador `SHA-256` (`apk_installer_io.dart`)](./lib/src/services/apk_installer_io.dart)
 - [Serviço de Comandante & Ranking (`commander_service.dart`)](./lib/src/services/commander_service.dart) e [Testes de Interface (`widget_test.dart`)](./test/widget_test.dart)
 

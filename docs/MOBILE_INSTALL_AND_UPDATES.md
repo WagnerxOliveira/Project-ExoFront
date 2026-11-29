@@ -10,24 +10,24 @@
 
 Todas as versões oficiais ficam publicadas gratuitamente nas **Releases** do nosso GitHub:
 
-- **Link Direto da Última Versão (`v1.0.0`):** [https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+- **Link Direto da Última Versão (`v1.1.0`):** [https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
 ---
 
 ## 2. Passo a Passo para Celulares Android
 
 ### Passo 1 — Baixe o APK recomendado
-Na seção **Assets** da versão mais recente (`v1.0.0`), escolha:
-1. **`exofront-v1.0.0-arm64-v8a.apk` (RECOMENDADO):** Mais leve e otimizado para 99% dos celulares Android modernos.
-2. **`exofront-v1.0.0-universal.apk`:** Compatível com qualquer aparelho ou emulador Android.
+Na seção **Assets** da versão mais recente (`v1.1.0`), escolha:
+1. **`exofront-v1.1.0-arm64-v8a.apk` (RECOMENDADO):** Mais leve e otimizado para 99% dos celulares Android modernos.
+2. **`exofront-v1.1.0-universal.apk`:** Compatível com qualquer aparelho ou emulador Android.
 
 ### Passo 2 — Autorize a instalação (apenas na primeira vez)
 1. Toque em **Abrir** ao concluir o download do `.apk`.
 2. Caso o Android solicite permissão para instalar apps do navegador/arquivos, toque em **Configurações → Permitir desta fonte** e volte.
 3. Toque em **Instalar** (se o *Play Protect* exibir aviso padrão de app independente novo, toque em **Mais detalhes → Instalar assim mesmo**).
 
-### Passo 3 — Abra pelo Logo Oficial na Grade de Aplicativos
-O aplicativo **ExoFront** estará na sua tela de aplicativos com o emblema oficial **Exo-Vanguard Crest**.
+### Passo 3 — Abra pelo Logo Oficial e Jogue na Horizontal Automaticamente
+O aplicativo **ExoFront** estará na sua tela de aplicativos com o emblema oficial **Exo-Vanguard Crest**. **Assim que o jogo começar, a tela vira automaticamente para a horizontal (Modo Paisagem em tela cheia)** para você comandar suas bases e tropas com visão panorâmica completa!
 
 ---
 

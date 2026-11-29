@@ -5,11 +5,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'src/config/app_config.dart';
 import 'src/services/commander_service.dart';
+import 'src/services/screen_orientation_service.dart';
 import 'src/services/update_service.dart';
 import 'src/ui/main_menu_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await ScreenOrientationService.instance.enforceLandscapeGameMode();
 
   try {
     await Supabase.initialize(
@@ -32,7 +34,7 @@ Future<void> main() async {
   );
 }
 
-class ExoFrontApp extends StatelessWidget {
+class ExoFrontApp extends StatefulWidget {
   final GameCatalog catalog;
   final UpdateController updateController;
   final CommanderService commanderService;
@@ -45,15 +47,39 @@ class ExoFrontApp extends StatelessWidget {
   });
 
   @override
+  State<ExoFrontApp> createState() => _ExoFrontAppState();
+}
+
+class _ExoFrontAppState extends State<ExoFrontApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ScreenOrientationService.instance.enforceLandscapeGameMode();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
       theme: AppConfig.buildTheme(),
       home: MainMenuScreen(
-        catalog: catalog,
-        updateController: updateController,
-        commanderService: commanderService,
+        catalog: widget.catalog,
+        updateController: widget.updateController,
+        commanderService: widget.commanderService,
       ),
     );
   }
