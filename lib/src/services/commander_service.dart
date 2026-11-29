@@ -64,7 +64,7 @@ class CommanderService {
     final client = _clientOrNull;
     if (client == null) return const <CommanderProfile>[];
     try {
-      final rows = await client.from('leaderboard_view').select().limit(10);
+      final rows = await client.from('leaderboard_view').select().limit(15);
       return rows
           .map((e) => CommanderProfile.fromMap(e))
           .toList(growable: false);
@@ -113,6 +113,8 @@ class CommanderService {
 
   /// Submits authoritative post-match deterministic summary to the Edge Function.
   Future<bool> submitMatchResult({
+    String mode = 'skirmish_ai',
+    String mapId = 'sector_cinza_01',
     required String faction,
     required bool won,
     required int rngSeed,
@@ -127,7 +129,7 @@ class CommanderService {
     if (client == null || user == null || finalTick < 100) return false;
 
     final rawIdempotency =
-        '${user.id}:$rngSeed:$finalTick:$finalStateHash:${DateTime.now().millisecondsSinceEpoch}';
+        '${user.id}:$mode:$mapId:$rngSeed:$finalTick:$finalStateHash:${DateTime.now().millisecondsSinceEpoch}';
     final idempotencyKey =
         sha256.convert(utf8.encode(rawIdempotency)).toString().substring(0, 32);
 
@@ -135,7 +137,8 @@ class CommanderService {
       final response = await client.functions.invoke(
         'submit-match-result',
         body: <String, dynamic>{
-          'mode': 'skirmish_ai',
+          'mode': mode,
+          'map_id': mapId,
           'faction': faction,
           'won': won,
           'rng_seed': rngSeed,

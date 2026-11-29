@@ -18,6 +18,7 @@ enum ObjectCategory {
   harvester,
   infantry,
   armoredVehicle,
+  airUnit,
   structure,
   resourceNode,
   projectile,
@@ -73,6 +74,7 @@ class GameObjectSpec {
   final int attackDamage;
   final int attackRangeMilliCells;
   final int attackCooldownTicks;
+  final int splashRadiusMilliCells;
   final int sightRangeMilliCells;
   final int collisionRadiusMilliCells;
   final int mineralCost;
@@ -82,8 +84,17 @@ class GameObjectSpec {
   final int buildTicks;
   final int harvestCapacity;
   final int resourceYield;
+  final bool isResourceDropoff;
+  final String? requiresTechId;
   final String? projectileId;
   final List<String> producesIds;
+  final List<String> buildsIds;
+  final String? abilityId;
+  final String? abilityName;
+  final String? abilitySummary;
+  final int abilityCooldownTicks;
+  final int abilityRadiusMilliCells;
+  final int abilityPower;
   final List<String> businessRuleRefs;
 
   const GameObjectSpec({
@@ -99,6 +110,7 @@ class GameObjectSpec {
     required this.attackDamage,
     required this.attackRangeMilliCells,
     required this.attackCooldownTicks,
+    this.splashRadiusMilliCells = 0,
     required this.sightRangeMilliCells,
     required this.collisionRadiusMilliCells,
     required this.mineralCost,
@@ -108,17 +120,29 @@ class GameObjectSpec {
     required this.buildTicks,
     required this.harvestCapacity,
     required this.resourceYield,
+    this.isResourceDropoff = false,
+    this.requiresTechId,
     required this.projectileId,
     required this.producesIds,
+    this.buildsIds = const <String>[],
+    this.abilityId,
+    this.abilityName,
+    this.abilitySummary,
+    this.abilityCooldownTicks = 0,
+    this.abilityRadiusMilliCells = 0,
+    this.abilityPower = 0,
     required this.businessRuleRefs,
   });
 
   bool get isMobile => moveSpeedMilliCellsPerSec > 0;
+  bool get isFlying => category == ObjectCategory.airUnit;
   bool get canAttack => attackDamage > 0 && attackCooldownTicks > 0;
   bool get isStructure => category == ObjectCategory.structure;
   bool get isHarvester => category == ObjectCategory.harvester;
   bool get isResource => category == ObjectCategory.resourceNode;
   bool get isObstacle => category == ObjectCategory.obstacle;
+  bool get hasActiveAbility =>
+      abilityId != null && abilityCooldownTicks > 0 && abilityPower > 0;
 
   factory GameObjectSpec.fromJson(Map<String, dynamic> json) {
     final id = json['id'] as String?;
@@ -139,6 +163,7 @@ class GameObjectSpec {
       attackDamage: (json['attackDamage'] as int?) ?? 0,
       attackRangeMilliCells: (json['attackRangeMilliCells'] as int?) ?? 0,
       attackCooldownTicks: (json['attackCooldownTicks'] as int?) ?? 0,
+      splashRadiusMilliCells: (json['splashRadiusMilliCells'] as int?) ?? 0,
       sightRangeMilliCells: (json['sightRangeMilliCells'] as int?) ?? 4000,
       collisionRadiusMilliCells:
           (json['collisionRadiusMilliCells'] as int?) ?? 400,
@@ -149,10 +174,21 @@ class GameObjectSpec {
       buildTicks: (json['buildTicks'] as int?) ?? 0,
       harvestCapacity: (json['harvestCapacity'] as int?) ?? 0,
       resourceYield: (json['resourceYield'] as int?) ?? 0,
+      isResourceDropoff: (json['isResourceDropoff'] as bool?) ?? false,
+      requiresTechId: json['requiresTechId'] as String?,
       projectileId: json['projectileId'] as String?,
       producesIds: ((json['producesIds'] as List<dynamic>?) ?? const [])
           .map((e) => e as String)
           .toList(growable: false),
+      buildsIds: ((json['buildsIds'] as List<dynamic>?) ?? const [])
+          .map((e) => e as String)
+          .toList(growable: false),
+      abilityId: json['abilityId'] as String?,
+      abilityName: json['abilityName'] as String?,
+      abilitySummary: json['abilitySummary'] as String?,
+      abilityCooldownTicks: (json['abilityCooldownTicks'] as int?) ?? 0,
+      abilityRadiusMilliCells: (json['abilityRadiusMilliCells'] as int?) ?? 0,
+      abilityPower: (json['abilityPower'] as int?) ?? 0,
       businessRuleRefs:
           ((json['businessRuleRefs'] as List<dynamic>?) ?? const [])
               .map((e) => e as String)
@@ -214,7 +250,7 @@ class GameCatalog {
       objects.add(spec);
     }
 
-    // Validate cross-references (projectiles and production lists)
+    // Validate cross-references (projectiles, production lists, tech deps, buildable structures)
     for (final spec in objects) {
       if (spec.projectileId != null &&
           !indexById.containsKey(spec.projectileId)) {
@@ -222,10 +258,23 @@ class GameCatalog {
           'Spec ${spec.id} references missing projectile ${spec.projectileId}',
         );
       }
+      if (spec.requiresTechId != null &&
+          !indexById.containsKey(spec.requiresTechId)) {
+        throw FormatException(
+          'Spec ${spec.id} references missing tech dependency ${spec.requiresTechId}',
+        );
+      }
       for (final prodId in spec.producesIds) {
         if (!indexById.containsKey(prodId)) {
           throw FormatException(
             'Spec ${spec.id} references missing producible object $prodId',
+          );
+        }
+      }
+      for (final buildId in spec.buildsIds) {
+        if (!indexById.containsKey(buildId)) {
+          throw FormatException(
+            'Spec ${spec.id} references missing buildable structure $buildId',
           );
         }
       }
@@ -256,9 +305,12 @@ class GameCatalog {
       mixInt(o.attackDamage);
       mixInt(o.attackRangeMilliCells);
       mixInt(o.attackCooldownTicks);
+      mixInt(o.splashRadiusMilliCells);
       mixInt(o.mineralCost);
       mixInt(o.plasmaCost);
       mixInt(o.buildTicks);
+      mixInt(o.abilityCooldownTicks);
+      mixInt(o.abilityPower);
     }
 
     return GameCatalog._(

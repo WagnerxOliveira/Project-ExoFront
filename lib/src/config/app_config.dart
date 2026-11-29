@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 class AppConfig {
   static const String appName = 'Project ExoFront';
-  static const String currentVersion = '0.1.0';
-  static const int currentBuildNumber = 1;
+  static const String currentVersion = '1.0.0';
+  static const int currentBuildNumber = 2;
 
   static const String supabaseUrl = String.fromEnvironment(
     'SUPABASE_URL',

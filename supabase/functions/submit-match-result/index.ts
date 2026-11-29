@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -8,8 +8,22 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+const VALID_MODES = new Set([
+  "campaign",
+  "skirmish_ai",
+  "ranked_1v1",
+  "custom_lobby",
+]);
+const VALID_MAPS = new Set([
+  "sector_cinza_01",
+  "fissura_nove_02",
+  "cratera_helion_03",
+]);
+const VALID_FACTIONS = new Set(["vanguard", "synapse"]);
+
 interface SubmitMatchPayload {
-  mode: "skirmish_ai" | "ranked_1v1" | "custom_lobby";
+  mode: "campaign" | "skirmish_ai" | "ranked_1v1" | "custom_lobby";
+  map_id?: string;
   faction: "vanguard" | "synapse";
   won: boolean;
   rng_seed: number;
@@ -72,9 +86,14 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  const mapId = body.map_id ?? "sector_cinza_01";
+
   // 1. Validate mathematical & anti-cheat invariants
   const hex8 = /^[a-f0-9]{8}$/;
   if (
+    !VALID_MODES.has(body.mode) ||
+    !VALID_MAPS.has(mapId) ||
+    !VALID_FACTIONS.has(body.faction) ||
     !body.idempotency_key ||
     body.idempotency_key.length < 12 ||
     !hex8.test(body.catalog_checksum ?? "") ||
@@ -90,7 +109,11 @@ Deno.serve(async (req: Request) => {
       user_id: user.id,
       event_type: "rejected_match_bounds",
       severity: "warning",
-      metadata: { final_tick: body.final_tick, catalog: body.catalog_checksum },
+      metadata: {
+        final_tick: body.final_tick,
+        catalog: body.catalog_checksum,
+        mode: body.mode,
+      },
     });
     return new Response(
       JSON.stringify({ error: "Match telemetry failed server sanity checks." }),
@@ -155,6 +178,7 @@ Deno.serve(async (req: Request) => {
       idempotency_key: body.idempotency_key,
       metadata: {
         mode: body.mode,
+        map_id: mapId,
         final_tick: body.final_tick,
         final_state_hash: body.final_state_hash,
       },
@@ -175,6 +199,7 @@ Deno.serve(async (req: Request) => {
     .from("matches")
     .insert({
       mode: body.mode,
+      map_id: mapId,
       status: "completed",
       rng_seed: body.rng_seed | 0,
       catalog_checksum: body.catalog_checksum,
@@ -213,13 +238,13 @@ Deno.serve(async (req: Request) => {
     const delta = body.won ? 18 : -8;
     const nextElo = Math.max(100, Math.min(5000, profile.elo_rating + delta));
     await adminClient
-        .from("profiles")
-        .update({
-          elo_rating: nextElo,
-          matches_played: profile.matches_played + 1,
-          matches_won: profile.matches_won + (body.won ? 1 : 0),
-        })
-        .eq("id", user.id);
+      .from("profiles")
+      .update({
+        elo_rating: nextElo,
+        matches_played: profile.matches_played + 1,
+        matches_won: profile.matches_won + (body.won ? 1 : 0),
+      })
+      .eq("id", user.id);
   }
 
   return new Response(

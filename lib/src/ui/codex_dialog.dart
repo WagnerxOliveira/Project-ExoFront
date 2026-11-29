@@ -3,13 +3,26 @@ import 'package:flutter/material.dart';
 
 import '../config/app_config.dart';
 
-class CodexDialog extends StatelessWidget {
+class CodexDialog extends StatefulWidget {
   final GameCatalog catalog;
 
   const CodexDialog({super.key, required this.catalog});
 
   @override
+  State<CodexDialog> createState() => _CodexDialogState();
+}
+
+class _CodexDialogState extends State<CodexDialog> {
+  FactionId? _filterFaction;
+
+  @override
   Widget build(BuildContext context) {
+    final filtered = _filterFaction == null
+        ? widget.catalog.objects
+        : widget.catalog.objects
+            .where((o) => o.faction == _filterFaction)
+            .toList(growable: false);
+
     return Dialog(
       backgroundColor: AppConfig.bgPanel,
       insetPadding: const EdgeInsets.all(16),
@@ -18,7 +31,7 @@ class CodexDialog extends StatelessWidget {
         side: BorderSide(color: AppConfig.cyanTactical.withValues(alpha: 0.35)),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 780, maxHeight: 620),
+        constraints: const BoxConstraints(maxWidth: 820, maxHeight: 650),
         child: Padding(
           padding: const EdgeInsets.all(18),
           child: Column(
@@ -30,9 +43,9 @@ class CodexDialog extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Codice Tecnico de Objetos (${catalog.objects.length} Entidades • Hash ${catalog.checksumHex})',
+                      'Codice Tecnico de Objetos (${widget.catalog.objects.length} Entidades • v${widget.catalog.schemaVersion} • Hash ${widget.catalog.checksumHex})',
                       style: const TextStyle(
-                        fontSize: 16,
+                        fontSize: 15.5,
                         fontWeight: FontWeight.bold,
                         color: AppConfig.textPrimary,
                       ),
@@ -44,13 +57,43 @@ class CodexDialog extends StatelessWidget {
                   ),
                 ],
               ),
-              const Divider(color: Colors.white12),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  ChoiceChip(
+                    label: Text('Todos (${widget.catalog.objects.length})'),
+                    selected: _filterFaction == null,
+                    onSelected: (_) => setState(() => _filterFaction = null),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Vanguarda Helion'),
+                    selected: _filterFaction == FactionId.vanguard,
+                    onSelected: (_) =>
+                        setState(() => _filterFaction = FactionId.vanguard),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Coletivo Synapse'),
+                    selected: _filterFaction == FactionId.synapse,
+                    onSelected: (_) =>
+                        setState(() => _filterFaction = FactionId.synapse),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Ecossistema Kepler-442c'),
+                    selected: _filterFaction == FactionId.neutral,
+                    onSelected: (_) =>
+                        setState(() => _filterFaction = FactionId.neutral),
+                  ),
+                ],
+              ),
+              const Divider(height: 20, color: Colors.white12),
               Expanded(
                 child: ListView.separated(
-                  itemCount: catalog.objects.length,
+                  itemCount: filtered.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
-                    final obj = catalog.objects[index];
+                    final obj = filtered[index];
                     final badgeColor = switch (obj.faction) {
                       FactionId.vanguard => AppConfig.cyanTactical,
                       FactionId.synapse => AppConfig.synapseCrimson,
@@ -82,7 +125,9 @@ class CodexDialog extends StatelessWidget {
                               ),
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 7, vertical: 2),
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
                                 decoration: BoxDecoration(
                                   color: badgeColor.withValues(alpha: 0.16),
                                   borderRadius: BorderRadius.circular(6),
@@ -114,6 +159,17 @@ class CodexDialog extends StatelessWidget {
                               color: AppConfig.textMuted,
                             ),
                           ),
+                          if (obj.hasActiveAbility) ...[
+                            const SizedBox(height: 5),
+                            Text(
+                              '⚡ Habilidade Ativa [${obj.abilityName}]: ${obj.abilitySummary}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppConfig.cyanTactical,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 6),
                           Wrap(
                             spacing: 12,
@@ -125,10 +181,25 @@ class CodexDialog extends StatelessWidget {
                               _StatChip('Blindagem', '${obj.armor}'),
                               if (obj.attackDamage > 0)
                                 _StatChip('Dano', '${obj.attackDamage}'),
+                              if (obj.splashRadiusMilliCells > 0)
+                                _StatChip(
+                                  'Splash',
+                                  '${(obj.splashRadiusMilliCells / 1000).toStringAsFixed(1)} cel',
+                                ),
                               if (obj.mineralCost > 0)
                                 _StatChip('Exocristal', '${obj.mineralCost}'),
                               if (obj.plasmaCost > 0)
                                 _StatChip('Plasma', '${obj.plasmaCost}'),
+                              if (obj.supplyProvided > 0)
+                                _StatChip(
+                                  'Suprimento+',
+                                  '${obj.supplyProvided}',
+                                ),
+                              if (obj.requiresTechId != null)
+                                _StatChip(
+                                  'Requer',
+                                  widget.catalog.byId(obj.requiresTechId!).name,
+                                ),
                               if (obj.resourceYield > 0)
                                 _StatChip('Reserva', '${obj.resourceYield}'),
                             ],

@@ -1,54 +1,50 @@
 # UX, UI, Ergonomia Multiplataforma e Identidade Visual Oficial
 
-> Guia visual e de experiência do usuário do **Project ExoFront**, detalhando o design do logo oficial **Exo-Vanguard Crest**, a paleta de cores, os controles híbridos (Celular e Navegador) e o botão discreto de atualização.
+> Guia visual e ergonômico do **Project ExoFront (`v1.0.0+2`)**, detalhando o logo oficial **Exo-Vanguard Crest**, a paleta de alto contraste, os controles híbridos completos (Navegador e Celular), o Minimapa Tático e o botão discreto de atualização.
 
-**Navegação rápida:** [Voltar ao README](../README.md) • [SVG Mestre do Logo (`exofront_logo.svg`)](../assets/branding/exofront_logo.svg) • [Configuração de Ícones (`flutter_launcher_icons.yaml`)](../flutter_launcher_icons.yaml) • [Tutorial Mobile](./MOBILE_INSTALL_AND_UPDATES.md)
+**Navegação rápida:** [Voltar ao README](../README.md) • [SVG Mestre do Logo (`exofront_logo.svg`)](../assets/branding/exofront_logo.svg) • [Minimapa Tático (`tactical_minimap.dart`)](../lib/src/ui/widgets/tactical_minimap.dart) • [Tutorial Mobile](./MOBILE_INSTALL_AND_UPDATES.md)
 
 ---
 
 ## 1. Logo Oficial do Aplicativo: "Exo-Vanguard Crest"
 
-Para que o jogo tenha presença imediata e profissional na grade de aplicativos do celular do jogador (Android e iOS) e na aba do navegador, criamos o emblema vetorial **Exo-Vanguard Crest**:
-
-- **Significado Visual:** Um escudo octogonal de comando orbital emoldurando o horizonte curvo do planeta *Kepler-442c*, atravessado pelas asas de titânio da Vanguarda em formato de **"E"** e pelo losango central de energia *Exo-Âmbar*.
-- **Engenharia de Safe-Zone (Zero Cortes):** Todo o emblema principal está contido dentro do círculo central de **66% da imagem (`1024x1024`)**, garantindo alinhamento perfeito em máscaras redondas (Pixel/Motorola), *squircle* (Samsung/iOS) e quadradas.
-- **Variantes Geradas Automaticamente:**
-  - **Android:** Ícone Adaptativo (`foreground` + `background`) + Ícone Temático Monocromático (Android 13/14/15+).
-  - **iOS:** Ícone principal opaco (`1024x1024` sem canal alfa) + variantes *Dark* e *Tinted* (iOS 18+).
-  - **Web / PWA:** Favicon e ícones `192x192` e `512x512` (*maskable*) para instalação na Tela de Início.
+Para presença imediata na área de aplicativos do celular (Android e iOS) e no navegador:
+- **Significado Visual:** Escudo octogonal orbital sobre o horizonte de *Kepler-442c*, asas da Vanguarda em formato de **"E"** e núcleo energético *Exo-Âmbar*.
+- **Safe-Zone de 66% (`1024x1024`):** Zero cortes em máscaras redondas, *squircle* ou quadradas.
+- **Cobertura Nativa Completa:** Android Adaptativo + Monocromático (Android 13+), iOS Opaco + Dark/Tinted (iOS 18+) e Web/PWA Maskable.
 
 ---
 
-## 2. Paleta Oficial de Cores (Alto Contraste Sci-Fi)
+## 2. Paleta Oficial de Cores Sci-Fi
 
 | Token | Código Hex | Uso na Interface e no Campo de Batalha |
 | :--- | :---: | :--- |
-| `bgVoid` | `#070B14` | Fundo espacial profundo (economia de bateria em telas OLED e alto contraste para projéteis). |
-| `bgPanel` | `#0D1729` | Barras táticas translúcidas superior e inferior. |
-| `bgCard` | `#13223B` | Cartões do Menu Principal, Códice Técnico e gaveta de atualização. |
-| `cyanTactical` | `#00E5FF` | Cor primária da **Vanguarda Helion**, seleção e ações principais. |
-| `amberCore` | `#FFB800` | Alertas suaves de nova versão, suprimento e botões de produção militar. |
-| `synapseCrimson` | `#FF3D71` | Cor hostil do **Coletivo Synapse** e modo *Atacar-Movendo*. |
-| `emeraldOk` | `#10B981` | Íon-Plasma, confirmação de `SHA-256` íntegro e vitória tática. |
+| `bgVoid` | `#070B14` | Espaço profundo e economia de bateria em telas OLED. |
+| `bgPanel` | `#0D1729` | Painéis táticos translúcidos do HUD e modais de campanha. |
+| `bgCard` | `#13223B` | Cartões do Menu Principal, Códice de 30 Objetos e Replays. |
+| `cyanTactical` | `#00E5FF` | Vanguarda Helion, seleção principal e *Sobrecarga Égide*. |
+| `amberCore` | `#FFB800` | Suprimento, Pontos de Encontro (*Rally Points*) e badge discreto de atualização. |
+| `synapseCrimson` | `#FF3D71` | Coletivo Synapse, modo *Atacar-Movendo* e alertas hostis. |
+| `emeraldOk` | `#10B981` | Íon-Plasma, fantasma válido de construção livre e integridade `SHA-256`. |
 
 ---
 
-## 3. Ergonomia Dual: Navegador vs. Celular
+## 3. Matriz Completa de Controles: Navegador vs. Celular
 
 | Ação Tática | No Navegador (Mouse + Teclado) | No Celular (Android & iOS Touch) |
 | :--- | :--- | :--- |
-| **Selecionar 1 Unidade / Estrutura** | Clique esquerdo sobre a unidade/estrutura | Toque simples no modo `Selecionar` |
-| **Seleção em Caixa (Esquadrão)** | Arrastar com botão esquerdo pressionado | Arrastar com **1 dedo** no modo `Selecionar` |
-| **Mover / Coletar / Focar Alvo** | **Clique direito** inteligente sobre chão, cristal ou inimigo | Ativar `Mover` na barra inferior e tocar no destino (ou tocar direto no alvo com tropa selecionada) |
-| **Atacar-Movendo (*Attack-Move*)** | Tecla **`A`** + clique no mapa | Botão **`Atacar (A)`** na barra inferior + toque no mapa |
-| **Parar Esquadrão** | Tecla **`S`** | Selecionar novo comando de posição |
-| **Mover Câmera e Zoom** | Setas direcionais + roda do mouse (*scroll*) | Arrastar com **2 dedos** + gesto de **pinça** |
-| **Produzir Unidades Rápido** | Teclas **`1`** (Sonda), **`2`** (Fuzileiro), **`3`** (Sabre) | Botões rápidos `+Sonda`, `+Fuzileiro` e `+Sabre` ao alcance do polegar |
+| **Seleção Individual / Esquadrão** | Clique esquerdo / Arrastar caixa com botão esquerdo | Toque simples / Arrastar com **1 dedo** no modo `Selecionar` |
+| **Mover / Coletar / Atacar / Ponto de Encontro** | **Clique direito** contextual sobre chão, recurso, inimigo ou com estrutura selecionada | Alternar `Mover` ou `Atacar (A)` na barra inferior e tocar no mapa (ou tocar direto no alvo) |
+| **Construção Livre de Estruturas** | Tecla **`B`** → escolher estrutura → clique em área verde | Botão **`Construir (B)`** → escolher estrutura → tocar no terreno verde |
+| **Habilidade Suprema do Comandante** | Tecla **`Q`** | Botão luminoso **`⚡ Sobrecarga / Tempestade (Q)`** na barra inferior |
+| **Grupos de Controle (`1–4`)** | **`Ctrl + 1..4`** grava esquadrão • **`1..4`** seleciona/centraliza | **Toque longo** em `G1..G4` grava • **Toque simples** seleciona/centraliza |
+| **Selecionar Sonda / Operário** | Tecla **`W`** | Toque direto ou treino rápido na barra inferior |
+| **Navegação Rápida por Minimapa** | Clique/arraste esquerdo move câmera; clique direito move tropa | Toque ou arraste sobre o **Minimapa Tático** no canto superior esquerdo |
+| **Câmera, Zoom, Som e Pausa** | Setas + Scroll • **`M`** (Som) • **`P`** (Pausa) | Arrastar com **2 dedos** + **Pinça** • Ícones de volume e pausa no topo |
 
 ---
 
 ## 4. UX do Botão Discreto de Atualização
 
-- Posicionado no **canto superior direito do Menu Principal** (`DiscreteUpdateBadge`).
-- Quando há atualização disponível, realiza apenas **3 pulsos suaves** em tom âmbar e permanece discreto — sem modais forçados e **jamais aparecendo durante uma partida**.
-- Em 1 toque, abre a gaveta tática com changelog claro em português, tamanho em MB, resumo do hash `SHA-256` e botão direto de atualização.
+- Localizado exclusivamente no **canto superior direito do Menu Principal** ([`discrete_update_badge.dart`](../lib/src/ui/widgets/discrete_update_badge.dart)).
+- Nunca interrompe partidas em andamento; exibe notas em português, tamanho do download e validação criptográfica `SHA-256` em 1 toque.

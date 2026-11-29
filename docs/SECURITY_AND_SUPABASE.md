@@ -1,16 +1,16 @@
 # Segurança Cibernética, Red Team e Blindagem Extrema do Supabase
 
-> Documento técnico detalhando todas as camadas de proteção **Zero-Trust** aplicadas ao banco de dados PostgreSQL no **Supabase**, à **Edge Function anti-cheat** e ao **auto-atualizador mobile OTA**.
+> Documento técnico detalhando todas as camadas de proteção **Zero-Trust** aplicadas ao banco PostgreSQL 17 no **Supabase**, às **Edge Functions autoritativas** (`submit-match-result` e `matchmaking-lobby`), às salas privadas **Realtime Lockstep** e ao **auto-atualizador mobile OTA**.
 
-**Navegação rápida:** [Voltar ao README](../README.md) • [Migração SQL Oficial](../supabase/migrations/20261129130000_exofront_initial_schema.sql) • [Edge Function Anti-Cheat](../supabase/functions/submit-match-result/index.ts) • [Regras de Negócio](./BUSINESS_RULES.md)
+**Navegação rápida:** [Voltar ao README](../README.md) • [Migração Inicial](../supabase/migrations/20261129130000_exofront_initial_schema.sql) • [Migração v1.0.0](../supabase/migrations/20261129152500_exofront_v1_campaign_catalog_and_lobby.sql) • [Regras de Negócio](./BUSINESS_RULES.md)
 
 ---
 
 ## 1. Princípio Fundamental (Mentalidade Red Team)
 
-Todo aplicativo que roda no dispositivo do usuário (APK no Android, IPA no iOS ou JavaScript/WebAssembly no navegador) opera em **ambiente não confiável**. Por isso:
-- **Zero segredos no cliente:** Apenas a URL do projeto e a chave pública `sb_publishable_...` são usadas no cliente, mapeadas para o papel restrito `anon`/`authenticated`. A chave administrativa `service_role` existe exclusivamente no cofre interno das Edge Functions no servidor.
-- **Deny-by-default:** Todas as tabelas possuem `ENABLE ROW LEVEL SECURITY` **e** `FORCE ROW LEVEL SECURITY`, além de `REVOKE ALL` explícito seguido apenas das permissões estritamente necessárias.
+Todo aplicativo cliente (APK no Android, IPA no iOS ou WebAssembly no navegador) opera em ambiente não confiável. Por isso:
+- **Zero segredos no cliente:** Apenas `SUPABASE_URL` e a chave pública `sb_publishable_...` são utilizadas no app, obedecendo estritamente ao RLS. A chave administrativa `service_role` existe exclusivamente no cofre interno das Edge Functions.
+- **Deny-by-default:** 100% das tabelas operam com `ENABLE ROW LEVEL SECURITY` **e** `FORCE ROW LEVEL SECURITY`, além de `REVOKE ALL` explícito e concessão mínima por coluna.
 
 ---
 
@@ -18,40 +18,36 @@ Todo aplicativo que roda no dispositivo do usuário (APK no Android, IPA no iOS 
 
 | Objeto no Banco | RLS Ativo & Forçado | Acesso `anon` | Acesso `authenticated` | Proteções Especiais Aplicadas |
 | :--- | :---: | :--- | :--- | :--- |
-| `public.profiles` | Sim (`FORCE`) | `SELECT` | `SELECT` + `UPDATE` restrito às colunas `(callsign, preferred_faction, updated_at)` | Bloqueio em nível de coluna impede que um jogador tente alterar seu próprio `elo_rating`, `matches_played` ou `matches_won` via API REST. Políticas `UPDATE` exigem `USING` e `WITH CHECK` com `(SELECT auth.uid()) = id`. |
-| `public.app_releases` | Sim (`FORCE`) | `SELECT` | `SELECT` | Somente leitura para clientes. *Constraints* `CHECK` no banco exigem que URLs comecem obrigatoriamente com `https://github.com/WagnerxOliveira/Project-ExoFront/releases/download/` e que hashes `SHA-256` tenham exatos 64 caracteres hexadecimais. |
-| `public.game_catalog_versions` | Sim (`FORCE`) | `SELECT` (ativos) | `SELECT` (ativos) | Somente leitura. Armazena o hash oficial (`8cadb5a5`) usado para detectar APKs com catálogo `game_objects.json` adulterado. |
-| `public.matches` | Sim (`FORCE`) | Bloqueado | `SELECT` (participantes ou finalizadas) | Zero escrita direta pelo cliente. Criação e encerramento ocorrem apenas via Edge Function `submit-match-result`. |
-| `public.match_players` | Sim (`FORCE`) | Bloqueado | `SELECT` (participantes) | Zero escrita direta. Usada também para autorizar salas privadas no Supabase Realtime. |
-| `public.security_audit_logs` | Sim (`FORCE`) | Bloqueado (`false`) | Bloqueado (`false`) | Inacessível a qualquer cliente (`USING (false)`). Registra tentativas de fraude, rate limiting e chaves únicas `idempotency_key` contra ataques de *replay*. |
-| `public.leaderboard_view` | `security_invoker = true` | `SELECT` | `SELECT` | Configurada explicitamente com `WITH (security_invoker = true)` (PostgreSQL 15+) para nunca contornar o RLS das tabelas base. |
-| `realtime.messages` | Sim | Bloqueado | `SELECT` / `INSERT` apenas em `match:<uuid>` | Exige canais privados (`private: true`) e valida participação real na partida via `private.is_current_user_in_match(uuid)`. |
+| `public.profiles` | Sim (`FORCE`) | `SELECT` | `SELECT` + `UPDATE (callsign, preferred_faction, updated_at)` | Bloqueio por coluna impede alteração direta de `elo_rating`, `matches_played` ou `matches_won`. Políticas `UPDATE` validam `USING` e `WITH CHECK` com `(SELECT auth.uid()) = id`. |
+| `public.app_releases` | Sim (`FORCE`) | `SELECT` | `SELECT` | Somente leitura. *Constraints* `CHECK` exigem URLs oficiais `https://github.com/WagnerxOliveira/Project-ExoFront/releases/download/%` e hashes `SHA-256` de 64 hexadecimais. |
+| `public.game_catalog_versions` | Sim (`FORCE`) | `SELECT` (ativos) | `SELECT` (ativos) | Somente leitura. Registra o checksum canônico (`ade2609a` na `v2.0.0`, mantendo retrocompatibilidade controlada durante transição de clientes) contra adulteração de atributos JSON. |
+| `public.matches` | Sim (`FORCE`) | Bloqueado | `SELECT` (participantes ou concluídas) | Zero escrita direta pelo cliente. Criação de salas e encerramento ocorrem apenas nas Edge Functions com validação de modos (`campaign`, `skirmish_ai`, `ranked_1v1`, `custom_lobby`) e mapas oficiais. |
+| `public.match_players` | Sim (`FORCE`) | Bloqueado | `SELECT` (participantes) | Zero escrita direta. Autoriza participantes legítimos em salas privadas Realtime. |
+| `public.security_audit_logs` | Sim (`FORCE`) | Bloqueado (`false`) | Bloqueado (`false`) | 100% inacessível a clientes. Registra auditoria anti-cheat, rate limiting e chaves únicas `idempotency_key`. |
+| `public.leaderboard_view` | `security_invoker = true` | `SELECT` | `SELECT` | Criada com `WITH (security_invoker = true)` para respeitar integralmente o RLS das tabelas base. |
+| `realtime.messages` | Sim | Bloqueado | `SELECT` / `INSERT` apenas em `match:<uuid>` | Exige `private: true` e confirma participação real via `private.is_current_user_in_match(uuid)`. |
 
 ---
 
-## 3. Funções Privilegiadas Isoladas (`schema private`)
+## 3. Edge Functions Autoritativas (`verify_jwt: true`)
 
-Para evitar o risco clássico de funções `SECURITY DEFINER` expostas no schema `public`:
-1. Todas as funções internas (`private.is_current_user_in_match` e `private.handle_new_auth_user`) residem no schema não exposto `private`.
-2. Todas declaram `SET search_path = ''`, eliminando vetores de sequestro de *search path*.
-3. `private.is_current_user_in_match(uuid)` nunca recebe um ID de usuário externo: ela valida internamente `(SELECT auth.uid())`, impedindo enumeração de terceiros e evitando recursão infinita de RLS entre `matches` e `match_players`.
+### 3.1. [`submit-match-result/index.ts`](../supabase/functions/submit-match-result/index.ts)
+Executa 5 barreiras antes de registrar resultado e atualizar ELO:
+1. Validação real do token JWT via `auth.getUser()` (sem confiar em `user_metadata`);
+2. Sanidade matemática (`final_tick >= 100`, limites físicos de tropas/abates e validação estrita de `mode` e `map_id`);
+3. Rate limiting mínimo de `15 segundos` entre partidas por usuário (`429`);
+4. Verificação do `catalog_checksum` ativo em `public.game_catalog_versions` (`403`);
+5. Chave criptográfica única `idempotency_key` contra ataques de *replay* (`409`).
 
----
-
-## 4. Camadas Anti-Cheat na Edge Function (`submit-match-result`)
-
-Quando uma operação tática termina, [`submit-match-result/index.ts`](../supabase/functions/submit-match-result/index.ts) executa 5 verificações antes de gravar qualquer ponto ELO:
-1. **Autenticação Real de Sessão:** Valida o JWT diretamente em `auth.getUser()` (jamais confiando em `user_metadata`).
-2. **Sanidade Física/Matemática:** Recusa partidas com menos de `100 ticks` (`5s`) ou contagens impossíveis (`422 Unprocessable Entity`), gravando alerta em `security_audit_logs`.
-3. **Rate Limiting:** Bloqueia submissões com intervalo menor que `15 segundos` para o mesmo usuário (`429 Too Many Requests`).
-4. **Integridade do Catálogo:** Compara `catalog_checksum` contra `public.game_catalog_versions` (`403 Forbidden` em caso de modificação local de atributos).
-5. **Idempotência Criptográfica:** Grava `idempotency_key` com restrição `UNIQUE`, bloqueando reenvios repetidos do mesmo pacote (`409 Conflict`).
+### 3.2. [`matchmaking-lobby/index.ts`](../supabase/functions/matchmaking-lobby/index.ts)
+Provisiona e conecta salas PvP 1v1 sem expor permissões de escrita nas tabelas:
+1. Valida sessão JWT, facção e `catalog_checksum` idêntico entre os dois oponentes;
+2. Aplica rate limiting de `5 segundos` por comandante contra spam de salas;
+3. Gera `rng_seed` criptográfico no servidor (`crypto.getRandomValues`) e registra os slots `0` e `1` em `public.match_players`, habilitando imediatamente o canal privado `match:<uuid>`.
 
 ---
 
-## 5. Segurança da Cadeia de Atualização Mobile (OTA)
+## 4. Segurança OTA Mobile e Status do Auditor
 
-1. **Domínio Estrito:** [`apk_installer_io.dart`](../lib/src/services/apk_installer_io.dart) rejeita qualquer URL fora de `github.com/WagnerxOliveira/Project-ExoFront/releases/download/` ou `objects.githubusercontent.com/`.
-2. **Verificação `SHA-256` Pré-Instalação:** Antes de abrir o instalador do Android, o app recalcula o hash `SHA-256` completo do binário baixado; qualquer divergência apaga imediatamente o arquivo temporário.
-3. **Assinatura Criptográfica Contínua:** Todas as releases oficiais são assinadas pela mesma Release Keystore RSA-2048 armazenada em segredo criptografado no GitHub Actions, garantindo validação nativa de integridade pelo sistema Android.
-4. **Status do Auditor Oficial Supabase (`get_advisors`):** Auditado com **`0` vulnerabilidades e `0` avisos (`lints: []`)**.
+- [`apk_installer_io.dart`](../lib/src/services/apk_installer_io.dart) restringe downloads exclusivamente aos domínios oficiais do GitHub e recalcula o `SHA-256` completo antes de acionar o instalador do Android.
+- **Status do Auditor Oficial Supabase (`get_advisors` — Segurança):** Auditado após todas as migrações da `v1.0.0` com **`0` vulnerabilidades e `0` alertas (`lints: []`)**.

@@ -1,6 +1,6 @@
 # História do Projeto — Project ExoFront (Do Começo ao Fim)
 
-> Este documento conta, em linguagem simples, cronológica e transparente, **toda a trajetória real do Project ExoFront**, desde a ideia inicial até cada entrega técnica realizada. Ele é atualizado continuamente em todas as evoluções do jogo.
+> Este documento conta, em linguagem simples, cronológica e transparente, **toda a trajetória real do Project ExoFront**, desde o primeiro commit até a estruturação completa do jogo (`v1.0.0+2`).
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [História do Universo (Lore)](./GAME_LORE.md) • [Arquitetura](./ARCHITECTURE.md) • [Regras de Negócio](./BUSINESS_RULES.md)
 
@@ -10,47 +10,44 @@
 
 O **Project ExoFront** nasceu da paixão pelos grandes clássicos da era de ouro dos jogos de Estratégia em Tempo Real (*RTS*), especialmente o brasileiro **Outlive** (2000) e **StarCraft**.
 
-O objetivo desde o primeiro rascunho foi claro: criar um RTS de ficção científica tático, rápido, competitivo e acessível, onde o jogador administra coleta de recursos, constrói sua base e comanda esquadrões em batalhas intensas sem travamentos.
+O objetivo desde o início foi criar um RTS de ficção científica tático, rápido, competitivo e acessível, onde o jogador administra economia dual, ergue sua base livremente, evolui sua árvore tecnológica e comanda esquadrões terrestres e aéreos sem travamentos.
 
 ---
 
 ## 2. Linha do Tempo Completa de Engenharia
 
-### Fase Inicial — Concepção e Protótipo em Unity (Agosto a Novembro de 2026)
+### Etapa 1 — Concepção e Protótipo em Unity (Agosto a Novembro de 2026)
 
 | Data | Marco / Commit | O que aconteceu |
 | :--- | :--- | :--- |
-| **04/08/2026** | Commit `d7f3d64` | Criação do repositório `WagnerxOliveira/Project-ExoFront` com o primeiro documento macro de visão do jogo, definindo os três pilares técnicos de um RTS moderno: **ECS (Entity Component System)**, **Flow Fields** para movimentação em massa e **Deterministic Lockstep** para multiplayer. |
-| **2026** | Commit `e5ad822` | Inicialização de uma estrutura base em **Unity URP** para primeiros estudos de motor gráfico. |
-| **2026** | Commit `986c919` | Atualização do protótipo experimental para **Unity 6.5 (`6000.5.7f1`)**, limpeza de cache e ajuste de dependências de pacotes. |
+| **04/08/2026** | Commit `d7f3d64` | Criação do repositório `WagnerxOliveira/Project-ExoFront` definindo os três pilares técnicos: **ECS**, **Flow Fields** e **Deterministic Lockstep**. |
+| **2026** | Commit `e5ad822` | Inicialização de uma estrutura experimental em **Unity URP**. |
+| **2026** | Commit `986c919` | Atualização do protótipo inicial para **Unity 6.5 (`6000.5.7f1`)**. |
 
-### O Grande Pivô Estratégico — Transição para Flutter Multiplataforma + Web + Cloud (29/11/2026)
+### Etapa 2 — Pivô Estratégico Multiplataforma e Lançamento Fundacional `v0.1.0+1` (29/11/2026)
 
-Ao revisar a estratégia de produto e alcance do jogo, foi tomada uma decisão arquitetural decisiva (**ADR-001**):
-- Em vez de restringir o acesso a instalações pesadas de desktop, o **Project ExoFront** precisava rodar **ao mesmo tempo no celular (Android e iOS) e instantaneamente no navegador Web**, com distribuição ágil, auto-atualização simples para os jogadores e infraestrutura em nuvem segura.
+Para permitir que qualquer jogador acesse o jogo **instantaneamente pelo navegador Web (Vercel)** e também instale nativamente no **Android e iOS** com auto-atualização segura:
+1. **Preservação Histórica:** O protótipo Unity foi preservado intacto na branch [`archive/unity-urp-prototype`](https://github.com/WagnerxOliveira/Project-ExoFront/tree/archive/unity-urp-prototype) (tag `v0.0.1-unity-archive`).
+2. **Fundação `v0.1.0+1` (`0ce65c2` .. `a48f335`):** Criação do motor `packages/exofront_core` (`Fix32` Q16.16 + `FlowFieldGrid`), cliente Flutter + Flame, logo oficial **Exo-Vanguard Crest**, banco **Supabase Zero-Trust** em São Paulo (`sa-east-1`), deploy WebAssembly na **Vercel** e publicação da primeira Release mobile com botão discreto de atualização verificada por `SHA-256`.
 
-Para executar essa transição com rigor cirúrgico e sem apagar o passado:
-1. **Preservação Histórica Integral:** Todo o protótipo em Unity 6.5 foi arquivado de forma intacta na branch [`archive/unity-urp-prototype`](https://github.com/WagnerxOliveira/Project-ExoFront/tree/archive/unity-urp-prototype) e marcado com a tag [`v0.0.1-unity-archive`](https://github.com/WagnerxOliveira/Project-ExoFront/releases/tag/v0.0.1-unity-archive).
-2. **Constituição Multidisciplinar (v2.0):** Foi estabelecida a [Constituição Técnica do Projeto](./GOVERNANCE_PROMPT.md), unificando engenharia de games, arquitetura limpa, UX multiplataforma, segurança cibernética *Red Team* no Supabase, entrega contínua no Vercel e documentação viva.
+### Etapa 3 — Estruturação Completa do Jogo Do Começo ao Fim: Lançamento `v1.0.0+2` (29/11/2026)
 
-### Fundação Multiplataforma e Lançamento da Versão `v0.1.0+1` (29/11/2026)
-
-Na sequência imediata do pivô, toda a fundação produtiva foi construída do zero:
-1. **Motor Determinístico em Dart Puro (`packages/exofront_core`):**
-   - Implementação da aritmética de ponto fixo **`Fix32` (Q16.16)** e vetores **`FixVec2`**, eliminando diferenças de arredondamento entre celulares ARM64 e navegadores WebAssembly/JS.
-   - Implementação do gerador pseudoaleatório determinístico **`DeterministicRng`**.
-   - Implementação do algoritmo de **`FlowFieldGrid`** (campo de integração de Dijkstra + vetores direcionais de 8 direções sem corte de quinas em obstáculos).
-   - Implementação do mundo **`SimulationWorld`** em formato *Struct-of-Arrays* (arrays contíguos `Int32List`/`Uint8List`) rodando a **20 ticks fixos por segundo**, com economia dual (*Exocristal* e *Íon-Plasma*), produção em quartéis/sedes, combate com escudos regenerativos, IA tática inimiga (*Coletivo Synapse*) e hash criptográfico determinístico FNV-1a (`computeStateHash`) a cada tick.
-2. **Catálogo Data-Driven JSON (`assets/data/game_objects.json`):**
-   - Modelagem técnica dos **19 objetos iniciais** do jogo (estruturas, coletores, infantaria, veículos blindados, comandantes/heróis, veios de recursos, obstáculos basálticos e projéteis) com validação automática de integridade (`checksumHex: 8cadb5a5`).
-3. **Cliente Visual Flutter + Flame (`lib/`):**
-   - Renderizador tático de alta taxa de quadros desacoplado da simulação, controles híbridos nativos (**Mouse/Teclado no navegador** + **Toque/Pinça/Barra Tática no Android e iOS**), Códice Técnico interativo dentro do jogo e integração com conta de comandante.
-4. **Identidade Visual Oficial ("Exo-Vanguard Crest"):**
-   - Criação vetorial e renderização em `1024x1024` do emblema oficial do jogo, aplicado nativamente na grade de aplicativos de **Android** (incluindo ícone adaptativo e monocromático Android 13+), **iOS** (padrão opaco + variantes Dark/Tinted iOS 18+) e **Web/PWA**.
-5. **Infraestrutura Supabase Zero-Trust (`sa-east-1`):**
-   - Provisionamento do banco PostgreSQL 17 no projeto `project-exofront`, com **100% das tabelas blindadas por `ENABLE` e `FORCE ROW LEVEL SECURITY`**, permissões mínimas por coluna, view `leaderboard_view` com `security_invoker = true`, canais Realtime privados e deploy da Edge Function anti-cheat `submit-match-result` (auditada com **zero alertas de segurança**).
-6. **Distribuição Web (Vercel) + Releases Mobile + Botão Discreto de Atualização:**
-   - Publicação da edição Web compilada com **WebAssembly (`--wasm`)** no Vercel e publicação da primeira Release mobile (`v0.1.0`) no **GitHub Releases** com APK assinado por Keystore persistente, verificação `SHA-256` e botão discreto de auto-atualização integrado ao Menu Principal.
+Com a infraestrutura validada em produção, todas as fases planejadas do jogo (Fases 1, 2 e 3) foram arquitetadas e implementadas de ponta a ponta:
+1. **Expansão do Catálogo Oficial (`v2.0.0` — 30 Entidades, Checksum `ade2609a`):**
+   - Inclusão de árvore tecnológica Tier 2 (*Hangar Aeroespacial Atlas* e *Pináculo de Mutação Aérea*), aviação que sobrevoa obstáculos e lava (*Interceptador Valkyrie MK-V* e *Manta Espectral*), artilharia de cerco com dano em área (*Colossus* e *Devastador Abissal*), estruturas completas do Synapse (*Pilar de Convergência* e *Torre Bio-Espinho*) e *Fendas Magmáticas*.
+2. **Loop Estratégico RTS Completo em `exofront_core`:**
+   - **Névoa de Guerra (*Fog of War*)** determinística em 3 estados por facção;
+   - **Construção Livre de Estruturas no Mapa** com validação espacial `3x3`, progresso físico e aceleração 2x por operário;
+   - **Fila de Produção Multi-Slot (até 5 unidades)** com cancelamento/reembolso e **Ponto de Encontro (*Rally Point*)**;
+   - **Habilidades Ativas dos Comandantes** (*Sobrecarga Égide* de Kael Voss e *Tempestade Sináptica* de Nyx-09);
+   - **IA Tática Assimétrica** em 3 níveis de dificuldade (*Recruta*, *Veterano* e *Comandante Arconte*) capaz de jogar com qualquer uma das facções.
+3. **Campanha Canônica (3 Atos), Escaramuça Customizável, Áudio Procedural, Minimapa & Replays:**
+   - Campanha completa cobrindo os 3 teatros de Kepler-442c (*Setor Cinza*, *Fissura Nove* e *Cratera Helion Prime*) jogando tanto com a Vanguarda Helion quanto com o Coletivo Synapse;
+   - Sintetizador procedural de áudio PCM 16-bit em memória + feedback tátil mobile;
+   - Minimapa tático interativo e Grupos de Controle (`G1..G4` / `Ctrl+1..4`);
+   - Gravador e reprodutor de **Replays Determinísticos (`1x / 2x / 4x`)**.
+4. **Multiplayer Online 1v1 Lockstep & Cloud Upgrade:**
+   - Nova Edge Function autoritativa `matchmaking-lobby` para criação e entrada segura em salas 1v1 por código, sincronizando comandos e verificando `stateHashHex` sobre canais privados do Supabase Realtime (`match:<uuid>`).
 
 ---
 
@@ -58,15 +55,9 @@ Na sequência imediata do pivô, toda a fundação produtiva foi construída do 
 
 | ID | Decisão | Motivo Simples e Objetivo | Status |
 | :--- | :--- | :--- | :--- |
-| **ADR-001** | Migrar de Unity 6.5 para **Flutter + Flame + WebAssembly** | Permitir acesso instantâneo pelo navegador (Vercel) e aplicativo leve para Android e iOS a partir de um único código-fonte. | Aceita e Implementada |
-| **ADR-002** | Isolar a simulação em `packages/exofront_core` usando **`Fix32` (Q16.16)** | Garantir que uma partida rode de forma idêntica (bit a bit) no celular e no navegador, viabilizando *Lockstep* e validação anti-cheat. | Aceita e Implementada |
-| **ADR-003** | Adotar **Supabase PostgreSQL** único com blindagem *Zero-Trust* | Centralizar autenticação, banco relacional, Realtime e Edge Functions em São Paulo (`sa-east-1`) com RLS forçado em 100% das tabelas. | Aceita e Implementada |
-| **ADR-004** | Descoberta híbrida de atualização (`Supabase app_releases` + fallback GitHub) + verificação `SHA-256` | Evitar o limite de 60 requisições/hora por IP da API pública do GitHub e impedir instalação de APKs corrompidos ou adulterados. | Aceita e Implementada |
-
----
-
-## 4. Próximos Capítulos Planejados (Roadmap Vivo)
-
-- **Fase 1 (Expansão Tática):** Névoa de Guerra (*Fog of War*), construção livre de novas estruturas no mapa por sondas/operários, grupos de controle numerados e efeitos sonoros táticos.
-- **Fase 2 (Árvore Tecnológica & Novos Mapas):** Novas unidades aéreas, habilidades ativas dos comandantes Kael Voss e Nyx-09, novos biomas de Kepler-442c e replays gravados em JSON compacto.
-- **Fase 3 (Multiplayer Online em Tempo Real):** Salas PvP 1v1 sincronizadas via canais privados do Supabase Realtime (*Deterministic Lockstep*) e temporadas competitivas de ranking ELO.
+| **ADR-001** | Migrar de Unity 6.5 para **Flutter + Flame + WebAssembly** | Permitir jogo instantâneo no navegador (Vercel) e app leve Android/iOS com código único. | Implementada |
+| **ADR-002** | Isolar a simulação em `packages/exofront_core` usando **`Fix32` (Q16.16)** | Garantir determinismo bit a bit entre ARM64 e WebAssembly para replays e Lockstep. | Implementada |
+| **ADR-003** | Adotar **Supabase PostgreSQL 17** com blindagem *Zero-Trust* | Centralizar Auth, RLS forçado, Realtime privado e Edge Functions em `sa-east-1`. | Implementada |
+| **ADR-004** | Auto-atualização discreta via `app_releases` + verificação `SHA-256` | Evitar rate-limit da API pública do GitHub e impedir instalação de pacotes adulterados. | Implementada |
+| **ADR-005** | Síntese de Áudio PCM 16-bit em Memória + Renderização Vetorial Direcional | Eliminar megabytes de arquivos de áudio externos e garantir carregamento instantâneo na Web e no celular. | Implementada |
+| **ADR-006** | Provisionamento de Salas 1v1 via Edge Function `matchmaking-lobby` | Manter `INSERT` direto bloqueado nas tabelas `matches` e `match_players`, preservando 100% do modelo Zero-Trust. | Implementada |

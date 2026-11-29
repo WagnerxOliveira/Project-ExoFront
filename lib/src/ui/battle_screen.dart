@@ -7,16 +7,45 @@ import 'package:flutter/services.dart';
 import '../config/app_config.dart';
 import '../game/exofront_flame_game.dart';
 import '../services/commander_service.dart';
+import '../services/lockstep_room_service.dart';
+import '../services/progression_and_replay_service.dart';
 import 'codex_dialog.dart';
+import 'widgets/tactical_minimap.dart';
+
+class BattleLaunchConfig {
+  final String mode;
+  final String mapId;
+  final FactionId playerFaction;
+  final AiDifficulty difficulty;
+  final int rngSeed;
+  final CampaignActSpec? campaignAct;
+  final MatchReplay? replay;
+  final LockstepRoomService? lockstepService;
+  final LockstepLobbyTicket? lockstepTicket;
+
+  const BattleLaunchConfig({
+    this.mode = 'skirmish_ai',
+    this.mapId = 'sector_cinza_01',
+    this.playerFaction = FactionId.vanguard,
+    this.difficulty = AiDifficulty.veteran,
+    this.rngSeed = 44201,
+    this.campaignAct,
+    this.replay,
+    this.lockstepService,
+    this.lockstepTicket,
+  });
+}
 
 class BattleScreen extends StatefulWidget {
   final GameCatalog catalog;
   final CommanderService commanderService;
+  final BattleLaunchConfig config;
 
   const BattleScreen({
     super.key,
     required this.catalog,
     required this.commanderService,
+    this.config = const BattleLaunchConfig(),
   });
 
   @override
@@ -25,62 +54,173 @@ class BattleScreen extends StatefulWidget {
 
 class _BattleScreenState extends State<BattleScreen> {
   late ExoFrontFlameGame _game;
+  late BattleLaunchConfig _activeConfig;
   final FocusNode _focusNode = FocusNode();
+  final ProgressionAndReplayService _progressionService =
+      ProgressionAndReplayService();
 
   TacticalTouchMode _touchMode = TacticalTouchMode.select;
+  bool _showBuildMenu = false;
+  bool _showCampaignBriefing = false;
   bool _secondaryDown = false;
   int _activePointers = 0;
   double _lastScale = 1.0;
   bool _submittedResult = false;
+  int _lastHashBroadcastTick = -1;
+  MatchReplay? _lastSavedReplay;
 
   @override
   void initState() {
     super.initState();
+    _activeConfig = widget.config;
+    _showCampaignBriefing = _activeConfig.campaignAct != null;
+    _initGameInstance();
+  }
+
+  void _initGameInstance() {
+    final cfg = _activeConfig;
+    final isLockstep = cfg.lockstepService != null && cfg.lockstepTicket != null;
+    final localTeam = isLockstep
+        ? cfg.lockstepTicket!.assignedTeam
+        : (cfg.playerFaction == FactionId.synapse
+            ? SimulationWorld.teamSynapse
+            : SimulationWorld.teamVanguard);
+
     _game = ExoFrontFlameGame(
       catalog: widget.catalog,
-      rngSeed: 44201,
+      mapId: isLockstep ? cfg.lockstepTicket!.mapId : cfg.mapId,
+      localTeam: localTeam,
+      rngSeed: isLockstep ? cfg.lockstepTicket!.rngSeed : cfg.rngSeed,
+      aiDifficulty: cfg.difficulty,
+      enableEnemyAi: !isLockstep && cfg.replay == null,
+      replay: cfg.replay,
+      commandDelayTicks: isLockstep ? 3 : 1,
+      onLocalCommandDispatched: isLockstep
+          ? (cmd) => cfg.lockstepService!.broadcastCommand(cmd)
+          : null,
     );
+
+    if (_showCampaignBriefing) {
+      _game.isPaused = true;
+    }
+
+    if (isLockstep) {
+      cfg.lockstepService!.connectPrivateChannel(
+        matchId: cfg.lockstepTicket!.matchId,
+        onPeerCommand: (cmd) => _game.receiveRemoteLockstepCommand(cmd),
+      );
+    }
+
     _game.hudNotifier.addListener(_onHudTick);
   }
 
   void _onHudTick() {
-    final status = _game.hudNotifier.value.matchStatus;
-    if (status != MatchStatus.ongoing && !_submittedResult) {
+    final hud = _game.hudNotifier.value;
+
+    // Periodic state-hash cross-check in Lockstep multiplayer
+    if (_activeConfig.lockstepService != null &&
+        hud.tick > 0 &&
+        hud.tick % 20 == 0 &&
+        hud.tick != _lastHashBroadcastTick) {
+      _lastHashBroadcastTick = hud.tick;
+      _activeConfig.lockstepService!
+          .verifyOrBroadcastStateHash(hud.tick, hud.stateHashHex);
+    }
+
+    if (hud.matchStatus != MatchStatus.ongoing && !_submittedResult) {
       _submittedResult = true;
-      widget.commanderService.submitMatchResult(
-        faction: 'vanguard',
-        won: status == MatchStatus.team0Victory,
-        rngSeed: _game.rngSeed,
-        catalogChecksum: widget.catalog.checksumHex,
-        finalTick: _game.simWorld.currentTick,
-        finalStateHash: _game.simWorld.stateHashHex,
-        unitsTrained:
-            _game.simWorld.teamUnitsTrained[SimulationWorld.teamVanguard],
-        enemiesEliminated:
-            _game.simWorld.teamEnemiesEliminated[SimulationWorld.teamVanguard],
-      );
+      if (!_game.isReplayMode) {
+        final won = hud.didLocalTeamWin;
+        final factionStr = _game.localTeam == SimulationWorld.teamSynapse
+            ? 'synapse'
+            : 'vanguard';
+        final mapSpec = TheaterMaps.byId(_game.mapId);
+        final replay = _game.exportReplay(
+          title: _activeConfig.campaignAct != null
+              ? _activeConfig.campaignAct!.title
+              : 'Escaramuca: ${mapSpec.name}',
+          mode: _activeConfig.mode,
+        );
+        _lastSavedReplay = replay;
+        _progressionService.saveReplay(replay);
+
+        if (won && _activeConfig.campaignAct != null) {
+          _progressionService
+              .markCampaignActCompleted(_activeConfig.campaignAct!.id);
+        }
+
+        widget.commanderService.submitMatchResult(
+          mode: _activeConfig.mode,
+          mapId: _game.mapId,
+          faction: factionStr,
+          won: won,
+          rngSeed: _game.rngSeed,
+          catalogChecksum: widget.catalog.checksumHex,
+          finalTick: _game.simWorld.currentTick,
+          finalStateHash: _game.simWorld.stateHashHex,
+          unitsTrained: _game.simWorld.teamUnitsTrained[_game.localTeam],
+          enemiesEliminated:
+              _game.simWorld.teamEnemiesEliminated[_game.localTeam],
+        );
+      }
     }
   }
 
   @override
   void dispose() {
     _game.hudNotifier.removeListener(_onHudTick);
+    _activeConfig.lockstepService?.disconnect();
     _focusNode.dispose();
     super.dispose();
   }
 
+  List<String> get _factionFastTrainUnits {
+    if (_game.localTeam == SimulationWorld.teamSynapse) {
+      return const <String>[
+        'unt_drone_worker',
+        'unt_blade_stalker',
+        'unt_pulse_weaver',
+        'unt_specter_ray_air',
+        'unt_abyssal_ravager',
+        'hero_matriarch_nyx',
+      ];
+    }
+    return const <String>[
+      'unt_harvester_mule',
+      'unt_exo_trooper',
+      'unt_sabre_tank',
+      'unt_valkyrie_air',
+      'unt_colossus_artillery',
+      'hero_commander_kael',
+    ];
+  }
+
+  List<String> get _factionBuildStructures {
+    if (_game.localTeam == SimulationWorld.teamSynapse) {
+      return const <String>[
+        'str_conduit_synapse',
+        'str_spawner_synapse',
+        'str_spine_turret_synapse',
+        'str_spire_synapse',
+        'cmd_nexus_synapse',
+      ];
+    }
+    return const <String>[
+      'str_refinery_vanguard',
+      'str_barracks_vanguard',
+      'str_turret_aegis',
+      'str_hangar_vanguard',
+      'cmd_bastion_vanguard',
+    ];
+  }
+
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     final pressed = HardwareKeyboard.instance.logicalKeysPressed;
+    final ctrlHeld = pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight);
+
     var dx = 0.0;
     var dy = 0.0;
-    if (pressed.contains(LogicalKeyboardKey.keyA) &&
-        event is KeyDownEvent &&
-        !pressed.contains(LogicalKeyboardKey.controlLeft)) {
-      setState(() => _touchMode = TacticalTouchMode.attackMove);
-    }
-    if (pressed.contains(LogicalKeyboardKey.keyS) && event is KeyDownEvent) {
-      _game.issueStopSelected();
-    }
     if (pressed.contains(LogicalKeyboardKey.arrowLeft)) dx -= 1;
     if (pressed.contains(LogicalKeyboardKey.arrowRight)) dx += 1;
     if (pressed.contains(LogicalKeyboardKey.arrowUp)) dy -= 1;
@@ -88,31 +228,81 @@ class _BattleScreenState extends State<BattleScreen> {
     _game.keyboardPanDir = Offset(dx, dy);
 
     if (event is KeyDownEvent) {
-      if (event.logicalKey == LogicalKeyboardKey.digit1) {
-        _game.queueUnitProduction('unt_harvester_mule');
-      } else if (event.logicalKey == LogicalKeyboardKey.digit2) {
-        _game.queueUnitProduction('unt_exo_trooper');
-      } else if (event.logicalKey == LogicalKeyboardKey.digit3) {
-        _game.queueUnitProduction('unt_sabre_tank');
+      if (event.logicalKey == LogicalKeyboardKey.escape) {
+        setState(() {
+          _game.cancelBuildingPlacement();
+          _showBuildMenu = false;
+          _touchMode = TacticalTouchMode.select;
+        });
+      } else if (event.logicalKey == LogicalKeyboardKey.keyA && !ctrlHeld) {
+        setState(() => _touchMode = TacticalTouchMode.attackMove);
+      } else if (event.logicalKey == LogicalKeyboardKey.keyS) {
+        _game.issueStopSelected();
+      } else if (event.logicalKey == LogicalKeyboardKey.keyB) {
+        setState(() => _showBuildMenu = !_showBuildMenu);
+      } else if (event.logicalKey == LogicalKeyboardKey.keyQ) {
+        _game.triggerCommanderAbility();
+      } else if (event.logicalKey == LogicalKeyboardKey.keyW) {
+        _game.selectIdleOrAnyWorker();
+      } else if (event.logicalKey == LogicalKeyboardKey.keyM) {
+        setState(() => _game.audio.muted = !_game.audio.muted);
+      } else if (event.logicalKey == LogicalKeyboardKey.keyP &&
+          _activeConfig.lockstepService == null) {
+        setState(() => _game.isPaused = !_game.isPaused);
+      } else {
+        final groupNum = switch (event.logicalKey) {
+          LogicalKeyboardKey.digit1 => 1,
+          LogicalKeyboardKey.digit2 => 2,
+          LogicalKeyboardKey.digit3 => 3,
+          LogicalKeyboardKey.digit4 => 4,
+          _ => 0,
+        };
+        if (groupNum > 0) {
+          if (ctrlHeld) {
+            _game.assignControlGroup(groupNum);
+          } else if ((_game.controlGroups[groupNum]?.isNotEmpty ?? false)) {
+            _game.selectControlGroup(groupNum);
+          } else {
+            final units = _factionFastTrainUnits;
+            if (groupNum - 1 < units.length) {
+              _game.queueUnitProduction(units[groupNum - 1]);
+            }
+          }
+        }
       }
     }
     return KeyEventResult.handled;
   }
 
-  void _restartMatch() {
+  void _relaunchWithConfig(BattleLaunchConfig nextConfig) {
     setState(() {
       _game.hudNotifier.removeListener(_onHudTick);
       _submittedResult = false;
-      _game = ExoFrontFlameGame(
-        catalog: widget.catalog,
-        rngSeed: DateTime.now().millisecondsSinceEpoch & 0x7FFFFFFF,
-      );
-      _game.hudNotifier.addListener(_onHudTick);
+      _lastSavedReplay = null;
+      _activeConfig = nextConfig;
+      _showCampaignBriefing = nextConfig.campaignAct != null;
+      _showBuildMenu = false;
+      _touchMode = TacticalTouchMode.select;
+      _initGameInstance();
     });
+  }
+
+  CampaignActSpec? get _nextCampaignAct {
+    final cur = _activeConfig.campaignAct;
+    if (cur == null) return null;
+    final idx = CampaignActs.all.indexWhere((a) => a.id == cur.id);
+    if (idx >= 0 && idx + 1 < CampaignActs.all.length) {
+      return CampaignActs.all[idx + 1];
+    }
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
+    final screenW = MediaQuery.sizeOf(context).width;
+    final isCompact = screenW < 680;
+    final mapSpec = TheaterMaps.byId(_game.mapId);
+
     return Scaffold(
       backgroundColor: AppConfig.bgVoid,
       body: Focus(
@@ -123,87 +313,116 @@ class _BattleScreenState extends State<BattleScreen> {
           children: [
             // 1. Interactive Dual-Input RTS Viewport (Mouse/Keyboard + Mobile Touch/Pinch)
             Positioned.fill(
-              child: Listener(
-                onPointerDown: (event) {
-                  _activePointers++;
-                  _secondaryDown =
-                      (event.buttons & kSecondaryMouseButton) != 0;
-                  if (_secondaryDown) {
-                    _game.issueSmartContextOrderAtScreen(
-                      event.localPosition,
-                      forceAttackMove: false,
-                    );
+              child: MouseRegion(
+                onHover: (hover) {
+                  if (_game.pendingBuildSpecId != null) {
+                    _game.buildHoverWorldCell =
+                        _game.screenToWorldCell(hover.localPosition);
                   }
                 },
-                onPointerUp: (_) {
-                  _activePointers = (_activePointers - 1).clamp(0, 10);
-                  _secondaryDown = false;
-                },
-                onPointerCancel: (_) {
-                  _activePointers = 0;
-                  _secondaryDown = false;
-                },
-                onPointerSignal: (signal) {
-                  if (signal is PointerScrollEvent) {
-                    final factor = signal.scrollDelta.dy < 0 ? 1.12 : 0.89;
-                    _game.zoomAtScreenPoint(factor, signal.localPosition);
-                  }
-                },
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTapUp: (details) {
-                    if (_secondaryDown) return;
-                    _game.handleTapSelectionOrCommand(
-                      details.localPosition,
-                      mode: _touchMode,
-                    );
-                    if (_touchMode == TacticalTouchMode.attackMove) {
-                      setState(() => _touchMode = TacticalTouchMode.select);
-                    }
-                  },
-                  onScaleStart: (details) {
-                    _lastScale = 1.0;
-                    if (details.pointerCount == 1 &&
-                        !_secondaryDown &&
-                        _touchMode == TacticalTouchMode.select) {
-                      _game.dragSelectStartScreen = details.localFocalPoint;
-                      _game.dragSelectCurrentScreen = details.localFocalPoint;
-                    }
-                  },
-                  onScaleUpdate: (details) {
-                    if (details.pointerCount >= 2 || _activePointers >= 2) {
-                      _game.dragSelectStartScreen = null;
-                      _game.dragSelectCurrentScreen = null;
-                      _game.panCameraByScreenDelta(details.focalPointDelta);
-                      if ((details.scale - _lastScale).abs() > 0.01) {
-                        final ratio = details.scale / _lastScale;
-                        _lastScale = details.scale;
-                        _game.zoomAtScreenPoint(
-                          ratio,
-                          details.localFocalPoint,
+                child: Listener(
+                  onPointerDown: (event) {
+                    _activePointers++;
+                    _secondaryDown =
+                        (event.buttons & kSecondaryMouseButton) != 0;
+                    if (_secondaryDown) {
+                      if (_game.pendingBuildSpecId != null) {
+                        setState(() => _game.cancelBuildingPlacement());
+                      } else {
+                        _game.issueSmartContextOrderAtScreen(
+                          event.localPosition,
+                          forceAttackMove: false,
                         );
                       }
-                    } else if (_game.dragSelectStartScreen != null) {
-                      _game.dragSelectCurrentScreen = details.localFocalPoint;
                     }
                   },
-                  onScaleEnd: (_) {
-                    if (_game.dragSelectStartScreen != null &&
-                        _game.dragSelectCurrentScreen != null) {
-                      _game.completeBoxSelection(
-                        _game.dragSelectStartScreen!,
-                        _game.dragSelectCurrentScreen!,
+                  onPointerUp: (_) {
+                    _activePointers = (_activePointers - 1).clamp(0, 10);
+                    _secondaryDown = false;
+                  },
+                  onPointerCancel: (_) {
+                    _activePointers = 0;
+                    _secondaryDown = false;
+                  },
+                  onPointerSignal: (signal) {
+                    if (signal is PointerScrollEvent) {
+                      final factor = signal.scrollDelta.dy < 0 ? 1.12 : 0.89;
+                      _game.zoomAtScreenPoint(factor, signal.localPosition);
+                    }
+                  },
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (details) {
+                      if (_secondaryDown) return;
+                      if (_game.pendingBuildSpecId != null) {
+                        _game.buildHoverWorldCell =
+                            _game.screenToWorldCell(details.localPosition);
+                        final placed = _game
+                            .tryConfirmBuildingAtScreen(details.localPosition);
+                        if (placed) {
+                          setState(() {
+                            _showBuildMenu = false;
+                            _touchMode = TacticalTouchMode.select;
+                          });
+                        }
+                        return;
+                      }
+                      _game.handleTapSelectionOrCommand(
+                        details.localPosition,
+                        mode: _touchMode,
                       );
-                    }
-                    _game.dragSelectStartScreen = null;
-                    _game.dragSelectCurrentScreen = null;
-                  },
-                  child: GameWidget(game: _game),
+                      if (_touchMode == TacticalTouchMode.attackMove) {
+                        setState(() => _touchMode = TacticalTouchMode.select);
+                      }
+                    },
+                    onScaleStart: (details) {
+                      _lastScale = 1.0;
+                      if (details.pointerCount == 1 &&
+                          !_secondaryDown &&
+                          _game.pendingBuildSpecId == null &&
+                          _touchMode == TacticalTouchMode.select) {
+                        _game.dragSelectStartScreen = details.localFocalPoint;
+                        _game.dragSelectCurrentScreen = details.localFocalPoint;
+                      }
+                    },
+                    onScaleUpdate: (details) {
+                      if (details.pointerCount >= 2 || _activePointers >= 2) {
+                        _game.dragSelectStartScreen = null;
+                        _game.dragSelectCurrentScreen = null;
+                        _game.panCameraByScreenDelta(details.focalPointDelta);
+                        if ((details.scale - _lastScale).abs() > 0.01) {
+                          final ratio = details.scale / _lastScale;
+                          _lastScale = details.scale;
+                          _game.zoomAtScreenPoint(
+                            ratio,
+                            details.localFocalPoint,
+                          );
+                        }
+                      } else if (_game.pendingBuildSpecId != null) {
+                        _game.buildHoverWorldCell =
+                            _game.screenToWorldCell(details.localFocalPoint);
+                      } else if (_game.dragSelectStartScreen != null) {
+                        _game.dragSelectCurrentScreen = details.localFocalPoint;
+                      }
+                    },
+                    onScaleEnd: (_) {
+                      if (_game.dragSelectStartScreen != null &&
+                          _game.dragSelectCurrentScreen != null) {
+                        _game.completeBoxSelection(
+                          _game.dragSelectStartScreen!,
+                          _game.dragSelectCurrentScreen!,
+                        );
+                      }
+                      _game.dragSelectStartScreen = null;
+                      _game.dragSelectCurrentScreen = null;
+                    },
+                    child: GameWidget(game: _game),
+                  ),
                 ),
               ),
             ),
 
-            // 2. Top Tactical Resource & Determinism Bar
+            // 2. Top Tactical Resource, Determinism & Controls Bar
             SafeArea(
               child: Align(
                 alignment: Alignment.topCenter,
@@ -213,202 +432,645 @@ class _BattleScreenState extends State<BattleScreen> {
                   child: ValueListenableBuilder<HudTelemetry>(
                     valueListenable: _game.hudNotifier,
                     builder: (context, hud, _) {
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppConfig.bgPanel.withValues(alpha: 0.9),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color:
-                                AppConfig.cyanTactical.withValues(alpha: 0.35),
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppConfig.bgPanel.withValues(alpha: 0.92),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: AppConfig.cyanTactical
+                                    .withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Wrap(
+                              spacing: 12,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                InkWell(
+                                  onTap: () => Navigator.of(context).pop(),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.arrow_back_ios_new,
+                                        size: 14,
+                                        color: AppConfig.cyanTactical,
+                                      ),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        'Menu',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppConfig.cyanTactical,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (!hud.isReplay) ...[
+                                  _ResourceBadge(
+                                    icon: Icons.diamond_rounded,
+                                    color: const Color(0xFF38BDF8),
+                                    label: 'Exocristal',
+                                    value: '${hud.minerals}',
+                                  ),
+                                  _ResourceBadge(
+                                    icon: Icons.bolt_rounded,
+                                    color: AppConfig.emeraldOk,
+                                    label: 'Plasma',
+                                    value: '${hud.plasma}',
+                                  ),
+                                  _ResourceBadge(
+                                    icon: Icons.groups_rounded,
+                                    color: AppConfig.amberCore,
+                                    label: 'Suprimento',
+                                    value: '${hud.supplyUsed}/${hud.supplyCap}',
+                                  ),
+                                ] else ...[
+                                  const Text(
+                                    'MODO REPLAY DETERMINISTICO',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppConfig.amberCore,
+                                    ),
+                                  ),
+                                  for (final spd in const [1.0, 2.0, 4.0])
+                                    InkWell(
+                                      onTap: () => setState(
+                                        () => _game.playbackSpeed = spd,
+                                      ),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: _game.playbackSpeed == spd
+                                              ? AppConfig.cyanTactical
+                                                  .withValues(alpha: 0.25)
+                                              : Colors.transparent,
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                          border: Border.all(
+                                            color: AppConfig.cyanTactical
+                                                .withValues(alpha: 0.4),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '${spd.toInt()}x',
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                                Text(
+                                  '${mapSpec.name} • Tick ${hud.tick} • #${hud.stateHashHex}',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontFamily: 'monospace',
+                                    color: AppConfig.textMuted,
+                                  ),
+                                ),
+                                InkWell(
+                                  onTap: () => setState(() =>
+                                      _game.audio.muted = !_game.audio.muted),
+                                  child: Icon(
+                                    _game.audio.muted
+                                        ? Icons.volume_off_rounded
+                                        : Icons.volume_up_rounded,
+                                    size: 18,
+                                    color: _game.audio.muted
+                                        ? AppConfig.textMuted
+                                        : AppConfig.cyanTactical,
+                                  ),
+                                ),
+                                if (_activeConfig.lockstepService == null)
+                                  InkWell(
+                                    onTap: () => setState(
+                                      () => _game.isPaused = !_game.isPaused,
+                                    ),
+                                    child: Icon(
+                                      _game.isPaused
+                                          ? Icons.play_arrow_rounded
+                                          : Icons.pause_rounded,
+                                      size: 19,
+                                      color: _game.isPaused
+                                          ? AppConfig.amberCore
+                                          : AppConfig.textMuted,
+                                    ),
+                                  ),
+                                InkWell(
+                                  onTap: () => showDialog<void>(
+                                    context: context,
+                                    builder: (_) =>
+                                        CodexDialog(catalog: widget.catalog),
+                                  ),
+                                  child: const Icon(
+                                    Icons.info_outline_rounded,
+                                    size: 18,
+                                    color: AppConfig.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        child: Wrap(
-                          spacing: 14,
-                          runSpacing: 6,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            InkWell(
-                              onTap: () => Navigator.of(context).pop(),
-                              child: const Row(
+                          if (hud.pendingBuildSpecId != null)
+                            Container(
+                              margin: const EdgeInsets.only(top: 6),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppConfig.emeraldOk
+                                    .withValues(alpha: 0.20),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: AppConfig.emeraldOk),
+                              ),
+                              child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.arrow_back_ios_new,
-                                      size: 15, color: AppConfig.cyanTactical),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    'Menu',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppConfig.cyanTactical,
+                                  const Icon(
+                                    Icons.grid_on_rounded,
+                                    size: 15,
+                                    color: AppConfig.emeraldOk,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      'Posicionando ${widget.catalog.byId(hud.pendingBuildSpecId!).name}: toque/clique em area livre',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  InkWell(
+                                    onTap: () => setState(
+                                      _game.cancelBuildingPlacement,
+                                    ),
+                                    child: const Text(
+                                      'Cancelar',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppConfig.synapseCrimson,
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            _ResourceBadge(
-                              icon: Icons.diamond_rounded,
-                              color: const Color(0xFF38BDF8),
-                              label: 'Exocristal',
-                              value: '${hud.minerals}',
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+
+            // 3. Left Tactical Minimap + Squad Control Groups (1..4)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    left: 10,
+                    top: isCompact ? 68 : 56,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TacticalMinimap(
+                        game: _game,
+                        width: isCompact ? 132 : 168,
+                        height: isCompact ? 88 : 112,
+                      ),
+                      if (!_game.isReplayMode) ...[
+                        const SizedBox(height: 6),
+                        ValueListenableBuilder<HudTelemetry>(
+                          valueListenable: _game.hudNotifier,
+                          builder: (context, hud, _) {
+                            return Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (final g in const [1, 2, 3, 4])
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 4),
+                                    child: GestureDetector(
+                                      onTap: () {
+                                        if ((hud.controlGroupCounts[g] ?? 0) >
+                                            0) {
+                                          _game.selectControlGroup(g);
+                                        } else {
+                                          _game.assignControlGroup(g);
+                                        }
+                                      },
+                                      onLongPress: () =>
+                                          _game.assignControlGroup(g),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppConfig.bgPanel
+                                              .withValues(alpha: 0.88),
+                                          borderRadius:
+                                              BorderRadius.circular(7),
+                                          border: Border.all(
+                                            color: (hud.controlGroupCounts[g] ??
+                                                        0) >
+                                                    0
+                                                ? AppConfig.cyanTactical
+                                                : Colors.white12,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          'G$g:${hud.controlGroupCounts[g] ?? 0}',
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppConfig.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            // 4. Bottom Ergonomic Dual-Control Command & Construction Bar
+            if (!_game.isReplayMode)
+              SafeArea(
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                    child: ValueListenableBuilder<HudTelemetry>(
+                      valueListenable: _game.hudNotifier,
+                      builder: (context, hud, _) {
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Optional Structure Construction Strip
+                            if (_showBuildMenu)
+                              Container(
+                                margin: const EdgeInsets.only(bottom: 6),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color:
+                                      AppConfig.bgPanel.withValues(alpha: 0.95),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: AppConfig.emeraldOk
+                                        .withValues(alpha: 0.5),
+                                  ),
+                                ),
+                                child: SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      for (final sId
+                                          in _factionBuildStructures) ...[
+                                        Builder(
+                                          builder: (_) {
+                                            final sSpec =
+                                                widget.catalog.byId(sId);
+                                            final techOk = _game.simWorld
+                                                .hasCompletedStructure(
+                                              _game.localTeam,
+                                              sSpec.requiresTechId,
+                                            );
+                                            final canAfford = hud.minerals >=
+                                                    sSpec.mineralCost &&
+                                                hud.plasma >= sSpec.plasmaCost;
+                                            final costStr = sSpec.plasmaCost > 0
+                                                ? '${sSpec.mineralCost}/${sSpec.plasmaCost}'
+                                                : '${sSpec.mineralCost}';
+                                            return Padding(
+                                              padding: const EdgeInsets.only(
+                                                right: 6,
+                                              ),
+                                              child: _ActionSmallButton(
+                                                icon: Icons.domain_add_rounded,
+                                                label: techOk
+                                                    ? '${sSpec.name} ($costStr)'
+                                                    : '🔒 ${sSpec.name}',
+                                                enabled: techOk && canAfford,
+                                                borderColor:
+                                                    AppConfig.emeraldOk,
+                                                onTap: () {
+                                                  setState(() {
+                                                    _game.startBuildingPlacement(
+                                                      sId,
+                                                    );
+                                                    _touchMode =
+                                                        TacticalTouchMode
+                                                            .buildPlace;
+                                                  });
+                                                },
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+
+                            // Main Command & Fast Unit Production Strip
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 9,
+                              ),
+                              decoration: BoxDecoration(
+                                color:
+                                    AppConfig.bgPanel.withValues(alpha: 0.94),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: AppConfig.cyanTactical
+                                      .withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _ModeButton(
+                                      icon: Icons.ads_click,
+                                      fallbackIcon: Icons.select_all_rounded,
+                                      label: 'Selecionar',
+                                      active: _touchMode ==
+                                          TacticalTouchMode.select,
+                                      onTap: () => setState(() {
+                                        _game.cancelBuildingPlacement();
+                                        _touchMode = TacticalTouchMode.select;
+                                      }),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    _ModeButton(
+                                      icon: null,
+                                      fallbackIcon: Icons.open_with_rounded,
+                                      label: 'Mover',
+                                      active:
+                                          _touchMode == TacticalTouchMode.move,
+                                      onTap: () => setState(() =>
+                                          _touchMode = TacticalTouchMode.move),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    _ModeButton(
+                                      icon: null,
+                                      fallbackIcon: Icons.gps_fixed_rounded,
+                                      label: 'Atacar (A)',
+                                      active: _touchMode ==
+                                          TacticalTouchMode.attackMove,
+                                      activeColor: AppConfig.synapseCrimson,
+                                      onTap: () => setState(() => _touchMode =
+                                          TacticalTouchMode.attackMove),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    _ModeButton(
+                                      icon: null,
+                                      fallbackIcon: Icons.construction_rounded,
+                                      label: 'Construir (B)',
+                                      active: _showBuildMenu,
+                                      activeColor: AppConfig.emeraldOk,
+                                      onTap: () => setState(
+                                        () => _showBuildMenu = !_showBuildMenu,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    _ActionSmallButton(
+                                      icon: Icons.military_tech_rounded,
+                                      label: 'Tropas',
+                                      onTap: _game.selectAllCombatUnits,
+                                    ),
+                                    if (hud.commanderEntityId != null &&
+                                        hud.commanderAbilityName != null) ...[
+                                      const SizedBox(width: 6),
+                                      _ActionSmallButton(
+                                        icon: Icons.auto_awesome_rounded,
+                                        label: hud.commanderCooldownTicks == 0
+                                            ? '⚡ ${hud.commanderAbilityName} (Q)'
+                                            : 'Recarga ${(hud.commanderCooldownTicks / 20).ceil()}s',
+                                        enabled:
+                                            hud.commanderCooldownTicks == 0,
+                                        borderColor: AppConfig.cyanTactical,
+                                        onTap: _game.triggerCommanderAbility,
+                                      ),
+                                    ],
+                                    if (hud.selectedProdQueueCount > 0) ...[
+                                      const SizedBox(width: 6),
+                                      _ActionSmallButton(
+                                        icon: Icons.cancel_outlined,
+                                        label:
+                                            'Fila (${hud.selectedProdQueueCount}) ×',
+                                        borderColor: AppConfig.synapseCrimson,
+                                        onTap: _game.cancelSelectedProduction,
+                                      ),
+                                    ],
+                                    const SizedBox(width: 10),
+                                    Container(
+                                      width: 1,
+                                      height: 28,
+                                      color: Colors.white12,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    for (final uId
+                                        in _factionFastTrainUnits) ...[
+                                      Builder(
+                                        builder: (_) {
+                                          final uSpec =
+                                              widget.catalog.byId(uId);
+                                          final techOk = _game.simWorld
+                                              .hasCompletedStructure(
+                                            _game.localTeam,
+                                            uSpec.requiresTechId,
+                                          );
+                                          final costStr = uSpec.plasmaCost > 0
+                                              ? '${uSpec.mineralCost}/${uSpec.plasmaCost}'
+                                              : '${uSpec.mineralCost}';
+                                          final shortName =
+                                              uSpec.name.split(' ').first;
+                                          return Padding(
+                                            padding: const EdgeInsets.only(
+                                              right: 6,
+                                            ),
+                                            child: _ActionSmallButton(
+                                              icon: uSpec.isFlying
+                                                  ? Icons.flight_rounded
+                                                  : (uSpec.isHarvester
+                                                      ? Icons
+                                                          .precision_manufacturing_rounded
+                                                      : Icons.shield_rounded),
+                                              label: techOk
+                                                  ? '+$shortName ($costStr)'
+                                                  : '🔒 $shortName',
+                                              enabled: techOk,
+                                              onTap: () => _game
+                                                  .queueUnitProduction(uId),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
                             ),
-                            _ResourceBadge(
-                              icon: Icons.bolt_rounded,
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+
+            // 5. Campaign Narrative Briefing Modal Overlay
+            if (_showCampaignBriefing && _activeConfig.campaignAct != null)
+              Container(
+                color: Colors.black87,
+                alignment: Alignment.center,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 500),
+                  margin: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: AppConfig.bgCard,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: AppConfig.cyanTactical,
+                      width: 1.6,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _activeConfig.campaignAct!.yearLabel,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: AppConfig.amberCore,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _activeConfig.campaignAct!.title,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                          color: AppConfig.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Transmissao Tatica — ${_activeConfig.campaignAct!.commanderSpeaker}:',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                          color: AppConfig.cyanTactical,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _activeConfig.campaignAct!.briefingText,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          height: 1.45,
+                          color: AppConfig.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppConfig.bgVoid,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.flag_rounded,
+                              size: 18,
                               color: AppConfig.emeraldOk,
-                              label: 'Plasma',
-                              value: '${hud.plasma}',
                             ),
-                            _ResourceBadge(
-                              icon: Icons.groups_rounded,
-                              color: AppConfig.amberCore,
-                              label: 'Suprimento',
-                              value: '${hud.supplyUsed}/${hud.supplyCap}',
-                            ),
-                            Text(
-                              'Tick ${hud.tick} • Hash ${hud.stateHashHex}',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontFamily: 'monospace',
-                                color: AppConfig.textMuted,
-                              ),
-                            ),
-                            InkWell(
-                              onTap: () => showDialog<void>(
-                                context: context,
-                                builder: (_) =>
-                                    CodexDialog(catalog: widget.catalog),
-                              ),
-                              child: const Icon(
-                                Icons.info_outline_rounded,
-                                size: 18,
-                                color: AppConfig.textMuted,
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _activeConfig.campaignAct!.tacticalObjective,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppConfig.emeraldOk,
+                                ),
                               ),
                             ),
                           ],
                         ),
-                      );
-                    },
+                      ),
+                      const SizedBox(height: 18),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton.icon(
+                          onPressed: () => setState(() {
+                            _showCampaignBriefing = false;
+                            _game.isPaused = false;
+                          }),
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          label: const Text('ASSUMIR COMANDO'),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ),
 
-            // 3. Bottom Ergonomic Dual-Control Command Bar (Thumb-friendly on Mobile + Hotkeys on Web)
-            SafeArea(
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                  child: ValueListenableBuilder<HudTelemetry>(
-                    valueListenable: _game.hudNotifier,
-                    builder: (context, hud, _) {
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppConfig.bgPanel.withValues(alpha: 0.92),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color:
-                                AppConfig.cyanTactical.withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _ModeButton(
-                                icon: Icons.ads_click,
-                                fallbackIcon: Icons.select_all_rounded,
-                                label: 'Selecionar',
-                                active:
-                                    _touchMode == TacticalTouchMode.select,
-                                onTap: () => setState(
-                                    () => _touchMode = TacticalTouchMode.select),
-                              ),
-                              const SizedBox(width: 6),
-                              _ModeButton(
-                                icon: null,
-                                fallbackIcon: Icons.open_with_rounded,
-                                label: 'Mover',
-                                active: _touchMode == TacticalTouchMode.move,
-                                onTap: () => setState(
-                                    () => _touchMode = TacticalTouchMode.move),
-                              ),
-                              const SizedBox(width: 6),
-                              _ModeButton(
-                                icon: null,
-                                fallbackIcon: Icons.gps_fixed_rounded,
-                                label: 'Atacar (A)',
-                                active: _touchMode ==
-                                    TacticalTouchMode.attackMove,
-                                activeColor: AppConfig.synapseCrimson,
-                                onTap: () => setState(() =>
-                                    _touchMode = TacticalTouchMode.attackMove),
-                              ),
-                              const SizedBox(width: 6),
-                              _ActionSmallButton(
-                                icon: Icons.military_tech_rounded,
-                                label: 'Tropas',
-                                onTap: _game.selectAllCombatUnits,
-                              ),
-                              const SizedBox(width: 10),
-                              Container(
-                                width: 1,
-                                height: 28,
-                                color: Colors.white12,
-                              ),
-                              const SizedBox(width: 10),
-                              _ActionSmallButton(
-                                icon: Icons.precision_manufacturing_rounded,
-                                label: '+Sonda (50)',
-                                onTap: () => _game.queueUnitProduction(
-                                    'unt_harvester_mule'),
-                              ),
-                              const SizedBox(width: 6),
-                              _ActionSmallButton(
-                                icon: Icons.shield_rounded,
-                                label: '+Fuzileiro (75)',
-                                onTap: () => _game
-                                    .queueUnitProduction('unt_exo_trooper'),
-                              ),
-                              const SizedBox(width: 6),
-                              _ActionSmallButton(
-                                icon: Icons.local_shipping_rounded,
-                                label: '+Sabre (150/50)',
-                                onTap: () => _game
-                                    .queueUnitProduction('unt_sabre_tank'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ),
-
-            // 4. Match Victory / Defeat Overlay
+            // 6. Match Victory / Defeat Overlay (with Campaign Continuation & Replay)
             ValueListenableBuilder<HudTelemetry>(
               valueListenable: _game.hudNotifier,
               builder: (context, hud, _) {
                 if (hud.matchStatus == MatchStatus.ongoing) {
                   return const SizedBox.shrink();
                 }
-                final won = hud.matchStatus == MatchStatus.team0Victory;
+                final won = hud.didLocalTeamWin;
+                final nextAct = won ? _nextCampaignAct : null;
                 return Container(
                   color: Colors.black87,
                   alignment: Alignment.center,
                   child: Container(
-                    constraints: const BoxConstraints(maxWidth: 420),
+                    constraints: const BoxConstraints(maxWidth: 460),
                     margin: const EdgeInsets.all(24),
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
@@ -436,8 +1098,8 @@ class _BattleScreenState extends State<BattleScreen> {
                         const SizedBox(height: 12),
                         Text(
                           won
-                              ? 'VITORIA DA VANGUARDA HELION!'
-                              : 'BASTIAO PERDIDO — DERROTA TATICA',
+                              ? 'VITORIA TATICA CONFIRMADA!'
+                              : 'BASE COMPROMETIDA — DERROTA TATICA',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 19,
@@ -456,13 +1118,53 @@ class _BattleScreenState extends State<BattleScreen> {
                         ),
                         const SizedBox(height: 18),
                         Wrap(
-                          spacing: 12,
+                          spacing: 10,
+                          runSpacing: 10,
+                          alignment: WrapAlignment.center,
                           children: [
-                            FilledButton.icon(
-                              onPressed: _restartMatch,
+                            if (nextAct != null)
+                              FilledButton.icon(
+                                onPressed: () => _relaunchWithConfig(
+                                  BattleLaunchConfig(
+                                    mode: 'campaign',
+                                    mapId: nextAct.mapId,
+                                    playerFaction: nextAct.playerFaction,
+                                    difficulty: nextAct.difficulty,
+                                    rngSeed: nextAct.defaultSeed,
+                                    campaignAct: nextAct,
+                                  ),
+                                ),
+                                icon: const Icon(Icons.skip_next_rounded),
+                                label: Text('Avancar: ${nextAct.title}'),
+                              ),
+                            FilledButton.tonalIcon(
+                              onPressed: () => _relaunchWithConfig(
+                                BattleLaunchConfig(
+                                  mode: _activeConfig.mode,
+                                  mapId: _activeConfig.mapId,
+                                  playerFaction: _activeConfig.playerFaction,
+                                  difficulty: _activeConfig.difficulty,
+                                  rngSeed:
+                                      DateTime.now().millisecondsSinceEpoch &
+                                          0x7FFFFFFF,
+                                  campaignAct: _activeConfig.campaignAct,
+                                ),
+                              ),
                               icon: const Icon(Icons.replay_rounded),
                               label: const Text('Nova Operacao'),
                             ),
+                            if (_lastSavedReplay != null)
+                              OutlinedButton.icon(
+                                onPressed: () => _relaunchWithConfig(
+                                  BattleLaunchConfig(
+                                    mode: 'replay',
+                                    mapId: _lastSavedReplay!.mapId,
+                                    replay: _lastSavedReplay,
+                                  ),
+                                ),
+                                icon: const Icon(Icons.movie_outlined),
+                                label: const Text('Ver Replay'),
+                              ),
                             OutlinedButton(
                               onPressed: () => Navigator.of(context).pop(),
                               child: const Text('Menu Principal'),
@@ -579,42 +1281,49 @@ class _ModeButton extends StatelessWidget {
 class _ActionSmallButton extends StatelessWidget {
   final IconData icon;
   final String label;
+  final bool enabled;
+  final Color borderColor;
   final VoidCallback onTap;
 
   const _ActionSmallButton({
     required this.icon,
     required this.label,
+    this.enabled = true,
+    this.borderColor = AppConfig.amberCore,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-          color: AppConfig.bgCard,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: AppConfig.amberCore.withValues(alpha: 0.4),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 15, color: AppConfig.amberCore),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppConfig.textPrimary,
-              ),
+    return Opacity(
+      opacity: enabled ? 1.0 : 0.48,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: enabled ? onTap : null,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: AppConfig.bgCard,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: borderColor.withValues(alpha: 0.45),
             ),
-          ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: borderColor),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppConfig.textPrimary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
