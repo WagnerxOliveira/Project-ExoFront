@@ -1,0 +1,13 @@
+android/
+ios/
+.dart_tool/
+packages/exofront_core/.dart_tool/
+symbols/
+build/app/
+build/ios/
+build/unit_test_assets/
+.git/
+*.jks
+*.keystore
+key.properties
+.env*
