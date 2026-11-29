@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <radialGradient id="bgVoid" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#13203B"/>
+      <stop offset="65%" stop-color="#091020"/>
+      <stop offset="100%" stop-color="#050811"/>
+    </radialGradient>
+    <linearGradient id="cyanGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#67F3FF"/>
+      <stop offset="50%" stop-color="#00E5FF"/>
+      <stop offset="100%" stop-color="#0077B6"/>
+    </linearGradient>
+    <linearGradient id="armorSteel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="55%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#64748B"/>
+    </linearGradient>
+    <radialGradient id="amberCore" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFF3B0"/>
+      <stop offset="45%" stop-color="#FFB800"/>
+      <stop offset="100%" stop-color="#FF5400"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Camada 1: Background Full-Bleed (1024x1024) -->
+  <rect width="1024" height="1024" fill="url(#bgVoid)"/>
+  <circle cx="512" cy="512" r="390" fill="none" stroke="#0F2942" stroke-width="6" opacity="0.55"/>
+
+  <!-- Camada 2: Foreground dentro da Safe-Zone (cx=512, cy=512, r<=310) -->
+  <polygon points="402,232 622,232 792,402 792,622 622,792 402,792 232,622 232,402"
+           fill="#0B1528" stroke="url(#cyanGlow)" stroke-width="22" stroke-linejoin="round"/>
+  <polygon points="418,266 606,266 758,418 758,606 606,758 418,758 266,606 266,418"
+           fill="none" stroke="#1E3A5F" stroke-width="8" stroke-linejoin="round"/>
+
+  <!-- Horizonte Orbital do Exoplaneta -->
+  <path d="M 316 548 A 210 210 0 0 1 708 548"
+        fill="none" stroke="url(#cyanGlow)" stroke-width="18" stroke-linecap="round"/>
+
+  <!-- Asas / Chevron de Vanguarda e Barras E de ExoFront -->
+  <path d="M 332 390 L 512 306 L 692 390 L 648 434 L 512 370 L 376 434 Z"
+        fill="url(#armorSteel)"/>
+  <path d="M 332 634 L 512 718 L 692 634 L 648 590 L 512 654 L 376 590 Z"
+        fill="url(#armorSteel)"/>
+  <polygon points="308,512 420,468 400,512 420,556" fill="url(#cyanGlow)"/>
+  <polygon points="716,512 604,468 624,512 604,556" fill="url(#cyanGlow)"/>
+
+  <!-- Nucleo Energetico Central (Exo-Core) -->
+  <polygon points="512,424 600,512 512,600 424,512"
+           fill="url(#amberCore)" stroke="#FFF8DC" stroke-width="10" stroke-linejoin="round"/>
+  <circle cx="512" cy="512" r="26" fill="#FFFFFF"/>
+</svg>

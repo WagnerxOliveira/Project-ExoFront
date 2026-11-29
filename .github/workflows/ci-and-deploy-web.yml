@@ -1,0 +1,51 @@
+name: CI & Deploy Web (Vercel)
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+jobs:
+  verify-and-build-web:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter Stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install root & core dependencies
+        run: |
+          flutter pub get
+          cd packages/exofront_core && dart pub get
+
+      - name: Static Analysis (Zero Warnings Gate)
+        run: dart analyze
+
+      - name: Deterministic RTS Core Unit Tests
+        working-directory: packages/exofront_core
+        run: dart test
+
+      - name: Flutter Widget Tests
+        run: flutter test
+
+      - name: Build Flutter Web (WebAssembly + JS Fallback)
+        run: |
+          flutter build web --wasm --release \
+            --dart-define=SUPABASE_URL=https://zqwlnfrfaiiultejsoxp.supabase.co \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_Sw9YODNnCTE9I0bZquD-6w_kJS5jdly
+
+      - name: Deploy to Vercel Production (when token configured)
+        if: github.ref == 'refs/heads/master' && env.VERCEL_TOKEN != ''
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          npx --yes vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx --yes vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN" || npx --yes vercel --prod --yes --token="$VERCEL_TOKEN"

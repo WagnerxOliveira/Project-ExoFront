@@ -1,0 +1,134 @@
+name: Release Mobile (Android APK & iOS Bundle)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag (ex: v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter Stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Configure Persistent Release Keystore
+        if: env.KEYSTORE_B64 != ''
+        env:
+          KEYSTORE_B64: ${{ secrets.EXOFRONT_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.EXOFRONT_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.EXOFRONT_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.EXOFRONT_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 --decode > android/app/exofront-release.jks
+          cat <<EOF > android/key.properties
+          storePassword=$KEYSTORE_PASS
+          keyPassword=$KEY_PASS
+          keyAlias=$KEY_ALIAS
+          storeFile=exofront-release.jks
+          EOF
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Signed ARM64 & Split APKs (Obfuscated)
+        run: |
+          flutter build apk --release --split-per-abi --obfuscate --split-debug-info=symbols/abi \
+            --dart-define=SUPABASE_URL=https://zqwlnfrfaiiultejsoxp.supabase.co \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_Sw9YODNnCTE9I0bZquD-6w_kJS5jdly
+
+      - name: Build Signed Universal APK (Obfuscated)
+        run: |
+          flutter build apk --release --obfuscate --split-debug-info=symbols/universal \
+            --dart-define=SUPABASE_URL=https://zqwlnfrfaiiultejsoxp.supabase.co \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_Sw9YODNnCTE9I0bZquD-6w_kJS5jdly
+
+      - name: Prepare Release Artifacts & SHA-256 Checksums
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/exofront-${TAG}-arm64-v8a.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/exofront-${TAG}-universal.apk"
+          cd dist
+          sha256sum "exofront-${TAG}-arm64-v8a.apk" > "exofront-${TAG}-arm64-v8a.apk.sha256"
+          sha256sum "exofront-${TAG}-universal.apk" > "exofront-${TAG}-universal.apk.sha256"
+
+      - name: Upload Android Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apks
+          path: dist/*
+
+  build-ios-bundle:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter Stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Build Unsigned iOS IPA Bundle (AltStore / SideStore / Sideloadly)
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          flutter pub get
+          flutter build ios --release --no-codesign \
+            --dart-define=SUPABASE_URL=https://zqwlnfrfaiiultejsoxp.supabase.co \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_Sw9YODNnCTE9I0bZquD-6w_kJS5jdly
+          mkdir -p Payload dist
+          cp -r build/ios/iphoneos/Runner.app Payload/Runner.app
+          zip -qry "dist/exofront-${TAG}-ios-unsigned.ipa" Payload
+          shasum -a 256 "dist/exofront-${TAG}-ios-unsigned.ipa" > "dist/exofront-${TAG}-ios-unsigned.ipa.sha256"
+
+      - name: Upload iOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: dist/*
+
+  publish-github-release:
+    needs: [build-android, build-ios-bundle]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release_files
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: release_files/*
+          generate_release_notes: true
+          body: |
+            ## 🪐 Project ExoFront — Download Mobile Oficial (${{ github.ref_name }})
+            - **Android (Recomendado):** Baixe o arquivo `exofront-${{ github.ref_name }}-arm64-v8a.apk`.
+            - **Android (Compatibilidade Universal):** Baixe `exofront-${{ github.ref_name }}-universal.apk`.
+            - **iPhone / iOS:** Instale instantaneamente pelo navegador Safari via **Adicionar à Tela de Início** ou use `exofront-${{ github.ref_name }}-ios-unsigned.ipa` via AltStore/SideStore.
+            - 📖 **Passo a passo completo:** [Tutorial de Instalação e Atualização no Celular](https://github.com/WagnerxOliveira/Project-ExoFront/blob/master/docs/MOBILE_INSTALL_AND_UPDATES.md)
