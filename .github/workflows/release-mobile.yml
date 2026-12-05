@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag (ex: v4.0.4+10)'
+        description: 'Release tag (ex: v4.1.0+11)'
         required: true
-        default: 'v4.0.4+10'
+        default: 'v4.1.0+11'
 
 permissions:
   contents: write
@@ -134,7 +134,8 @@ jobs:
           body: |
             ## 🌍 TERRAVEIN: SOVEREIGNS OF 3021 — Download Oficial Mobile & Web (${{ github.ref_name }})
             - **🌐 Jogue Agora no Navegador (WebAssembly 60–144 FPS):** [https://project-exofront.vercel.app](https://project-exofront.vercel.app)
-            - **🧊 Motor Isométrico Volumétrico 3D (`render3d`):** Modelagem 3D procedural em tempo real inspirada em *Outlive* / *Outlive 25* com projeção axonométrica `(x, y, z)`, sombreamento Lambertiano de 3 tons + *rim light*, *Painter's Algorithm* e console 3D ao vivo no HUD e no Códice.
+            - **🏛️ Command Deck Assimétrico AAA & 6 Teatros de Gameplay 3D Ao Vivo (`O(1)`):** Alternar entre qualquer Soberano na Tela Inicial troca em `O(1)` a atmosfera cromática e a batalha 3D ao vivo no fundo com vitrine rotativa Zero-GC, acompanhada da Grade Espacial Uniforme `O(1)` em `exofront_core`.
+            - **🧊 Motor Isométrico Volumétrico 3D (`render3d`):** Modelagem 3D procedural em tempo real inspirada em *Outlive* / *Outlive 25* com projeção axonométrica `(x, y, z)`, sombreamento Lambertiano de 3 tons + *rim light*, *Painter's Algorithm* `O(V)` e console 3D ao vivo no HUD e no Códice.
             - **⚔️ 6 Soberanos Jogáveis & Catálogo Determinístico `v4.0.0` (83 Entidades • Checksum `9768c01e`):** Aurélio Vance (Humano-IA), AXIOM-0 (Máquina-IA), Valéria Kross (Ciborgue-IA), Zha'Kael (Alienígena), Krag'Mora (Monstro Inteligente) e Nyx-Phage (Vírus Quântico) com Cidadelas 3D, 6 Usinas-Hangares 3D (`rea_*`), 6 Naves de Supremacia Aérea (`air_*`), Tanques/Mechas (*Aracno-Chaos* 4 patas), Cristais de Mana 3D e Poderes Volumétricos.
             - **📱 Android (Recomendado):** Baixe o arquivo `-arm64-v8a.apk` (ou atualize em **1 toque** direto pelo botão de atualização dentro do app com verificação `SHA-256`!).
             - **📱 Android (Compatibilidade Universal):** Baixe o arquivo `-universal.apk`.

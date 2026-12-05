@@ -1,4 +1,4 @@
-# Constituição Técnica e Governança Permanente — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.4+10`)
+# Constituição Técnica e Governança Permanente — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.1.0+11`)
 
 > Este documento e o arquivo raiz [`AGENTS.md`](../AGENTS.md) registram de forma permanente a **Constituição Técnica, de Arte 3D, Game Design, Segurança Zero-Trust e Entrega Contínua** aplicada **do começo ao fim do projeto em todas as atualizações**.
 
@@ -9,7 +9,7 @@
 Toda evolução do projeto atua simultaneamente nos pilares:
 - **Game Design RTS & Narrativa 3021:** 6 Soberanos assimétricos, economia de Mana por Cristais (`0`, `1+`, `2+`, `3+`), construção recursiva, vozes em `pt-BR` e coesão total com [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md).
 - **Modelagem Isométrica Volumétrica 3D (`render3d`):** Inspirada nas referências clássicas pré-renderizadas de *Outlive* / *Outlive 25*, com extrusão `Z` real, iluminação Lambertiana em 3 tons, sombras por altitude, retratos 3D no HUD/Códice, escudos esféricos 3D e estados visuais de fumaça/chamas.
-- **Arquitetura Determinística (`packages/exofront_core`):** Dart puro, ECS *Struct-of-Arrays*, `Fix32` (`Q16.16`), `FlowFieldGrid`, *Fog of War* e `MatchReplay` bit-exato entre Android ARM64, iOS e WebAssembly.
+- **Arquitetura Determinística & Complexidade Algorítmica Ótima (`packages/exofront_core` & `render3d`):** Dart puro, ECS *Struct-of-Arrays*, `Fix32` (`Q16.16`), `FlowFieldGrid`, Grade Espacial Uniforme `O(1)` (`Int32List` duplamente encadeada), *high-water mark* denso `O(E)`, ordenação de profundidade por *buckets* `O(V)`, chaveamento `O(1)` de teatros ao vivo dos 6 Soberanos, *Fog of War* e `MatchReplay` bit-exato entre Android ARM64, iOS e WebAssembly — sempre no melhor caso de complexidade de algoritmos e Zero-GC por tick/frame em todas as atualizações do projeto.
 - **Segurança Cibernética & Supabase PostgreSQL 17:** Mentalidade *Assume Breach*, `ENABLE` + `FORCE ROW LEVEL SECURITY` em 100% das tabelas, privilégios mínimos por coluna, funções isoladas em `private` com `SET search_path = ''`, Edge Functions autoritativas e validação `SHA-256` em atualizações OTA.
 - **Entrega Contínua Web & Mobile:** Link jogável ativo na **Vercel** ([`https://project-exofront.vercel.app`](https://project-exofront.vercel.app)) em destaque no [`README.md`](../README.md) + pacotes mobile assinados nas **GitHub Releases** sincronizados com `public.app_releases`.
 
@@ -22,7 +22,7 @@ Nenhuma atualização é considerada concluída sem cumprir integralmente:
 2. `dart test` em `packages/exofront_core` e `flutter test` na raiz 100% aprovados.
 3. Checksum determinístico `FNV-1a` (`dart run tool/print_catalog_checksum.dart` → `4.0.0|9768c01e|83`) sincronizado com `public.game_catalog_versions` e auditoria de segurança Supabase limpa (`issues: []`).
 4. Sincronização completa de [`README.md`](../README.md) e de todos os documentos em [`docs/`](./), aprovada por `dart run tool/verify_markdown_links.dart`.
-5. Deploy WebAssembly ativo na **Vercel** e, em cada nova release mobile, APKs assinados + `.sha256` publicados nas **GitHub Releases** e registrados em `public.app_releases`.
+5. **Entrega Contínua Obrigatória em Todas as Atualizações (Navegador & Celular):** Em 100% das evoluções do projeto, realizar bump de versão, commit + push + tag no GitHub, deploy WebAssembly ativo em produção na **Vercel** (`https://project-exofront.vercel.app`), APKs assinados + IPA + `.sha256` publicados nas **GitHub Releases** e manifesto OTA registrado em `public.app_releases` no Supabase.
 
 ---
 

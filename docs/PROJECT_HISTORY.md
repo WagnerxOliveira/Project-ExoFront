@@ -1,6 +1,6 @@
-# História do Projeto — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.4+10`)
+# História do Projeto — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.1.0+11`)
 
-> Este documento conta, em linguagem simples, cronológica e transparente, **toda a trajetória real do projeto**, desde o primeiro commit experimental até a era isométrica volumétrica 3D Zero-GC de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.4+10`)**.
+> Este documento conta, em linguagem simples, cronológica e transparente, **toda a trajetória real do projeto**, desde o primeiro commit experimental até a era isométrica volumétrica 3D Zero-GC e Command Deck com Gameplay ao Vivo `O(1)` de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.1.0+11`)**.
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [Bíblia da Terra 3021](./EARTH_3021_LORE.md) • [Arquitetura 3D & ECS](./ARCHITECTURE.md) • [Regras de Negócio](./BUSINESS_RULES.md)
 
@@ -23,13 +23,15 @@ O projeto nasceu da paixão pelos grandes clássicos da era de ouro dos jogos de
 ### Etapa 3 — A Grande Refundação: `TERRAVEIN: SOVEREIGNS OF 3021` (`v3.0.0+5` — 05/12/2026)
 - Criação do universo da **Terra no ano 3021**, das **Veias de Tecnologia (*TerraVeins*)** com correntes elétricas azuis, verdes e amarelas, da economia de **Mana por Cristais de Energia**, dos **6 Soberanos Jogáveis**, vozes em `pt-BR`, trilha musical contínua e alertas com raio piscando (`⚡`).
 
-### Etapa 4 — Salto para Modelagem Isométrica Volumétrica 3D & Expansão de Arsenal (`v4.0.0+6` — 05/12/2026)
+### Etapa 4 — Salto para Modelagem Isométrica Volumétrica 3D, Command Deck Ao Vivo `O(1)` & Expansão de Arsenal (`v4.0.0+6` a `v4.1.0+11` — 05/12/2026)
 1. **Motor Isométrico Volumétrico 3D (`lib/src/game/render3d/`):**
    - Absorção cirúrgica da estética 3D pré-renderizada de *Outlive* / *Outlive 25* (`REFERENCIAS/`), implementando projeção axonométrica `(lx, ly, lz)`, iluminação Lambertiana zenital-noroeste em 3 tons, *Painter's Algorithm* (`Y` depth sorting), torres hiperbólicas gêmeas de resfriamento, reatores de esferas duplas, heliportos `H`, silos treliçados, caminhões coletores de 8 rodas (*Gatherer*), mechas aracnídeos (*Aracno-Chaos*), domos de escudo esférico 3D, ondas elétricas PEM, nuvens nanovirais volumétricas e explosões em cogumelo.
 2. **Catálogo `v4.0.0` (83 Entidades 3D • Checksum `9768c01e`):**
    - Inclusão de **Usinas-Hangares 3D (`rea_*`)** e **Naves de Supremacia Aérea (`air_*`)** para todas as 6 facções, além do tank pesado químico-viral `Devastador Químico Cápside-Pesada` (`mac_virus`) e do walker `Aracno-Chaos Polimórfico` (`mon_axiom`).
 3. **Retratos 3D ao Vivo, Aceleração Zero-GC `v4.0.4+10`, Link Web Vercel no `README.md` & OTA Blindado:**
    - Pré-visualização volumétrica 3D (`Model3DPreviewWidget`) no HUD de batalha, Menu Principal e Códice Técnico; aceleração extrema `60–144 FPS` (`v4.0.4+10`) com *display-list caching* `ui.Picture` escalonado, *shaders* unitários cacheados, loteamento vetorial de relva/TerraVeins, passe dedicado de sombras aéreas no solo (`Z = 0`), *viewport frustum culling*, seleção 3D por altitude real, torretas independentes, domos esféricos 3D, silhuetas exclusivas (*Serafim 4 Asas*, *Leviatã 5 Segmentos*, *Hexa-Goliath 6 Patas*, *Manta Furtivo*, *Serpente Dupla-Hélice*) e verificação `SHA-256` *fail-closed* nas Releases do GitHub e na Vercel ([`https://project-exofront.vercel.app`](https://project-exofront.vercel.app)).
+4. **Command Deck Assimétrico AAA com Gameplay 3D ao Vivo por Soberano (`O(1)`) & Grade Espacial Uniforme (`v4.1.0+11`):**
+   - Redesign exponencial da Tela Inicial ([`main_menu_screen.dart`](../lib/src/ui/main_menu_screen.dart) + [`sovereign_live_backdrop.dart`](../lib/src/ui/widgets/sovereign_live_backdrop.dart)) com pool indexado `O(1)` de 6 teatros 3D de clímax instantâneo (`SimulationWorld.forSovereignShowcase`), 6 atmosferas cromáticas exclusivas, vitrine 3D rotativa Zero-GC de 8 slots, ordenação de profundidade por *buckets* `O(V)`, auto-hibernação de `Ticker` em batalha e **Grade Espacial Uniforme `O(1)`** (`_cellHead`/`_cellPrev`/`_cellNext`) em `packages/exofront_core` mantendo 100% do determinismo `stateHashHex`.
 
 ---
 
@@ -42,3 +44,4 @@ O projeto nasceu da paixão pelos grandes clássicos da era de ouro dos jogos de
 | **ADR-003** | **Supabase PostgreSQL 17** com `FORCE RLS` e Edge Functions | Segurança Zero-Trust real sem expor chaves administrativas no cliente. | Implementada |
 | **ADR-004** | Auto-atualização mobile em 1 toque com verificação **`SHA-256`** | Atualização segura e sem fricção direto pelo Menu Principal. | Implementada |
 | **ADR-005** | Motor Procedural Isométrico Volumétrico 3D (**`render3d`**) | Entregar volumetria 3D rica estilo *Outlive* a `60–144 FPS` sem dezenas de megabytes de texturas pesadas. | Implementada |
+| **ADR-006** | **Grade Espacial `O(1)` + Pool `O(1)` de 6 Teatros Ao Vivo na Tela Inicial** | Garantir melhor caso de complexidade algorítmica e fluidez Zero-GC do menu à batalha final. | Implementada |

@@ -1438,10 +1438,11 @@ class ExoFrontFlameGame extends FlameGame {
     // 2. Discreet Animated Veins of Technology (Blue, Green & Yellow Electric Currents)
     _renderTerraVeins(canvas, mapW, mapH, cullLeft, cullRight, cullTop, cullBottom);
 
-    // 3. Single-pass Visible & Frustum-Culled Partition into Ground vs. Air Entities
+    // 3. Single-pass Visible & Frustum-Culled Partition (`0..activeHighWaterSlot` = `O(E)`)
     var groundCount = 0;
     var airCount = 0;
-    for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0) continue;
       if (!revealAllFog && !simWorld.isSlotVisibleToTeam(i, localTeam)) {
         continue;
@@ -2052,7 +2053,8 @@ class ExoFrontFlameGame extends FlameGame {
     double cullTop,
     double cullBottom,
   ) {
-    for (var p = 0; p < SimulationWorld.maxProjectiles; p++) {
+    final maxProj = simWorld.projHighWaterSlot;
+    for (var p = 0; p <= maxProj; p++) {
       if (simWorld.projActive[p] == 0) continue;
       final wx = Fix32.fromRaw(simWorld.projXRaw[p]).toDouble();
       final wy = Fix32.fromRaw(simWorld.projYRaw[p]).toDouble();

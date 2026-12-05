@@ -130,7 +130,8 @@ class _MinimapPainter extends CustomPainter {
     final team0Col = AppConfig.factionPrimaryColor(sim.team0Faction);
     final team1Col = AppConfig.factionPrimaryColor(sim.team1Faction);
 
-    for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+    final maxSlot = sim.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
       if (sim.active[i] == 0) continue;
       if (!game.revealAllFog && !sim.isSlotVisibleToTeam(i, game.localTeam)) {
         continue;

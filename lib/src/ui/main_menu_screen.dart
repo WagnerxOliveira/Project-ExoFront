@@ -1,5 +1,6 @@
 import 'package:exofront_core/exofront_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/app_config.dart';
@@ -14,6 +15,21 @@ import 'codex_dialog.dart';
 import 'opening_intro_screen.dart';
 import 'widgets/discrete_update_badge.dart';
 import 'widgets/model_3d_preview_widget.dart';
+import 'widgets/sovereign_live_backdrop.dart';
+
+enum _ArsenalPreviewSlot {
+  hero('Soberano'),
+  base('Cidadela'),
+  reactor('Usina'),
+  mount('Montaria'),
+  monster('Monstro'),
+  machine('Tank'),
+  aircraft('Nave'),
+  ultimate('Suprema');
+
+  final String shortLabel;
+  const _ArsenalPreviewSlot(this.shortLabel);
+}
 
 class MainMenuScreen extends StatefulWidget {
   final GameCatalog catalog;
@@ -35,9 +51,13 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   final ProgressionAndReplayService _progressionService =
       ProgressionAndReplayService();
   final TacticalAudioService _menuAudio = TacticalAudioService();
+  final FocusNode _deckFocusNode = FocusNode();
+
+  late final SovereignShowcaseController _showcaseController;
 
   FactionId _selectedFaction = FactionId.solarHuman;
   FactionId _selectedEnemyFaction = FactionId.phageVirus;
+  _ArsenalPreviewSlot _previewSlot = _ArsenalPreviewSlot.hero;
 
   CommanderProfile? _profile;
   List<CommanderProfile> _leaderboard = const <CommanderProfile>[];
@@ -48,12 +68,23 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   void initState() {
     super.initState();
     ScreenOrientationService.instance.enforceLandscapeGameMode();
+    _showcaseController = SovereignShowcaseController(
+      catalog: widget.catalog,
+      initialFaction: _selectedFaction,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.updateController.value.phase == UpdatePhase.idle) {
         widget.updateController.checkForUpdates();
       }
     });
     _refreshAllState();
+  }
+
+  @override
+  void dispose() {
+    _showcaseController.dispose();
+    _deckFocusNode.dispose();
+    super.dispose();
   }
 
   Future<void> _refreshAllState() async {
@@ -70,15 +101,101 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     });
   }
 
-  FactionId _defaultRivalFor(FactionId player) {
-    return switch (player) {
-      FactionId.solarHuman => FactionId.phageVirus,
-      FactionId.axiomMachine => FactionId.chromeCyborg,
-      FactionId.chromeCyborg => FactionId.axiomMachine,
-      FactionId.astralAlien => FactionId.gaiaMonster,
-      FactionId.gaiaMonster => FactionId.astralAlien,
-      FactionId.phageVirus => FactionId.solarHuman,
-      FactionId.neutral => FactionId.phageVirus,
+  FactionId _defaultRivalFor(FactionId player) =>
+      SimulationWorld.defaultRivalFor(player);
+
+  /// Switches the active Sovereign and its live background gameplay in `O(1)`.
+  void _selectSovereign(FactionId faction, {bool speakVoice = true}) {
+    if (!faction.isPlayable) return;
+    final rival = _defaultRivalFor(faction);
+    _showcaseController.selectFaction(faction, rivalOverride: rival);
+    if (_selectedFaction != faction || _selectedEnemyFaction != rival) {
+      setState(() {
+        _selectedFaction = faction;
+        _selectedEnemyFaction = rival;
+      });
+    }
+    if (speakVoice) {
+      final fSpec = widget.catalog.factionById(faction);
+      final hero = widget.catalog.byId(fSpec.heroSpecId);
+      _menuAudio.speakHeroBattleCry(
+        fSpec,
+        heroName: hero.name,
+        bypassCooldown: true,
+      );
+    }
+  }
+
+  KeyEventResult _handleDeckKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return KeyEventResult.ignored;
+    }
+
+    final playable = widget.catalog.playableFactions;
+    if (playable.isEmpty) return KeyEventResult.ignored;
+
+    final key = event.logicalKey;
+    int? directIndex;
+    if (key == LogicalKeyboardKey.digit1 || key == LogicalKeyboardKey.numpad1) {
+      directIndex = 0;
+    } else if (key == LogicalKeyboardKey.digit2 ||
+        key == LogicalKeyboardKey.numpad2) {
+      directIndex = 1;
+    } else if (key == LogicalKeyboardKey.digit3 ||
+        key == LogicalKeyboardKey.numpad3) {
+      directIndex = 2;
+    } else if (key == LogicalKeyboardKey.digit4 ||
+        key == LogicalKeyboardKey.numpad4) {
+      directIndex = 3;
+    } else if (key == LogicalKeyboardKey.digit5 ||
+        key == LogicalKeyboardKey.numpad5) {
+      directIndex = 4;
+    } else if (key == LogicalKeyboardKey.digit6 ||
+        key == LogicalKeyboardKey.numpad6) {
+      directIndex = 5;
+    }
+
+    if (directIndex != null && directIndex < playable.length) {
+      _selectSovereign(playable[directIndex].id);
+      return KeyEventResult.handled;
+    }
+
+    if (key == LogicalKeyboardKey.arrowRight ||
+        key == LogicalKeyboardKey.arrowLeft) {
+      final curIdx = playable.indexWhere((f) => f.id == _selectedFaction);
+      final base = curIdx < 0 ? 0 : curIdx;
+      final delta = key == LogicalKeyboardKey.arrowRight ? 1 : -1;
+      final nextIdx = (base + delta + playable.length) % playable.length;
+      _selectSovereign(playable[nextIdx].id);
+      return KeyEventResult.handled;
+    }
+
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      _launchBattle(
+        BattleLaunchConfig(
+          playerFaction: _selectedFaction,
+          enemyFaction: _selectedEnemyFaction,
+        ),
+      );
+      return KeyEventResult.handled;
+    }
+
+    return KeyEventResult.ignored;
+  }
+
+  GameObjectSpec _resolvePreviewSpec(FactionSpec fSpec) {
+    return switch (_previewSlot) {
+      _ArsenalPreviewSlot.hero => widget.catalog.byId(fSpec.heroSpecId),
+      _ArsenalPreviewSlot.base => widget.catalog.byId(fSpec.baseSpecId),
+      _ArsenalPreviewSlot.reactor => widget.catalog.byId(fSpec.reactorSpecId),
+      _ArsenalPreviewSlot.mount => widget.catalog.byId(fSpec.mountSpecId),
+      _ArsenalPreviewSlot.monster => widget.catalog.byId(fSpec.monsterSpecId),
+      _ArsenalPreviewSlot.machine => widget.catalog.byId(fSpec.machineSpecId),
+      _ArsenalPreviewSlot.aircraft => widget.catalog.byId(fSpec.aircraftSpecId),
+      _ArsenalPreviewSlot.ultimate =>
+        widget.catalog.byId(fSpec.ultimateWeaponSpecId),
     };
   }
 
@@ -382,6 +499,10 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                       _selectedFaction = playerFac;
                       _selectedEnemyFaction = enemyFac;
                     });
+                    _showcaseController.selectFaction(
+                      playerFac,
+                      rivalOverride: enemyFac,
+                    );
                     Navigator.of(ctx).pop();
                     _launchBattle(
                       BattleLaunchConfig(
@@ -726,86 +847,242 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     );
   }
 
-  Widget _buildBrandHeader({required bool compact}) {
-    final logoSize = compact ? 62.0 : 96.0;
-    final fSpec = widget.catalog.factionById(_selectedFaction);
-    final heroSpec = widget.catalog.byId(fSpec.heroSpecId);
+  Widget _buildTopCommandBar({required bool compact}) {
     final primary = AppConfig.factionPrimaryColor(_selectedFaction);
+    final activeSpec = widget.catalog.factionById(_selectedFaction);
+    final activeHero = widget.catalog.byId(activeSpec.heroSpecId);
+    final rivalSpec = widget.catalog.factionById(_selectedEnemyFaction);
+    final rivalHero = widget.catalog.byId(rivalSpec.heroSpecId);
+    final biome = SovereignBiomeTheme.of(_selectedFaction);
+    final crestSize = compact ? 38.0 : 50.0;
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 10 : 14,
+        vertical: compact ? 6 : 9,
+      ),
+      decoration: BoxDecoration(
+        color: AppConfig.bgVoid.withValues(alpha: 0.76),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: primary.withValues(alpha: 0.42)),
+        boxShadow: [
+          BoxShadow(
+            color: primary.withValues(alpha: 0.14),
+            blurRadius: 18,
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: crestSize,
+            height: crestSize,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(compact ? 10 : 13),
+              border:
+                  Border.all(color: primary.withValues(alpha: 0.72), width: 1.4),
+              boxShadow: [
+                BoxShadow(
+                  color: primary.withValues(alpha: 0.35),
+                  blurRadius: 12,
+                ),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Image.asset(
+              'assets/branding/terravein_crest_1024.png',
+              fit: BoxFit.cover,
+            ),
+          ),
+          SizedBox(width: compact ? 8 : 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'TERRAVEIN: SOVEREIGNS OF 3021',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: compact ? 13.5 : 18.0,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.3,
+                    color: AppConfig.textPrimary,
+                  ),
+                ),
+                Text(
+                  'AO VIVO • ${biome.atmosphereTitle.toUpperCase()} // ${activeHero.name.toUpperCase()} VS ${rivalHero.name.toUpperCase()}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: compact ? 9.5 : 10.8,
+                    fontFamily: 'monospace',
+                    fontWeight: FontWeight.w700,
+                    color: primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (!compact) ...[
+            const SizedBox(width: 8),
+            IconButton(
+              key: const Key('toggle_showcase_camera_button'),
+              tooltip: 'Alternar Câmera do Gameplay Ao Vivo',
+              visualDensity: VisualDensity.compact,
+              onPressed: () {
+                _showcaseController.toggleCameraMode();
+                setState(() {});
+              },
+              icon: Icon(
+                _showcaseController.cameraMode ==
+                        ShowcaseCameraMode.heroVanguard
+                    ? Icons.center_focus_strong_rounded
+                    : Icons.panorama_wide_angle_select_rounded,
+                size: 18,
+                color: primary,
+              ),
+            ),
+            IconButton(
+              key: const Key('reset_showcase_battle_button'),
+              tooltip: 'Reiniciar Clímax de Batalha ao Vivo',
+              visualDensity: VisualDensity.compact,
+              onPressed: _showcaseController.resetActiveTheater,
+              icon: const Icon(
+                Icons.refresh_rounded,
+                size: 18,
+                color: AppConfig.textMuted,
+              ),
+            ),
+          ],
+          const SizedBox(width: 8),
+          DiscreteUpdateBadge(controller: widget.updateController),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSovereignSelectorRail({
+    required bool compact,
+    required bool sixColumnLandscape,
+  }) {
+    final factions = widget.catalog.playableFactions;
+
+    Widget buildCard(int idx) {
+      final f = factions[idx];
+      final h = widget.catalog.byId(f.heroSpecId);
+      final sel = _selectedFaction == f.id;
+      final col = AppConfig.factionPrimaryColor(f.id);
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: Key('sovereign_card_${f.id.name}'),
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => _selectSovereign(f.id),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 6 : 9,
+              vertical: compact ? 5 : 7,
+            ),
+            decoration: BoxDecoration(
+              gradient: sel
+                  ? LinearGradient(
+                      colors: [
+                        col.withValues(alpha: 0.32),
+                        AppConfig.bgCard.withValues(alpha: 0.92),
+                      ],
+                    )
+                  : null,
+              color: sel ? null : AppConfig.bgVoid.withValues(alpha: 0.80),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: sel ? col : Colors.white12,
+                width: sel ? 1.7 : 1.0,
+              ),
+              boxShadow: sel
+                  ? [
+                      BoxShadow(
+                        color: col.withValues(alpha: 0.28),
+                        blurRadius: 12,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize:
+                  sixColumnLandscape ? MainAxisSize.max : MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: col.withValues(alpha: sel ? 0.28 : 0.14),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    '${idx + 1}',
+                    style: TextStyle(
+                      fontSize: 9.2,
+                      fontFamily: 'monospace',
+                      fontWeight: FontWeight.w800,
+                      color: col,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  AppConfig.factionIcon(f.id),
+                  size: compact ? 13 : 15,
+                  color: col,
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    h.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: compact ? 10.8 : 12.0,
+                      fontWeight: sel ? FontWeight.w900 : FontWeight.w600,
+                      color: AppConfig.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (sixColumnLandscape) {
+      return Row(
+        children: [
+          for (var idx = 0; idx < factions.length; idx++) ...[
+            if (idx > 0) const SizedBox(width: 6),
+            Expanded(child: buildCard(idx)),
+          ],
+        ],
+      );
+    }
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      alignment: WrapAlignment.center,
       children: [
-        Container(
-          width: logoSize,
-          height: logoSize,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(compact ? 15 : 24),
-            border: Border.all(color: primary.withValues(alpha: 0.6), width: 1.5),
-            boxShadow: [
-              BoxShadow(
-                color: primary.withValues(alpha: 0.30),
-                blurRadius: compact ? 14 : 26,
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Image.asset(
-            'assets/branding/terravein_crest_1024.png',
-            fit: BoxFit.cover,
-          ),
-        ),
-        SizedBox(height: compact ? 6 : 12),
-        Text(
-          'TERRAVEIN: SOVEREIGNS OF 3021',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: compact ? 17 : 26,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 1.5,
-            color: AppConfig.textPrimary,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          'Terra • Ano 3021 • 6 Soberanos Construtores • Cristais de Mana • Armas Supremas',
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: compact ? 10.5 : 12.5,
-            color: AppConfig.textMuted,
-          ),
-        ),
-        SizedBox(height: compact ? 10 : 16),
-        SizedBox(
-          width: compact ? 300 : 370,
-          height: compact ? 44 : 52,
-          child: FilledButton.icon(
-            key: const Key('launch_terra_3021_button'),
-            style: FilledButton.styleFrom(
-              backgroundColor: primary,
-              foregroundColor: const Color(0xFF03101C),
-              textStyle: TextStyle(
-                fontSize: compact ? 12.5 : 14.5,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.5,
-              ),
-            ),
-            onPressed: () => _launchBattle(
-              BattleLaunchConfig(
-                playerFaction: _selectedFaction,
-                enemyFaction: _selectedEnemyFaction,
-              ),
-            ),
-            icon: const Icon(Icons.rocket_launch_rounded, size: 18),
-            label: Text('JOGAR COM ${heroSpec.name.toUpperCase()}'),
-          ),
-        ),
+        for (var idx = 0; idx < factions.length; idx++) buildCard(idx),
       ],
     );
   }
 
-  Widget _buildSixClassesRoster({required bool compact}) {
+  Widget _buildSovereignCommandDossier({required bool compact}) {
     final activeSpec = widget.catalog.factionById(_selectedFaction);
     final activeHero = widget.catalog.byId(activeSpec.heroSpecId);
     final activeMount = widget.catalog.byId(activeSpec.mountSpecId);
@@ -815,152 +1092,108 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     final activeMachine = widget.catalog.byId(activeSpec.machineSpecId);
     final activeAircraft = widget.catalog.byId(activeSpec.aircraftSpecId);
     final activeUlt = widget.catalog.byId(activeSpec.ultimateWeaponSpecId);
+    final previewSpec = _resolvePreviewSpec(activeSpec);
     final primary = AppConfig.factionPrimaryColor(_selectedFaction);
+    final accent = AppConfig.factionAccentColor(_selectedFaction);
 
     return Container(
-      padding: EdgeInsets.all(compact ? 10 : 14),
+      padding: EdgeInsets.all(compact ? 9 : 13),
       decoration: BoxDecoration(
-        color: AppConfig.bgCard.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: primary.withValues(alpha: 0.45)),
+        color: AppConfig.bgPanel.withValues(alpha: 0.84),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: primary.withValues(alpha: 0.50), width: 1.3),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.45),
+            blurRadius: 22,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Icon(Icons.workspace_premium_rounded, size: 17, color: primary),
-              const SizedBox(width: 6),
-              const Expanded(
-                child: Text(
-                  'Escolha sua Classe de Personagem Principal (6 Soberanos):',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppConfig.textPrimary,
-                  ),
-                ),
-              ),
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  foregroundColor: AppConfig.amberCore,
-                ),
-                onPressed: () => _menuAudio.speakHeroBattleCry(
-                  activeSpec,
-                  heroName: activeHero.name,
-                  bypassCooldown: true,
-                ),
-                icon: const Icon(Icons.record_voice_over_rounded, size: 15),
-                label: const Text(
-                  'Ouvir Voz (PT-BR)',
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final f in widget.catalog.playableFactions)
-                  Builder(
-                    builder: (_) {
-                      final h = widget.catalog.byId(f.heroSpecId);
-                      final sel = _selectedFaction == f.id;
-                      final col = AppConfig.factionPrimaryColor(f.id);
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: () {
-                            setState(() {
-                              _selectedFaction = f.id;
-                              _selectedEnemyFaction = _defaultRivalFor(f.id);
-                            });
-                            _menuAudio.speakHeroBattleCry(
-                              f,
-                              heroName: h.name,
-                              bypassCooldown: true,
-                            );
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color: sel
-                                  ? col.withValues(alpha: 0.22)
-                                  : AppConfig.bgVoid.withValues(alpha: 0.7),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: sel ? col : Colors.white12,
-                                width: sel ? 1.6 : 1.0,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  AppConfig.factionIcon(f.id),
-                                  size: 15,
-                                  color: col,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  h.name,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: sel
-                                        ? FontWeight.w800
-                                        : FontWeight.w600,
-                                    color: AppConfig.textPrimary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Model3DPreviewWidget(
-                spec: activeHero,
-                size: compact ? 54 : 68,
-                heroMounted: true,
-                heroHasUltimate: true,
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Model3DPreviewWidget(
+                    spec: previewSpec,
+                    size: compact ? 58 : 80,
+                    phaseListenable: _showcaseController.turntablePhase,
+                    heroMounted: _previewSlot == _ArsenalPreviewSlot.hero,
+                    heroHasUltimate: _previewSlot == _ArsenalPreviewSlot.hero,
+                    shieldRatio: previewSpec.maxShield > 0 ? 1.0 : 0.0,
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    _previewSlot.shortLabel.toUpperCase(),
+                    style: TextStyle(
+                      fontSize: 9.0,
+                      fontFamily: 'monospace',
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                      color: primary,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
+              SizedBox(width: compact ? 8 : 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '${activeHero.name} — ${activeSpec.classTitle}',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: primary,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${activeHero.name} — ${activeSpec.classTitle}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: compact ? 12.0 : 13.8,
+                              fontWeight: FontWeight.w900,
+                              color: primary,
+                            ),
+                          ),
+                        ),
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            foregroundColor: AppConfig.amberCore,
+                          ),
+                          onPressed: () => _menuAudio.speakHeroBattleCry(
+                            activeSpec,
+                            heroName: activeHero.name,
+                            bypassCooldown: true,
+                          ),
+                          icon: const Icon(
+                            Icons.record_voice_over_rounded,
+                            size: 14,
+                          ),
+                          label: const Text(
+                            'Ouvir Voz (PT-BR)',
+                            style: TextStyle(
+                              fontSize: 10.8,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Text(
                       '⚡ Poder: ${activeHero.abilityName}  •  🐎 Montaria: ${activeMount.name}\n'
-                      '🏰 Construções 3D: ${activeBase.name} & ${activeReactor.name}\n'
+                      '🏰 Base & Usina: ${activeBase.name} & ${activeReactor.name}\n'
                       '🐉 Monstro: ${activeMonster.name}  •  🛡️ Tank: ${activeMachine.name}  •  ✈️ Nave: ${activeAircraft.name}\n'
-                      '🗡️ Arma Suprema: ${activeUlt.name}  •  🎙️ "${activeSpec.battleCryPtBr}"',
+                      '🗡️ Suprema: ${activeUlt.name}  •  🎙️ "${activeSpec.battleCryPtBr}"',
                       style: TextStyle(
-                        fontSize: compact ? 10.6 : 11.5,
-                        height: 1.34,
+                        fontSize: compact ? 10.0 : 11.0,
+                        height: 1.28,
                         color: AppConfig.textMuted,
                       ),
                     ),
@@ -969,205 +1202,435 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
               ),
             ],
           ),
+          if (!compact) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 5,
+              runSpacing: 5,
+              children: [
+                for (final slot in _ArsenalPreviewSlot.values)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(7),
+                    onTap: () => setState(() => _previewSlot = slot),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _previewSlot == slot
+                            ? primary.withValues(alpha: 0.24)
+                            : AppConfig.bgVoid.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(
+                          color:
+                              _previewSlot == slot ? primary : Colors.white12,
+                        ),
+                      ),
+                      child: Text(
+                        '3D ${slot.shortLabel}',
+                        style: TextStyle(
+                          fontSize: 10.2,
+                          fontWeight: _previewSlot == slot
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                          color: _previewSlot == slot
+                              ? AppConfig.textPrimary
+                              : AppConfig.textMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          SizedBox(height: compact ? 7 : 10),
+          SizedBox(
+            width: double.infinity,
+            height: compact ? 40 : 46,
+            child: FilledButton.icon(
+              key: const Key('launch_terra_3021_button'),
+              style: FilledButton.styleFrom(
+                backgroundColor: primary,
+                foregroundColor: const Color(0xFF03101C),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: accent.withValues(alpha: 0.75)),
+                ),
+                elevation: 6,
+                textStyle: TextStyle(
+                  fontSize: compact ? 12.0 : 13.8,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.7,
+                ),
+              ),
+              onPressed: () => _launchBattle(
+                BattleLaunchConfig(
+                  playerFaction: _selectedFaction,
+                  enemyFaction: _selectedEnemyFaction,
+                ),
+              ),
+              icon: const Icon(Icons.rocket_launch_rounded, size: 18),
+              label: Text('JOGAR COM ${activeHero.name.toUpperCase()}'),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildModesAndGuidePanel({required bool compact}) {
+  Widget _buildModeDockPanel({
+    required bool compact,
+    bool singleRowScroll = false,
+  }) {
     final density = compact ? VisualDensity.compact : VisualDensity.standard;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _buildSixClassesRoster(compact: compact),
-        SizedBox(height: compact ? 8 : 12),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          alignment: WrapAlignment.center,
-          children: [
-            FilledButton.tonalIcon(
-              style: FilledButton.styleFrom(visualDensity: density),
-              onPressed: _openCampaignModal,
-              icon: const Icon(Icons.auto_stories_rounded, size: 16),
-              label: Text(
-                'Crônicas 3021 (${_completedActs.length}/${CampaignActs.all.length})',
-              ),
-            ),
-            FilledButton.tonalIcon(
-              style: FilledButton.styleFrom(visualDensity: density),
-              onPressed: _openSkirmishConfiguratorModal,
-              icon: const Icon(Icons.tune_rounded, size: 16),
-              label: const Text('Duelo Customizado'),
-            ),
-            FilledButton.tonalIcon(
-              style: FilledButton.styleFrom(visualDensity: density),
-              onPressed: _openMultiplayerLobbyModal,
-              icon: const Icon(Icons.wifi_tethering_rounded, size: 16),
-              label: const Text('Multiplayer 1v1'),
-            ),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(visualDensity: density),
-              onPressed: _openReplaysModal,
-              icon: const Icon(Icons.movie_outlined, size: 16),
-              label: Text('Replays (${_savedReplays.length})'),
-            ),
-          ],
+    final primary = AppConfig.factionPrimaryColor(_selectedFaction);
+    final buttons = <Widget>[
+      FilledButton.tonalIcon(
+        style: FilledButton.styleFrom(visualDensity: density),
+        onPressed: _openCampaignModal,
+        icon: const Icon(Icons.auto_stories_rounded, size: 16),
+        label: Text(
+          'Crônicas 3021 (${_completedActs.length}/${CampaignActs.all.length})',
         ),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          alignment: WrapAlignment.center,
-          children: [
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(visualDensity: density),
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (_) => CodexDialog(catalog: widget.catalog),
-              ),
-              icon: const Icon(Icons.hub_rounded, size: 16),
-              label: Text(
-                'Códice (${widget.catalog.objects.length} Entidades)',
+      ),
+      FilledButton.tonalIcon(
+        style: FilledButton.styleFrom(visualDensity: density),
+        onPressed: _openSkirmishConfiguratorModal,
+        icon: const Icon(Icons.tune_rounded, size: 16),
+        label: const Text('Duelo Customizado'),
+      ),
+      FilledButton.tonalIcon(
+        style: FilledButton.styleFrom(visualDensity: density),
+        onPressed: _openMultiplayerLobbyModal,
+        icon: const Icon(Icons.wifi_tethering_rounded, size: 16),
+        label: const Text('Multiplayer 1v1'),
+      ),
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(visualDensity: density),
+        onPressed: _openReplaysModal,
+        icon: const Icon(Icons.movie_outlined, size: 16),
+        label: Text('Replays (${_savedReplays.length})'),
+      ),
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(visualDensity: density),
+        onPressed: () => showDialog<void>(
+          context: context,
+          builder: (_) => CodexDialog(catalog: widget.catalog),
+        ),
+        icon: const Icon(Icons.hub_rounded, size: 16),
+        label: Text(
+          'Códice (${widget.catalog.objects.length} Entidades)',
+        ),
+      ),
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(visualDensity: density),
+        onPressed: _profile == null
+            ? _openAuthModal
+            : () async {
+                await widget.commanderService.signOut();
+                await _refreshAllState();
+              },
+        icon: Icon(
+          _profile == null
+              ? Icons.person_outline_rounded
+              : Icons.logout_rounded,
+          size: 16,
+        ),
+        label: Text(
+          _profile == null
+              ? 'Conectar Soberano'
+              : '${_profile!.callsign} (${_profile!.eloRating} ELO) • Sair',
+        ),
+      ),
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(visualDensity: density),
+        onPressed: () => launchUrl(
+          Uri.parse(AppConfig.githubReleasesUrl),
+          mode: LaunchMode.externalApplication,
+        ),
+        icon: const Icon(Icons.install_mobile_rounded, size: 16),
+        label: const Text('Baixar App Mobile'),
+      ),
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(visualDensity: density),
+        onPressed: () {
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute<void>(
+              builder: (_) => OpeningIntroScreen(
+                catalog: widget.catalog,
+                updateController: widget.updateController,
+                commanderService: widget.commanderService,
               ),
             ),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(visualDensity: density),
-              onPressed: _profile == null
-                  ? _openAuthModal
-                  : () async {
-                      await widget.commanderService.signOut();
-                      await _refreshAllState();
-                    },
-              icon: Icon(
-                _profile == null
-                    ? Icons.person_outline_rounded
-                    : Icons.logout_rounded,
-                size: 16,
+          );
+        },
+        icon: const Icon(Icons.theaters_rounded, size: 16),
+        label: const Text('Rever Intro'),
+      ),
+    ];
+
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 10 : 14,
+        vertical: compact ? 6 : 9,
+      ),
+      decoration: BoxDecoration(
+        color: AppConfig.bgVoid.withValues(alpha: 0.80),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: primary.withValues(alpha: 0.34)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (singleRowScroll)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < buttons.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 6),
+                    buttons[i],
+                  ],
+                ],
               ),
-              label: Text(
-                _profile == null
-                    ? 'Conectar Soberano'
-                    : '${_profile!.callsign} (${_profile!.eloRating} ELO) • Sair',
-              ),
+            )
+          else
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              alignment: WrapAlignment.center,
+              children: buttons,
             ),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(visualDensity: density),
-              onPressed: () => launchUrl(
-                Uri.parse(AppConfig.githubReleasesUrl),
-                mode: LaunchMode.externalApplication,
-              ),
-              icon: const Icon(Icons.install_mobile_rounded, size: 16),
-              label: const Text('Baixar App Mobile'),
-            ),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(visualDensity: density),
-              onPressed: () {
-                Navigator.of(context).pushReplacement(
-                  MaterialPageRoute<void>(
-                    builder: (_) => OpeningIntroScreen(
-                      catalog: widget.catalog,
-                      updateController: widget.updateController,
-                      commanderService: widget.commanderService,
+          if (_leaderboard.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 10,
+              runSpacing: 4,
+              alignment: WrapAlignment.center,
+              children: [
+                for (var i = 0; i < _leaderboard.length && i < 4; i++)
+                  Text(
+                    '🏆 #${i + 1} ${_leaderboard[i].callsign} (${_leaderboard[i].eloRating} ELO)',
+                    style: const TextStyle(
+                      fontSize: 11.2,
+                      color: AppConfig.textMuted,
                     ),
                   ),
-                );
-              },
-              icon: const Icon(Icons.theaters_rounded, size: 16),
-              label: const Text('Rever Intro'),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLiveTheaterHudOverlay() {
+    final activeSpec = widget.catalog.factionById(_selectedFaction);
+    final rivalSpec = widget.catalog.factionById(_selectedEnemyFaction);
+    final rivalHero = widget.catalog.byId(rivalSpec.heroSpecId);
+    final primary = AppConfig.factionPrimaryColor(_selectedFaction);
+    final rivalCol = AppConfig.factionPrimaryColor(_selectedEnemyFaction);
+    final biome = SovereignBiomeTheme.of(_selectedFaction);
+
+    return Align(
+      alignment: Alignment.bottomRight,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 360),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: AppConfig.bgVoid.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: primary.withValues(alpha: 0.38)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppConfig.emeraldOk,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    'GAMEPLAY AO VIVO • ${biome.atmosphereTitle}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontFamily: 'monospace',
+                      fontWeight: FontWeight.w800,
+                      color: primary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              '💎 3+ Cristais Ativos • 🗡️ Suprema Forjada • ⚔️ Oponente: ${rivalHero.name}',
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontSize: 10.8,
+                color: Color.lerp(AppConfig.textMuted, rivalCol, 0.25),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              activeSpec.purposeSummary,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                fontSize: 10.4,
+                color: AppConfig.textMuted,
+              ),
             ),
           ],
         ),
-        if (_leaderboard.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 10,
-            runSpacing: 4,
-            children: [
-              for (var i = 0; i < _leaderboard.length && i < 4; i++)
-                Text(
-                  '🏆 #${i + 1} ${_leaderboard[i].callsign} (${_leaderboard[i].eloRating} ELO)',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: AppConfig.textMuted,
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ],
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.sizeOf(context);
-    final isMobileLandscapeDeck = screenSize.width > screenSize.height &&
-        screenSize.height < 560 &&
-        screenSize.width >= 600;
+    final isLandscape = screenSize.width > screenSize.height;
+    final isWideCommandDeck =
+        isLandscape && screenSize.width >= 900 && screenSize.height >= 470;
+    final isCompactLandscape = isLandscape && !isWideCommandDeck;
 
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(0, -0.3),
-            radius: 1.2,
-            colors: [
-              Color(0xFF0E2B26),
-              AppConfig.bgVoid,
-            ],
-          ),
-        ),
-        child: SafeArea(
-          child: Stack(
-            children: [
-              Center(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    isMobileLandscapeDeck ? 32 : 42,
-                    16,
-                    isMobileLandscapeDeck ? 10 : 28,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: isMobileLandscapeDeck ? 1020 : 820,
-                    ),
-                    child: isMobileLandscapeDeck
-                        ? Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                flex: 4,
-                                child: _buildBrandHeader(compact: true),
+      backgroundColor: AppConfig.bgVoid,
+      body: Focus(
+        focusNode: _deckFocusNode,
+        autofocus: true,
+        onKeyEvent: _handleDeckKeyEvent,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: SovereignLiveBackdrop(
+                controller: _showcaseController,
+                asymmetricCommandDeck: isWideCommandDeck,
+              ),
+            ),
+            SafeArea(
+              child: RepaintBoundary(
+                child: Stack(
+                  children: [
+                    if (isWideCommandDeck)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildTopCommandBar(compact: screenSize.height < 580),
+                            const SizedBox(height: 6),
+                            _buildSovereignSelectorRail(
+                              compact: screenSize.height < 600,
+                              sixColumnLandscape: true,
+                            ),
+                            const SizedBox(height: 8),
+                            Expanded(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  SizedBox(
+                                    width: (screenSize.width * 0.45)
+                                        .clamp(410.0, 520.0),
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: SingleChildScrollView(
+                                        child: _buildSovereignCommandDossier(
+                                          compact: screenSize.height < 600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: _buildLiveTheaterHudOverlay(),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 18),
-                              Expanded(
-                                flex: 7,
-                                child: _buildModesAndGuidePanel(compact: true),
-                              ),
-                            ],
-                          )
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _buildBrandHeader(compact: false),
-                              const SizedBox(height: 14),
-                              _buildModesAndGuidePanel(compact: false),
-                            ],
+                            ),
+                            const SizedBox(height: 8),
+                            _buildModeDockPanel(
+                              compact: screenSize.height < 600,
+                              singleRowScroll: screenSize.height < 620,
+                            ),
+                          ],
+                        ),
+                      )
+                    else if (isCompactLandscape)
+                      SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildTopCommandBar(compact: true),
+                            const SizedBox(height: 6),
+                            _buildSovereignSelectorRail(
+                              compact: true,
+                              sixColumnLandscape: screenSize.width >= 720,
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  flex: 6,
+                                  child: _buildSovereignCommandDossier(
+                                    compact: true,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  flex: 5,
+                                  child: _buildModeDockPanel(compact: true),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 18),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 680),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _buildTopCommandBar(compact: true),
+                                const SizedBox(height: 8),
+                                _buildSovereignSelectorRail(
+                                  compact: true,
+                                  sixColumnLandscape: false,
+                                ),
+                                const SizedBox(height: 8),
+                                _buildSovereignCommandDossier(compact: false),
+                                const SizedBox(height: 10),
+                                _buildModeDockPanel(compact: true),
+                              ],
+                            ),
                           ),
-                  ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              Positioned(
-                top: 8,
-                right: 12,
-                child: DiscreteUpdateBadge(
-                  controller: widget.updateController,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

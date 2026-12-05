@@ -475,4 +475,133 @@ void main() {
 
     expect(worldB.stateHashHex, equals(worldA.stateHashHex));
   });
+
+  test(
+      'forSovereignShowcase spawns all 6 Sovereigns in instant climax (0 warm-up ticks) with 3 Crystals, Mount, Ultimate Weapon, Aircraft & Active Power',
+      () {
+    for (final faction in FactionId.playable) {
+      final sw = Stopwatch()..start();
+      final world = SimulationWorld.forSovereignShowcase(
+        catalog: catalog,
+        sovereignFaction: faction,
+        seed: 302190 + faction.index,
+      );
+      sw.stop();
+
+      expect(world.currentTick, equals(0));
+      expect(sw.elapsedMilliseconds, lessThan(15));
+      expect(world.team0Faction, equals(faction));
+      expect(
+        world.team1Faction,
+        equals(SimulationWorld.defaultRivalFor(faction)),
+      );
+      expect(world.team1Faction, isNot(equals(faction)));
+
+      // Both teams immediately hold 3 plugged 3D Energy Crystals & completed tech structures
+      final fSpec = catalog.factionById(faction);
+      expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(3));
+      expect(world.pluggedCrystalsOfTeam(SimulationWorld.team1), equals(3));
+      expect(
+        world.hasCompletedStructure(SimulationWorld.team0, fSpec.baseSpecId),
+        isTrue,
+      );
+      expect(
+        world.hasCompletedStructure(SimulationWorld.team0, fSpec.reactorSpecId),
+        isTrue,
+      );
+      expect(
+        world.hasCompletedStructure(
+          SimulationWorld.team0,
+          fSpec.tacticalWeaponSpecId,
+        ),
+        isTrue,
+      );
+
+      // Verify Hero is mounted + wielding forged Ultimate Weapon + full strike group + projectiles + power pulse at Frame 0
+      var heroMountedAndArmed = false;
+      var tankCount = 0;
+      var airCount = 0;
+      for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+        if (world.active[i] == 0 || world.teamIds[i] != SimulationWorld.team0) {
+          continue;
+        }
+        final spec = catalog.byIndex(world.specIndices[i]);
+        if (spec.isCommander &&
+            world.heroMounted[i] == 1 &&
+            world.heroUltimateEquipped[i] == 1) {
+          heroMountedAndArmed = true;
+        }
+        if (spec.id == fSpec.machineSpecId) tankCount++;
+        if (spec.id == fSpec.aircraftSpecId) airCount++;
+      }
+      expect(heroMountedAndArmed, isTrue);
+      expect(tankCount, greaterThanOrEqualTo(2));
+      expect(airCount, greaterThanOrEqualTo(2));
+      expect(world.projHighWaterSlot, greaterThanOrEqualTo(1));
+      expect(
+        world.recentEvents.any((e) => e.type == SimEventType.abilityPulse),
+        isTrue,
+      );
+
+      // Step 80 live ticks and verify deterministic reproducibility
+      final twin = SimulationWorld.forSovereignShowcase(
+        catalog: catalog,
+        sovereignFaction: faction,
+        seed: 302190 + faction.index,
+      );
+      for (var t = 0; t < 80; t++) {
+        world.stepTick();
+        twin.stepTick();
+      }
+      expect(world.stateHashHex, equals(twin.stateHashHex));
+    }
+  });
+
+  test(
+      'O(1) Spatial Hash Grid & High-Water Mark sustain 220+ colliding entities cleanly while preserving bit-exact stateHashHex',
+      () {
+    SimulationWorld buildStressWorld() {
+      final w = SimulationWorld.forSovereignShowcase(
+        catalog: catalog,
+        sovereignFaction: FactionId.axiomMachine,
+        rivalFaction: FactionId.chromeCyborg,
+        seed: 7773021,
+      );
+      for (var n = 0; n < 85; n++) {
+        final team = n.isEven ? SimulationWorld.team0 : SimulationWorld.team1;
+        final fac = w.factionOfTeam(team);
+        final fs = catalog.factionById(fac);
+        final specId = switch (n % 3) {
+          0 => fs.monsterSpecId,
+          1 => fs.machineSpecId,
+          _ => fs.aircraftSpecId,
+        };
+        w.spawnEntity(
+          specId: specId,
+          teamId: team,
+          x: Fix32.fromDouble(20.0 + (n % 12) * 1.8),
+          y: Fix32.fromDouble(12.0 + (n ~/ 12) * 2.4),
+        );
+      }
+      return w;
+    }
+
+    final world1 = buildStressWorld();
+    final world2 = buildStressWorld();
+    expect(world1.activeHighWaterSlot, lessThan(260));
+
+    final sw = Stopwatch()..start();
+    const ticks = 120;
+    for (var t = 0; t < ticks; t++) {
+      world1.stepTick();
+    }
+    sw.stop();
+    for (var t = 0; t < ticks; t++) {
+      world2.stepTick();
+    }
+
+    final avgTickMs = sw.elapsedMicroseconds / 1000.0 / ticks;
+    expect(avgTickMs, lessThan(4.0));
+    expect(world1.stateHashHex, equals(world2.stateHashHex));
+  });
 }

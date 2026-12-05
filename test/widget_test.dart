@@ -12,6 +12,7 @@ import 'package:exofront/src/services/apk_installer_io.dart';
 import 'package:exofront/src/services/commander_service.dart';
 import 'package:exofront/src/services/screen_orientation_service.dart';
 import 'package:exofront/src/services/update_service.dart';
+import 'package:exofront/src/ui/widgets/sovereign_live_backdrop.dart';
 import 'package:exofront_core/exofront_core.dart';
 import 'package:flame/components.dart';
 import 'package:flutter/material.dart';
@@ -864,5 +865,174 @@ void main() {
     final zoomAvgMs = zoomSw.elapsedMicroseconds / 1000.0 / zoomFrames;
     game.onRemove();
     expect(zoomAvgMs, lessThan(16.6));
+  });
+
+  testWidgets(
+      'MainMenuScreen switches all 6 Sovereign Live Gameplay Theaters in O(1), supports keyboard 1-6/arrows, and hibernates on BattleScreen',
+      (WidgetTester tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ExoFrontApp(
+        catalog: catalog,
+        updateController: UpdateController(),
+        commanderService: CommanderService(),
+        skipIntro: true,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+
+    final backdrop = tester.widget<SovereignLiveBackdrop>(
+      find.byType(SovereignLiveBackdrop),
+    );
+    final ctrl = backdrop.controller;
+    expect(ctrl.isTickerRunning, isTrue);
+    expect(ctrl.activeFaction, equals(FactionId.solarHuman));
+    expect(ctrl.activeRivalFaction, equals(FactionId.phageVirus));
+
+    // Sequentially visit all 6 Sovereigns and verify live gameplay switching + O(1) session caching
+    final cachedRefs = <FactionId, SovereignShowcaseSession>{};
+    for (final fSpec in catalog.playableFactions) {
+      final cardFinder = find.byKey(Key('sovereign_card_${fSpec.id.name}'));
+      await tester.ensureVisible(cardFinder);
+      await tester.tap(cardFinder);
+      await tester.pump(const Duration(milliseconds: 360)); // Complete 320ms crossfade
+
+      expect(ctrl.activeFaction, equals(fSpec.id));
+      expect(
+        ctrl.activeRivalFaction,
+        equals(SimulationWorld.defaultRivalFor(fSpec.id)),
+      );
+      expect(ctrl.activeSession.world.team0Faction, equals(fSpec.id));
+
+      final tickBefore = ctrl.activeSession.world.currentTick;
+      // Record ticks of inactive cached sessions to prove strict O(1) active simulation budget
+      final frozenTicks = <FactionId, int>{
+        for (final entry in cachedRefs.entries)
+          if (entry.key != fSpec.id) entry.key: entry.value.world.currentTick,
+      };
+
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(
+        ctrl.activeSession.world.currentTick,
+        greaterThan(tickBefore),
+      );
+      for (final entry in frozenTicks.entries) {
+        expect(
+          cachedRefs[entry.key]!.world.currentTick,
+          equals(entry.value),
+          reason: 'Inactive Sovereign theater ${entry.key} must consume 0% CPU!',
+        );
+      }
+
+      cachedRefs[fSpec.id] = ctrl.activeSession;
+    }
+
+    // Random O(1) switch back to already-visited Sovereigns must reuse exact cached session in < 2ms
+    for (final target in const <FactionId>[
+      FactionId.chromeCyborg,
+      FactionId.gaiaMonster,
+      FactionId.axiomMachine,
+      FactionId.solarHuman,
+    ]) {
+      final sw = Stopwatch()..start();
+      await tester.tap(find.byKey(Key('sovereign_card_${target.name}')));
+      sw.stop();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(identical(ctrl.activeSession, cachedRefs[target]), isTrue);
+      expect(sw.elapsedMilliseconds, lessThan(15));
+    }
+
+    // Keyboard shortcuts: Digit 4 -> Zha'Kael (astralAlien), ArrowRight -> Krag'Mora (gaiaMonster)
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.digit4);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.digit4);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(ctrl.activeFaction, equals(FactionId.astralAlien));
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(ctrl.activeFaction, equals(FactionId.gaiaMonster));
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(ctrl.activeFaction, equals(FactionId.astralAlien));
+
+    // Toggle camera mode, inspect 3D Arsenal slot & reset showcase
+    await tester.tap(find.byKey(const Key('toggle_showcase_camera_button')));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(ctrl.cameraMode, equals(ShowcaseCameraMode.panoramicClash));
+
+    await tester.tap(find.text('3D Suprema'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.byKey(const Key('reset_showcase_battle_button')));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    // Pushing BattleScreen must automatically hibernate the background Ticker (`O(1)`)
+    await tester.tap(find.byKey(const Key('launch_terra_3021_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(ctrl.isTickerRunning, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'MainMenuScreen Command Deck renders with zero RenderFlex overflow across 1920x1080, 960x500, 844x390, 800x360, and 390x844',
+      (WidgetTester tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.devicePixelRatio = 1.0;
+
+    for (final viewport in const <Size>[
+      Size(1920, 1080),
+      Size(960, 500),
+      Size(844, 390),
+      Size(800, 360),
+      Size(390, 844),
+    ]) {
+      tester.view.physicalSize = viewport;
+      await tester.pumpWidget(
+        ExoFrontApp(
+          catalog: catalog,
+          updateController: UpdateController(),
+          commanderService: CommanderService(),
+          skipIntro: true,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'Overflow or exception at $viewport',
+      );
+
+      // Switch to Nyx-Phage and step live frames at each resolution
+      final nyxCard = find.byKey(const Key('sovereign_card_phageVirus'));
+      await tester.ensureVisible(nyxCard);
+      await tester.tap(nyxCard);
+      await tester.pump(const Duration(milliseconds: 180));
+      final bd = tester.widget<SovereignLiveBackdrop>(
+        find.byType(SovereignLiveBackdrop),
+      );
+      expect(bd.controller.activeFaction, equals(FactionId.phageVirus));
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'Overflow or exception after switching Sovereign at $viewport',
+      );
+    }
   });
 }

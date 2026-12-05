@@ -457,11 +457,32 @@ class SimulationWorld {
   final Int32List projTotalTicks = Int32List(maxProjectiles);
   final Uint8List projFromAir = Uint8List(maxProjectiles);
 
-  // --- Shared Flow Field Pool & Fog of War Grids ---
+  // --- Shared Flow Field Pool, Fog of War & O(1) Doubly-Linked Spatial Grid ---
   late final List<FlowFieldGrid> flowFields;
   final Uint8List terrainBlocked;
   final Uint8List fogTeam0;
   final Uint8List fogTeam1;
+  late final Int32List _cellHead;
+  final Int32List _cellPrev = Int32List(maxEntities)
+    ..fillRange(0, maxEntities, -1);
+  final Int32List _cellNext = Int32List(maxEntities)
+    ..fillRange(0, maxEntities, -1);
+  final Int32List _entityCell = Int32List(maxEntities)
+    ..fillRange(0, maxEntities, -1);
+  final Int32List _socketSlots = Int32List(32)..fillRange(0, 32, -1);
+  int _socketCount = 0;
+
+  int _activeHighWater = -1;
+  int _firstFreeSlot = 0;
+  int _projHighWater = -1;
+  int _firstFreeProjSlot = 0;
+
+  /// Upper inclusive slot index currently active (`-1` when world is empty).
+  /// Allows client renderers and ECS passes to iterate `0..activeHighWaterSlot` in `O(E)`.
+  int get activeHighWaterSlot => _activeHighWater;
+
+  /// Upper inclusive projectile slot index currently active (`-1` when none in flight).
+  int get projHighWaterSlot => _projHighWater;
 
   final List<CommandIntent> _commandQueue = <CommandIntent>[];
   final List<CommandIntent> recordedCommands = <CommandIntent>[];
@@ -482,12 +503,27 @@ class SimulationWorld {
         rng = DeterministicRng(seed),
         terrainBlocked = Uint8List(mapWidth * mapHeight),
         fogTeam0 = Uint8List(mapWidth * mapHeight),
-        fogTeam1 = Uint8List(mapWidth * mapHeight) {
+        fogTeam1 = Uint8List(mapWidth * mapHeight),
+        _cellHead = Int32List(mapWidth * mapHeight)
+          ..fillRange(0, mapWidth * mapHeight, -1) {
     flowFields = List<FlowFieldGrid>.generate(
       maxFlowFields,
       (_) => FlowFieldGrid(width: mapWidth, height: mapHeight),
       growable: false,
     );
+  }
+
+  /// Canonical archenemy pairing for Earth 3021 lore & live showcase theaters (`O(1)`).
+  static FactionId defaultRivalFor(FactionId player) {
+    return switch (player) {
+      FactionId.solarHuman => FactionId.phageVirus,
+      FactionId.axiomMachine => FactionId.chromeCyborg,
+      FactionId.chromeCyborg => FactionId.axiomMachine,
+      FactionId.astralAlien => FactionId.gaiaMonster,
+      FactionId.gaiaMonster => FactionId.astralAlien,
+      FactionId.phageVirus => FactionId.solarHuman,
+      FactionId.neutral => FactionId.phageVirus,
+    };
   }
 
   factory SimulationWorld.forMap({
@@ -516,6 +552,75 @@ class SimulationWorld {
     );
     world.setupScenario(mapId: map.id);
     return world;
+  }
+
+  /// Instantiates a live climax showcase battle for [sovereignFaction] (`team0`) against
+  /// [rivalFaction] (`team1`) in `O(E_init)` (`0` blocking warm-up ticks).
+  factory SimulationWorld.forSovereignShowcase({
+    required GameCatalog catalog,
+    required FactionId sovereignFaction,
+    FactionId? rivalFaction,
+    int seed = 302150,
+  }) {
+    final pFac =
+        sovereignFaction.isPlayable ? sovereignFaction : FactionId.solarHuman;
+    final eFac = (rivalFaction != null && rivalFaction.isPlayable)
+        ? rivalFaction
+        : defaultRivalFor(pFac);
+    final map = TheaterMaps.terra3021Nexus;
+    final world = SimulationWorld(
+      catalog: catalog,
+      mapWidth: map.width,
+      mapHeight: map.height,
+      seed: seed,
+      team0Faction: pFac,
+      team1Faction: eFac,
+      enableEnemyAi: true,
+      attractBothTeamsAi: true,
+      aiTeam: team1,
+      aiDifficulty: AiDifficulty.archon,
+    );
+    world.setupSovereignShowcaseScenario();
+    return world;
+  }
+
+  void _unlinkEntitySpatialCell(int slot) {
+    final oldCell = _entityCell[slot];
+    if (oldCell < 0) return;
+    final prev = _cellPrev[slot];
+    final next = _cellNext[slot];
+    if (prev >= 0) {
+      _cellNext[prev] = next;
+    } else {
+      _cellHead[oldCell] = next;
+    }
+    if (next >= 0) {
+      _cellPrev[next] = prev;
+    }
+    _cellPrev[slot] = -1;
+    _cellNext[slot] = -1;
+    _entityCell[slot] = -1;
+  }
+
+  void _syncEntitySpatialCell(int slot) {
+    if (active[slot] == 0) {
+      _unlinkEntitySpatialCell(slot);
+      return;
+    }
+    final cx = Fix32.fromRaw(posXRaw[slot]).toIntFloor().clamp(0, mapWidth - 1);
+    final cy = Fix32.fromRaw(posYRaw[slot]).toIntFloor().clamp(0, mapHeight - 1);
+    final newCell = cy * mapWidth + cx;
+    if (_entityCell[slot] == newCell) return;
+
+    _unlinkEntitySpatialCell(slot);
+    final curHead = _cellHead[newCell];
+    _cellPrev[slot] = -1;
+    _cellNext[slot] = curHead;
+    if (curHead >= 0) {
+      _cellPrev[curHead] = slot;
+    }
+    _cellHead[newCell] = slot;
+    _entityCell[slot] = newCell;
   }
 
   FactionId factionOfTeam(int teamId) {
@@ -550,7 +655,296 @@ class SimulationWorld {
     _recomputeFogOfWar();
   }
 
-  void _populateEarth3021Nexus() {
+  /// Populates an instant mid-battle climax showcase in `O(E_init)` (`0` warm-up ticks):
+  /// - Chosen Sovereign (`team0`) & Canonical Rival (`team1`) each control a completed 3D Citadel,
+  ///   Usina-Hangar, Tactical Defense Turrets, and 3 plugged 3D Energy Crystals on TerraVeins;
+  /// - Both Sovereign Heroes are mounted on their 3D Steeds and wield their forged Ultimate Weapons;
+  /// - Full ground & air strike groups clash across the central Singularity Bridge from Frame 0.
+  void setupSovereignShowcaseScenario() {
+    teamMinerals[team0] = 1850;
+    teamMinerals[team1] = 1850;
+
+    _populateEarth3021TerrainNodes();
+
+    final pSpec = catalog.factionById(team0Faction);
+    final eSpec = catalog.factionById(team1Faction);
+
+    // Team 0 (Chosen Sovereign) Citadel, Usina-Hangar, Turrets & 3 Plugged TerraVein Crystals
+    final pBaseId = spawnEntity(
+      specId: pSpec.baseSpecId,
+      teamId: team0,
+      x: Fix32.fromInt(15),
+      y: Fix32.fromInt(21),
+    );
+    final pReactorId = spawnEntity(
+      specId: pSpec.reactorSpecId,
+      teamId: team0,
+      x: Fix32.fromInt(15),
+      y: Fix32.fromInt(15),
+    );
+    spawnEntity(
+      specId: pSpec.tacticalWeaponSpecId,
+      teamId: team0,
+      x: Fix32.fromInt(21),
+      y: Fix32.fromInt(17),
+    );
+    spawnEntity(
+      specId: pSpec.tacticalWeaponSpecId,
+      teamId: team0,
+      x: Fix32.fromInt(21),
+      y: Fix32.fromInt(25),
+    );
+    for (final sock in const <(int, int)>[(16, 9), (16, 33), (27, 19)]) {
+      spawnEntity(
+        specId: pSpec.crystalSpecId,
+        teamId: team0,
+        x: Fix32.fromInt(sock.$1),
+        y: Fix32.fromInt(sock.$2),
+      );
+    }
+
+    // Team 1 (Rival Sovereign) Citadel, Usina-Hangar, Turrets & 3 Plugged TerraVein Crystals
+    final eBaseId = spawnEntity(
+      specId: eSpec.baseSpecId,
+      teamId: team1,
+      x: Fix32.fromInt(49),
+      y: Fix32.fromInt(21),
+    );
+    final eReactorId = spawnEntity(
+      specId: eSpec.reactorSpecId,
+      teamId: team1,
+      x: Fix32.fromInt(49),
+      y: Fix32.fromInt(27),
+    );
+    spawnEntity(
+      specId: eSpec.tacticalWeaponSpecId,
+      teamId: team1,
+      x: Fix32.fromInt(43),
+      y: Fix32.fromInt(18),
+    );
+    spawnEntity(
+      specId: eSpec.tacticalWeaponSpecId,
+      teamId: team1,
+      x: Fix32.fromInt(43),
+      y: Fix32.fromInt(24),
+    );
+    for (final sock in const <(int, int)>[(48, 9), (48, 33), (37, 23)]) {
+      spawnEntity(
+        specId: eSpec.crystalSpecId,
+        teamId: team1,
+        x: Fix32.fromInt(sock.$1),
+        y: Fix32.fromInt(sock.$2),
+      );
+    }
+
+    // Active production rings glowing on bases & reactors
+    final pBaseSlot = findSlotByEntityId(pBaseId);
+    if (pBaseSlot >= 0) {
+      producingSpecIndex[pBaseSlot] = catalog.indexOfId(pSpec.aircraftSpecId);
+      productionTicksLeft[pBaseSlot] = 18;
+    }
+    final pReaSlot = findSlotByEntityId(pReactorId);
+    if (pReaSlot >= 0) {
+      producingSpecIndex[pReaSlot] = catalog.indexOfId(pSpec.machineSpecId);
+      productionTicksLeft[pReaSlot] = 24;
+    }
+    final eBaseSlot = findSlotByEntityId(eBaseId);
+    if (eBaseSlot >= 0) {
+      producingSpecIndex[eBaseSlot] = catalog.indexOfId(eSpec.aircraftSpecId);
+      productionTicksLeft[eBaseSlot] = 20;
+    }
+    final eReaSlot = findSlotByEntityId(eReactorId);
+    if (eReaSlot >= 0) {
+      producingSpecIndex[eReaSlot] = catalog.indexOfId(eSpec.machineSpecId);
+      productionTicksLeft[eReaSlot] = 22;
+    }
+
+    // Team 0 Sovereign Hero (Mounted + Ultimate Weapon) & Full 3D Strike Group
+    final pHeroId = spawnEntity(
+      specId: pSpec.heroSpecId,
+      teamId: team0,
+      x: Fix32.fromInt(29),
+      y: Fix32.fromInt(21),
+    );
+    _bondShowcaseSovereign(pHeroId, pSpec);
+    spawnEntity(
+      specId: pSpec.builderSpecId,
+      teamId: team0,
+      x: Fix32.fromInt(18),
+      y: Fix32.fromInt(22),
+    );
+    final pVanguard = <int>[
+      pHeroId,
+      spawnEntity(
+        specId: pSpec.mountSpecId,
+        teamId: team0,
+        x: Fix32.fromInt(27),
+        y: Fix32.fromInt(20),
+      ),
+      spawnEntity(
+        specId: pSpec.monsterSpecId,
+        teamId: team0,
+        x: Fix32.fromInt(30),
+        y: Fix32.fromInt(19),
+      ),
+      spawnEntity(
+        specId: pSpec.monsterSpecId,
+        teamId: team0,
+        x: Fix32.fromInt(30),
+        y: Fix32.fromInt(23),
+      ),
+      spawnEntity(
+        specId: pSpec.machineSpecId,
+        teamId: team0,
+        x: Fix32.fromInt(27),
+        y: Fix32.fromInt(18),
+      ),
+      spawnEntity(
+        specId: pSpec.machineSpecId,
+        teamId: team0,
+        x: Fix32.fromInt(27),
+        y: Fix32.fromInt(24),
+      ),
+      spawnEntity(
+        specId: pSpec.aircraftSpecId,
+        teamId: team0,
+        x: Fix32.fromInt(28),
+        y: Fix32.fromInt(16),
+      ),
+      spawnEntity(
+        specId: pSpec.aircraftSpecId,
+        teamId: team0,
+        x: Fix32.fromInt(28),
+        y: Fix32.fromInt(26),
+      ),
+    ]..removeWhere((id) => id <= 0);
+
+    // Team 1 Rival Sovereign Hero (Mounted + Ultimate Weapon) & Counter-Force
+    final eHeroId = spawnEntity(
+      specId: eSpec.heroSpecId,
+      teamId: team1,
+      x: Fix32.fromInt(35),
+      y: Fix32.fromInt(21),
+    );
+    _bondShowcaseSovereign(eHeroId, eSpec);
+    spawnEntity(
+      specId: eSpec.builderSpecId,
+      teamId: team1,
+      x: Fix32.fromInt(46),
+      y: Fix32.fromInt(20),
+    );
+    final eVanguard = <int>[
+      eHeroId,
+      spawnEntity(
+        specId: eSpec.mountSpecId,
+        teamId: team1,
+        x: Fix32.fromInt(37),
+        y: Fix32.fromInt(22),
+      ),
+      spawnEntity(
+        specId: eSpec.monsterSpecId,
+        teamId: team1,
+        x: Fix32.fromInt(34),
+        y: Fix32.fromInt(19),
+      ),
+      spawnEntity(
+        specId: eSpec.monsterSpecId,
+        teamId: team1,
+        x: Fix32.fromInt(34),
+        y: Fix32.fromInt(23),
+      ),
+      spawnEntity(
+        specId: eSpec.machineSpecId,
+        teamId: team1,
+        x: Fix32.fromInt(37),
+        y: Fix32.fromInt(18),
+      ),
+      spawnEntity(
+        specId: eSpec.machineSpecId,
+        teamId: team1,
+        x: Fix32.fromInt(37),
+        y: Fix32.fromInt(24),
+      ),
+      spawnEntity(
+        specId: eSpec.aircraftSpecId,
+        teamId: team1,
+        x: Fix32.fromInt(36),
+        y: Fix32.fromInt(16),
+      ),
+      spawnEntity(
+        specId: eSpec.aircraftSpecId,
+        teamId: team1,
+        x: Fix32.fromInt(36),
+        y: Fix32.fromInt(26),
+      ),
+    ]..removeWhere((id) => id <= 0);
+
+    _recomputeEconomyTelemetry();
+    _recomputeFogOfWar();
+
+    // Issue immediate convergence orders + initial Ultimate volley + Active Power pulse for Frame 0!
+    _applyCommand(
+      MoveUnitsCommand(
+        scheduledTick: 0,
+        teamId: team0,
+        sequence: 1,
+        entityIds: pVanguard,
+        targetX: Fix32.fromInt(40),
+        targetY: Fix32.fromInt(21),
+        attackMove: true,
+      ),
+    );
+    _applyCommand(
+      MoveUnitsCommand(
+        scheduledTick: 0,
+        teamId: team1,
+        sequence: 2,
+        entityIds: eVanguard,
+        targetX: Fix32.fromInt(24),
+        targetY: Fix32.fromInt(21),
+        attackMove: true,
+      ),
+    );
+    final pHeroSlot = findSlotByEntityId(pHeroId);
+    final eHeroSlot = findSlotByEntityId(eHeroId);
+    if (pHeroSlot >= 0 && eHeroSlot >= 0) {
+      final pWep = _effectiveWeaponSpec(
+        pHeroSlot,
+        catalog.byIndex(specIndices[pHeroSlot]),
+      );
+      final eWep = _effectiveWeaponSpec(
+        eHeroSlot,
+        catalog.byIndex(specIndices[eHeroSlot]),
+      );
+      _fireWeapon(pHeroSlot, eHeroSlot, pWep);
+      _fireWeapon(eHeroSlot, pHeroSlot, eWep);
+      _applyCommand(
+        CastAbilityCommand(
+          scheduledTick: 0,
+          teamId: team0,
+          sequence: 3,
+          casterEntityId: pHeroId,
+        ),
+      );
+    }
+  }
+
+  void _bondShowcaseSovereign(int heroEntityId, FactionSpec fSpec) {
+    final slot = findSlotByEntityId(heroEntityId);
+    if (slot < 0) return;
+    final ultIdx = catalog.indexOfId(fSpec.ultimateWeaponSpecId);
+    final ultSpec = catalog.byIndex(ultIdx);
+    heroMounted[slot] = 1;
+    heroUltimateEquipped[slot] = 1;
+    equippedWeaponSpecIndex[slot] = ultIdx;
+    maxHp[slot] += ultSpec.maxHp;
+    hp[slot] = maxHp[slot];
+    maxShield[slot] += 220 + ultSpec.maxShield;
+    shield[slot] = maxShield[slot];
+    abilityCooldownLeft[slot] = 0;
+  }
+
+  void _populateEarth3021TerrainNodes() {
     // 1. Sacred TerraVein Crystal Sockets
     for (final pt in Earth3021MapLayout.crystalSockets) {
       if (pt.$1 >= mapWidth - 1 || pt.$2 >= mapHeight - 1) continue;
@@ -605,6 +999,10 @@ class SimulationWorld {
         y: Fix32.fromInt(pt.$2),
       );
     }
+  }
+
+  void _populateEarth3021Nexus() {
+    _populateEarth3021TerrainNodes();
 
     // 6. Spawn Sovereign expedition forces for Team 0 (West) and Team 1 (East)
     _spawnSovereignExpedition(team0, 9, 21, dirSign: 1);
@@ -656,7 +1054,7 @@ class SimulationWorld {
     if (hint >= 0 && active[hint] != 0 && entityIds[hint] == entityId) {
       return hint;
     }
-    for (var i = 0; i < maxEntities; i++) {
+    for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] != 0 && entityIds[i] == entityId) {
         _entityIdSlotHint[bucket] = i;
         return i;
@@ -669,7 +1067,7 @@ class SimulationWorld {
   bool hasCompletedStructure(int teamId, String? specId) {
     if (specId == null || specId.isEmpty) return true;
     final requiredIdx = catalog.indexOfId(specId);
-    for (var i = 0; i < maxEntities; i++) {
+    for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] != 0 &&
           teamIds[i] == teamId &&
           specIndices[i] == requiredIdx &&
@@ -689,7 +1087,7 @@ class SimulationWorld {
   }
 
   bool teamHasUltimateWeaponOrQueued(int teamId) {
-    for (var i = 0; i < maxEntities; i++) {
+    for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] == 0 || teamIds[i] != teamId) continue;
       if (heroUltimateEquipped[i] != 0) return true;
       final pIdx = producingSpecIndex[i];
@@ -704,7 +1102,7 @@ class SimulationWorld {
   }
 
   bool _teamHasHeroAliveOrQueued(int teamId, int heroSpecIdx) {
-    for (var i = 0; i < maxEntities; i++) {
+    for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] == 0 || teamIds[i] != teamId) continue;
       if (specIndices[i] == heroSpecIdx) return true;
       if (producingSpecIndex[i] == heroSpecIdx) return true;
@@ -716,7 +1114,7 @@ class SimulationWorld {
     return false;
   }
 
-  /// Finds the nearest unoccupied TerraVein Crystal Socket (`res_terravein_node`) within [maxDistMilli].
+  /// Finds the nearest unoccupied TerraVein Crystal Socket (`res_terravein_node`) in `O(1)` (`<= 13` sockets).
   (int, int)? findSnapCrystalSocket(
     int cellX,
     int cellY, {
@@ -726,8 +1124,9 @@ class SimulationWorld {
     var bestDist = Fix32.fromMilli(maxDistMilli);
     (int, int)? bestSocket;
 
-    for (var i = 0; i < maxEntities; i++) {
-      if (active[i] == 0) continue;
+    for (var k = 0; k < _socketCount; k++) {
+      final i = _socketSlots[k];
+      if (i < 0 || active[i] == 0) continue;
       final spec = catalog.byIndex(specIndices[i]);
       if (!spec.isResource) continue;
       final sx = Fix32.fromRaw(posXRaw[i]).toIntRound();
@@ -745,19 +1144,27 @@ class SimulationWorld {
 
   bool _isSocketOccupiedByCrystal(int sx, int sy) {
     final sPos = FixVec2.fromInts(sx, sy);
-    for (var j = 0; j < maxEntities; j++) {
-      if (active[j] == 0) continue;
-      final oSpec = catalog.byIndex(specIndices[j]);
-      if (!oSpec.isStructure) continue;
-      final d = sPos.distanceTo(FixVec2.fromRaw(posXRaw[j], posYRaw[j]));
-      if (d <= Fix32.fromMilli(1800)) {
-        return true;
+    final minY = (sy - 2).clamp(0, mapHeight - 1);
+    final maxY = (sy + 2).clamp(0, mapHeight - 1);
+    final minX = (sx - 2).clamp(0, mapWidth - 1);
+    final maxX = (sx + 2).clamp(0, mapWidth - 1);
+    for (var gy = minY; gy <= maxY; gy++) {
+      final rowOff = gy * mapWidth;
+      for (var gx = minX; gx <= maxX; gx++) {
+        for (var j = _cellHead[rowOff + gx]; j >= 0; j = _cellNext[j]) {
+          final oSpec = catalog.byIndex(specIndices[j]);
+          if (!oSpec.isStructure) continue;
+          final d = sPos.distanceTo(FixVec2.fromRaw(posXRaw[j], posYRaw[j]));
+          if (d <= Fix32.fromMilli(1800)) {
+            return true;
+          }
+        }
       }
     }
     return false;
   }
 
-  /// Validates whether [teamId] can place [structureSpecId] centered at `(cellX, cellY)`.
+  /// Validates whether [teamId] can place [structureSpecId] centered at `(cellX, cellY)` in `O(1)`.
   bool canPlaceStructure(
     String structureSpecId,
     int teamId,
@@ -788,13 +1195,23 @@ class SimulationWorld {
     }
 
     final center = FixVec2.fromInts(cellX, cellY);
-    for (var i = 0; i < maxEntities; i++) {
-      if (active[i] == 0) continue;
-      final otherSpec = catalog.byIndex(specIndices[i]);
-      if (otherSpec.isFlying) continue;
-      if (otherSpec.isResource || otherSpec.isStructure || otherSpec.isObstacle) {
-        final d = center.distanceTo(FixVec2.fromRaw(posXRaw[i], posYRaw[i]));
-        if (d < Fix32.fromMilli(2350)) return false;
+    final minY = (cellY - 3).clamp(0, mapHeight - 1);
+    final maxY = (cellY + 3).clamp(0, mapHeight - 1);
+    final minX = (cellX - 3).clamp(0, mapWidth - 1);
+    final maxX = (cellX + 3).clamp(0, mapWidth - 1);
+    for (var gy = minY; gy <= maxY; gy++) {
+      final rowOff = gy * mapWidth;
+      for (var gx = minX; gx <= maxX; gx++) {
+        for (var i = _cellHead[rowOff + gx]; i >= 0; i = _cellNext[i]) {
+          final otherSpec = catalog.byIndex(specIndices[i]);
+          if (otherSpec.isFlying) continue;
+          if (otherSpec.isResource ||
+              otherSpec.isStructure ||
+              otherSpec.isObstacle) {
+            final d = center.distanceTo(FixVec2.fromRaw(posXRaw[i], posYRaw[i]));
+            if (d < Fix32.fromMilli(2350)) return false;
+          }
+        }
       }
     }
     return true;
@@ -811,13 +1228,17 @@ class SimulationWorld {
     final spec = catalog.byIndex(specIdx);
 
     var slot = -1;
-    for (var i = 0; i < maxEntities; i++) {
+    for (var i = _firstFreeSlot; i < maxEntities; i++) {
       if (active[i] == 0) {
         slot = i;
+        _firstFreeSlot = i + 1;
         break;
       }
     }
     if (slot < 0) return -1;
+    if (slot > _activeHighWater) {
+      _activeHighWater = slot;
+    }
 
     final clampedX = x.clamp(Fix32.one, Fix32.fromInt(mapWidth - 1));
     final clampedY = y.clamp(Fix32.one, Fix32.fromInt(mapHeight - 1));
@@ -829,6 +1250,19 @@ class SimulationWorld {
     teamIds[slot] = teamId;
     posXRaw[slot] = clampedX.raw;
     posYRaw[slot] = clampedY.raw;
+    _syncEntitySpatialCell(slot);
+    if (spec.isResource && _socketCount < _socketSlots.length) {
+      var alreadyTracked = false;
+      for (var k = 0; k < _socketCount; k++) {
+        if (_socketSlots[k] == slot) {
+          alreadyTracked = true;
+          break;
+        }
+      }
+      if (!alreadyTracked) {
+        _socketSlots[_socketCount++] = slot;
+      }
+    }
     facingXRaw[slot] = teamId == team1 ? -Fix32.scaleFactor : Fix32.scaleFactor;
     facingYRaw[slot] = 0;
     maxHp[slot] = spec.maxHp;
@@ -910,7 +1344,7 @@ class SimulationWorld {
       var heroAlive = false;
       final fId = factionOfTeam(t);
 
-      for (var i = 0; i < maxEntities; i++) {
+      for (var i = 0; i <= _activeHighWater; i++) {
         if (active[i] == 0 || teamIds[i] != t || underConstruction[i] != 0) {
           continue;
         }
@@ -964,7 +1398,7 @@ class SimulationWorld {
       if (fogTeam1[i] == fogVisible) fogTeam1[i] = fogExplored;
     }
 
-    for (var s = 0; s < maxEntities; s++) {
+    for (var s = 0; s <= _activeHighWater; s++) {
       if (active[s] == 0) continue;
       final t = teamIds[s];
       if (t != team0 && t != team1) continue;
@@ -1055,7 +1489,7 @@ class SimulationWorld {
 
     // Apply 1Hz Faction Sovereign Passives (every 20 ticks = 1.0s)
     if (currentTick > 0 && currentTick % 20 == 0) {
-      for (var i = 0; i < maxEntities; i++) {
+      for (var i = 0; i <= _activeHighWater; i++) {
         if (active[i] == 0 || underConstruction[i] != 0) continue;
         final t = teamIds[i];
         if (t != team0 && t != team1) continue;
@@ -1322,7 +1756,7 @@ class SimulationWorld {
         final abilityId = spec.abilityId ?? '';
         var enemiesHit = 0;
 
-        for (var j = 0; j < maxEntities; j++) {
+        for (var j = 0; j <= _activeHighWater; j++) {
           if (active[j] == 0) continue;
           final otherTeam = teamIds[j];
           if (otherTeam == teamNeutral) continue;
@@ -1408,7 +1842,7 @@ class SimulationWorld {
     int hqX = team == team0 ? 9 : 54;
     int hqY = 21;
 
-    for (var i = 0; i < maxEntities; i++) {
+    for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] == 0 || teamIds[i] != team) continue;
       final spec = catalog.byIndex(specIndices[i]);
       if (spec.isHarvester) {
@@ -1433,15 +1867,25 @@ class SimulationWorld {
       if (spec.hasActiveAbility && abilityCooldownLeft[i] == 0) {
         final myPos = FixVec2.fromRaw(posXRaw[i], posYRaw[i]);
         final r = Fix32.fromMilli(spec.abilityRadiusMilliCells);
+        final rCells = (spec.abilityRadiusMilliCells + 999) ~/ 1000 + 1;
+        final cx = myPos.x.toIntFloor().clamp(0, mapWidth - 1);
+        final cy = myPos.y.toIntFloor().clamp(0, mapHeight - 1);
+        final minY = (cy - rCells).clamp(0, mapHeight - 1);
+        final maxY = (cy + rCells).clamp(0, mapHeight - 1);
+        final minX = (cx - rCells).clamp(0, mapWidth - 1);
+        final maxX = (cx + rCells).clamp(0, mapWidth - 1);
         var nearbyEnemies = 0;
-        for (var j = 0; j < maxEntities; j++) {
-          if (active[j] == 0 ||
-              teamIds[j] == team ||
-              teamIds[j] == teamNeutral) {
-            continue;
-          }
-          if (myPos.distanceTo(FixVec2.fromRaw(posXRaw[j], posYRaw[j])) <= r) {
-            nearbyEnemies++;
+        for (var gy = minY; gy <= maxY && nearbyEnemies < 2; gy++) {
+          final rowOff = gy * mapWidth;
+          for (var gx = minX; gx <= maxX && nearbyEnemies < 2; gx++) {
+            for (var j = _cellHead[rowOff + gx]; j >= 0; j = _cellNext[j]) {
+              if (teamIds[j] == team || teamIds[j] == teamNeutral) continue;
+              if (myPos.distanceTo(FixVec2.fromRaw(posXRaw[j], posYRaw[j])) <=
+                  r) {
+                nearbyEnemies++;
+                if (nearbyEnemies >= 2) break;
+              }
+            }
           }
         }
         if (nearbyEnemies >= 2) {
@@ -1628,7 +2072,7 @@ class SimulationWorld {
         currentTick % aiDifficulty.waveIntervalTicks <
             aiDifficulty.aiDecisionIntervalTicks) {
       final raiders = <int>[];
-      for (var i = 0; i < maxEntities; i++) {
+      for (var i = 0; i <= _activeHighWater; i++) {
         if (active[i] == 0 || teamIds[i] != team) continue;
         final spec = catalog.byIndex(specIndices[i]);
         if (spec.isMobile && !spec.isHarvester) {
@@ -1658,8 +2102,9 @@ class SimulationWorld {
     final origin = FixVec2.fromInts(cx, cy);
     var bestDist = Fix32.fromInt(9999);
     (int, int)? best;
-    for (var i = 0; i < maxEntities; i++) {
-      if (active[i] == 0) continue;
+    for (var k = 0; k < _socketCount; k++) {
+      final i = _socketSlots[k];
+      if (i < 0 || active[i] == 0) continue;
       final spec = catalog.byIndex(specIndices[i]);
       if (!spec.isResource) continue;
       final sx = Fix32.fromRaw(posXRaw[i]).toIntRound();
@@ -1677,7 +2122,7 @@ class SimulationWorld {
   int _countStructuresOfSpec(int team, String specId) {
     final idx = catalog.indexOfId(specId);
     var count = 0;
-    for (var i = 0; i < maxEntities; i++) {
+    for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] != 0 && teamIds[i] == team && specIndices[i] == idx) {
         count++;
       }
@@ -1709,7 +2154,7 @@ class SimulationWorld {
   }
 
   FixVec2? _findEnemyStructurePosition(int enemyTeam) {
-    for (var i = 0; i < maxEntities; i++) {
+    for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] == 0 || teamIds[i] != enemyTeam) continue;
       final spec = catalog.byIndex(specIndices[i]);
       if (spec.isStructure) {
@@ -1720,7 +2165,7 @@ class SimulationWorld {
   }
 
   void _updateStructuresProductionAndCooldowns() {
-    for (var i = 0; i < maxEntities; i++) {
+    for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] == 0) continue;
       final selfSpec = catalog.byIndex(specIndices[i]);
 
@@ -1739,16 +2184,28 @@ class SimulationWorld {
       // Handle structures & crystals currently being built
       if (underConstruction[i] != 0) {
         var progressStep = 1;
-        // Nearby friendly Hero or Secondary Constructor accelerates assembly 2x
+        // Nearby friendly Hero or Secondary Constructor accelerates assembly 2x (`O(1)` spatial 4-cell radius)
         final structPos = FixVec2.fromRaw(posXRaw[i], posYRaw[i]);
-        for (var w = 0; w < maxEntities; w++) {
-          if (active[w] == 0 || teamIds[w] != teamIds[i]) continue;
-          final wSpec = catalog.byIndex(specIndices[w]);
-          if (!wSpec.isBuilder) continue;
-          if (structPos.distanceTo(FixVec2.fromRaw(posXRaw[w], posYRaw[w])) <=
-              Fix32.fromMilli(3100)) {
-            progressStep = 2;
-            break;
+        final scx = structPos.x.toIntFloor().clamp(0, mapWidth - 1);
+        final scy = structPos.y.toIntFloor().clamp(0, mapHeight - 1);
+        final minY = (scy - 4).clamp(0, mapHeight - 1);
+        final maxY = (scy + 4).clamp(0, mapHeight - 1);
+        final minX = (scx - 4).clamp(0, mapWidth - 1);
+        final maxX = (scx + 4).clamp(0, mapWidth - 1);
+        for (var gy = minY; gy <= maxY && progressStep == 1; gy++) {
+          final rowOff = gy * mapWidth;
+          for (var gx = minX; gx <= maxX && progressStep == 1; gx++) {
+            for (var w = _cellHead[rowOff + gx]; w >= 0; w = _cellNext[w]) {
+              if (teamIds[w] != teamIds[i]) continue;
+              final wSpec = catalog.byIndex(specIndices[w]);
+              if (!wSpec.isBuilder) continue;
+              if (structPos
+                      .distanceTo(FixVec2.fromRaw(posXRaw[w], posYRaw[w])) <=
+                  Fix32.fromMilli(3100)) {
+                progressStep = 2;
+                break;
+              }
+            }
           }
         }
 
@@ -1900,7 +2357,7 @@ class SimulationWorld {
   }
 
   int _findHeroSlot(int teamId) {
-    for (var i = 0; i < maxEntities; i++) {
+    for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] != 0 &&
           teamIds[i] == teamId &&
           catalog.byIndex(specIndices[i]).isCommander) {
@@ -1941,7 +2398,7 @@ class SimulationWorld {
   }
 
   void _updateBuildersAndHarvesters() {
-    for (var i = 0; i < maxEntities; i++) {
+    for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] == 0) continue;
       final spec = catalog.byIndex(specIndices[i]);
       if (!spec.isBuilder) continue;
@@ -2003,7 +2460,7 @@ class SimulationWorld {
   }
 
   void _updateMovementAndCombat() {
-    for (var i = 0; i < maxEntities; i++) {
+    for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] == 0 || underConstruction[i] != 0) continue;
       final spec = catalog.byIndex(specIndices[i]);
       final weaponSpec = _effectiveWeaponSpec(i, spec);
@@ -2096,17 +2553,62 @@ class SimulationWorld {
   int _findNearestEnemyInSight(int slot, int sightMilliCells) {
     final myTeam = teamIds[slot];
     final myPos = FixVec2.fromRaw(posXRaw[slot], posYRaw[slot]);
-    var bestDist = Fix32.fromMilli(sightMilliCells);
+    final maxRange = Fix32.fromMilli(sightMilliCells);
+    var bestDist = maxRange;
     var bestSlot = -1;
 
-    for (var j = 0; j < maxEntities; j++) {
-      if (active[j] == 0) continue;
-      final otherTeam = teamIds[j];
-      if (otherTeam == myTeam || otherTeam == teamNeutral) continue;
-      final d = myPos.distanceTo(FixVec2.fromRaw(posXRaw[j], posYRaw[j]));
-      if (d <= bestDist) {
-        bestDist = d;
-        bestSlot = j;
+    final cx = myPos.x.toIntFloor().clamp(0, mapWidth - 1);
+    final cy = myPos.y.toIntFloor().clamp(0, mapHeight - 1);
+    final maxRing = (sightMilliCells + 999) ~/ 1000 + 1;
+
+    void inspectCell(int gx, int gy) {
+      for (var j = _cellHead[gy * mapWidth + gx]; j >= 0; j = _cellNext[j]) {
+        final otherTeam = teamIds[j];
+        if (otherTeam == myTeam || otherTeam == teamNeutral) continue;
+        final d = myPos.distanceTo(FixVec2.fromRaw(posXRaw[j], posYRaw[j]));
+        if (d <= maxRange &&
+            (bestSlot < 0 || d < bestDist || (d == bestDist && j > bestSlot))) {
+          bestDist = d;
+          bestSlot = j;
+        }
+      }
+    }
+
+    inspectCell(cx, cy);
+    for (var ring = 1; ring <= maxRing; ring++) {
+      // Exact Q16.16 Chebyshev early-exit: any entity in `ring` has `d > ring - 1` (`O(1)` best-case!)
+      if (ring >= 2 && bestSlot >= 0 && Fix32.fromInt(ring - 1) >= bestDist) {
+        break;
+      }
+      final minX = (cx - ring).clamp(0, mapWidth - 1);
+      final maxX = (cx + ring).clamp(0, mapWidth - 1);
+      final topY = cy - ring;
+      final botY = cy + ring;
+
+      if (topY >= 0) {
+        for (var gx = minX; gx <= maxX; gx++) {
+          inspectCell(gx, topY);
+        }
+      }
+      if (botY < mapHeight) {
+        for (var gx = minX; gx <= maxX; gx++) {
+          inspectCell(gx, botY);
+        }
+      }
+
+      final midMinY = (topY + 1).clamp(0, mapHeight - 1);
+      final midMaxY = (botY - 1).clamp(0, mapHeight - 1);
+      final leftX = cx - ring;
+      final rightX = cx + ring;
+      if (leftX >= 0) {
+        for (var gy = midMinY; gy <= midMaxY; gy++) {
+          inspectCell(leftX, gy);
+        }
+      }
+      if (rightX < mapWidth) {
+        for (var gy = midMinY; gy <= midMaxY; gy++) {
+          inspectCell(rightX, gy);
+        }
       }
     }
     return bestSlot;
@@ -2139,23 +2641,35 @@ class SimulationWorld {
     var sepX = Fix32.zero;
     var sepY = Fix32.zero;
     final minSep = Fix32.fromMilli(850);
-    for (var j = 0; j < maxEntities; j++) {
-      if (j == slot || active[j] == 0) continue;
-      final otherSpec = catalog.byIndex(specIndices[j]);
-      if (!otherSpec.isMobile || _isEntityFlying(j, otherSpec) != isFlying) {
-        continue;
-      }
-      final dx = myPos.x - Fix32.fromRaw(posXRaw[j]);
-      final dy = myPos.y - Fix32.fromRaw(posYRaw[j]);
-      if (dx.abs() > minSep || dy.abs() > minSep) continue;
-      final diff = FixVec2(dx, dy);
-      final dist = diff.length();
-      if (dist > Fix32.zero && dist < minSep) {
-        final push = diff.normalized().scale(Fix32.fromMilli(350));
-        sepX = sepX + push.x;
-        sepY = sepY + push.y;
-      } else if (dist == Fix32.zero && slot < j) {
-        sepX = sepX + Fix32.fromMilli(200);
+    final cx = myPos.x.toIntFloor().clamp(0, mapWidth - 1);
+    final cy = myPos.y.toIntFloor().clamp(0, mapHeight - 1);
+    final minY = (cy - 1).clamp(0, mapHeight - 1);
+    final maxY = (cy + 1).clamp(0, mapHeight - 1);
+    final minX = (cx - 1).clamp(0, mapWidth - 1);
+    final maxX = (cx + 1).clamp(0, mapWidth - 1);
+
+    for (var gy = minY; gy <= maxY; gy++) {
+      final rowOff = gy * mapWidth;
+      for (var gx = minX; gx <= maxX; gx++) {
+        for (var j = _cellHead[rowOff + gx]; j >= 0; j = _cellNext[j]) {
+          if (j == slot) continue;
+          final otherSpec = catalog.byIndex(specIndices[j]);
+          if (!otherSpec.isMobile || _isEntityFlying(j, otherSpec) != isFlying) {
+            continue;
+          }
+          final dx = myPos.x - Fix32.fromRaw(posXRaw[j]);
+          final dy = myPos.y - Fix32.fromRaw(posYRaw[j]);
+          if (dx.abs() > minSep || dy.abs() > minSep) continue;
+          final diff = FixVec2(dx, dy);
+          final dist = diff.length();
+          if (dist > Fix32.zero && dist < minSep) {
+            final push = diff.normalized().scale(Fix32.fromMilli(350));
+            sepX = sepX + push.x;
+            sepY = sepY + push.y;
+          } else if (dist == Fix32.zero && slot < j) {
+            sepX = sepX + Fix32.fromMilli(200);
+          }
+        }
       }
     }
 
@@ -2176,6 +2690,7 @@ class SimulationWorld {
     if (isFlying) {
       posXRaw[slot] = nextX.raw;
       posYRaw[slot] = nextY.raw;
+      _syncEntitySpatialCell(slot);
       return;
     }
 
@@ -2192,6 +2707,7 @@ class SimulationWorld {
         posYRaw[slot] = nextY.raw;
       }
     }
+    _syncEntitySpatialCell(slot);
   }
 
   void _fireWeapon(int attackerSlot, int targetSlot, GameObjectSpec weaponSpec) {
@@ -2220,8 +2736,10 @@ class SimulationWorld {
     );
 
     final travelTicks = weaponSpec.splashRadiusMilliCells > 0 ? 6 : 4;
-    for (var p = 0; p < maxProjectiles; p++) {
+    for (var p = _firstFreeProjSlot; p < maxProjectiles; p++) {
       if (projActive[p] == 0) {
+        _firstFreeProjSlot = p + 1;
+        if (p > _projHighWater) _projHighWater = p;
         projActive[p] = 1;
         projTeam[p] = teamIds[attackerSlot];
         projSpecIndex[p] = projIdx;
@@ -2252,7 +2770,7 @@ class SimulationWorld {
   }
 
   void _updateProjectiles() {
-    for (var p = 0; p < maxProjectiles; p++) {
+    for (var p = 0; p <= _projHighWater; p++) {
       if (projActive[p] == 0) continue;
 
       final tSlot = findSlotByEntityId(projTargetEntityId[p]);
@@ -2264,6 +2782,12 @@ class SimulationWorld {
       projTicksLeft[p]--;
       if (projTicksLeft[p] <= 0) {
         projActive[p] = 0;
+        if (p < _firstFreeProjSlot) _firstFreeProjSlot = p;
+        if (p == _projHighWater) {
+          while (_projHighWater >= 0 && projActive[_projHighWater] == 0) {
+            _projHighWater--;
+          }
+        }
         _resolveProjectileImpact(
           targetSlot: tSlot,
           impactXRaw: projTargetXRaw[p],
@@ -2299,7 +2823,7 @@ class SimulationWorld {
       final center = FixVec2.fromRaw(impactXRaw, impactYRaw);
       final splashRadius = Fix32.fromMilli(splashMilli);
       final splashDmg = (damage * 60) ~/ 100;
-      for (var j = 0; j < maxEntities; j++) {
+      for (var j = 0; j <= _activeHighWater; j++) {
         if (active[j] == 0 || j == targetSlot) continue;
         final otherTeam = teamIds[j];
         if (otherTeam == attackerTeam || otherTeam == teamNeutral) continue;
@@ -2361,6 +2885,13 @@ class SimulationWorld {
 
     if (hp[victimSlot] <= 0) {
       active[victimSlot] = 0;
+      _unlinkEntitySpatialCell(victimSlot);
+      if (victimSlot < _firstFreeSlot) _firstFreeSlot = victimSlot;
+      if (victimSlot == _activeHighWater) {
+        while (_activeHighWater >= 0 && active[_activeHighWater] == 0) {
+          _activeHighWater--;
+        }
+      }
       if (vTeam < 3) {
         teamSupplyUsed[vTeam] =
             (teamSupplyUsed[vTeam] - victimSpec.supplyCost).clamp(0, 999);
@@ -2396,7 +2927,7 @@ class SimulationWorld {
     }
     var team0HasStructures = false;
     var team1HasStructures = false;
-    for (var i = 0; i < maxEntities; i++) {
+    for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] == 0) continue;
       final spec = catalog.byIndex(specIndices[i]);
       if (!spec.isStructure) continue;
@@ -2431,7 +2962,7 @@ class SimulationWorld {
       mix(teamSupplyUsed[t]);
       mix(teamSupplyCap[t]);
     }
-    for (var i = 0; i < maxEntities; i++) {
+    for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] == 0) continue;
       mix(entityIds[i]);
       mix(specIndices[i]);

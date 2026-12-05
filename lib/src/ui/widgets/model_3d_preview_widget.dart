@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:exofront_core/exofront_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../config/app_config.dart';
@@ -9,10 +10,14 @@ import '../../game/render3d/render3d.dart';
 /// Renders an interactive / turntable 3D isometric preview of any [GameObjectSpec]
 /// (inspired by the pre-rendered 3D console portraits of `"Chaos"`, `"Gatherer"`,
 /// and `"Information Center"` in `REFERENCIAS/`).
+///
+/// When [phaseListenable] is provided, the 3D model rotates at 60–144 FPS directly inside
+/// the [CustomPainter] (`super(repaint: phaseListenable)`) with zero widget rebuilds.
 class Model3DPreviewWidget extends StatelessWidget {
   final GameObjectSpec spec;
   final double size;
   final double phase;
+  final ValueListenable<double>? phaseListenable;
   final bool heroMounted;
   final bool heroHasUltimate;
   final double hpRatio;
@@ -23,6 +28,7 @@ class Model3DPreviewWidget extends StatelessWidget {
     required this.spec,
     this.size = 64.0,
     this.phase = 0.65,
+    this.phaseListenable,
     this.heroMounted = false,
     this.heroHasUltimate = false,
     this.hpRatio = 1.0,
@@ -36,30 +42,33 @@ class Model3DPreviewWidget extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        gradient: const RadialGradient(
-          center: Alignment(0, -0.2),
+        gradient: RadialGradient(
+          center: const Alignment(0, -0.2),
           radius: 0.95,
           colors: <Color>[
-            Color(0xFF132D3E),
-            Color(0xFF060E18),
+            Color.lerp(const Color(0xFF132D3E), primary, 0.16)!,
+            const Color(0xFF060E18),
           ],
         ),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: primary.withValues(alpha: 0.45),
+          color: primary.withValues(alpha: 0.52),
           width: 1.2,
         ),
       ),
       clipBehavior: Clip.antiAlias,
-      child: CustomPaint(
-        size: Size.square(size),
-        painter: _Model3DPreviewPainter(
-          spec: spec,
-          phase: phase,
-          heroMounted: heroMounted,
-          heroHasUltimate: heroHasUltimate,
-          hpRatio: hpRatio,
-          shieldRatio: shieldRatio,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: Size.square(size),
+          painter: _Model3DPreviewPainter(
+            spec: spec,
+            phase: phase,
+            phaseListenable: phaseListenable,
+            heroMounted: heroMounted,
+            heroHasUltimate: heroHasUltimate,
+            hpRatio: hpRatio,
+            shieldRatio: shieldRatio,
+          ),
         ),
       ),
     );
@@ -69,22 +78,25 @@ class Model3DPreviewWidget extends StatelessWidget {
 class _Model3DPreviewPainter extends CustomPainter {
   final GameObjectSpec spec;
   final double phase;
+  final ValueListenable<double>? phaseListenable;
   final bool heroMounted;
   final bool heroHasUltimate;
   final double hpRatio;
   final double shieldRatio;
 
-  const _Model3DPreviewPainter({
+  _Model3DPreviewPainter({
     required this.spec,
     required this.phase,
+    this.phaseListenable,
     required this.heroMounted,
     required this.heroHasUltimate,
     required this.hpRatio,
     required this.shieldRatio,
-  });
+  }) : super(repaint: phaseListenable);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final effectivePhase = phaseListenable?.value ?? phase;
     final primary = AppConfig.factionPrimaryColor(spec.faction);
     final accent = AppConfig.factionAccentColor(spec.faction);
     final cx = size.width * 0.5;
@@ -105,7 +117,7 @@ class _Model3DPreviewPainter extends CustomPainter {
         width: size.width * 0.74,
         height: size.width * 0.74 * Iso3D.tiltY * 0.68,
       ),
-      Iso3D.withAlpha(primary, 0.28),
+      Iso3D.withAlpha(primary, 0.30),
       1.2,
     );
 
@@ -130,12 +142,12 @@ class _Model3DPreviewPainter extends CustomPainter {
         cx: cx,
         cy: cy,
         radius: size.width * 0.26,
-        visualTime: phase,
+        visualTime: effectivePhase,
       );
       return;
     }
 
-    final yaw = math.pi * 0.22 + math.sin(phase * 0.9) * 0.35;
+    final yaw = math.pi * 0.22 + math.sin(effectivePhase * 0.9) * 0.42;
 
     if (spec.isStructure) {
       Structures3DModels.renderFactionStructure3D(
@@ -148,7 +160,7 @@ class _Model3DPreviewPainter extends CustomPainter {
         turretYaw: yaw,
         primary: primary,
         accent: accent,
-        visualTime: phase,
+        visualTime: effectivePhase,
         hpRatio: hpRatio,
       );
       return;
@@ -164,7 +176,7 @@ class _Model3DPreviewPainter extends CustomPainter {
       yaw: yaw,
       primary: primary,
       accent: accent,
-      visualTime: phase,
+      visualTime: effectivePhase,
       isMoving: true,
       heroMounted: heroMounted,
       heroHasUltimate: heroHasUltimate,
@@ -177,6 +189,7 @@ class _Model3DPreviewPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _Model3DPreviewPainter oldDelegate) {
     return oldDelegate.spec.id != spec.id ||
+        oldDelegate.phaseListenable != phaseListenable ||
         (oldDelegate.phase - phase).abs() > 0.02 ||
         oldDelegate.heroMounted != heroMounted ||
         oldDelegate.heroHasUltimate != heroHasUltimate ||

@@ -1,6 +1,6 @@
-# Arquitetura de Software e Modelagem 3D — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.4+10`)
+# Arquitetura de Software e Modelagem 3D — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.1.0+11`)
 
-> Explicação clara e completa de como o código de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.4+10`)** está estruturado para unir simulação RTS determinística bit a bit (`Fix32`) e modelagem isométrica volumétrica 3D Zero-GC (`render3d`) a `60–144 FPS` no celular e no navegador.
+> Explicação clara e completa de como o código de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.1.0+11`)** está estruturado para unir simulação RTS determinística bit a bit (`Fix32`) e modelagem isométrica volumétrica 3D Zero-GC (`render3d`) a `60–144 FPS` no celular e no navegador.
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [Guia de Instalação e Stack](./SETUP_AND_STACK.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [Catálogo 3D (83 Entidades)](./GAME_OBJECTS_CATALOG.md)
 
@@ -56,7 +56,7 @@ flowchart TD
 
 ## 2. Pilares de Engenharia do Motor RTS & Renderização 3D
 
-1. **Struct-of-Arrays (Data-Oriented ECS):** Em [`simulation_world.dart`](../packages/exofront_core/lib/src/ecs/simulation_world.dart), posições (`posXRaw`, `posYRaw`), vidas (`hp`), escudos (`shield`), estado de montaria (`heroMounted`), Arma Suprema (`heroUltimateEquipped`), filas de produção (`prodQueueSpecs`) e grades de **Névoa de Guerra (`fogTeam0`, `fogTeam1`)** residem em arrays contíguos (`Int32List` / `Uint8List`), evitando pausas de *Garbage Collector*.
+1. **Struct-of-Arrays (Data-Oriented ECS) & Grade Espacial Uniforme `O(1)`:** Em [`simulation_world.dart`](../packages/exofront_core/lib/src/ecs/simulation_world.dart), posições (`posXRaw`, `posYRaw`), vidas (`hp`), escudos (`shield`), estado de montaria (`heroMounted`), Arma Suprema (`heroUltimateEquipped`), filas de produção (`prodQueueSpecs`) e grades de **Névoa de Guerra (`fogTeam0`, `fogTeam1`)** residem em arrays contíguos (`Int32List` / `Uint8List`), acompanhados por *high-water marks* densos (`activeHighWaterSlot`, `projHighWaterSlot`), índice constante de Santuários (`_socketSlots`) e uma **Grade Espacial Uniforme duplamente encadeada (`_cellHead`, `_cellPrev`, `_cellNext`, `_entityCell`)** que resolve separação física, aquisição de alvos por anéis de Chebyshev e validação de construção em **`O(1)` no melhor caso e caso médio**, sem alocações e preservando 100% do `stateHashHex`.
 2. **Motor de Modelagem Isométrica Volumétrica 3D (`lib/src/game/render3d/`):**
    - [`iso_volumetric_primitives.dart`](../lib/src/game/render3d/iso_volumetric_primitives.dart): Projeção axonométrica/dimétrica `(lx, ly, lz) -> (screenX, screenY)` com `tiltY = 0.64`, `zScale = 0.88`, *back-face culling* analítico (`ny > 0`), iluminação Lambertiana zenital-noroeste em 3 tons, domos com brilho especular, rampas com listras de alerta, patas articuladas 3D, escudos esféricos translúcidos e incêndios estruturais progressivos.
    - [`structures_3d_models.dart`](../lib/src/game/render3d/structures_3d_models.dart): Modelagem 3D exclusiva das Cidadelas Soberanas, Usinas-Hangares (torres hiperbólicas gêmeas, esferas reatoras, heliportos `H`, silos e abóbadas vivas), Cristais de Mana e Torres de Defesa com rotação `360°`.
@@ -77,7 +77,7 @@ flowchart TD
 | [`assets/data/game_objects.json`](../assets/data/game_objects.json) | Fonte única de verdade (`v4.0.0`, checksum `9768c01e`) das **83 entidades 3D** e das 6 classes de Soberanos. |
 | [`lib/src/game/render3d/`](../lib/src/game/render3d) | Motor procedural isométrico volumétrico 3D (`iso_volumetric_primitives.dart`, `structures_3d_models.dart`, `units_3d_models.dart`, `vfx_3d_models.dart`). |
 | [`lib/src/game/exofront_flame_game.dart`](../lib/src/game/exofront_flame_game.dart) | Renderizador Flame `60–144 FPS` com ordenação `Y`, *TerraVeins* elétricas, Névoa de Guerra e alertas de raio (`⚡`). |
-| [`lib/src/ui/`](../lib/src/ui) | Intro Cinemática 3D, Menu Principal das 6 Classes, HUD de Batalha, Retrato 3D (`widgets/model_3d_preview_widget.dart`), Minimapa Tático e Códice 3D. |
+| [`lib/src/ui/`](../lib/src/ui) | Intro Cinemática 3D, Command Deck Assimétrico das 6 Classes com Gameplay ao Vivo `O(1)` ([`widgets/sovereign_live_backdrop.dart`](../lib/src/ui/widgets/sovereign_live_backdrop.dart)), HUD de Batalha, Retrato 3D Rotativo ([`widgets/model_3d_preview_widget.dart`](../lib/src/ui/widgets/model_3d_preview_widget.dart)), Minimapa Tático e Códice 3D. |
 | [`lib/src/services/`](../lib/src/services) | Orientação Paisagem (`screen_orientation_service.dart`), áudio/vozes `pt-BR` (`tactical_audio_service.dart`), Lockstep (`lockstep_room_service.dart`) e OTA `SHA-256` (`update_service.dart`). |
 | [`supabase/`](../supabase) | Migrações SQL Zero-Trust e Edge Functions [`submit-match-result`](../supabase/functions/submit-match-result/index.ts) e [`matchmaking-lobby`](../supabase/functions/matchmaking-lobby/index.ts). |
 | [`tool/`](../tool) | Utilitários de validação e sincronização (`print_catalog_checksum.dart`, `sync_catalog_docs.dart`, `verify_markdown_links.dart`). |

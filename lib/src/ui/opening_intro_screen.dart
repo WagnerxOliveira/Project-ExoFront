@@ -14,6 +14,7 @@ import '../services/tactical_audio_service.dart';
 import '../services/update_service.dart';
 import 'main_menu_screen.dart';
 import 'widgets/discrete_update_badge.dart';
+import 'widgets/sovereign_live_backdrop.dart';
 
 /// AAA Sci-Fi RTS Opening Sequence & Live Attract-Mode Title Screen for TERRAVEIN: SOVEREIGNS OF 3021.
 class OpeningIntroScreen extends StatefulWidget {
@@ -35,16 +36,14 @@ class OpeningIntroScreen extends StatefulWidget {
 class _OpeningIntroScreenState extends State<OpeningIntroScreen>
     with SingleTickerProviderStateMixin {
   static const double _introDurationSec = 6.0;
-  static const double _simStepSec = 1.0 / SimulationWorld.ticksPerSecond;
 
   late final Ticker _ticker;
   final ValueNotifier<double> _timelineSec = ValueNotifier<double>(0.0);
   final FocusNode _focusNode = FocusNode();
   final TacticalAudioService _audio = TacticalAudioService();
 
-  late SimulationWorld _attractWorld;
+  late final SovereignShowcaseController _attractShowcase;
   double _lastTickerSec = 0.0;
-  double _simAccumulator = 0.0;
   double _timeOffsetSec = 0.0;
   int _currentPhaseBucket = 0;
   bool _checkedReducedMotion = false;
@@ -54,29 +53,16 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
   void initState() {
     super.initState();
     ScreenOrientationService.instance.enforceLandscapeGameMode();
-    _initAttractWorld(seed: 302199);
+    _attractShowcase = SovereignShowcaseController(
+      catalog: widget.catalog,
+      initialFaction: FactionId.solarHuman,
+    );
 
     _ticker = createTicker(_onTick)..start();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       widget.updateController.checkForUpdates();
       _audio.play(TacticalSfx.introTelemetry);
     });
-  }
-
-  void _initAttractWorld({required int seed}) {
-    _attractWorld = SimulationWorld.forMap(
-      catalog: widget.catalog,
-      mapId: TheaterMaps.terra3021Nexus.id,
-      seed: seed,
-      team0Faction: FactionId.solarHuman,
-      team1Faction: FactionId.phageVirus,
-      enableEnemyAi: true,
-      attractBothTeamsAi: true,
-      aiDifficulty: AiDifficulty.archon,
-    );
-    for (var i = 0; i < 140; i++) {
-      _attractWorld.stepTick();
-    }
   }
 
   @override
@@ -99,16 +85,7 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
     _timelineSec.value = effectiveSec;
 
     if (effectiveSec >= 3.8) {
-      _simAccumulator += dt;
-      while (_simAccumulator >= _simStepSec) {
-        _attractWorld.stepTick();
-        _simAccumulator -= _simStepSec;
-        if (_attractWorld.matchStatus != MatchStatus.ongoing ||
-            _attractWorld.currentTick > 2800) {
-          _initAttractWorld(seed: 302100 + (_attractWorld.currentTick % 97));
-          break;
-        }
-      }
+      _attractShowcase.advanceFrame(dt);
     }
 
     final nextBucket = _phaseBucketFor(effectiveSec);
@@ -185,6 +162,7 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
   @override
   void dispose() {
     _ticker.dispose();
+    _attractShowcase.dispose();
     _timelineSec.dispose();
     _focusNode.dispose();
     super.dispose();
@@ -227,8 +205,7 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
                   child: CustomPaint(
                     painter: _TerraVeinOpeningPainter(
                       timelineSec: _timelineSec,
-                      catalog: widget.catalog,
-                      attractWorldProvider: () => _attractWorld,
+                      showcase: _attractShowcase,
                     ),
                   ),
                 ),
@@ -619,8 +596,7 @@ class _StarSpec {
 
 class _TerraVeinOpeningPainter extends CustomPainter {
   final ValueNotifier<double> timelineSec;
-  final GameCatalog catalog;
-  final SimulationWorld Function() attractWorldProvider;
+  final SovereignShowcaseController showcase;
 
   final List<_StarSpec> _stars = <_StarSpec>[];
   final List<Offset> _farPts = <Offset>[];
@@ -643,17 +619,22 @@ class _TerraVeinOpeningPainter extends CustomPainter {
   final Paint _scanRingPaint = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.6;
+  final Paint _veinArcPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.2
+    ..strokeCap = StrokeCap.round;
   final Paint _planetSurfacePaint = Paint();
   final Paint _planetAtmoPaint = Paint();
   final Paint _vignettePaint = Paint();
-  final Paint _gridPaint = Paint()
-    ..color = const Color(0x1610B981)
-    ..strokeWidth = 1.0;
+  final Path _veinArcPath = Path();
+
+  Size? _cachedVignetteSize;
+  int _cachedAlphaBucket = -1;
+  Shader? _cachedVignetteShader;
 
   _TerraVeinOpeningPainter({
     required this.timelineSec,
-    required this.catalog,
-    required this.attractWorldProvider,
+    required this.showcase,
   }) : super(repaint: timelineSec) {
     final rng = math.Random(3021);
     for (var i = 0; i < 180; i++) {
@@ -670,6 +651,7 @@ class _TerraVeinOpeningPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    Iso3D.flushDeferredPictures();
     final t = timelineSec.value;
     canvas.drawRect(Offset.zero & size, _bgPaint);
 
@@ -751,13 +733,14 @@ class _TerraVeinOpeningPainter extends CustomPainter {
       );
       canvas.drawCircle(planetCenter, planetRadius, _planetSurfacePaint);
 
-      // Blue, Green, and Yellow TerraVeins glowing across Earth 3021!
+      // Zero-GC pre-allocated path & paint for Blue, Green, and Yellow TerraVeins
       for (final (dyOff, col) in const <(double, Color)>[
         (-0.18, Color(0xFF00E5FF)),
         (-0.08, Color(0xFF10B981)),
         (0.03, Color(0xFFFACC15)),
       ]) {
-        final vPath = Path()
+        _veinArcPath
+          ..reset()
           ..moveTo(
             planetCenter.dx - planetRadius * 0.42,
             planetCenter.dy + planetRadius * dyOff,
@@ -768,13 +751,8 @@ class _TerraVeinOpeningPainter extends CustomPainter {
             planetCenter.dx + planetRadius * 0.40,
             planetCenter.dy + planetRadius * (dyOff + 0.04),
           );
-        canvas.drawPath(
-          vPath,
-          Paint()
-            ..color = col.withValues(alpha: 0.72 * vis)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.2,
-        );
+        _veinArcPaint.color = col.withValues(alpha: 0.72 * vis);
+        canvas.drawPath(_veinArcPath, _veinArcPaint);
       }
     }
 
@@ -790,117 +768,53 @@ class _TerraVeinOpeningPainter extends CustomPainter {
     double t,
     double alpha,
   ) {
-    final sim = attractWorldProvider();
+    final session = showcase.activeSession;
+    final sim = session.world;
+    final fac = session.sovereignFaction;
     final cellPx = (size.width / 30.0).clamp(20.0, 38.0);
-    final camWorldX = (sim.mapWidth * 0.5) + math.sin(t * 0.24) * 12.0;
-    final camWorldY = (sim.mapHeight * 0.5) + math.cos(t * 0.18) * 5.0;
-    final originX = camWorldX * cellPx - size.width * 0.5;
-    final originY = camWorldY * cellPx - size.height * 0.5;
 
-    canvas.save();
-    canvas.translate(-originX, -originY);
-
-    final mapW = sim.mapWidth * cellPx;
-    final mapH = sim.mapHeight * cellPx;
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, mapW, mapH),
-      Paint()..color = const Color(0xFF0C2A22),
+    SovereignLiveBackdropPainter.paintWorldScene(
+      canvas: canvas,
+      size: size,
+      catalog: showcase.catalog,
+      world: sim,
+      biomeTheme: SovereignBiomeTheme.of(fac),
+      groundPic: showcase.ensureBiomeGroundPicture(fac, sim.mapWidth, sim.mapHeight),
+      veinPic: showcase.ensureVeinGroovesPicture(sim.mapWidth, sim.mapHeight),
+      camWorldX: session.camWorldX,
+      camWorldY: session.camWorldY,
+      focalScreenX: 0.50,
+      focalScreenY: 0.50,
+      cellSize: cellPx,
+      visualTime: t,
+      volumetricVfxs: session.volumetricVfxs,
+      pings: session.pings,
+      combatAlerts: session.combatAlerts,
     );
-    for (var x = 0; x <= sim.mapWidth; x += 2) {
-      canvas.drawLine(
-        Offset(x * cellPx, 0),
-        Offset(x * cellPx, mapH),
-        _gridPaint,
-      );
+
+    final alphaBucket = (alpha * 32.0).round();
+    if (_cachedVignetteSize != size ||
+        _cachedAlphaBucket != alphaBucket ||
+        _cachedVignetteShader == null) {
+      _cachedVignetteSize = size;
+      _cachedAlphaBucket = alphaBucket;
+      final qAlpha = alphaBucket / 32.0;
+      _cachedVignetteShader = RadialGradient(
+        radius: 0.95,
+        colors: [
+          const Color(0xFF060E14)
+              .withValues(alpha: 0.42 + (1.0 - qAlpha) * 0.58),
+          const Color(0xFF04080E).withValues(alpha: 0.86),
+        ],
+        stops: const [0.0, 1.0],
+      ).createShader(Offset.zero & size);
     }
-    for (var y = 0; y <= sim.mapHeight; y += 2) {
-      canvas.drawLine(
-        Offset(0, y * cellPx),
-        Offset(mapW, y * cellPx),
-        _gridPaint,
-      );
-    }
-
-    for (var i = 0; i < SimulationWorld.maxEntities; i++) {
-      if (sim.active[i] == 0) continue;
-      final px = Fix32.fromRaw(sim.posXRaw[i]).toDouble() * cellPx;
-      final py = Fix32.fromRaw(sim.posYRaw[i]).toDouble() * cellPx;
-      if (px < originX - 50 ||
-          px > originX + size.width + 50 ||
-          py < originY - 50 ||
-          py > originY + size.height + 50) {
-        continue;
-      }
-
-      final spec = catalog.byIndex(sim.specIndices[i]);
-      final r =
-          math.max(6.0, (spec.collisionRadiusMilliCells / 1000.0) * cellPx);
-
-      if (spec.isObstacle || spec.isResource) {
-        Structures3DModels.renderNeutralObject3D(
-          canvas,
-          specId: spec.id,
-          cx: px,
-          cy: py,
-          radius: r,
-          visualTime: t,
-        );
-      } else {
-        final fac = sim.factionOfTeam(sim.teamIds[i]);
-        final primary = AppConfig.factionPrimaryColor(fac);
-        final accent = AppConfig.factionAccentColor(fac);
-        final fx = Fix32.fromRaw(sim.facingXRaw[i]).toDouble();
-        final fy = Fix32.fromRaw(sim.facingYRaw[i]).toDouble();
-        final yaw = math.atan2(fy, fx);
-        if (spec.isStructure) {
-          Structures3DModels.renderFactionStructure3D(
-            canvas,
-            spec: spec,
-            faction: fac,
-            cx: px,
-            cy: py,
-            radius: r,
-            turretYaw: yaw,
-            primary: primary,
-            accent: accent,
-            visualTime: t,
-            underConstruction: sim.underConstruction[i] != 0,
-            seedSlot: i,
-          );
-        } else {
-          Units3DModels.renderUnitOrWeapon3D(
-            canvas,
-            spec: spec,
-            faction: fac,
-            cx: px,
-            cy: py,
-            radius: r,
-            yaw: yaw,
-            primary: primary,
-            accent: accent,
-            visualTime: t,
-            isMoving: true,
-            heroMounted: sim.heroMounted[i] != 0,
-            heroHasUltimate: sim.heroUltimateEquipped[i] != 0,
-            seedSlot: i,
-          );
-        }
-      }
-    }
-
-    canvas.restore();
-
-    _vignettePaint.shader = RadialGradient(
-      radius: 0.95,
-      colors: [
-        const Color(0xFF060E14).withValues(alpha: 0.44 + (1.0 - alpha) * 0.56),
-        const Color(0xFF04080E).withValues(alpha: 0.86),
-      ],
-      stops: const [0.0, 1.0],
-    ).createShader(Offset.zero & size);
+    _vignettePaint.shader = _cachedVignetteShader;
     canvas.drawRect(Offset.zero & size, _vignettePaint);
   }
 
   @override
-  bool shouldRepaint(covariant _TerraVeinOpeningPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _TerraVeinOpeningPainter oldDelegate) =>
+      oldDelegate.timelineSec != timelineSec ||
+      oldDelegate.showcase != showcase;
 }
