@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:exofront_core/exofront_core.dart';
 import 'package:flame/game.dart';
@@ -166,6 +167,11 @@ class ExoFrontFlameGame extends FlameGame {
   final List<VolumetricVfxInstance> _volumetricVfxs = <VolumetricVfxInstance>[];
   final List<CombatLightningAlert> combatAlerts = <CombatLightningAlert>[];
   final Int32List _sortedSlots = Int32List(SimulationWorld.maxEntities);
+  final Int32List _airSlots = Int32List(SimulationWorld.maxEntities);
+
+  ui.Picture? _staticGroundPicture;
+  ui.Picture? _staticVeinGroovesPicture;
+  double _cachedBackdropCellSize = -1.0;
 
   double _accumulator = 0.0;
   double _visualTime = 0.0;
@@ -228,6 +234,19 @@ class ExoFrontFlameGame extends FlameGame {
     ..color = const Color(0xCC00E5FF)
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.5;
+  final Paint _grassPaintA = Paint()
+    ..color = const Color(0x8822C55E)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.35
+    ..strokeCap = StrokeCap.round;
+  final Paint _grassPaintB = Paint()
+    ..color = const Color(0x7034D399)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.2
+    ..strokeCap = StrokeCap.round;
+  final Paint _pollenCyan = Paint()..color = const Color(0x8867F3FF);
+  final Paint _pollenGold = Paint()..color = const Color(0x88FDE047);
+  final Paint _ghostLayerPaint = Paint()..color = const Color(0x9EFFFFFF);
 
   ExoFrontFlameGame({
     required this.catalog,
@@ -297,6 +316,11 @@ class ExoFrontFlameGame extends FlameGame {
   @override
   void onRemove() {
     audio.stopBattleMusic();
+    _staticGroundPicture?.dispose();
+    _staticGroundPicture = null;
+    _staticVeinGroovesPicture?.dispose();
+    _staticVeinGroovesPicture = null;
+    _cachedBackdropCellSize = -1.0;
     super.onRemove();
   }
 
@@ -1080,14 +1104,15 @@ class ExoFrontFlameGame extends FlameGame {
       _publishHudTelemetry();
     }
 
-    selectedEntityIds
-        .removeWhere((id) => simWorld.findSlotByEntityId(id) < 0);
-    for (final bucket in controlGroups.values) {
-      bucket.removeWhere((id) => simWorld.findSlotByEntityId(id) < 0);
-    }
-
-    if (stepped && simWorld.currentTick % 2 == 0) {
-      _publishHudTelemetry();
+    if (stepped) {
+      selectedEntityIds
+          .removeWhere((id) => simWorld.findSlotByEntityId(id) < 0);
+      for (final bucket in controlGroups.values) {
+        bucket.removeWhere((id) => simWorld.findSlotByEntityId(id) < 0);
+      }
+      if (simWorld.currentTick % 2 == 0) {
+        _publishHudTelemetry();
+      }
     }
   }
 
@@ -1381,6 +1406,7 @@ class ExoFrontFlameGame extends FlameGame {
 
   @override
   void render(Canvas canvas) {
+    Iso3D.flushDeferredPictures();
     super.render(canvas);
     canvas.drawRect(Rect.fromLTWH(0, 0, size.x, size.y), _outerVoidPaint);
 
@@ -1403,14 +1429,13 @@ class ExoFrontFlameGame extends FlameGame {
     _renderEarth3021Ground(canvas, mapW, mapH);
 
     // 2. Discreet Animated Veins of Technology (Blue, Green & Yellow Electric Currents)
-    _renderTerraVeins(canvas, cullLeft, cullRight, cullTop, cullBottom);
+    _renderTerraVeins(canvas, mapW, mapH, cullLeft, cullRight, cullTop, cullBottom);
 
-    // 2.5. Dedicated `Z = 0` Ground Shadow Pass for Airborne Entities (prevents air
-    // shadows from painting over tall 3D ground building roofs & walls!)
+    // 3. Single-pass Visible & Frustum-Culled Partition into Ground vs. Air Entities
+    var groundCount = 0;
+    var airCount = 0;
     for (var i = 0; i < SimulationWorld.maxEntities; i++) {
       if (simWorld.active[i] == 0) continue;
-      final spec = catalog.byIndex(simWorld.specIndices[i]);
-      if (!_isSlotAirborne(i, spec)) continue;
       if (!revealAllFog && !simWorld.isSlotVisibleToTeam(i, localTeam)) {
         continue;
       }
@@ -1419,60 +1444,67 @@ class ExoFrontFlameGame extends FlameGame {
       if (px < cullLeft || px > cullRight || py < cullTop || py > cullBottom) {
         continue;
       }
+      final spec = catalog.byIndex(simWorld.specIndices[i]);
+      if (_isSlotAirborne(i, spec)) {
+        _airSlots[airCount++] = i;
+      } else {
+        _sortedSlots[groundCount++] = i;
+      }
+    }
+
+    // 3.1. Dedicated `Z = 0` Ground Shadow Pass for Airborne Entities (prevents air
+    // shadows from painting over tall 3D ground building roofs & walls!)
+    for (var k = 0; k < airCount; k++) {
+      final slot = _airSlots[k];
+      final spec = catalog.byIndex(simWorld.specIndices[slot]);
+      final px = Fix32.fromRaw(simWorld.posXRaw[slot]).toDouble() * cellSize;
+      final py = Fix32.fromRaw(simWorld.posYRaw[slot]).toDouble() * cellSize;
       final radius =
           math.max(7.5, (spec.collisionRadiusMilliCells / 1000.0) * cellSize);
       Units3DModels.renderAirborneGroundShadow3D(
         canvas,
         spec: spec,
-        faction: simWorld.factionOfTeam(simWorld.teamIds[i]),
+        faction: simWorld.factionOfTeam(simWorld.teamIds[slot]),
         cx: px,
         cy: py,
         radius: radius,
         visualTime: _visualTime,
-        heroMounted: simWorld.heroMounted[i] != 0,
+        heroMounted: simWorld.heroMounted[slot] != 0,
       );
     }
 
-    // 3. Painter's Algorithm Depth-Sorted Isometric 3D Entities (Ground Y-sorted -> Air Y-sorted)
-    for (var layer = 0; layer < 2; layer++) {
-      final renderAir = layer == 1;
-      var count = 0;
-      for (var i = 0; i < SimulationWorld.maxEntities; i++) {
-        if (simWorld.active[i] == 0) continue;
-        final spec = catalog.byIndex(simWorld.specIndices[i]);
-        final isAir = _isSlotAirborne(i, spec);
-        if (isAir != renderAir) continue;
-        if (!revealAllFog && !simWorld.isSlotVisibleToTeam(i, localTeam)) {
-          continue;
-        }
-        final px = Fix32.fromRaw(simWorld.posXRaw[i]).toDouble() * cellSize;
-        final py = Fix32.fromRaw(simWorld.posYRaw[i]).toDouble() * cellSize;
-        if (px < cullLeft ||
-            px > cullRight ||
-            py < cullTop ||
-            py > cullBottom) {
-          continue;
-        }
-        _sortedSlots[count++] = i;
+    // 3.2. Painter's Algorithm Depth-Sorted Ground 3D Entities (`posYRaw`)
+    for (var a = 1; a < groundCount; a++) {
+      final keySlot = _sortedSlots[a];
+      final keyY = simWorld.posYRaw[keySlot];
+      var b = a - 1;
+      while (b >= 0 && simWorld.posYRaw[_sortedSlots[b]] > keyY) {
+        _sortedSlots[b + 1] = _sortedSlots[b];
+        b--;
       }
+      _sortedSlots[b + 1] = keySlot;
+    }
+    for (var k = 0; k < groundCount; k++) {
+      final slot = _sortedSlots[k];
+      final spec = catalog.byIndex(simWorld.specIndices[slot]);
+      _renderEntity(canvas, slot, spec, isAir: false);
+    }
 
-      // Fast zero-allocation insertion sort by world Y (`posYRaw`) for true 3D occlusion
-      for (var a = 1; a < count; a++) {
-        final keySlot = _sortedSlots[a];
-        final keyY = simWorld.posYRaw[keySlot];
-        var b = a - 1;
-        while (b >= 0 && simWorld.posYRaw[_sortedSlots[b]] > keyY) {
-          _sortedSlots[b + 1] = _sortedSlots[b];
-          b--;
-        }
-        _sortedSlots[b + 1] = keySlot;
+    // 3.3. Painter's Algorithm Depth-Sorted Air 3D Entities (`posYRaw`)
+    for (var a = 1; a < airCount; a++) {
+      final keySlot = _airSlots[a];
+      final keyY = simWorld.posYRaw[keySlot];
+      var b = a - 1;
+      while (b >= 0 && simWorld.posYRaw[_airSlots[b]] > keyY) {
+        _airSlots[b + 1] = _airSlots[b];
+        b--;
       }
-
-      for (var k = 0; k < count; k++) {
-        final slot = _sortedSlots[k];
-        final spec = catalog.byIndex(simWorld.specIndices[slot]);
-        _renderEntity(canvas, slot, spec, isAir: renderAir);
-      }
+      _airSlots[b + 1] = keySlot;
+    }
+    for (var k = 0; k < airCount; k++) {
+      final slot = _airSlots[k];
+      final spec = catalog.byIndex(simWorld.specIndices[slot]);
+      _renderEntity(canvas, slot, spec, isAir: true);
     }
 
     // 4. Render 3D Projectiles, Twin Continuous Laser Beams & Smoke Trails
@@ -1497,7 +1529,7 @@ class ExoFrontFlameGame extends FlameGame {
       );
     }
 
-    // 5. Render Fog of War Shroud
+    // 6. Render Fog of War Shroud
     if (!revealAllFog) {
       final minCx =
           (cameraOriginPx.dx / cellSize).floor().clamp(0, simWorld.mapWidth - 1);
@@ -1531,30 +1563,31 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
 
-    // 6. Render Placement Ghost & Highlight Free Crystal Sockets when plugging a Crystal!
+    // 7. Render Placement Ghost & Highlight Free Crystal Sockets when plugging a Crystal!
     _renderPlacementPreview(canvas);
 
-    // 7. Render Order Rings, Ability Shockwaves & Explosions
+    // 8. Render Order Rings, Ability Shockwaves & Explosions
     for (final ping in _pings) {
       final pScreen = Offset(
         ping.worldCell.dx * cellSize,
         ping.worldCell.dy * cellSize,
       );
       final progress = (1.0 - ping.ttl / ping.totalTtl).clamp(0.0, 1.0);
-      final ringPaint = Paint()
-        ..color =
-            ping.color.withValues(alpha: (1.0 - progress).clamp(0.0, 1.0))
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5;
-      canvas.drawCircle(pScreen, 6.0 + progress * ping.maxRadiusPx, ringPaint);
+      Iso3D.strokeCircle(
+        canvas,
+        pScreen,
+        6.0 + progress * ping.maxRadiusPx,
+        Iso3D.withAlpha(ping.color, (1.0 - progress).clamp(0.0, 1.0)),
+        2.5,
+      );
     }
 
-    // 8. Render Flashing Lightning Bolts (`⚡`) wherever units or bases are under attack!
+    // 9. Render Flashing Lightning Bolts (`⚡`) wherever units or bases are under attack!
     _renderCombatLightningBolts(canvas);
 
     canvas.restore();
 
-    // 9. Screen-Space Selection Box
+    // 10. Screen-Space Selection Box
     if (dragSelectStartScreen != null && dragSelectCurrentScreen != null) {
       final box =
           Rect.fromPoints(dragSelectStartScreen!, dragSelectCurrentScreen!);
@@ -1570,10 +1603,21 @@ class ExoFrontFlameGame extends FlameGame {
     return catalog.containsId(mId) && catalog.byId(mId).isFlying;
   }
 
-  void _renderEarth3021Ground(Canvas canvas, double mapW, double mapH) {
+  void _ensureStaticBackdropPictures(double mapW, double mapH) {
+    if (_staticGroundPicture != null &&
+        _staticVeinGroovesPicture != null &&
+        (_cachedBackdropCellSize - cellSize).abs() < 1e-4) {
+      return;
+    }
+    _staticGroundPicture?.dispose();
+    _staticVeinGroovesPicture?.dispose();
+    _cachedBackdropCellSize = cellSize;
+
     final mapRect = Rect.fromLTWH(0, 0, mapW, mapH);
 
-    // Lush Verdant Earth 3021 Base Gradient
+    // 1. Pre-record static terrain base gradient, sunlit glades & tactical grid
+    final gRec = ui.PictureRecorder();
+    final gCanvas = Canvas(gRec, mapRect);
     final baseShader = const LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
@@ -1584,9 +1628,8 @@ class ExoFrontFlameGame extends FlameGame {
         Color(0xFF0D2A29),
       ],
     ).createShader(mapRect);
-    canvas.drawRect(mapRect, Paint()..shader = baseShader);
+    gCanvas.drawRect(mapRect, Paint()..shader = baseShader);
 
-    // Sunlit Emerald Meadow Glades
     final meadowPaint1 = Paint()..color = const Color(0x381D6344);
     final meadowPaint2 = Paint()..color = const Color(0x28228B57);
     for (final glade in const <(double, double, double)>[
@@ -1599,9 +1642,63 @@ class ExoFrontFlameGame extends FlameGame {
       (48, 33, 6.5),
     ]) {
       final c = Offset(glade.$1 * cellSize, glade.$2 * cellSize);
-      canvas.drawCircle(c, glade.$3 * cellSize, meadowPaint1);
-      canvas.drawCircle(c, glade.$3 * cellSize * 0.62, meadowPaint2);
+      gCanvas.drawCircle(c, glade.$3 * cellSize, meadowPaint1);
+      gCanvas.drawCircle(c, glade.$3 * cellSize * 0.62, meadowPaint2);
     }
+
+    for (var x = 0; x <= simWorld.mapWidth; x += 2) {
+      final px = x * cellSize;
+      gCanvas.drawLine(Offset(px, 0), Offset(px, mapH), _gridPaint);
+    }
+    for (var y = 0; y <= simWorld.mapHeight; y += 2) {
+      final py = y * cellSize;
+      gCanvas.drawLine(Offset(0, py), Offset(mapW, py), _gridPaint);
+    }
+    _staticGroundPicture = gRec.endRecording();
+
+    // 2. Pre-record static recessed TerraVein conduits & baseline glow
+    final vRec = ui.PictureRecorder();
+    final vCanvas = Canvas(vRec, mapRect);
+    final groovePaint = Paint()
+      ..color = const Color(0x5506131F)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final glowPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final path = Path();
+
+    for (var segIdx = 0;
+        segIdx < Earth3021MapLayout.veinSegments.length;
+        segIdx++) {
+      final seg = Earth3021MapLayout.veinSegments[segIdx];
+      final pts = seg.waypoints;
+      if (pts.length < 2) continue;
+      final Color veinColor = switch (seg.channel) {
+        VeinCurrentChannel.cyanNoosphere => const Color(0x3300E5FF),
+        VeinCurrentChannel.emeraldBiogenesis => const Color(0x3310B981),
+        VeinCurrentChannel.solarMatter => const Color(0x33FACC15),
+      };
+      path
+        ..reset()
+        ..moveTo(pts.first.$1 * cellSize, pts.first.$2 * cellSize);
+      for (var i = 1; i < pts.length; i++) {
+        path.lineTo(pts[i].$1 * cellSize, pts[i].$2 * cellSize);
+      }
+      vCanvas.drawPath(path, groovePaint);
+      glowPaint.color = veinColor;
+      vCanvas.drawPath(path, glowPaint);
+    }
+    _staticVeinGroovesPicture = vRec.endRecording();
+  }
+
+  void _renderEarth3021Ground(Canvas canvas, double mapW, double mapH) {
+    _ensureStaticBackdropPictures(mapW, mapH);
+    canvas.drawPicture(_staticGroundPicture!);
 
     // Central 3D Segmented Steel-Photon Walkway Bridge (`REFERENCIAS/7AY3QUFDZVPHZKCJSAODGQ5PJQ.png`)
     Structures3DModels.renderBridge3D(
@@ -1612,16 +1709,6 @@ class ExoFrontFlameGame extends FlameGame {
       heightPx: 5.2 * cellSize,
       visualTime: _visualTime,
     );
-
-    // Delicate Tactical Grid
-    for (var x = 0; x <= simWorld.mapWidth; x += 2) {
-      final px = x * cellSize;
-      canvas.drawLine(Offset(px, 0), Offset(px, mapH), _gridPaint);
-    }
-    for (var y = 0; y <= simWorld.mapHeight; y += 2) {
-      final py = y * cellSize;
-      canvas.drawLine(Offset(0, py), Offset(mapW, py), _gridPaint);
-    }
 
     // Visible Viewport Culling for Swaying Grasses & Bioluminescent Flora
     final minCx =
@@ -1635,17 +1722,10 @@ class ExoFrontFlameGame extends FlameGame {
         .ceil()
         .clamp(1, simWorld.mapHeight - 2);
 
-    final grassPaintA = Paint()
-      ..color = const Color(0x8822C55E)
-      ..strokeWidth = 1.35
-      ..strokeCap = StrokeCap.round;
-    final grassPaintB = Paint()
-      ..color = const Color(0x7034D399)
-      ..strokeWidth = 1.2
-      ..strokeCap = StrokeCap.round;
-    final pollenCyan = Paint()..color = const Color(0x8867F3FF);
-    final pollenGold = Paint()..color = const Color(0x88FDE047);
-
+    final h = cellSize * 0.24;
+    final hB = h * 0.85;
+    Iso3D.scratchPath.reset();
+    Iso3D.scratchPathB.reset();
     for (var cy = minCy; cy <= maxCy; cy += 2) {
       for (var cx = minCx; cx <= maxCx; cx += 2) {
         final hash = ((cx * 73856093) ^ (cy * 19349663)) & 0xFFFF;
@@ -1654,129 +1734,108 @@ class ExoFrontFlameGame extends FlameGame {
         final gy = (cy + (((hash >> 8) & 0xFF) / 255.0 - 0.5) * 1.1) * cellSize;
         final sway =
             math.sin(_visualTime * 1.9 + (cx * 0.4) + (cy * 0.3)) * 2.4;
-        final h = cellSize * 0.24;
 
-        canvas.drawLine(
-          Offset(gx, gy),
-          Offset(gx - 2.2 + sway, gy - h),
-          grassPaintA,
-        );
-        canvas.drawLine(
-          Offset(gx + 2.5, gy + 0.8),
-          Offset(gx + 4.0 + sway, gy - h * 0.85),
-          grassPaintB,
-        );
+        Iso3D.scratchPath
+          ..moveTo(gx, gy)
+          ..lineTo(gx - 2.2 + sway, gy - h);
+        Iso3D.scratchPathB
+          ..moveTo(gx + 2.5, gy + 0.8)
+          ..lineTo(gx + 4.0 + sway, gy - hB);
         if (hash % 11 == 0) {
           canvas.drawCircle(
             Offset(gx + sway * 0.6, gy - h * 1.05),
             1.35,
-            (hash.isEven) ? pollenCyan : pollenGold,
+            (hash.isEven) ? _pollenCyan : _pollenGold,
           );
         }
       }
     }
+    canvas.drawPath(Iso3D.scratchPath, _grassPaintA);
+    canvas.drawPath(Iso3D.scratchPathB, _grassPaintB);
 
-    canvas.drawRect(mapRect, _borderPaint);
+    canvas.drawRect(Rect.fromLTWH(0, 0, mapW, mapH), _borderPaint);
   }
 
   /// Renders discreet sub-crustal Veins of Technology with animated blue, green, and yellow
   /// electric currents flowing across the floor of Earth 3021.
   void _renderTerraVeins(
     Canvas canvas,
+    double mapW,
+    double mapH,
     double cullLeft,
     double cullRight,
     double cullTop,
     double cullBottom,
   ) {
-    final groovePaint = Paint()
-      ..color = const Color(0x5506131F)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.6
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+    _ensureStaticBackdropPictures(mapW, mapH);
+    canvas.drawPicture(_staticVeinGroovesPicture!);
 
-    for (var segIdx = 0; segIdx < Earth3021MapLayout.veinSegments.length; segIdx++) {
-      final seg = Earth3021MapLayout.veinSegments[segIdx];
-      final pts = seg.waypoints;
-      if (pts.length < 2) continue;
-
-      final Color veinColor = switch (seg.channel) {
-        VeinCurrentChannel.cyanNoosphere => const Color(0xFF00E5FF),
-        VeinCurrentChannel.emeraldBiogenesis => const Color(0xFF10B981),
-        VeinCurrentChannel.solarMatter => const Color(0xFFFACC15),
+    for (final channel in VeinCurrentChannel.values) {
+      final (Color haloCol, Color coreCol) = switch (channel) {
+        VeinCurrentChannel.cyanNoosphere => (
+          const Color(0x3D00E5FF),
+          const Color(0xB800E5FF),
+        ),
+        VeinCurrentChannel.emeraldBiogenesis => (
+          const Color(0x3D10B981),
+          const Color(0xB810B981),
+        ),
+        VeinCurrentChannel.solarMatter => (
+          const Color(0x3DFACC15),
+          const Color(0xB8FACC15),
+        ),
       };
 
-      final path = Path()
-        ..moveTo(pts.first.$1 * cellSize, pts.first.$2 * cellSize);
-      for (var i = 1; i < pts.length; i++) {
-        path.lineTo(pts[i].$1 * cellSize, pts[i].$2 * cellSize);
+      Iso3D.scratchPath.reset();
+      var hasSparks = false;
+
+      for (var segIdx = 0;
+          segIdx < Earth3021MapLayout.veinSegments.length;
+          segIdx++) {
+        final seg = Earth3021MapLayout.veinSegments[segIdx];
+        if (seg.channel != channel) continue;
+        final pts = seg.waypoints;
+        if (pts.length < 2) continue;
+
+        for (var i = 0; i < pts.length - 1; i++) {
+          final a = Offset(pts[i].$1 * cellSize, pts[i].$2 * cellSize);
+          final b = Offset(pts[i + 1].$1 * cellSize, pts[i + 1].$2 * cellSize);
+          if (math.max(a.dx, b.dx) < cullLeft ||
+              math.min(a.dx, b.dx) > cullRight ||
+              math.max(a.dy, b.dy) < cullTop ||
+              math.min(a.dy, b.dy) > cullBottom) {
+            continue;
+          }
+          final delta = b - a;
+          final len = delta.distance;
+          if (len < 1.0) continue;
+          final dir = delta / len;
+          final perp = Offset(-dir.dy, dir.dx);
+
+          for (var pulseIdx = 0; pulseIdx < 2; pulseIdx++) {
+            final rawPhase = (_visualTime * 0.42 +
+                i * 0.27 +
+                pulseIdx * 0.5 +
+                segIdx * 0.13);
+            final t = rawPhase - rawPhase.floorToDouble();
+            final head = a + delta * t;
+            final tailT = (t - 0.14).clamp(0.0, 1.0);
+            final tail = a + delta * tailT;
+            final mid = (head + tail) * 0.5 +
+                perp * (math.sin(_visualTime * 14.0 + i + pulseIdx) * 1.8);
+
+            Iso3D.scratchPath
+              ..moveTo(tail.dx, tail.dy)
+              ..quadraticBezierTo(mid.dx, mid.dy, head.dx, head.dy);
+            Iso3D.fillCircle(canvas, head, 2.1, const Color(0xC7FFFFFF));
+            hasSparks = true;
+          }
+        }
       }
 
-      // Discreet recessed technological conduit + soft baseline glow
-      canvas.drawPath(path, groovePaint);
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = veinColor.withValues(alpha: 0.20)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.8
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
-
-      // Animated discreet electric pulses gliding along each visible segment!
-      for (var i = 0; i < pts.length - 1; i++) {
-        final a = Offset(pts[i].$1 * cellSize, pts[i].$2 * cellSize);
-        final b = Offset(pts[i + 1].$1 * cellSize, pts[i + 1].$2 * cellSize);
-        if (math.max(a.dx, b.dx) < cullLeft ||
-            math.min(a.dx, b.dx) > cullRight ||
-            math.max(a.dy, b.dy) < cullTop ||
-            math.min(a.dy, b.dy) > cullBottom) {
-          continue;
-        }
-        final delta = b - a;
-        final len = delta.distance;
-        if (len < 1.0) continue;
-        final dir = delta / len;
-        final perp = Offset(-dir.dy, dir.dx);
-
-        for (var pulseIdx = 0; pulseIdx < 2; pulseIdx++) {
-          final rawPhase =
-              (_visualTime * 0.42 + i * 0.27 + pulseIdx * 0.5 + segIdx * 0.13);
-          final t = rawPhase - rawPhase.floorToDouble();
-          final head = a + delta * t;
-          final tailT = (t - 0.14).clamp(0.0, 1.0);
-          final tail = a + delta * tailT;
-          final mid = (head + tail) * 0.5 +
-              perp * (math.sin(_visualTime * 14.0 + i + pulseIdx) * 1.8);
-
-          // Soft outer electric halo
-          final sparkPath = Path()
-            ..moveTo(tail.dx, tail.dy)
-            ..quadraticBezierTo(mid.dx, mid.dy, head.dx, head.dy);
-          canvas.drawPath(
-            sparkPath,
-            Paint()
-              ..color = veinColor.withValues(alpha: 0.24)
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 4.2
-              ..strokeCap = StrokeCap.round,
-          );
-          // Crisp electric filament core
-          canvas.drawPath(
-            sparkPath,
-            Paint()
-              ..color = veinColor.withValues(alpha: 0.72)
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.6
-              ..strokeCap = StrokeCap.round,
-          );
-          canvas.drawCircle(
-            head,
-            2.1,
-            Paint()..color = Colors.white.withValues(alpha: 0.78),
-          );
-        }
+      if (hasSparks) {
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, haloCol, 4.2, round: true);
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, coreCol, 1.6, round: true);
       }
     }
   }
@@ -1790,6 +1849,9 @@ class ExoFrontFlameGame extends FlameGame {
     // Highlight all free Crystal Sockets with pulsing golden-emerald beacons!
     if (placingCrystal) {
       final pulse = 0.55 + 0.45 * math.sin(_visualTime * 6.0);
+      final beaconCol =
+          Iso3D.withAlpha(const Color(0xFFFACC15), 0.35 + pulse * 0.4);
+      final beaconR = cellSize * (1.25 + pulse * 0.25);
       for (var i = 0; i < SimulationWorld.maxEntities; i++) {
         if (simWorld.active[i] == 0) continue;
         final s = catalog.byIndex(simWorld.specIndices[i]);
@@ -1799,13 +1861,12 @@ class ExoFrontFlameGame extends FlameGame {
         if (simWorld.findSnapCrystalSocket(sx, sy, maxDistMilli: 500) == null) {
           continue;
         }
-        canvas.drawCircle(
+        Iso3D.strokeCircle(
+          canvas,
           Offset(sx * cellSize, sy * cellSize),
-          cellSize * (1.25 + pulse * 0.25),
-          Paint()
-            ..color = const Color(0xFFFACC15).withValues(alpha: 0.35 + pulse * 0.4)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.6,
+          beaconR,
+          beaconCol,
+          2.6,
         );
       }
     }
@@ -1829,25 +1890,13 @@ class ExoFrontFlameGame extends FlameGame {
         valid ? const Color(0xFF10B981) : const Color(0xFFFF3D71);
     final gxPx = gx * cellSize;
     final gyPx = gy * cellSize;
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(gxPx, gyPx),
-        width: cellSize * 2.8,
-        height: cellSize * 2.8 * Iso3D.tiltY,
-      ),
-      Paint()..color = ghostColor.withValues(alpha: 0.24),
+    final ghostOval = Rect.fromCenter(
+      center: Offset(gxPx, gyPx),
+      width: cellSize * 2.8,
+      height: cellSize * 2.8 * Iso3D.tiltY,
     );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(gxPx, gyPx),
-        width: cellSize * 2.8,
-        height: cellSize * 2.8 * Iso3D.tiltY,
-      ),
-      Paint()
-        ..color = ghostColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2,
-    );
+    Iso3D.fillOval(canvas, ghostOval, Iso3D.withAlpha(ghostColor, 0.24));
+    Iso3D.strokeOval(canvas, ghostOval, ghostColor, 2.2);
     if (catalog.containsId(specId)) {
       final gSpec = catalog.byId(specId);
       canvas.saveLayer(
@@ -1856,7 +1905,7 @@ class ExoFrontFlameGame extends FlameGame {
           width: cellSize * 5,
           height: cellSize * 5,
         ),
-        Paint()..color = Colors.white.withValues(alpha: 0.62),
+        _ghostLayerPaint,
       );
       Structures3DModels.renderFactionStructure3D(
         canvas,
@@ -1885,19 +1934,20 @@ class ExoFrontFlameGame extends FlameGame {
       final scale = alert.isBase ? 1.28 : 0.95;
 
       // Pulsing danger halo
-      canvas.drawCircle(
+      Iso3D.fillCircle(
+        canvas,
         Offset(px, py),
         (alert.isBase ? 15.0 : 11.0) * (flashOn ? 1.15 : 0.85),
-        Paint()
-          ..color = (alert.isBase
-                  ? const Color(0xFFFF3D71)
-                  : const Color(0xFFFACC15))
-              .withValues(alpha: flashOn ? 0.36 : 0.14),
+        Iso3D.withAlpha(
+          alert.isBase ? const Color(0xFFFF3D71) : const Color(0xFFFACC15),
+          flashOn ? 0.36 : 0.14,
+        ),
       );
 
       if (!flashOn && alert.ttl < 2.2) continue;
 
-      final bolt = Path()
+      Iso3D.scratchPath
+        ..reset()
         ..moveTo(px + 2.5 * scale, py - 9.5 * scale)
         ..lineTo(px - 4.5 * scale, py + 0.5 * scale)
         ..lineTo(px + 0.5 * scale, py + 0.5 * scale)
@@ -1906,19 +1956,16 @@ class ExoFrontFlameGame extends FlameGame {
         ..lineTo(px + 0.2 * scale, py - 1.0 * scale)
         ..close();
 
-      canvas.drawPath(
-        bolt,
-        Paint()
-          ..color = const Color(0xFF991B1B)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.6,
+      Iso3D.strokePath(
+        canvas,
+        Iso3D.scratchPath,
+        const Color(0xFF991B1B),
+        2.6,
       );
-      canvas.drawPath(
-        bolt,
-        Paint()
-          ..color = alert.isBase
-              ? const Color(0xFFFFE4E6)
-              : const Color(0xFFFDE047),
+      Iso3D.fillPath(
+        canvas,
+        Iso3D.scratchPath,
+        alert.isBase ? const Color(0xFFFFE4E6) : const Color(0xFFFDE047),
       );
     }
   }
@@ -2072,18 +2119,15 @@ class ExoFrontFlameGame extends FlameGame {
         final rx = Fix32.fromRaw(simWorld.rallyXRaw[i]).toDouble() * cellSize;
         final ry = Fix32.fromRaw(simWorld.rallyYRaw[i]).toDouble() * cellSize;
         canvas.drawLine(Offset(px, py), Offset(rx, ry), _rallyLinePaint);
-        canvas.drawCircle(
-          Offset(rx, ry),
-          4.2,
-          Paint()..color = const Color(0xFFFACC15),
-        );
+        Iso3D.fillCircle(canvas, Offset(rx, ry), 4.2, const Color(0xFFFACC15));
       }
 
       if (!building && prodIdx >= 0) {
         final prodSpec = catalog.byIndex(prodIdx);
         final progress = 1.0 -
             (simWorld.productionTicksLeft[i] / math.max(1, prodSpec.buildTicks));
-        canvas.drawArc(
+        Iso3D.strokeArc(
+          canvas,
           Rect.fromCenter(
             center: Offset(px, py),
             width: (radius + 8) * 2.0,
@@ -2091,11 +2135,8 @@ class ExoFrontFlameGame extends FlameGame {
           ),
           -math.pi / 2,
           math.pi * 2 * progress.clamp(0.0, 1.0),
-          false,
-          Paint()
-            ..color = const Color(0xFFFACC15)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.8,
+          const Color(0xFFFACC15),
+          2.8,
         );
       }
     } else {
@@ -2136,18 +2177,14 @@ class ExoFrontFlameGame extends FlameGame {
           final bx = Fix32.fromRaw(simWorld.posXRaw[bSlot]).toDouble() * cellSize;
           final by = Fix32.fromRaw(simWorld.posYRaw[bSlot]).toDouble() * cellSize;
           if ((Offset(bx, by) - Offset(px, py)).distance <= cellSize * 3.5) {
-            canvas.drawLine(
+            Iso3D.drawLineButt(
+              canvas,
               Offset(px, py - 8),
               Offset(bx, by - 12),
-              Paint()
-                ..color = accent.withValues(alpha: 0.85)
-                ..strokeWidth = 2.2,
+              Iso3D.withAlpha(accent, 0.85),
+              2.2,
             );
-            canvas.drawCircle(
-              Offset(bx, by - 12),
-              3.2,
-              Paint()..color = Colors.white,
-            );
+            Iso3D.fillCircle(canvas, Offset(bx, by - 12), 3.2, Colors.white);
           }
         }
       }
@@ -2159,7 +2196,8 @@ class ExoFrontFlameGame extends FlameGame {
           final progress = 1.0 -
               (simWorld.productionTicksLeft[i] /
                   math.max(1, prodSpec.buildTicks));
-          canvas.drawArc(
+          Iso3D.strokeArc(
+            canvas,
             Rect.fromCenter(
               center: Offset(px, py),
               width: (radius + 9) * 2.0,
@@ -2167,13 +2205,10 @@ class ExoFrontFlameGame extends FlameGame {
             ),
             -math.pi / 2,
             math.pi * 2 * progress.clamp(0.0, 1.0),
-            false,
-            Paint()
-              ..color = prodSpec.isUltimateWeapon
-                  ? const Color(0xFFFACC15)
-                  : const Color(0xFF00FF9D)
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 3.0,
+            prodSpec.isUltimateWeapon
+                ? const Color(0xFFFACC15)
+                : const Color(0xFF00FF9D),
+            3.0,
           );
         }
       }

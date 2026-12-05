@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/app_config.dart';
 import '../../game/exofront_flame_game.dart';
+import '../../game/render3d/iso_volumetric_primitives.dart';
 
 /// Interactive Tactical Minimap Radar for TERRAVEIN: SOVEREIGNS OF 3021.
 /// Renders Earth 3021 Fog of War, TerraVein Crystal Sockets, faction structures/squads,
@@ -73,6 +74,16 @@ class TacticalMinimap extends StatelessWidget {
 }
 
 class _MinimapPainter extends CustomPainter {
+  static final Paint _exploredPaint = Paint()..color = const Color(0xFF0E2922);
+  static final Paint _visiblePaint = Paint()..color = const Color(0xFF184235);
+  static final Paint _socketPaint = Paint()..color = const Color(0xFFFACC15);
+  static final Paint _waterPaint = Paint()..color = const Color(0xFF0EA5E9);
+  static final Paint _obstaclePaint = Paint()..color = const Color(0xFF059669);
+  static final Paint _vpStrokePaint = Paint()
+    ..color = Colors.white70
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.2;
+
   final ExoFrontFlameGame game;
 
   _MinimapPainter({required this.game});
@@ -84,9 +95,6 @@ class _MinimapPainter extends CustomPainter {
     final sy = size.height / sim.mapHeight;
 
     // 1. Earth 3021 explored & visible emerald terrain cells
-    final exploredPaint = Paint()..color = const Color(0xFF0E2922);
-    final visiblePaint = Paint()..color = const Color(0xFF184235);
-
     for (var cy = 0; cy < sim.mapHeight; cy += 2) {
       for (var cx = 0; cx < sim.mapWidth; cx += 2) {
         final fog = game.revealAllFog
@@ -95,7 +103,7 @@ class _MinimapPainter extends CustomPainter {
         if (fog == SimulationWorld.fogUnexplored) continue;
         canvas.drawRect(
           Rect.fromLTWH(cx * sx, cy * sy, sx * 2.2, sy * 2.2),
-          fog == SimulationWorld.fogVisible ? visiblePaint : exploredPaint,
+          fog == SimulationWorld.fogVisible ? _visiblePaint : _exploredPaint,
         );
       }
     }
@@ -108,28 +116,19 @@ class _MinimapPainter extends CustomPainter {
         VeinCurrentChannel.emeraldBiogenesis => const Color(0x3810B981),
         VeinCurrentChannel.solarMatter => const Color(0x38FACC15),
       };
-      final p = Path()
+      Iso3D.scratchPath
+        ..reset()
         ..moveTo(seg.waypoints.first.$1 * sx, seg.waypoints.first.$2 * sy);
       for (var i = 1; i < seg.waypoints.length; i++) {
-        p.lineTo(seg.waypoints[i].$1 * sx, seg.waypoints[i].$2 * sy);
+        Iso3D.scratchPath
+            .lineTo(seg.waypoints[i].$1 * sx, seg.waypoints[i].$2 * sy);
       }
-      canvas.drawPath(
-        p,
-        Paint()
-          ..color = c
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.9,
-      );
+      Iso3D.strokePath(canvas, Iso3D.scratchPath, c, 0.9);
     }
 
     // 3. Blips for sockets, terrain features, structures & Sovereign squads
-    final team0Paint = Paint()
-      ..color = AppConfig.factionPrimaryColor(sim.team0Faction);
-    final team1Paint = Paint()
-      ..color = AppConfig.factionPrimaryColor(sim.team1Faction);
-    final socketPaint = Paint()..color = const Color(0xFFFACC15);
-    final waterPaint = Paint()..color = const Color(0xFF0EA5E9);
-    final obstaclePaint = Paint()..color = const Color(0xFF059669);
+    final team0Col = AppConfig.factionPrimaryColor(sim.team0Faction);
+    final team1Col = AppConfig.factionPrimaryColor(sim.team1Faction);
 
     for (var i = 0; i < SimulationWorld.maxEntities; i++) {
       if (sim.active[i] == 0) continue;
@@ -143,16 +142,17 @@ class _MinimapPainter extends CustomPainter {
       if (spec.isObstacle) {
         canvas.drawRect(
           Rect.fromCenter(center: Offset(px, py), width: 2.6, height: 2.6),
-          spec.id == 'obs_crystal_water' ? waterPaint : obstaclePaint,
+          spec.id == 'obs_crystal_water' ? _waterPaint : _obstaclePaint,
         );
       } else if (spec.isResource) {
-        canvas.drawCircle(Offset(px, py), 2.1, socketPaint);
+        canvas.drawCircle(Offset(px, py), 2.1, _socketPaint);
       } else {
-        final p = sim.teamIds[i] == SimulationWorld.team0 ? team0Paint : team1Paint;
+        Iso3D.fillPaint.color =
+            sim.teamIds[i] == SimulationWorld.team0 ? team0Col : team1Col;
         final sz = spec.isStructure ? 4.6 : (spec.isCommander ? 3.8 : 2.5);
         canvas.drawRect(
           Rect.fromCenter(center: Offset(px, py), width: sz, height: sz),
-          p,
+          Iso3D.fillPaint,
         );
       }
     }
@@ -162,19 +162,19 @@ class _MinimapPainter extends CustomPainter {
     for (final alert in game.combatAlerts) {
       final ax = alert.worldCell.dx * sx;
       final ay = alert.worldCell.dy * sy;
-      canvas.drawCircle(
+      Iso3D.strokeCircle(
+        canvas,
         Offset(ax, ay),
         alert.isBase ? 7.5 : 5.5,
-        Paint()
-          ..color = (alert.isBase
-                  ? const Color(0xFFFF3D71)
-                  : const Color(0xFFFACC15))
-              .withValues(alpha: flashOn ? 0.90 : 0.25)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6,
+        Iso3D.withAlpha(
+          alert.isBase ? const Color(0xFFFF3D71) : const Color(0xFFFACC15),
+          flashOn ? 0.90 : 0.25,
+        ),
+        1.6,
       );
       if (flashOn) {
-        final miniBolt = Path()
+        Iso3D.scratchPath
+          ..reset()
           ..moveTo(ax + 1.4, ay - 4.5)
           ..lineTo(ax - 2.4, ay + 0.3)
           ..lineTo(ax + 0.3, ay + 0.3)
@@ -182,10 +182,7 @@ class _MinimapPainter extends CustomPainter {
           ..lineTo(ax + 2.6, ay - 0.5)
           ..lineTo(ax + 0.1, ay - 0.5)
           ..close();
-        canvas.drawPath(
-          miniBolt,
-          Paint()..color = const Color(0xFFFEF08A),
-        );
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, const Color(0xFFFEF08A));
       }
     }
 
@@ -197,13 +194,7 @@ class _MinimapPainter extends CustomPainter {
       (vp.right * sx).clamp(0.0, size.width),
       (vp.bottom * sy).clamp(0.0, size.height),
     );
-    canvas.drawRect(
-      vpRect,
-      Paint()
-        ..color = Colors.white70
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
-    );
+    canvas.drawRect(vpRect, _vpStrokePaint);
   }
 
   @override

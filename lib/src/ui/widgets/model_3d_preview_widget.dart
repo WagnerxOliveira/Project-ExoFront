@@ -98,16 +98,15 @@ class _Model3DPreviewPainter extends CustomPainter {
     final cy = isAir ? size.height * 0.80 : size.height * 0.64;
 
     // Subtle holographic turntable platform ring
-    canvas.drawOval(
+    Iso3D.strokeOval(
+      canvas,
       Rect.fromCenter(
         center: Offset(cx, size.height * 0.74),
         width: size.width * 0.74,
         height: size.width * 0.74 * Iso3D.tiltY * 0.68,
       ),
-      Paint()
-        ..color = primary.withValues(alpha: 0.28)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
+      Iso3D.withAlpha(primary, 0.28),
+      1.2,
     );
 
     if (spec.category == ObjectCategory.projectile) {

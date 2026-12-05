@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -13,6 +14,9 @@ import 'package:flutter/material.dart';
 /// - Applies directional Northwest-Zenith Lambertian lighting, specular dome
 ///   highlights, hazard stripes, articulated multi-joint limbs, translucent 3D
 ///   energy shield spheres, and progressive structural smoke/fire states.
+/// - Strictly Zero-GC per frame: reuses pre-allocated `Paint`/`Path` instances,
+///   precomputed polygon trig tables, and unit-space cached `Shader`s so massive
+///   170+ entity 3D clashes sustain 60–144 FPS without NativeFinalizer thrashing.
 class Iso3D {
   static const double tiltY = 0.64;
   static const double zScale = 0.88;
@@ -26,7 +30,7 @@ class Iso3D {
   static const double _lightX = -0.66;
   static const double _lightY = -0.54;
 
-  // Pre-allocated zero-GC scratch buffers for 60-144 FPS loop rendering
+  // Pre-allocated zero-GC scratch buffers & native Canvas handles for 60-144 FPS rendering
   static const int _maxPrismSides = 16;
   static final Float64List _botDx = Float64List(_maxPrismSides);
   static final Float64List _botDy = Float64List(_maxPrismSides);
@@ -36,9 +40,123 @@ class Iso3D {
   static final Float64List _wyTop = Float64List(_maxPrismSides);
   static final Float64List _eqDx = Float64List(4);
   static final Float64List _eqDy = Float64List(4);
-  static final Path _scratchPath = Path();
-  static final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
-  static final Paint _strokePaint = Paint()..style = PaintingStyle.stroke;
+
+  // Precomputed unit-circle polygon trig tables for `sides` in `3..16`
+  static final List<Float64List> _polyCos = List<Float64List>.generate(
+    _maxPrismSides + 1,
+    (sides) {
+      if (sides < 3) return Float64List(0);
+      final list = Float64List(sides);
+      for (var k = 0; k < sides; k++) {
+        list[k] = math.cos((2.0 * math.pi * k) / sides);
+      }
+      return list;
+    },
+    growable: false,
+  );
+  static final List<Float64List> _polySin = List<Float64List>.generate(
+    _maxPrismSides + 1,
+    (sides) {
+      if (sides < 3) return Float64List(0);
+      final list = Float64List(sides);
+      for (var k = 0; k < sides; k++) {
+        list[k] = math.sin((2.0 * math.pi * k) / sides);
+      }
+      return list;
+    },
+    growable: false,
+  );
+
+  static final Path scratchPath = Path();
+  static final Path scratchPathB = Path();
+  static final Paint fillPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint strokePaint = Paint()..style = PaintingStyle.stroke;
+  static final Paint roundStrokePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  static final Paint squareStrokePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.square;
+  static final Paint shaderPaint = Paint()..style = PaintingStyle.fill;
+
+  // Constant unit-space hemisphere path for `drawDome3D(fullSphere: false)`
+  static final Path _unitHemispherePath = Path()
+    ..moveTo(-1.0, 0.22)
+    ..arcToPoint(
+      const Offset(1.0, 0.22),
+      radius: const Radius.circular(1.0),
+      clockwise: true,
+    )
+    ..arcToPoint(
+      const Offset(-1.0, 0.22),
+      radius: const Radius.elliptical(1.0, tiltY),
+      clockwise: true,
+    )
+    ..close();
+
+  static const Rect _unitRect = Rect.fromLTRB(-1.0, -1.0, 1.0, 1.0);
+  static const int _maxCachedPictures = 2048;
+  static const Rect _modelRecordBounds =
+      Rect.fromLTRB(-240.0, -280.0, 240.0, 200.0);
+  static final Map<int, Shader> _domeShaderCache = <int, Shader>{};
+  static final Map<int, Shader> _cylinderShaderCache = <int, Shader>{};
+  static final Map<int, Shader> _shieldShaderCache = <int, Shader>{};
+  static final Map<(String, int, int), ui.Picture> _modelPictureCache =
+      <(String, int, int), ui.Picture>{};
+  static final List<ui.Picture> _deferredDisposeQueue = <ui.Picture>[];
+
+  /// Safely disposes evicted `ui.Picture` display lists between frames so no
+  /// in-flight `Canvas` references a disposed picture.
+  static void flushDeferredPictures() {
+    if (_deferredDisposeQueue.isEmpty) return;
+    for (final pic in _deferredDisposeQueue) {
+      pic.dispose();
+    }
+    _deferredDisposeQueue.clear();
+  }
+
+  /// Records a 3D procedural model centered at `(0, 0)` into a native C++
+  /// `ui.Picture` display list and replays it at `(cx, cy)` with O(1) zero-mutation
+  /// lookup and zero `save()`/`restore()` state stack overhead on cache hit.
+  static void drawCachedModel3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required (String, int, int) cacheKey,
+    required void Function(Canvas modelCanvas) recordModelAtOrigin,
+  }) {
+    var pic = _modelPictureCache[cacheKey];
+    if (pic == null) {
+      if (_modelPictureCache.length >= _maxCachedPictures) {
+        // Batch-evict oldest 25% into deferred disposal queue so hits stay O(1)
+        var toEvict = _maxCachedPictures >> 2;
+        final keysToRemove = <(String, int, int)>[];
+        for (final k in _modelPictureCache.keys) {
+          keysToRemove.add(k);
+          if (--toEvict <= 0) break;
+        }
+        for (final k in keysToRemove) {
+          final evicted = _modelPictureCache.remove(k);
+          if (evicted != null) {
+            _deferredDisposeQueue.add(evicted);
+          }
+        }
+        if (_deferredDisposeQueue.length > 1024) {
+          flushDeferredPictures();
+        }
+      }
+      final recorder = ui.PictureRecorder();
+      final modelCanvas = Canvas(recorder, _modelRecordBounds);
+      recordModelAtOrigin(modelCanvas);
+      pic = recorder.endRecording();
+      _modelPictureCache[cacheKey] = pic;
+    }
+
+    canvas.translate(cx, cy);
+    canvas.drawPicture(pic);
+    canvas.translate(-cx, -cy);
+  }
 
   static Offset project(
     double cx,
@@ -54,6 +172,12 @@ class Iso3D {
     return Offset(cx + wx, cy + wy * tiltY - lz * zScale);
   }
 
+  /// Fast integer ARGB alpha scaling without `ColorSpace` float conversions.
+  static Color withAlpha(Color base, double alpha) {
+    final a = (alpha * 255.0).round().clamp(0, 255);
+    return Color((base.toARGB32() & 0x00FFFFFF) | (a << 24));
+  }
+
   static Color shade(Color base, double factor) {
     final argb = base.toARGB32();
     final a = (argb >> 24) & 0xFF;
@@ -64,14 +188,196 @@ class Iso3D {
   }
 
   static Color tint(Color base, Color target, double t) {
-    return Color.lerp(base, target, t.clamp(0.0, 1.0)) ?? base;
+    final clamped = t.clamp(0.0, 1.0);
+    final a0 = base.toARGB32();
+    final a1 = target.toARGB32();
+    final inv = 1.0 - clamped;
+    final a = (((a0 >> 24) & 0xFF) * inv + ((a1 >> 24) & 0xFF) * clamped)
+        .round()
+        .clamp(0, 255);
+    final r = (((a0 >> 16) & 0xFF) * inv + ((a1 >> 16) & 0xFF) * clamped)
+        .round()
+        .clamp(0, 255);
+    final g = (((a0 >> 8) & 0xFF) * inv + ((a1 >> 8) & 0xFF) * clamped)
+        .round()
+        .clamp(0, 255);
+    final b =
+        ((a0 & 0xFF) * inv + (a1 & 0xFF) * clamped).round().clamp(0, 255);
+    return Color.fromARGB(a, r, g, b);
   }
 
   static Color lambertSide(Color base, double nx, double ny) {
-    // Dot product in [-0.85, +0.85] mapped to [0.42, 0.92] brightness
+    // Dot product in [-0.85, +0.85] mapped to [0.36, 0.96] brightness
     final dot = nx * _lightX + ny * _lightY;
     final factor = (0.66 + dot * 0.30).clamp(0.36, 0.96);
     return shade(base, factor);
+  }
+
+  // Zero-allocation primitive Canvas helpers shared across `render3d`
+  static void fillCircle(Canvas canvas, Offset center, double r, Color color) {
+    fillPaint.color = color;
+    canvas.drawCircle(center, r, fillPaint);
+  }
+
+  static void strokeCircle(
+    Canvas canvas,
+    Offset center,
+    double r,
+    Color color,
+    double width,
+  ) {
+    strokePaint
+      ..color = color
+      ..strokeWidth = width;
+    canvas.drawCircle(center, r, strokePaint);
+  }
+
+  static void fillOval(Canvas canvas, Rect rect, Color color) {
+    fillPaint.color = color;
+    canvas.drawOval(rect, fillPaint);
+  }
+
+  static void strokeOval(
+    Canvas canvas,
+    Rect rect,
+    Color color,
+    double width,
+  ) {
+    strokePaint
+      ..color = color
+      ..strokeWidth = width;
+    canvas.drawOval(rect, strokePaint);
+  }
+
+  static void drawLineButt(
+    Canvas canvas,
+    Offset p0,
+    Offset p1,
+    Color color,
+    double width,
+  ) {
+    strokePaint
+      ..color = color
+      ..strokeWidth = width;
+    canvas.drawLine(p0, p1, strokePaint);
+  }
+
+  static void drawLineRound(
+    Canvas canvas,
+    Offset p0,
+    Offset p1,
+    Color color,
+    double width,
+  ) {
+    roundStrokePaint
+      ..color = color
+      ..strokeWidth = width;
+    canvas.drawLine(p0, p1, roundStrokePaint);
+  }
+
+  static void drawLineSquare(
+    Canvas canvas,
+    Offset p0,
+    Offset p1,
+    Color color,
+    double width,
+  ) {
+    squareStrokePaint
+      ..color = color
+      ..strokeWidth = width;
+    canvas.drawLine(p0, p1, squareStrokePaint);
+  }
+
+  static void strokeArc(
+    Canvas canvas,
+    Rect rect,
+    double startAngle,
+    double sweepAngle,
+    Color color,
+    double width,
+  ) {
+    strokePaint
+      ..color = color
+      ..strokeWidth = width;
+    canvas.drawArc(rect, startAngle, sweepAngle, false, strokePaint);
+  }
+
+  static void fillPath(Canvas canvas, Path path, Color color) {
+    fillPaint.color = color;
+    canvas.drawPath(path, fillPaint);
+  }
+
+  static void strokePath(
+    Canvas canvas,
+    Path path,
+    Color color,
+    double width, {
+    bool round = false,
+  }) {
+    final p = round ? roundStrokePaint : strokePaint;
+    p
+      ..color = color
+      ..strokeWidth = width;
+    canvas.drawPath(path, p);
+  }
+
+  static Shader _unitDomeShader(Color domeColor) {
+    final key = domeColor.toARGB32();
+    final existing = _domeShaderCache[key];
+    if (existing != null) return existing;
+    if (_domeShaderCache.length >= 128) _domeShaderCache.clear();
+    final created = RadialGradient(
+      center: const Alignment(-0.38, -0.42),
+      radius: 0.95,
+      colors: <Color>[
+        tint(domeColor, Colors.white, 0.68),
+        domeColor,
+        shade(domeColor, 0.38),
+      ],
+      stops: const <double>[0.0, 0.48, 1.0],
+    ).createShader(_unitRect);
+    _domeShaderCache[key] = created;
+    return created;
+  }
+
+  static Shader _unitCylinderShader(Color bodyColor) {
+    final key = bodyColor.toARGB32();
+    final existing = _cylinderShaderCache[key];
+    if (existing != null) return existing;
+    if (_cylinderShaderCache.length >= 128) _cylinderShaderCache.clear();
+    final created = LinearGradient(
+      begin: Alignment.centerLeft,
+      end: Alignment.centerRight,
+      colors: <Color>[
+        shade(bodyColor, 1.22),
+        shade(bodyColor, 0.96),
+        shade(bodyColor, 0.52),
+      ],
+      stops: const <double>[0.0, 0.45, 1.0],
+    ).createShader(_unitRect);
+    _cylinderShaderCache[key] = created;
+    return created;
+  }
+
+  static Shader _unitShieldShader(Color shieldColor, double intensity) {
+    final qInt = (intensity.clamp(0.0, 1.0) * 20).round();
+    final key = ((shieldColor.toARGB32() & 0x00FFFFFF) << 5) | qInt;
+    final existing = _shieldShaderCache[key];
+    if (existing != null) return existing;
+    if (_shieldShaderCache.length >= 256) _shieldShaderCache.clear();
+    final eff = qInt / 20.0;
+    final created = RadialGradient(
+      center: const Alignment(-0.35, -0.38),
+      radius: 0.98,
+      colors: <Color>[
+        withAlpha(Colors.white, 0.36 * eff),
+        withAlpha(shieldColor, 0.10 * eff),
+        withAlpha(shieldColor, 0.44 * eff),
+      ],
+      stops: const <double>[0.0, 0.62, 1.0],
+    ).createShader(_unitRect);
+    _shieldShaderCache[key] = created;
+    return created;
   }
 
   /// Renders ambient occlusion + directional sun shadow cast onto ground (`Z = 0`),
@@ -88,26 +394,58 @@ class Iso3D {
     final dx = 3.5 + altitudeZ * 0.56;
     final dy = 4.2 + altitudeZ * 0.70;
     final scale = altitudeZ > 0 ? 0.88 : 1.0;
-    _fillPaint.color = Color.fromRGBO(2, 8, 12, alpha.clamp(0.08, 0.65));
+    final aByte = (alpha.clamp(0.08, 0.65) * 255.0).round();
+    fillPaint.color = Color.fromARGB(aByte, 2, 8, 12);
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(cx + dx, cy + dy),
         width: width * scale,
         height: depth * tiltY * scale,
       ),
-      _fillPaint,
+      fillPaint,
     );
     if (altitudeZ <= 1.0) {
       // Tight contact ambient occlusion ring under grounded structures & hulls
-      _fillPaint.color = const Color(0x48010509);
+      fillPaint.color = const Color(0x48010509);
       canvas.drawOval(
         Rect.fromCenter(
           center: Offset(cx, cy + 1.2),
           width: width * 0.92,
           height: depth * tiltY * 0.88,
         ),
-        _fillPaint,
+        fillPaint,
       );
+    }
+  }
+
+  static void _drawQuadCoords(
+    Canvas canvas,
+    double x0,
+    double y0,
+    double x1,
+    double y1,
+    double x2,
+    double y2,
+    double x3,
+    double y3,
+    Color col,
+    Color? rimStrokeColor,
+    double rimStrokeW,
+  ) {
+    scratchPath
+      ..reset()
+      ..moveTo(x0, y0)
+      ..lineTo(x1, y1)
+      ..lineTo(x2, y2)
+      ..lineTo(x3, y3)
+      ..close();
+    fillPaint.color = col;
+    canvas.drawPath(scratchPath, fillPaint);
+    if (rimStrokeColor != null) {
+      strokePaint
+        ..color = rimStrokeColor
+        ..strokeWidth = rimStrokeW;
+      canvas.drawPath(scratchPath, strokePaint);
     }
   }
 
@@ -135,68 +473,126 @@ class Iso3D {
     final s = math.sin(yaw);
     final tx = halfLenX * topTaper;
     final ty = halfWidY * topTaper;
+    final zBotShift = zBottom * zScale;
+    final zTopShift = zTop * zScale;
 
-    // 4 bottom corners & 4 top corners
-    final b0 = project(cx, cy, bx + halfLenX, by - halfWidY, zBottom, c, s);
-    final b1 = project(cx, cy, bx + halfLenX, by + halfWidY, zBottom, c, s);
-    final b2 = project(cx, cy, bx - halfLenX, by + halfWidY, zBottom, c, s);
-    final b3 = project(cx, cy, bx - halfLenX, by - halfWidY, zBottom, c, s);
+    // 4 bottom corners in screen space (zero Offset boxing)
+    final lxB0 = bx + halfLenX;
+    final lxB2 = bx - halfLenX;
+    final lyB0 = by - halfWidY;
+    final lyB1 = by + halfWidY;
 
-    final t0 = project(cx, cy, bx + tx, by - ty, zTop, c, s);
-    final t1 = project(cx, cy, bx + tx, by + ty, zTop, c, s);
-    final t2 = project(cx, cy, bx - tx, by + ty, zTop, c, s);
-    final t3 = project(cx, cy, bx - tx, by - ty, zTop, c, s);
+    final b0x = cx + (lxB0 * c - lyB0 * s);
+    final b0y = cy + (lxB0 * s + lyB0 * c) * tiltY - zBotShift;
+    final b1x = cx + (lxB0 * c - lyB1 * s);
+    final b1y = cy + (lxB0 * s + lyB1 * c) * tiltY - zBotShift;
+    final b2x = cx + (lxB2 * c - lyB1 * s);
+    final b2y = cy + (lxB2 * s + lyB1 * c) * tiltY - zBotShift;
+    final b3x = cx + (lxB2 * c - lyB0 * s);
+    final b3y = cy + (lxB2 * s + lyB0 * c) * tiltY - zBotShift;
 
-    void drawQuad(Offset p0, Offset p1, Offset p2, Offset p3, Color col) {
-      _scratchPath
-        ..reset()
-        ..moveTo(p0.dx, p0.dy)
-        ..lineTo(p1.dx, p1.dy)
-        ..lineTo(p2.dx, p2.dy)
-        ..lineTo(p3.dx, p3.dy)
-        ..close();
-      _fillPaint.color = col;
-      canvas.drawPath(_scratchPath, _fillPaint);
-      if (rimColor != null) {
-        _strokePaint
-          ..color = rimColor.withValues(alpha: 0.35)
-          ..strokeWidth = strokeWidth * 0.85;
-        canvas.drawPath(_scratchPath, _strokePaint);
-      }
-    }
+    // 4 top corners in screen space
+    final lxT0 = bx + tx;
+    final lxT2 = bx - tx;
+    final lyT0 = by - ty;
+    final lyT1 = by + ty;
+
+    final t0x = cx + (lxT0 * c - lyT0 * s);
+    final t0y = cy + (lxT0 * s + lyT0 * c) * tiltY - zTopShift;
+    final t1x = cx + (lxT0 * c - lyT1 * s);
+    final t1y = cy + (lxT0 * s + lyT1 * c) * tiltY - zTopShift;
+    final t2x = cx + (lxT2 * c - lyT1 * s);
+    final t2y = cy + (lxT2 * s + lyT1 * c) * tiltY - zTopShift;
+    final t3x = cx + (lxT2 * c - lyT0 * s);
+    final t3y = cy + (lxT2 * s + lyT0 * c) * tiltY - zTopShift;
+
+    final sideRim = rimColor != null ? withAlpha(rimColor, 0.35) : null;
+    final sideRimW = strokeWidth * 0.85;
 
     // Face +X (normal: c, s)
     if (s > -0.02) {
-      drawQuad(b0, b1, t1, t0, lambertSide(baseColor, c, s));
+      _drawQuadCoords(
+        canvas,
+        b0x,
+        b0y,
+        b1x,
+        b1y,
+        t1x,
+        t1y,
+        t0x,
+        t0y,
+        lambertSide(baseColor, c, s),
+        sideRim,
+        sideRimW,
+      );
     }
     // Face -X (normal: -c, -s)
     if (-s > -0.02) {
-      drawQuad(b2, b3, t3, t2, lambertSide(baseColor, -c, -s));
+      _drawQuadCoords(
+        canvas,
+        b2x,
+        b2y,
+        b3x,
+        b3y,
+        t3x,
+        t3y,
+        t2x,
+        t2y,
+        lambertSide(baseColor, -c, -s),
+        sideRim,
+        sideRimW,
+      );
     }
     // Face +Y (normal: -s, c)
     if (c > -0.02) {
-      drawQuad(b1, b2, t2, t1, lambertSide(baseColor, -s, c));
+      _drawQuadCoords(
+        canvas,
+        b1x,
+        b1y,
+        b2x,
+        b2y,
+        t2x,
+        t2y,
+        t1x,
+        t1y,
+        lambertSide(baseColor, -s, c),
+        sideRim,
+        sideRimW,
+      );
     }
     // Face -Y (normal: s, -c)
     if (-c > -0.02) {
-      drawQuad(b3, b0, t0, t3, lambertSide(baseColor, s, -c));
+      _drawQuadCoords(
+        canvas,
+        b3x,
+        b3y,
+        b0x,
+        b0y,
+        t0x,
+        t0y,
+        t3x,
+        t3y,
+        lambertSide(baseColor, s, -c),
+        sideRim,
+        sideRimW,
+      );
     }
 
     // Top face (+Z)
     final roofCol = topColor ?? shade(baseColor, 1.26);
-    _scratchPath
+    scratchPath
       ..reset()
-      ..moveTo(t0.dx, t0.dy)
-      ..lineTo(t1.dx, t1.dy)
-      ..lineTo(t2.dx, t2.dy)
-      ..lineTo(t3.dx, t3.dy)
+      ..moveTo(t0x, t0y)
+      ..lineTo(t1x, t1y)
+      ..lineTo(t2x, t2y)
+      ..lineTo(t3x, t3y)
       ..close();
-    _fillPaint.color = roofCol;
-    canvas.drawPath(_scratchPath, _fillPaint);
-    _strokePaint
-      ..color = (rimColor ?? Colors.white).withValues(alpha: 0.55)
+    fillPaint.color = roofCol;
+    canvas.drawPath(scratchPath, fillPaint);
+    strokePaint
+      ..color = withAlpha(rimColor ?? Colors.white, 0.55)
       ..strokeWidth = strokeWidth;
-    canvas.drawPath(_scratchPath, _strokePaint);
+    canvas.drawPath(scratchPath, strokePaint);
   }
 
   /// Draws an N-sided 3D extruded polygon/frustum (triangles, octagons, hexagons,
@@ -222,18 +618,21 @@ class Iso3D {
     final rTop = radiusTop ?? radiusBottom * 0.88;
     final cYaw = math.cos(yaw);
     final sYaw = math.sin(yaw);
+    final cosTab = _polyCos[clampedSides];
+    final sinTab = _polySin[clampedSides];
+    final zBotShift = zBottom * zScale;
+    final zTopShift = zTop * zScale;
 
     for (var k = 0; k < clampedSides; k++) {
-      final a = (2.0 * math.pi * k) / clampedSides;
-      final ca = math.cos(a) * stretchX;
-      final sa = math.sin(a) * stretchY;
+      final ca = cosTab[k] * stretchX;
+      final sa = sinTab[k] * stretchY;
 
       final lxB = ca * radiusBottom;
       final lyB = sa * radiusBottom;
       final wxB = lxB * cYaw - lyB * sYaw;
       final wyB = lxB * sYaw + lyB * cYaw;
       _botDx[k] = cx + wxB;
-      _botDy[k] = cy + wyB * tiltY - zBottom * zScale;
+      _botDy[k] = cy + wyB * tiltY - zBotShift;
 
       final lxT = ca * rTop;
       final lyT = sa * rTop;
@@ -242,12 +641,14 @@ class Iso3D {
       _wxTop[k] = wxT;
       _wyTop[k] = wyT;
       _topDx[k] = cx + wxT;
-      _topDy[k] = cy + wyT * tiltY - zTop * zScale;
+      _topDy[k] = cy + wyT * tiltY - zTopShift;
     }
+
+    final sideRim = rimColor != null ? withAlpha(rimColor, 0.30) : null;
 
     // Draw front-facing side walls filtered by outward normal `ny > 0`
     for (var k = 0; k < clampedSides; k++) {
-      final next = (k + 1) % clampedSides;
+      final next = (k + 1) == clampedSides ? 0 : (k + 1);
       final dx = _wxTop[next] - _wxTop[k];
       final dy = _wyTop[next] - _wyTop[k];
       final mx = (_wxTop[k] + _wxTop[next]) * 0.5;
@@ -257,39 +658,39 @@ class Iso3D {
       final ny = len > 0.001 ? my / len : -dx;
 
       if (ny > -0.08) {
-        _scratchPath
+        scratchPath
           ..reset()
           ..moveTo(_botDx[k], _botDy[k])
           ..lineTo(_botDx[next], _botDy[next])
           ..lineTo(_topDx[next], _topDy[next])
           ..lineTo(_topDx[k], _topDy[k])
           ..close();
-        _fillPaint.color = lambertSide(wallColor, nx, ny);
-        canvas.drawPath(_scratchPath, _fillPaint);
-        if (rimColor != null) {
-          _strokePaint
-            ..color = rimColor.withValues(alpha: 0.30)
+        fillPaint.color = lambertSide(wallColor, nx, ny);
+        canvas.drawPath(scratchPath, fillPaint);
+        if (sideRim != null) {
+          strokePaint
+            ..color = sideRim
             ..strokeWidth = 0.9;
-          canvas.drawPath(_scratchPath, _strokePaint);
+          canvas.drawPath(scratchPath, strokePaint);
         }
       }
     }
 
     // Roof cap
-    _scratchPath
+    scratchPath
       ..reset()
       ..moveTo(_topDx[0], _topDy[0]);
     for (var k = 1; k < clampedSides; k++) {
-      _scratchPath.lineTo(_topDx[k], _topDy[k]);
+      scratchPath.lineTo(_topDx[k], _topDy[k]);
     }
-    _scratchPath.close();
-    _fillPaint.color = roofColor ?? shade(wallColor, 1.28);
-    canvas.drawPath(_scratchPath, _fillPaint);
+    scratchPath.close();
+    fillPaint.color = roofColor ?? shade(wallColor, 1.28);
+    canvas.drawPath(scratchPath, fillPaint);
     if (rimColor != null) {
-      _strokePaint
-        ..color = rimColor.withValues(alpha: 0.78)
+      strokePaint
+        ..color = withAlpha(rimColor, 0.78)
         ..strokeWidth = rimWidth;
-      canvas.drawPath(_scratchPath, _strokePaint);
+      canvas.drawPath(scratchPath, strokePaint);
     }
   }
 
@@ -308,45 +709,43 @@ class Iso3D {
     Color? bandColor,
     Color? innerCoreColor,
   }) {
+    final maxR = math.max(radiusBottom, radiusTop);
+    if (maxR <= 0.01) return;
+
     final yBot = cy - zBottom * zScale;
     final yTop = cy - zTop * zScale;
     final yMid = (yBot + yTop) * 0.52;
     final rMid = ((radiusBottom + radiusTop) * 0.5) * waistScale;
 
-    final body = Path()
-      ..moveTo(cx - radiusBottom, yBot)
-      ..quadraticBezierTo(cx - rMid, yMid, cx - radiusTop, yTop)
-      ..lineTo(cx + radiusTop, yTop)
-      ..quadraticBezierTo(cx + rMid, yMid, cx + radiusBottom, yBot)
+    final rb = radiusBottom / maxR;
+    final rm = rMid / maxR;
+    final rt = radiusTop / maxR;
+
+    canvas.save();
+    canvas.translate(cx, 0.0);
+    canvas.scale(maxR, 1.0);
+    scratchPath
+      ..reset()
+      ..moveTo(-rb, yBot)
+      ..quadraticBezierTo(-rm, yMid, -rt, yTop)
+      ..lineTo(rt, yTop)
+      ..quadraticBezierTo(rm, yMid, rb, yBot)
       ..arcToPoint(
-        Offset(cx - radiusBottom, yBot),
-        radius: Radius.elliptical(radiusBottom, radiusBottom * tiltY),
+        Offset(-rb, yBot),
+        radius: Radius.elliptical(rb, radiusBottom * tiltY),
         clockwise: true,
       )
       ..close();
-
-    final rect = Rect.fromLTRB(
-      cx - math.max(radiusBottom, radiusTop),
-      yTop - radiusTop * tiltY,
-      cx + math.max(radiusBottom, radiusTop),
-      yBot + radiusBottom * tiltY,
-    );
-    final grad = LinearGradient(
-      begin: Alignment.centerLeft,
-      end: Alignment.centerRight,
-      colors: <Color>[
-        shade(bodyColor, 1.22),
-        shade(bodyColor, 0.96),
-        shade(bodyColor, 0.52),
-      ],
-      stops: const <double>[0.0, 0.45, 1.0],
-    ).createShader(rect);
-
-    canvas.drawPath(body, Paint()..shader = grad);
+    shaderPaint.shader = _unitCylinderShader(bodyColor);
+    canvas.drawPath(scratchPath, shaderPaint);
+    canvas.restore();
 
     if (bandColor != null) {
       final bandY = yTop + (yBot - yTop) * 0.24;
       final bandR = radiusTop * 0.96;
+      strokePaint
+        ..color = bandColor
+        ..strokeWidth = 2.2;
       canvas.drawArc(
         Rect.fromCenter(
           center: Offset(cx, bandY),
@@ -356,10 +755,7 @@ class Iso3D {
         0,
         math.pi,
         false,
-        Paint()
-          ..color = bandColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.2,
+        strokePaint,
       );
     }
 
@@ -369,20 +765,16 @@ class Iso3D {
       width: radiusTop * 2.0,
       height: radiusTop * 2.0 * tiltY,
     );
-    canvas.drawOval(topOval, Paint()..color = shade(bodyColor, 0.42));
+    fillPaint.color = shade(bodyColor, 0.42);
+    canvas.drawOval(topOval, fillPaint);
     if (innerCoreColor != null) {
-      canvas.drawOval(
-        topOval.deflate(radiusTop * 0.24),
-        Paint()..color = innerCoreColor.withValues(alpha: 0.88),
-      );
+      fillPaint.color = withAlpha(innerCoreColor, 0.88);
+      canvas.drawOval(topOval.deflate(radiusTop * 0.24), fillPaint);
     }
-    canvas.drawOval(
-      topOval,
-      Paint()
-        ..color = (bandColor ?? Colors.white).withValues(alpha: 0.72)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
-    );
+    strokePaint
+      ..color = withAlpha(bandColor ?? Colors.white, 0.72)
+      ..strokeWidth = 1.2;
+    canvas.drawOval(topOval, strokePaint);
   }
 
   /// Draws a 3D hemisphere dome or pressurized reactor sphere at `(cx, cy, zBase)`
@@ -397,61 +789,47 @@ class Iso3D {
     required Color domeColor,
     Color? collarColor,
   }) {
+    if (radius <= 0.01) return;
     final screenY = cy - zBase * zScale;
     if (collarColor != null) {
+      strokePaint
+        ..color = collarColor
+        ..strokeWidth = 2.0;
       canvas.drawOval(
         Rect.fromCenter(
           center: Offset(cx, screenY),
           width: radius * 2.15,
           height: radius * 2.15 * tiltY,
         ),
-        Paint()
-          ..color = collarColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.0,
+        strokePaint,
       );
     }
 
-    final center = Offset(cx, fullSphere ? screenY - radius * 0.55 : screenY - radius * 0.22);
-    final circleRect = Rect.fromCircle(center: center, radius: radius);
-    final shader = RadialGradient(
-      center: const Alignment(-0.38, -0.42),
-      radius: 0.95,
-      colors: <Color>[
-        tint(domeColor, Colors.white, 0.68),
-        domeColor,
-        shade(domeColor, 0.38),
-      ],
-      stops: const <double>[0.0, 0.48, 1.0],
-    ).createShader(circleRect);
+    final center = Offset(
+      cx,
+      fullSphere ? screenY - radius * 0.55 : screenY - radius * 0.22,
+    );
 
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.scale(radius, radius);
+    shaderPaint.shader = _unitDomeShader(domeColor);
     if (fullSphere) {
-      canvas.drawCircle(center, radius, Paint()..shader = shader);
+      canvas.drawCircle(Offset.zero, 1.0, shaderPaint);
     } else {
-      final path = Path()
-        ..moveTo(cx - radius, screenY)
-        ..arcToPoint(
-          Offset(cx + radius, screenY),
-          radius: Radius.circular(radius),
-          clockwise: true,
-        )
-        ..arcToPoint(
-          Offset(cx - radius, screenY),
-          radius: Radius.elliptical(radius, radius * tiltY),
-          clockwise: true,
-        )
-        ..close();
-      canvas.drawPath(path, Paint()..shader = shader);
+      canvas.drawPath(_unitHemispherePath, shaderPaint);
     }
+    canvas.restore();
 
     // Crisp specular highlight dot (classic Outlive pre-rendered glass/chrome gleam)
+    fillPaint.color = const Color(0x9EFFFFFF);
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(center.dx - radius * 0.30, center.dy - radius * 0.28),
         width: radius * 0.42,
         height: radius * 0.24,
       ),
-      Paint()..color = Colors.white.withValues(alpha: 0.62),
+      fillPaint,
     );
   }
 
@@ -476,34 +854,32 @@ class Iso3D {
     final p2 = project(cx, cy, endX, offsetY + halfWidth, 0.0, c, s);
     final p3 = project(cx, cy, endX, offsetY - halfWidth, 0.0, c, s);
 
-    final ramp = Path()
+    scratchPath
+      ..reset()
       ..moveTo(p0.dx, p0.dy)
       ..lineTo(p1.dx, p1.dy)
       ..lineTo(p2.dx, p2.dy)
       ..lineTo(p3.dx, p3.dy)
       ..close();
-    canvas.drawPath(ramp, Paint()..color = const Color(0xFF1E293B));
+    fillPaint.color = const Color(0xFF1E293B);
+    canvas.drawPath(scratchPath, fillPaint);
 
     // Caution stripes across ramp
+    strokePaint
+      ..color = withAlpha(stripeColor, 0.85)
+      ..strokeWidth = 1.6;
     for (var k = 1; k <= 3; k++) {
-      final t = k / 4.0;
-      final a = Offset.lerp(p0, p3, t)!;
-      final b = Offset.lerp(p1, p2, t)!;
-      canvas.drawLine(
-        a,
-        b,
-        Paint()
-          ..color = stripeColor.withValues(alpha: 0.85)
-          ..strokeWidth = 1.6,
-      );
+      final t = k * 0.25;
+      final ax = p0.dx + (p3.dx - p0.dx) * t;
+      final ay = p0.dy + (p3.dy - p0.dy) * t;
+      final bx = p1.dx + (p2.dx - p1.dx) * t;
+      final by = p1.dy + (p2.dy - p1.dy) * t;
+      canvas.drawLine(Offset(ax, ay), Offset(bx, by), strokePaint);
     }
-    canvas.drawPath(
-      ramp,
-      Paint()
-        ..color = Colors.white24
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.9,
-    );
+    strokePaint
+      ..color = Colors.white24
+      ..strokeWidth = 0.9;
+    canvas.drawPath(scratchPath, strokePaint);
   }
 
   /// Draws a 2-segment 3D articulated mechanical or chitinous walker leg
@@ -539,29 +915,22 @@ class Iso3D {
     final foot = project(cx, cy, footLx, footLy, 0.0, c, s);
 
     // Footpad shadow & claw
-    canvas.drawCircle(
-      foot,
-      thickness * 0.85,
-      Paint()..color = shade(tibiaColor, 0.55),
-    );
-    canvas.drawLine(
-      hip,
-      knee,
-      Paint()
-        ..color = femurColor
-        ..strokeWidth = thickness
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawLine(
-      knee,
-      foot,
-      Paint()
-        ..color = tibiaColor
-        ..strokeWidth = thickness * 0.86
-        ..strokeCap = StrokeCap.round,
-    );
+    fillPaint.color = shade(tibiaColor, 0.55);
+    canvas.drawCircle(foot, thickness * 0.85, fillPaint);
+
+    roundStrokePaint
+      ..color = femurColor
+      ..strokeWidth = thickness;
+    canvas.drawLine(hip, knee, roundStrokePaint);
+
+    roundStrokePaint
+      ..color = tibiaColor
+      ..strokeWidth = thickness * 0.86;
+    canvas.drawLine(knee, foot, roundStrokePaint);
+
     if (jointGlow != null) {
-      canvas.drawCircle(knee, thickness * 0.62, Paint()..color = jointGlow);
+      fillPaint.color = jointGlow;
+      canvas.drawCircle(knee, thickness * 0.62, fillPaint);
     }
   }
 
@@ -583,48 +952,57 @@ class Iso3D {
     final botDy = cy - (zCenter - halfHeight) * zScale;
     final centerY = cy - zCenter * zScale;
 
-    for (var k = 0; k < 4; k++) {
-      final a = spinAngle + k * (math.pi * 0.5);
-      _eqDx[k] = cx + math.cos(a) * radius;
-      _eqDy[k] = centerY + math.sin(a) * radius * tiltY;
-    }
+    final cSpin = math.cos(spinAngle);
+    final sSpin = math.sin(spinAngle);
+    // 4 orthogonal equator vertices via angle-addition (zero extra trig calls!)
+    _eqDx[0] = cx + cSpin * radius;
+    _eqDy[0] = centerY + sSpin * radius * tiltY;
+    _eqDx[1] = cx - sSpin * radius;
+    _eqDy[1] = centerY + cSpin * radius * tiltY;
+    _eqDx[2] = cx - cSpin * radius;
+    _eqDy[2] = centerY - sSpin * radius * tiltY;
+    _eqDx[3] = cx + sSpin * radius;
+    _eqDy[3] = centerY - cSpin * radius * tiltY;
+
+    final litUpper = tint(primary, Colors.white, 0.35);
+    final dimUpper = shade(primary, 0.78);
+    final litLower = shade(primary, 0.86);
+    final dimLower = shade(primary, 0.52);
+
+    strokePaint
+      ..color = const Color(0xA6FFFFFF)
+      ..strokeWidth = 0.9;
 
     for (var k = 0; k < 4; k++) {
-      final next = (k + 1) % 4;
+      final next = (k + 1) & 3;
       final midY = (_eqDy[k] + _eqDy[next]) * 0.5 - centerY;
       if (midY >= -radius * 0.15) {
         final lit = (_eqDx[k] + _eqDx[next]) * 0.5 < cx;
-        final upperCol =
-            lit ? tint(primary, Colors.white, 0.35) : shade(primary, 0.78);
-        final lowerCol = lit ? shade(primary, 0.86) : shade(primary, 0.52);
 
-        _scratchPath
+        scratchPath
           ..reset()
           ..moveTo(topDx, topDy)
           ..lineTo(_eqDx[k], _eqDy[k])
           ..lineTo(_eqDx[next], _eqDy[next])
           ..close();
-        _fillPaint.color = upperCol;
-        canvas.drawPath(_scratchPath, _fillPaint);
-        _strokePaint
-          ..color = Colors.white.withValues(alpha: 0.65)
-          ..strokeWidth = 0.9;
-        canvas.drawPath(_scratchPath, _strokePaint);
+        fillPaint.color = lit ? litUpper : dimUpper;
+        canvas.drawPath(scratchPath, fillPaint);
+        canvas.drawPath(scratchPath, strokePaint);
 
-        _scratchPath
+        scratchPath
           ..reset()
           ..moveTo(botDx, botDy)
           ..lineTo(_eqDx[next], _eqDy[next])
           ..lineTo(_eqDx[k], _eqDy[k])
           ..close();
-        _fillPaint.color = lowerCol;
-        canvas.drawPath(_scratchPath, _fillPaint);
+        fillPaint.color = lit ? litLower : dimLower;
+        canvas.drawPath(scratchPath, fillPaint);
       }
     }
 
     // Inner incandescent Mana core
-    _fillPaint.color = accent.withValues(alpha: 0.92);
-    canvas.drawCircle(Offset(cx, centerY), radius * 0.32, _fillPaint);
+    fillPaint.color = withAlpha(accent, 0.92);
+    canvas.drawCircle(Offset(cx, centerY), radius * 0.32, fillPaint);
   }
 
   /// Draws a translucent 3D Spherical Energy Shield Dome around shielded units
@@ -638,36 +1016,28 @@ class Iso3D {
     required Color shieldColor,
     double intensity = 1.0,
   }) {
+    if (radius <= 0.01 || intensity <= 0.01) return;
     final center = Offset(cx, cy - zCenter * zScale);
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    final grad = RadialGradient(
-      center: const Alignment(-0.35, -0.38),
-      radius: 0.98,
-      colors: <Color>[
-        Colors.white.withValues(alpha: 0.36 * intensity),
-        shieldColor.withValues(alpha: 0.10 * intensity),
-        shieldColor.withValues(alpha: 0.44 * intensity),
-      ],
-      stops: const <double>[0.0, 0.62, 1.0],
-    ).createShader(rect);
 
-    canvas.drawCircle(center, radius, Paint()..shader = grad);
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..color = tint(shieldColor, Colors.white, 0.45)
-            .withValues(alpha: 0.72 * intensity)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.45,
-    );
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.scale(radius, radius);
+    shaderPaint.shader = _unitShieldShader(shieldColor, intensity);
+    canvas.drawCircle(Offset.zero, 1.0, shaderPaint);
+    canvas.restore();
+
+    strokePaint
+      ..color = withAlpha(tint(shieldColor, Colors.white, 0.45), 0.72 * intensity)
+      ..strokeWidth = 1.45;
+    canvas.drawCircle(center, radius, strokePaint);
+
     // Meridian refraction arc
+    strokePaint
+      ..color = withAlpha(Colors.white, 0.22 * intensity)
+      ..strokeWidth = 0.85;
     canvas.drawOval(
       Rect.fromCenter(center: center, width: radius * 1.9, height: radius * 0.72),
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.22 * intensity)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.85,
+      strokePaint,
     );
   }
 
@@ -694,11 +1064,12 @@ class Iso3D {
       final sy = cy -
           (zRoof + phase * 18.0) * zScale +
           math.cos(seedSlot + s) * radius * 0.18;
-      final smokeAlpha = (1.0 - phase) * 0.46;
+      final smokeAlpha = ((1.0 - phase) * 0.46 * 255.0).round().clamp(0, 255);
+      fillPaint.color = Color.fromARGB(smokeAlpha, 18, 22, 28);
       canvas.drawCircle(
         Offset(sx, sy),
         (3.2 + phase * 6.5).clamp(2.0, 10.0),
-        Paint()..color = Color.fromRGBO(18, 22, 28, smokeAlpha),
+        fillPaint,
       );
     }
 
@@ -714,7 +1085,8 @@ class Iso3D {
         final h = (8.0 + radius * 0.28) * flicker;
         final w = (3.6 + radius * 0.13);
 
-        final outerFlame = Path()
+        scratchPath
+          ..reset()
           ..moveTo(fx - w, fy)
           ..quadraticBezierTo(
             fx - w * 0.6,
@@ -724,14 +1096,17 @@ class Iso3D {
           )
           ..quadraticBezierTo(fx + w * 0.6, fy - h * 0.55, fx + w, fy)
           ..close();
-        canvas.drawPath(outerFlame, Paint()..color = const Color(0xEEFB923C));
+        fillPaint.color = const Color(0xEEFB923C);
+        canvas.drawPath(scratchPath, fillPaint);
 
-        final innerCore = Path()
+        scratchPath
+          ..reset()
           ..moveTo(fx - w * 0.52, fy)
           ..lineTo(fx, fy - h * 0.64)
           ..lineTo(fx + w * 0.52, fy)
           ..close();
-        canvas.drawPath(innerCore, Paint()..color = const Color(0xFFFEF08A));
+        fillPaint.color = const Color(0xFFFEF08A);
+        canvas.drawPath(scratchPath, fillPaint);
       }
     }
   }

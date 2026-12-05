@@ -577,4 +577,86 @@ void main() {
     // Even in unoptimized Dart VM test mode, average Canvas build time stays well within frame budget
     expect(avgMs, lessThan(25.0));
   });
+
+  test(
+      'Iso3D display-list cache eviction, degenerate zero-radius guards, zoom backdrop rebuild, and onRemove cleanup work safely',
+      () {
+    final rec = ui.PictureRecorder();
+    final canvas = Canvas(rec, const Rect.fromLTWH(0, 0, 512, 512));
+
+    // 1. Degenerate boundary inputs (0 / negative radius, 0 shield intensity, expired VFX)
+    Iso3D.drawDome3D(
+      canvas,
+      cx: 64,
+      cy: 64,
+      zBase: 0,
+      radius: 0.0,
+      domeColor: Colors.cyan,
+    );
+    Iso3D.drawCoolingTowerOrCylinder3D(
+      canvas,
+      cx: 64,
+      cy: 64,
+      radiusBottom: 0.0,
+      radiusTop: 0.0,
+      zBottom: 0,
+      zTop: 20,
+      bodyColor: Colors.grey,
+    );
+    Iso3D.drawEnergyShieldSphere3D(
+      canvas,
+      cx: 64,
+      cy: 64,
+      zCenter: 10,
+      radius: 20,
+      shieldColor: Colors.cyan,
+      intensity: 0.0,
+    );
+    final expiredVfx = VolumetricVfxInstance(
+      kind: VolumetricVfxKind.bioPandemicCloud,
+      worldCell: const Offset(4, 4),
+      maxRadiusCells: 3.0,
+      primary: Colors.pink,
+      accent: Colors.tealAccent,
+      totalTtl: 1.0,
+    )..ttl = 0.0;
+    Vfx3DModels.renderVolumetricVfx3D(
+      canvas,
+      vfx: expiredVfx,
+      cellSize: 28.0,
+      visualTime: 1.0,
+    );
+
+    // 2. Drive > 2,200 distinct cache keys to force batch eviction + deferred Picture disposal
+    for (var k = 0; k < 2250; k++) {
+      Iso3D.drawCachedModel3D(
+        canvas,
+        cx: 128,
+        cy: 128,
+        cacheKey: ('evict_probe', k, 0),
+        recordModelAtOrigin: (mc) {
+          Iso3D.fillCircle(mc, Offset.zero, 4.0, const Color(0xFF00E5FF));
+        },
+      );
+    }
+    rec.endRecording().dispose();
+    Iso3D.flushDeferredPictures();
+
+    // 3. Verify zoom backdrop invalidation & onRemove disposal
+    final game = ExoFrontFlameGame(catalog: catalog, enableEnemyAi: false);
+    game.onGameResize(Vector2(960, 540));
+    final r1 = ui.PictureRecorder();
+    game.render(Canvas(r1, const Rect.fromLTWH(0, 0, 960, 540)));
+    r1.endRecording().dispose();
+
+    game.zoomAtScreenPoint(1.35, const Offset(480, 270));
+    final r2 = ui.PictureRecorder();
+    game.render(Canvas(r2, const Rect.fromLTWH(0, 0, 960, 540)));
+    r2.endRecording().dispose();
+
+    game.onRemove();
+    final r3 = ui.PictureRecorder();
+    game.render(Canvas(r3, const Rect.fromLTWH(0, 0, 960, 540)));
+    r3.endRecording().dispose();
+  });
 }

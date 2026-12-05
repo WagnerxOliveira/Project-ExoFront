@@ -8,6 +8,7 @@ import 'iso_volumetric_primitives.dart';
 /// Procedural Isometric/Dimetric 3D Modeler for all Sovereign Heroes, Constructors,
 /// Unique Mounts, Monsters/Viruses, Heavy Siege Tanks/Mechs, Air Supremacy Ships,
 /// and Ultimate Weapons in TERRAVEIN: SOVEREIGNS OF 3021.
+/// Strictly Zero-GC per frame via `Iso3D` pre-allocated paints, paths & cached shaders.
 class Units3DModels {
   /// Renders only the displaced `Z = 0` ground shadow of an airborne unit, mount,
   /// or flying-mounted Hero so ground structures/units can occlude the ground shadow
@@ -82,6 +83,106 @@ class Units3DModels {
     int seedSlot = 0,
     bool drawGroundShadow = true,
   }) {
+    final radiusQ = (radius * 4.0).round().clamp(1, 4095);
+    final yawQ = ((yaw / (2.0 * math.pi)) * 32.0).round() & 31;
+    final hasTurret = spec.isMachine;
+    final effTurret = turretYaw ?? yaw;
+    final turretQ = hasTurret
+        ? (((effTurret / (2.0 * math.pi)) * 32.0).round() & 31)
+        : 0;
+
+    final animatesIdle = spec.isFlying ||
+        heroMounted ||
+        spec.isUltimateWeapon ||
+        (spec.isHarvester &&
+            (faction == FactionId.axiomMachine ||
+                faction == FactionId.astralAlien)) ||
+        (spec.isMonster &&
+            (faction == FactionId.solarHuman ||
+                faction == FactionId.astralAlien ||
+                faction == FactionId.phageVirus));
+    final slotPhase = seedSlot & 3;
+    // Staggered fractional phase prevents all 170+ units from missing cache on the same frame!
+    final animQ = (isMoving || animatesIdle || hpRatio < 0.65)
+        ? (((visualTime * 8.0 + slotPhase * 0.25).floor()) & 15)
+        : slotPhase;
+
+    final flags = (isMoving ? 1 : 0) |
+        (heroMounted ? 2 : 0) |
+        (heroHasUltimate ? 4 : 0) |
+        ((abilityReady && spec.isCommander) ? 8 : 0) |
+        (drawGroundShadow ? 16 : 0);
+    final shieldQ = shieldRatio <= 0.05
+        ? 0
+        : (shieldRatio.clamp(0.0, 1.0) * 8.0).ceil();
+    final dmgQ = hpRatio >= 0.65
+        ? 0
+        : (hpRatio >= 0.45 ? 1 : (hpRatio >= 0.25 ? 2 : 3));
+
+    final keyA = radiusQ |
+        (yawQ << 12) |
+        (turretQ << 18) |
+        (animQ << 24) |
+        (flags << 29) |
+        (shieldQ << 34) |
+        (dmgQ << 38) |
+        (slotPhase << 40);
+    final keyB = ((primary.toARGB32() & 0xFFFFFF) << 24) ^
+        (accent.toARGB32() & 0xFFFFFF) ^
+        (faction.index << 16);
+
+    final qTime = animQ / 8.0;
+    final qYaw = yawQ * 2.0 * math.pi / 32.0;
+    final qTurretYaw = hasTurret ? (turretQ * 2.0 * math.pi / 32.0) : qYaw;
+
+    Iso3D.drawCachedModel3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      cacheKey: (spec.id, keyA, keyB),
+      recordModelAtOrigin: (mc) => _recordUnitOrWeapon3DAtOrigin(
+        mc,
+        spec: spec,
+        faction: faction,
+        radius: radius,
+        yaw: qYaw,
+        turretYaw: qTurretYaw,
+        primary: primary,
+        accent: accent,
+        visualTime: qTime,
+        isMoving: isMoving,
+        heroMounted: heroMounted,
+        heroHasUltimate: heroHasUltimate,
+        abilityReady: abilityReady,
+        shieldRatio: shieldRatio,
+        hpRatio: hpRatio,
+        seedSlot: slotPhase,
+        drawGroundShadow: drawGroundShadow,
+      ),
+    );
+  }
+
+  static void _recordUnitOrWeapon3DAtOrigin(
+    Canvas canvas, {
+    required GameObjectSpec spec,
+    required FactionId faction,
+    required double radius,
+    required double yaw,
+    required double turretYaw,
+    required Color primary,
+    required Color accent,
+    required double visualTime,
+    required bool isMoving,
+    required bool heroMounted,
+    required bool heroHasUltimate,
+    required bool abilityReady,
+    required double shieldRatio,
+    required double hpRatio,
+    required int seedSlot,
+    required bool drawGroundShadow,
+  }) {
+    const cx = 0.0;
+    const cy = 0.0;
     final walkPhase = isMoving ? visualTime * 11.0 + seedSlot : seedSlot * 0.7;
 
     if (spec.isUltimateWeapon) {
@@ -179,7 +280,7 @@ class Units3DModels {
         cy: cy,
         r: radius,
         yaw: yaw,
-        turretYaw: turretYaw ?? yaw,
+        turretYaw: turretYaw,
         primary: primary,
         accent: accent,
         visualTime: visualTime,
@@ -268,8 +369,8 @@ class Units3DModels {
       final wx = t * halfLen * 0.78;
       for (final side in <double>[-halfWid * 1.02, halfWid * 1.02]) {
         final pt = Iso3D.project(cx, cy, wx, side, 2.2, c, s);
-        canvas.drawCircle(pt, 3.0, Paint()..color = const Color(0xFF09090B));
-        canvas.drawCircle(pt, 1.3, Paint()..color = hubColor);
+        Iso3D.fillCircle(canvas, pt, 3.0, const Color(0xFF09090B));
+        Iso3D.fillCircle(canvas, pt, 1.3, hubColor);
       }
     }
   }
@@ -314,16 +415,15 @@ class Units3DModels {
 
     if (abilityReady) {
       final auraY = cy - baseAlt * Iso3D.zScale;
-      canvas.drawOval(
+      Iso3D.strokeOval(
+        canvas,
         Rect.fromCenter(
           center: Offset(cx, auraY),
           width: r * 2.45,
           height: r * 2.45 * Iso3D.tiltY,
         ),
-        Paint()
-          ..color = accent.withValues(alpha: 0.55)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.9,
+        Iso3D.withAlpha(accent, 0.55),
+        1.9,
       );
     }
 
@@ -348,8 +448,10 @@ class Units3DModels {
       );
       if (flies) {
         final flap = math.sin(visualTime * 9.0) * r * 0.35;
+        final wingCol = Iso3D.withAlpha(accent, 0.82);
         for (final side in const <double>[-1.0, 1.0]) {
-          final root = Iso3D.project(cx, cy, 0, side * r * 0.3, baseAlt + 2, c, s);
+          final root =
+              Iso3D.project(cx, cy, 0, side * r * 0.3, baseAlt + 2, c, s);
           final tip = Iso3D.project(
             cx,
             cy,
@@ -368,18 +470,21 @@ class Units3DModels {
             c,
             s,
           );
-          final wing = Path()
+          Iso3D.scratchPath
+            ..reset()
             ..moveTo(root.dx, root.dy)
             ..lineTo(tip.dx, tip.dy)
             ..lineTo(trail.dx, trail.dy)
             ..close();
-          canvas.drawPath(wing, Paint()..color = accent.withValues(alpha: 0.82));
+          Iso3D.fillPath(canvas, Iso3D.scratchPath, wingCol);
         }
       }
     } else {
       // Articulated 3D Hero legs
+      final femurCol = Iso3D.shade(primary, 0.72);
       for (final side in const <double>[-1.0, 1.0]) {
-        final stride = math.sin(walkPhase + (side < 0 ? 0 : math.pi)) * r * 0.28;
+        final stride =
+            math.sin(walkPhase + (side < 0 ? 0 : math.pi)) * r * 0.28;
         Iso3D.drawArticulatedLeg3D(
           canvas,
           cx: cx,
@@ -391,7 +496,7 @@ class Units3DModels {
           footLx: stride,
           footLy: side * r * 0.32,
           kneeLiftZ: r * 0.14,
-          femurColor: Iso3D.shade(primary, 0.72),
+          femurColor: femurCol,
           tibiaColor: const Color(0xFF334155),
           thickness: 2.8,
         );
@@ -449,26 +554,14 @@ class Units3DModels {
 
     // Wielded Legendary Ultimate Weapon in 3D!
     if (hasUlt) {
-      final grip = Iso3D.project(cx, cy, r * 0.25, r * 0.68, torsoZ0 + r * 0.45, c, s);
-      final tip = Iso3D.project(cx, cy, r * 2.15, r * 0.55, torsoZ0 + r * 0.72, c, s);
-      canvas.drawLine(
-        grip,
-        tip,
-        Paint()
-          ..color = accent
-          ..strokeWidth = 4.2
-          ..strokeCap = StrokeCap.round,
-      );
-      canvas.drawLine(
-        grip,
-        tip,
-        Paint()
-          ..color = Colors.white
-          ..strokeWidth = 1.8
-          ..strokeCap = StrokeCap.round,
-      );
-      canvas.drawCircle(tip, 4.4, Paint()..color = primary);
-      canvas.drawCircle(tip, 2.2, Paint()..color = Colors.white);
+      final grip =
+          Iso3D.project(cx, cy, r * 0.25, r * 0.68, torsoZ0 + r * 0.45, c, s);
+      final tip =
+          Iso3D.project(cx, cy, r * 2.15, r * 0.55, torsoZ0 + r * 0.72, c, s);
+      Iso3D.drawLineRound(canvas, grip, tip, accent, 4.2);
+      Iso3D.drawLineRound(canvas, grip, tip, Colors.white, 1.8);
+      Iso3D.fillCircle(canvas, tip, 4.4, primary);
+      Iso3D.fillCircle(canvas, tip, 2.2, Colors.white);
     }
 
     // 3D Translucent Spherical Shield Dome (`7AY3QUFDZVPHZKCJSAODGQ5PJQ.png`)
@@ -580,14 +673,9 @@ class Units3DModels {
         );
         for (final side in const <double>[-0.38, 0.38]) {
           final p0 = Iso3D.project(cx, cy, r * 0.65, side * r, hover + 2, c, s);
-          final p1 = Iso3D.project(cx, cy, r * 1.22, side * r * 0.5, hover + 2, c, s);
-          canvas.drawLine(
-            p0,
-            p1,
-            Paint()
-              ..color = accent
-              ..strokeWidth = 2.0,
-          );
+          final p1 =
+              Iso3D.project(cx, cy, r * 1.22, side * r * 0.5, hover + 2, c, s);
+          Iso3D.drawLineButt(canvas, p0, p1, accent, 2.0);
         }
 
       case FactionId.gaiaMonster:
@@ -671,7 +759,7 @@ class Units3DModels {
           for (final lx in <double>[-r * 0.62, r * 0.62]) {
             for (final side in const <double>[-0.55, 0.55]) {
               final pod = Iso3D.project(cx, cy, lx, side * r, alt, c, s);
-              canvas.drawCircle(pod, 3.0, Paint()..color = primary);
+              Iso3D.fillCircle(canvas, pod, 3.0, primary);
             }
           }
           Iso3D.drawBox3D(
@@ -708,24 +796,22 @@ class Units3DModels {
           final lw = Iso3D.project(cx, cy, -r * 0.25, -r * 1.55, alt + 4, c, s);
           final rw = Iso3D.project(cx, cy, -r * 0.25, r * 1.55, alt + 4, c, s);
           final rear = Iso3D.project(cx, cy, -r * 0.78, 0, alt + 2, c, s);
-          final ray = Path()
+          Iso3D.scratchPath
+            ..reset()
             ..moveTo(nose.dx, nose.dy)
             ..lineTo(rw.dx, rw.dy)
             ..lineTo(rear.dx, rear.dy)
             ..lineTo(lw.dx, lw.dy)
             ..close();
-          canvas.drawPath(ray, Paint()..color = primary.withValues(alpha: 0.88));
+          Iso3D.fillPath(
+            canvas,
+            Iso3D.scratchPath,
+            Iso3D.withAlpha(primary, 0.88),
+          );
           final whip = math.sin(visualTime * 9.0) * r * 0.45;
           final tailTip = Iso3D.project(cx, cy, -r * 1.75, whip, alt + 1, c, s);
-          canvas.drawLine(
-            rear,
-            tailTip,
-            Paint()
-              ..color = accent
-              ..strokeWidth = 2.4
-              ..strokeCap = StrokeCap.round,
-          );
-          canvas.drawCircle(tailTip, 2.5, Paint()..color = Colors.white);
+          Iso3D.drawLineRound(canvas, rear, tailTip, accent, 2.4);
+          Iso3D.fillCircle(canvas, tailTip, 2.5, Colors.white);
 
         case FactionId.phageVirus:
           // `mnt_virus` — Serpente Quântica Helicoide: counter-rotating double-helix floating serpent!
@@ -748,24 +834,10 @@ class Units3DModels {
               s,
             );
             if (prevA != null && prevB != null) {
-              canvas.drawLine(
-                prevA,
-                ptA,
-                Paint()
-                  ..color = primary
-                  ..strokeWidth = 2.6
-                  ..strokeCap = StrokeCap.round,
-              );
-              canvas.drawLine(
-                prevB,
-                ptB,
-                Paint()
-                  ..color = accent
-                  ..strokeWidth = 2.4
-                  ..strokeCap = StrokeCap.round,
-              );
+              Iso3D.drawLineRound(canvas, prevA, ptA, primary, 2.6);
+              Iso3D.drawLineRound(canvas, prevB, ptB, accent, 2.4);
             }
-            canvas.drawCircle(ptA, seg == 0 ? 3.4 : 2.0, Paint()..color = Colors.white);
+            Iso3D.fillCircle(canvas, ptA, seg == 0 ? 3.4 : 2.0, Colors.white);
             prevA = ptA;
             prevB = ptB;
           }
@@ -773,16 +845,28 @@ class Units3DModels {
         default:
           // `mnt_solar` — Grifo Fotônico Aether-IX: solar biomech griffin with 4 photonic wings!
           final flap = math.sin(visualTime * 10.0) * r * 0.42;
+          final wingCol = Iso3D.withAlpha(accent, 0.86);
           for (final side in const <double>[-1.0, 1.0]) {
-            final p0 = Iso3D.project(cx, cy, r * 0.25, side * r * 0.2, alt + 3, c, s);
-            final p1 = Iso3D.project(cx, cy, -r * 0.35, side * r * 1.55, alt + 6 + flap, c, s);
-            final p2 = Iso3D.project(cx, cy, -r * 0.95, side * r * 0.4, alt + 2, c, s);
-            final wPath = Path()
+            final p0 =
+                Iso3D.project(cx, cy, r * 0.25, side * r * 0.2, alt + 3, c, s);
+            final p1 = Iso3D.project(
+              cx,
+              cy,
+              -r * 0.35,
+              side * r * 1.55,
+              alt + 6 + flap,
+              c,
+              s,
+            );
+            final p2 =
+                Iso3D.project(cx, cy, -r * 0.95, side * r * 0.4, alt + 2, c, s);
+            Iso3D.scratchPath
+              ..reset()
               ..moveTo(p0.dx, p0.dy)
               ..lineTo(p1.dx, p1.dy)
               ..lineTo(p2.dx, p2.dy)
               ..close();
-            canvas.drawPath(wPath, Paint()..color = accent.withValues(alpha: 0.86));
+            Iso3D.fillPath(canvas, Iso3D.scratchPath, wingCol);
           }
           Iso3D.drawBox3D(
             canvas,
@@ -883,8 +967,8 @@ class Units3DModels {
             footLx: lx * 1.45 + step,
             footLy: side * r * 1.28,
             kneeLiftZ: r * 0.48,
-            femurColor: const Color(0xFFE2E8F0), // Chrome femur
-            tibiaColor: const Color(0xFFEF4444), // Classic Chaos crimson-tipped tibia!
+            femurColor: const Color(0xFFE2E8F0),
+            tibiaColor: const Color(0xFFEF4444),
             jointGlow: primary,
             thickness: 2.7,
           );
@@ -907,11 +991,22 @@ class Units3DModels {
     if (faction == FactionId.solarHuman) {
       // `mon_solar` — Serafim de Plasma Vivente: levitating astral guardian with 4 incandescent plasma wings!
       final flap = math.sin(visualTime * 8.5) * r * 0.34;
+      final col0 = Iso3D.withAlpha(accent, 0.82);
+      final col1 = Iso3D.withAlpha(primary, 0.82);
       for (final tier in const <double>[0.0, 1.0]) {
         final zOff = tier * r * 0.36;
         final span = tier == 0.0 ? 1.55 : 1.18;
+        final wCol = tier == 0.0 ? col0 : col1;
         for (final side in const <double>[-1.0, 1.0]) {
-          final root = Iso3D.project(cx, cy, 0, side * r * 0.22, alt + r * 0.45 + zOff, c, s);
+          final root = Iso3D.project(
+            cx,
+            cy,
+            0,
+            side * r * 0.22,
+            alt + r * 0.45 + zOff,
+            c,
+            s,
+          );
           final tip = Iso3D.project(
             cx,
             cy,
@@ -930,16 +1025,13 @@ class Units3DModels {
             c,
             s,
           );
-          final wing = Path()
+          Iso3D.scratchPath
+            ..reset()
             ..moveTo(root.dx, root.dy)
             ..lineTo(tip.dx, tip.dy)
             ..lineTo(trail.dx, trail.dy)
             ..close();
-          canvas.drawPath(
-            wing,
-            Paint()
-              ..color = (tier == 0.0 ? accent : primary).withValues(alpha: 0.82),
-          );
+          Iso3D.fillPath(canvas, Iso3D.scratchPath, wCol);
         }
       }
       Iso3D.drawCrystalOctahedron3D(
@@ -958,11 +1050,15 @@ class Units3DModels {
 
     if (faction == FactionId.astralAlien) {
       // `mon_alien` — Leviatã do Vácuo Estelar: 5-segment undulating 3D cosmic serpent!
+      final headTint = Iso3D.tint(primary, Colors.white, 0.28);
       for (var seg = 4; seg >= 0; seg--) {
         final t = seg / 4.0;
         final lx = r * (0.95 - t * 2.15);
-        final sway = math.sin(visualTime * 7.2 + seg * 0.95) * r * (0.14 + t * 0.34);
-        final lz = alt + r * (0.52 - t * 0.16) + math.cos(visualTime * 6.0 + seg) * 1.4;
+        final sway =
+            math.sin(visualTime * 7.2 + seg * 0.95) * r * (0.14 + t * 0.34);
+        final lz = alt +
+            r * (0.52 - t * 0.16) +
+            math.cos(visualTime * 6.0 + seg) * 1.4;
         final pt = Iso3D.project(cx, cy, lx, sway, lz, c, s);
         final segR = r * (0.56 - t * 0.26);
         Iso3D.drawDome3D(
@@ -972,22 +1068,24 @@ class Units3DModels {
           zBase: 0,
           radius: segR,
           fullSphere: true,
-          domeColor: seg == 0 ? Iso3D.tint(primary, Colors.white, 0.28) : primary,
+          domeColor: seg == 0 ? headTint : primary,
           collarColor: seg.isEven ? accent : null,
         );
       }
       // Twin cosmic quasar mandibles on head
       for (final side in const <double>[-0.32, 0.32]) {
-        final jaw0 = Iso3D.project(cx, cy, r * 1.05, side * r, alt + r * 0.48, c, s);
-        final jaw1 = Iso3D.project(cx, cy, r * 1.52, side * r * 0.45, alt + r * 0.42, c, s);
-        canvas.drawLine(
-          jaw0,
-          jaw1,
-          Paint()
-            ..color = accent
-            ..strokeWidth = 2.2
-            ..strokeCap = StrokeCap.round,
+        final jaw0 =
+            Iso3D.project(cx, cy, r * 1.05, side * r, alt + r * 0.48, c, s);
+        final jaw1 = Iso3D.project(
+          cx,
+          cy,
+          r * 1.52,
+          side * r * 0.45,
+          alt + r * 0.42,
+          c,
+          s,
         );
+        Iso3D.drawLineRound(canvas, jaw0, jaw1, accent, 2.2);
       }
       return;
     }
@@ -1032,64 +1130,49 @@ class Units3DModels {
       // `mon_cyborg` — Quimera Cromo-Carniceira: dorsal flame cannon + thermal fore-claws!
       final m0 = Iso3D.project(cx, cy, -r * 0.1, 0, r * 1.05, c, s);
       final m1 = Iso3D.project(cx, cy, r * 1.15, 0, r * 1.08, c, s);
-      canvas.drawLine(
-        m0,
-        m1,
-        Paint()
-          ..color = const Color(0xFFE2E8F0)
-          ..strokeWidth = 3.0
-          ..strokeCap = StrokeCap.round,
-      );
-      canvas.drawCircle(m1, 2.8, Paint()..color = const Color(0xFFFB923C));
+      Iso3D.drawLineRound(canvas, m0, m1, const Color(0xFFE2E8F0), 3.0);
+      Iso3D.fillCircle(canvas, m1, 2.8, const Color(0xFFFB923C));
       for (final side in const <double>[-0.45, 0.45]) {
         final c0 = Iso3D.project(cx, cy, r * 0.85, side * r, r * 0.42, c, s);
-        final c1 = Iso3D.project(cx, cy, r * 1.38, side * r * 0.55, r * 0.32, c, s);
-        canvas.drawLine(
-          c0,
-          c1,
-          Paint()
-            ..color = accent
-            ..strokeWidth = 2.2,
-        );
+        final c1 =
+            Iso3D.project(cx, cy, r * 1.38, side * r * 0.55, r * 0.32, c, s);
+        Iso3D.drawLineButt(canvas, c0, c1, accent, 2.2);
       }
     } else if (faction == FactionId.gaiaMonster) {
       // `mon_gaia` — Carnifex Dracônico Esmeralda: glowing dorsal bio-spines & draconic jaws!
       for (final sx in const <double>[-0.45, 0.0, 0.45]) {
         final spBase = Iso3D.project(cx, cy, sx * r, 0, r * 0.90, c, s);
-        final spTip = Iso3D.project(cx, cy, (sx - 0.16) * r, 0, r * 1.36, c, s);
-        canvas.drawLine(
-          spBase,
-          spTip,
-          Paint()
-            ..color = accent
-            ..strokeWidth = 2.4
-            ..strokeCap = StrokeCap.round,
-        );
+        final spTip =
+            Iso3D.project(cx, cy, (sx - 0.16) * r, 0, r * 1.36, c, s);
+        Iso3D.drawLineRound(canvas, spBase, spTip, accent, 2.4);
       }
       for (final side in const <double>[-0.28, 0.28]) {
         final j0 = Iso3D.project(cx, cy, r * 0.88, side * r, r * 0.55, c, s);
-        final j1 = Iso3D.project(cx, cy, r * 1.36, side * r * 0.35, r * 0.48, c, s);
-        canvas.drawLine(
-          j0,
-          j1,
-          Paint()
-            ..color = Colors.white
-            ..strokeWidth = 2.0,
-        );
+        final j1 =
+            Iso3D.project(cx, cy, r * 1.36, side * r * 0.35, r * 0.48, c, s);
+        Iso3D.drawLineButt(canvas, j0, j1, Colors.white, 2.0);
       }
     } else {
       // `mon_virus` — Aberração Polimórfica Phage-X: assimilated cyber-blades & viral tentacles!
       for (final side in const <double>[-1.0, 1.0]) {
         final lash = math.sin(visualTime * 10.0 + side) * r * 0.35;
-        final t0 = Iso3D.project(cx, cy, -r * 0.2, side * r * 0.5, r * 0.78, c, s);
-        final t1 = Iso3D.project(cx, cy, r * 1.25, side * r * 1.05 + lash, r * 0.95, c, s);
-        canvas.drawLine(
+        final t0 =
+            Iso3D.project(cx, cy, -r * 0.2, side * r * 0.5, r * 0.78, c, s);
+        final t1 = Iso3D.project(
+          cx,
+          cy,
+          r * 1.25,
+          side * r * 1.05 + lash,
+          r * 0.95,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(
+          canvas,
           t0,
           t1,
-          Paint()
-            ..color = side < 0 ? accent : Colors.white
-            ..strokeWidth = 2.2
-            ..strokeCap = StrokeCap.round,
+          side < 0 ? accent : Colors.white,
+          2.2,
         );
       }
     }
@@ -1125,7 +1208,8 @@ class Units3DModels {
       case FactionId.chromeCyborg:
         // Tall Bipedal Assault Mech with twin shoulder missile pods (`gameon_nota-outlive25`)!
         for (final side in const <double>[-1.0, 1.0]) {
-          final stride = math.sin(walkPhase + (side < 0 ? 0 : math.pi)) * r * 0.30;
+          final stride =
+              math.sin(walkPhase + (side < 0 ? 0 : math.pi)) * r * 0.30;
           Iso3D.drawArticulatedLeg3D(
             canvas,
             cx: cx,
@@ -1209,15 +1293,11 @@ class Units3DModels {
           collarColor: accent,
         );
         for (final side in const <double>[-0.25, 0.25]) {
-          final p0 = Iso3D.project(cx, cy, r * 0.4, side * r, r * 0.85, tc, ts);
-          final p1 = Iso3D.project(cx, cy, r * 1.38, side * r, r * 0.80, tc, ts);
-          canvas.drawLine(
-            p0,
-            p1,
-            Paint()
-              ..color = const Color(0xFFFACC15)
-              ..strokeWidth = 2.6,
-          );
+          final p0 =
+              Iso3D.project(cx, cy, r * 0.4, side * r, r * 0.85, tc, ts);
+          final p1 =
+              Iso3D.project(cx, cy, r * 1.38, side * r, r * 0.80, tc, ts);
+          Iso3D.drawLineButt(canvas, p0, p1, const Color(0xFFFACC15), 2.6);
         }
 
       case FactionId.gaiaMonster:
@@ -1256,10 +1336,11 @@ class Units3DModels {
           rimColor: accent,
         );
         // Glowing bio-plasma dorsal mortar crater
-        canvas.drawCircle(
+        Iso3D.fillCircle(
+          canvas,
           Offset(cx, cy - r * 0.95 * Iso3D.zScale),
           r * 0.32,
-          Paint()..color = accent,
+          accent,
         );
 
       case FactionId.axiomMachine:
@@ -1332,17 +1413,12 @@ class Units3DModels {
           rimColor: accent,
         );
         for (final side in const <double>[-0.22, 0.22]) {
-          final b0 = Iso3D.project(cx, cy, r * 0.45, side * r, r * 0.86, tc, ts);
-          final b1 = Iso3D.project(cx, cy, r * 1.58, side * r, r * 0.86, tc, ts);
-          canvas.drawLine(
-            b0,
-            b1,
-            Paint()
-              ..color = accent
-              ..strokeWidth = 2.8
-              ..strokeCap = StrokeCap.round,
-          );
-          canvas.drawCircle(b1, 2.0, Paint()..color = primary);
+          final b0 =
+              Iso3D.project(cx, cy, r * 0.45, side * r, r * 0.86, tc, ts);
+          final b1 =
+              Iso3D.project(cx, cy, r * 1.58, side * r, r * 0.86, tc, ts);
+          Iso3D.drawLineRound(canvas, b0, b1, accent, 2.8);
+          Iso3D.fillCircle(canvas, b1, 2.0, primary);
         }
 
       case FactionId.solarHuman:
@@ -1380,7 +1456,8 @@ class Units3DModels {
         // For Phage Virus Tank: twin pressurized chemical toxin cylinders on rear deck!
         if (faction == FactionId.phageVirus) {
           for (final side in const <double>[-0.38, 0.38]) {
-            final cylPt = Iso3D.project(cx, cy, -r * 0.48, side * r, r * 0.66, c, s);
+            final cylPt =
+                Iso3D.project(cx, cy, -r * 0.48, side * r, r * 0.66, c, s);
             Iso3D.drawDome3D(
               canvas,
               cx: cylPt.dx,
@@ -1410,17 +1487,12 @@ class Units3DModels {
           rimColor: accent,
         );
         for (final side in const <double>[-0.22, 0.22]) {
-          final b0 = Iso3D.project(cx, cy, r * 0.45, side * r, r * 0.84, tc, ts);
-          final b1 = Iso3D.project(cx, cy, r * 1.55, side * r, r * 0.84, tc, ts);
-          canvas.drawLine(
-            b0,
-            b1,
-            Paint()
-              ..color = Colors.white
-              ..strokeWidth = 2.8
-              ..strokeCap = StrokeCap.round,
-          );
-          canvas.drawCircle(b1, 2.0, Paint()..color = accent);
+          final b0 =
+              Iso3D.project(cx, cy, r * 0.45, side * r, r * 0.84, tc, ts);
+          final b1 =
+              Iso3D.project(cx, cy, r * 1.55, side * r, r * 0.84, tc, ts);
+          Iso3D.drawLineRound(canvas, b0, b1, Colors.white, 2.8);
+          Iso3D.fillCircle(canvas, b1, 2.0, accent);
         }
     }
   }
@@ -1439,8 +1511,8 @@ class Units3DModels {
     required double visualTime,
     bool drawGroundShadow = true,
   }) {
-    final alt =
-        Iso3D.airUnitBaseAltitude + math.sin(visualTime * 4.0 + cx * 0.05) * 2.4;
+    final alt = Iso3D.airUnitBaseAltitude +
+        math.sin(visualTime * 4.0 + cx * 0.05) * 2.4;
     if (drawGroundShadow) {
       // Crisp dark displaced ground shadow (`ol4.jpg` & `outlive-25-4` signature!)
       Iso3D.drawGroundShadow3D(
@@ -1489,40 +1561,46 @@ class Units3DModels {
           rimColor: accent,
         );
         // High-speed spinning twin 3D rotor blades!
-        final rotorCenter = Iso3D.project(cx, cy, r * 0.1, 0, alt + r * 0.68, c, s);
-        canvas.drawOval(
+        final rotorCenter =
+            Iso3D.project(cx, cy, r * 0.1, 0, alt + r * 0.68, c, s);
+        Iso3D.strokeOval(
+          canvas,
           Rect.fromCenter(
             center: rotorCenter,
             width: r * 2.45,
             height: r * 2.45 * Iso3D.tiltY,
           ),
-          Paint()
-            ..color = Colors.white.withValues(alpha: 0.28)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.4,
+          const Color(0x47FFFFFF),
+          1.4,
         );
         for (var b = 0; b < 2; b++) {
           final ra = visualTime * 22.0 + b * (math.pi * 0.5);
           final dx = math.cos(ra) * r * 1.22;
           final dy = math.sin(ra) * r * 1.22 * Iso3D.tiltY;
-          canvas.drawLine(
+          Iso3D.drawLineButt(
+            canvas,
             rotorCenter - Offset(dx, dy),
             rotorCenter + Offset(dx, dy),
-            Paint()
-              ..color = Colors.white.withValues(alpha: 0.85)
-              ..strokeWidth = 2.0,
+            const Color(0xD9FFFFFF),
+            2.0,
           );
         }
 
       case FactionId.axiomMachine:
         // `air_axiom` — Bombardeiro Manta Cálculo-Zero: wide dark-titanium stealth manta wing (`ol4.jpg`)!
         final nose = Iso3D.project(cx, cy, r * 1.05, 0, alt + r * 0.18, c, s);
-        final lw = Iso3D.project(cx, cy, -r * 0.35, -r * 1.65, alt + r * 0.10, c, s);
-        final lNotch = Iso3D.project(cx, cy, -r * 0.88, -r * 0.65, alt + r * 0.14, c, s);
-        final centerNotch = Iso3D.project(cx, cy, -r * 0.52, 0, alt + r * 0.22, c, s);
-        final rNotch = Iso3D.project(cx, cy, -r * 0.88, r * 0.65, alt + r * 0.14, c, s);
-        final rw = Iso3D.project(cx, cy, -r * 0.35, r * 1.65, alt + r * 0.10, c, s);
-        final manta = Path()
+        final lw =
+            Iso3D.project(cx, cy, -r * 0.35, -r * 1.65, alt + r * 0.10, c, s);
+        final lNotch =
+            Iso3D.project(cx, cy, -r * 0.88, -r * 0.65, alt + r * 0.14, c, s);
+        final centerNotch =
+            Iso3D.project(cx, cy, -r * 0.52, 0, alt + r * 0.22, c, s);
+        final rNotch =
+            Iso3D.project(cx, cy, -r * 0.88, r * 0.65, alt + r * 0.14, c, s);
+        final rw =
+            Iso3D.project(cx, cy, -r * 0.35, r * 1.65, alt + r * 0.10, c, s);
+        Iso3D.scratchPath
+          ..reset()
           ..moveTo(nose.dx, nose.dy)
           ..lineTo(rw.dx, rw.dy)
           ..lineTo(rNotch.dx, rNotch.dy)
@@ -1530,14 +1608,8 @@ class Units3DModels {
           ..lineTo(lNotch.dx, lNotch.dy)
           ..lineTo(lw.dx, lw.dy)
           ..close();
-        canvas.drawPath(manta, Paint()..color = const Color(0xFF1E293B));
-        canvas.drawPath(
-          manta,
-          Paint()
-            ..color = primary
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5,
-        );
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, const Color(0xFF1E293B));
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, primary, 1.5);
         final corePt = Iso3D.project(cx, cy, 0, 0, alt + r * 0.24, c, s);
         Iso3D.drawDome3D(
           canvas,
@@ -1553,22 +1625,20 @@ class Units3DModels {
       case FactionId.astralAlien:
         // `air_alien` — Cruzador de Dobra Áuriga-IX: crescent-arc star cruiser + forward antimatter lance!
         final bow = Iso3D.project(cx, cy, r * 1.55, 0, alt + r * 0.24, c, s);
-        final lTip = Iso3D.project(cx, cy, r * 0.35, -r * 1.48, alt + r * 0.16, c, s);
-        final rTip = Iso3D.project(cx, cy, r * 0.35, r * 1.48, alt + r * 0.16, c, s);
-        final stern = Iso3D.project(cx, cy, -r * 0.78, 0, alt + r * 0.28, c, s);
-        final crescent = Path()
+        final lTip =
+            Iso3D.project(cx, cy, r * 0.35, -r * 1.48, alt + r * 0.16, c, s);
+        final rTip =
+            Iso3D.project(cx, cy, r * 0.35, r * 1.48, alt + r * 0.16, c, s);
+        final stern =
+            Iso3D.project(cx, cy, -r * 0.78, 0, alt + r * 0.28, c, s);
+        Iso3D.scratchPath
+          ..reset()
           ..moveTo(lTip.dx, lTip.dy)
           ..quadraticBezierTo(bow.dx, bow.dy, rTip.dx, rTip.dy)
           ..quadraticBezierTo(stern.dx, stern.dy, lTip.dx, lTip.dy)
           ..close();
-        canvas.drawPath(crescent, Paint()..color = const Color(0xFF312E81));
-        canvas.drawPath(
-          crescent,
-          Paint()
-            ..color = accent
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.6,
-        );
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, const Color(0xFF312E81));
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, accent, 1.6);
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
@@ -1583,38 +1653,28 @@ class Units3DModels {
           roofColor: Colors.white,
           rimColor: accent,
         );
-        canvas.drawLine(
-          stern,
-          bow,
-          Paint()
-            ..color = accent
-            ..strokeWidth = 2.0,
-        );
+        Iso3D.drawLineButt(canvas, stern, bow, accent, 2.0);
 
       case FactionId.solarHuman:
         // `air_solar` — Interceptador Delta Hélios-V: platinum-gold supersonic delta fighter!
         final nose = Iso3D.project(cx, cy, r * 1.52, 0, alt + r * 0.20, c, s);
-        final leftWing = Iso3D.project(cx, cy, -r * 0.72, -r * 1.38, alt + r * 0.12, c, s);
-        final rightWing = Iso3D.project(cx, cy, -r * 0.72, r * 1.38, alt + r * 0.12, c, s);
-        final tail = Iso3D.project(cx, cy, -r * 0.45, 0, alt + r * 0.35, c, s);
+        final leftWing =
+            Iso3D.project(cx, cy, -r * 0.72, -r * 1.38, alt + r * 0.12, c, s);
+        final rightWing =
+            Iso3D.project(cx, cy, -r * 0.72, r * 1.38, alt + r * 0.12, c, s);
+        final tail =
+            Iso3D.project(cx, cy, -r * 0.45, 0, alt + r * 0.35, c, s);
 
-        final delta = Path()
+        Iso3D.scratchPath
+          ..reset()
           ..moveTo(nose.dx, nose.dy)
           ..lineTo(rightWing.dx, rightWing.dy)
           ..lineTo(tail.dx, tail.dy)
           ..lineTo(leftWing.dx, leftWing.dy)
           ..close();
-        canvas.drawPath(
-          delta,
-          Paint()..color = const Color(0xFFF1F5F9),
-        );
-        canvas.drawPath(
-          delta,
-          Paint()
-            ..color = accent
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5,
-        );
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, const Color(0xFFF1F5F9));
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, accent, 1.5);
+
         Iso3D.drawBox3D(
           canvas,
           cx: cx,
@@ -1631,23 +1691,36 @@ class Units3DModels {
           rimColor: accent,
         );
         for (final side in const <double>[-0.28, 0.28]) {
-          final jet = Iso3D.project(cx, cy, -r * 0.78, side * r, alt + r * 0.2, c, s);
-          canvas.drawCircle(jet, 2.8, Paint()..color = accent);
+          final jet =
+              Iso3D.project(cx, cy, -r * 0.78, side * r, alt + r * 0.2, c, s);
+          Iso3D.fillCircle(canvas, jet, 2.8, accent);
         }
 
       case FactionId.gaiaMonster:
         // `air_gaia` — Wyvern Bio-Elétrico Trovão-Verde: winged draconic wyvern + tail + bio-lightning!
         final flap = math.sin(visualTime * 11.0) * r * 0.50;
+        final wingCol = Iso3D.withAlpha(accent, 0.84);
         for (final side in const <double>[-1.0, 1.0]) {
-          final w0 = Iso3D.project(cx, cy, r * 0.25, side * r * 0.22, alt + 3, c, s);
-          final w1 = Iso3D.project(cx, cy, -r * 0.15, side * r * 1.62, alt + 6 + flap, c, s);
-          final w2 = Iso3D.project(cx, cy, -r * 0.95, side * r * 0.45, alt + 2, c, s);
-          final wing = Path()
+          final w0 =
+              Iso3D.project(cx, cy, r * 0.25, side * r * 0.22, alt + 3, c, s);
+          final w1 = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.15,
+            side * r * 1.62,
+            alt + 6 + flap,
+            c,
+            s,
+          );
+          final w2 =
+              Iso3D.project(cx, cy, -r * 0.95, side * r * 0.45, alt + 2, c, s);
+          Iso3D.scratchPath
+            ..reset()
             ..moveTo(w0.dx, w0.dy)
             ..lineTo(w1.dx, w1.dy)
             ..lineTo(w2.dx, w2.dy)
             ..close();
-          canvas.drawPath(wing, Paint()..color = accent.withValues(alpha: 0.84));
+          Iso3D.fillPath(canvas, Iso3D.scratchPath, wingCol);
         }
         Iso3D.drawPrism3D(
           canvas,
@@ -1674,15 +1747,8 @@ class Units3DModels {
           c,
           s,
         );
-        canvas.drawLine(
-          tailBase,
-          tailWhip,
-          Paint()
-            ..color = primary
-            ..strokeWidth = 2.6
-            ..strokeCap = StrokeCap.round,
-        );
-        canvas.drawCircle(tailWhip, 2.3, Paint()..color = const Color(0xFFFEF08A));
+        Iso3D.drawLineRound(canvas, tailBase, tailWhip, primary, 2.6);
+        Iso3D.fillCircle(canvas, tailWhip, 2.3, const Color(0xFFFEF08A));
 
       case FactionId.phageVirus:
       case FactionId.neutral:
@@ -1697,12 +1763,14 @@ class Units3DModels {
             c,
             s,
           );
-          canvas.drawCircle(
+          Iso3D.fillCircle(
+            canvas,
             mistPt,
             r * (0.48 - p * 0.08),
-            Paint()
-              ..color = (p.isOdd ? const Color(0xFF4ADE80) : primary)
-                  .withValues(alpha: 0.36 - p * 0.07),
+            Iso3D.withAlpha(
+              p.isOdd ? const Color(0xFF4ADE80) : primary,
+              0.36 - p * 0.07,
+            ),
           );
         }
         Iso3D.drawPrism3D(
@@ -1721,8 +1789,9 @@ class Units3DModels {
           rimColor: accent,
         );
         for (final side in const <double>[-0.85, 0.85]) {
-          final pod = Iso3D.project(cx, cy, -r * 0.1, side * r, alt + r * 0.25, c, s);
-          canvas.drawCircle(pod, r * 0.24, Paint()..color = accent);
+          final pod =
+              Iso3D.project(cx, cy, -r * 0.1, side * r, alt + r * 0.25, c, s);
+          Iso3D.fillCircle(canvas, pod, r * 0.24, accent);
         }
     }
   }
@@ -1762,14 +1831,7 @@ class Units3DModels {
     final s = math.sin(yaw);
     final p0 = Iso3D.project(cx, cy, -r * 1.1, 0, hover + r * 0.5, c, s);
     final p1 = Iso3D.project(cx, cy, r * 1.3, 0, hover + r * 0.65, c, s);
-    canvas.drawLine(
-      p0,
-      p1,
-      Paint()
-        ..color = accent
-        ..strokeWidth = 4.2
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawCircle(p1, 4.5, Paint()..color = Colors.white);
+    Iso3D.drawLineRound(canvas, p0, p1, accent, 4.2);
+    Iso3D.fillCircle(canvas, p1, 4.5, Colors.white);
   }
 }

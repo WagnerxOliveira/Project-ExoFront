@@ -1,6 +1,6 @@
-# Arquitetura de Software e Modelagem 3D — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.1+7`)
+# Arquitetura de Software e Modelagem 3D — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.2+8`)
 
-> Explicação clara e completa de como o código de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.1+7`)** está estruturado para unir simulação RTS determinística bit a bit (`Fix32`) e modelagem isométrica volumétrica 3D (`render3d`) a `60–144 FPS` no celular e no navegador.
+> Explicação clara e completa de como o código de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.2+8`)** está estruturado para unir simulação RTS determinística bit a bit (`Fix32`) e modelagem isométrica volumétrica 3D Zero-GC (`render3d`) a `60–144 FPS` no celular e no navegador.
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [Guia de Instalação e Stack](./SETUP_AND_STACK.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [Catálogo 3D (83 Entidades)](./GAME_OBJECTS_CATALOG.md)
 
@@ -62,7 +62,7 @@ flowchart TD
    - [`structures_3d_models.dart`](../lib/src/game/render3d/structures_3d_models.dart): Modelagem 3D exclusiva das Cidadelas Soberanas, Usinas-Hangares (torres hiperbólicas gêmeas, esferas reatoras, heliportos `H`, silos e abóbadas vivas), Cristais de Mana e Torres de Defesa com rotação `360°`.
    - [`units_3d_models.dart`](../lib/src/game/render3d/units_3d_models.dart): Modelagem 3D articulada dos 6 Soberanos, Construtores (incluindo caminhões de 6 e 8 rodas), Montarias, Monstros/Vírus (*Aracno-Chaos*), Tanks Pesados/Mechas e Naves Aéreas com sombra projetada deslocada por altitude.
    - [`vfx_3d_models.dart`](../lib/src/game/render3d/vfx_3d_models.dart): Anéis elétricos concêntricos PEM, nuvens bio-pandêmicas volumétricas, explosões multi-estágio em cogumelo, feixes laser duplos contínuos e rastros de mísseis.
-   - **Ordenação de Profundidade (*Painter's Algorithm*) & *Viewport Frustum Culling*:** Em [`exofront_flame_game.dart`](../lib/src/game/exofront_flame_game.dart), sombras aéreas são projetadas num passe dedicado sobre o solo (`Z = 0`), seguidas pelas camadas terrestre e aérea ordenadas sem alocação (`Int32List _sortedSlots`) por coordenada `Y`, com *frustum culling* do viewport e seleção espacial 3D precisa por altitude.
+   - **Zero-GC Display-List Caching (`ui.Picture`), *Painter's Algorithm* & *Viewport Frustum Culling*:** Em [`iso_volumetric_primitives.dart`](../lib/src/game/render3d/iso_volumetric_primitives.dart) e [`exofront_flame_game.dart`](../lib/src/game/exofront_flame_game.dart), primitivas reutilizam `Paint`/`Path` estáticos, tabelas trigonométricas pré-calculadas, *shaders* unitários cacheados e *display lists* `ui.Picture` com fases fracionárias escalonadas e descarte diferido seguro, sustentando `170+` entidades 3D simultâneas + sombras aéreas (`Z = 0`) + projéteis + VFX volumétricos a `60–144 FPS` sem pausas de *Garbage Collector*.
 3. **Aritmética `Fix32` (`Q16.16`):** Em [`fix32.dart`](../packages/exofront_core/lib/src/math/fix32.dart), números escalados por `65536` garantem que **Android ARM64**, **iOS** e **WebAssembly** produzam exatamente o mesmo `stateHashHex` em todos os ticks.
 4. **Flow Fields Terrestres + Voo Livre Aéreo:** Esquadrões terrestres navegam em `O(1)` via [`flow_field.dart`](../packages/exofront_core/lib/src/pathfinding/flow_field.dart), enquanto unidades `aircraft` e montarias aladas cruzam lagos cristalinos e obstáculos com elevação `Z` real.
 
