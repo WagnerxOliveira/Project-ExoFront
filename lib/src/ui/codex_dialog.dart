@@ -118,6 +118,7 @@ class _CodexDialogState extends State<CodexDialog> {
                             size: compactH ? 52 : 66,
                             heroMounted: obj.isCommander,
                             heroHasUltimate: obj.isCommander,
+                            shieldRatio: obj.maxShield > 0 ? 0.85 : 0.0,
                           ),
                           const SizedBox(width: 12),
                           Expanded(

@@ -1,4 +1,4 @@
-# Tutorial Completo: Como Baixar, Instalar e Atualizar TERRAVEIN: SOVEREIGNS OF 3021 no Celular (`v4.0.0+6`)
+# Tutorial Completo: Como Baixar, Instalar e Atualizar TERRAVEIN: SOVEREIGNS OF 3021 no Celular (`v4.0.1+7`)
 
 > Guia passo a passo para jogar na Web ou instalar **TERRAVEIN: SOVEREIGNS OF 3021** no seu celular (Android ou iPhone/iOS) e atualizar em **1 único toque** sempre que sair uma nova versão.
 
@@ -9,16 +9,16 @@
 ## 1. Onde Baixar o Jogo Oficial para Celular (ou Jogar no Navegador)
 
 - **Jogar Instantaneamente no Navegador (PC ou Celular):** [https://project-exofront.vercel.app](https://project-exofront.vercel.app)
-- **Download Direto do Aplicativo Mobile (`v4.0.0+6`):** [https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+- **Download Direto do Aplicativo Mobile (`v4.0.1+7`):** [https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
 ---
 
 ## 2. Passo a Passo para Celulares Android
 
 ### Passo 1 — Baixe o APK recomendado
-Na seção **Assets** da versão mais recente (`v4.0.0+6`), escolha:
-1. **`terravein-v4.0.0-6-arm64-v8a.apk` (RECOMENDADO):** Mais leve, rápido e otimizado para 99% dos celulares Android modernos.
-2. **`terravein-v4.0.0-6-universal.apk`:** Compatível com qualquer aparelho ou emulador Android.
+Na seção **Assets** da versão mais recente (`v4.0.1+7`), escolha:
+1. **`terravein-v4.0.1-7-arm64-v8a.apk` (RECOMENDADO):** Mais leve, rápido e otimizado para 99% dos celulares Android modernos.
+2. **`terravein-v4.0.1-7-universal.apk`:** Compatível com qualquer aparelho ou emulador Android.
 
 ### Passo 2 — Autorize a instalação (apenas na primeira vez)
 1. Toque em **Abrir** ao concluir o download do `.apk`.
@@ -43,8 +43,8 @@ O aplicativo **TERRAVEIN 3021** gira automaticamente para o **Modo Paisagem (tel
 
 ## 4. Como Atualizar Facilmente em 1 Toque pelo Botão Discreto
 
-Se você já tinha uma versão anterior instalada no celular (`v1.0.0` até `v3.0.0+5`), **não precisa desinstalar nada**:
+Se você já tinha uma versão anterior instalada no celular (`v1.0.0` até `v4.0.0+6`), **não precisa desinstalar nada**:
 1. Abra o aplicativo no celular.
-2. No **canto superior direito do Menu Principal**, o botão discreto brilhará exibindo **`Atualizar v4.0.0`**.
+2. No **canto superior direito do Menu Principal**, o botão discreto brilhará exibindo **`Atualizar v4.0.1`**.
 3. Toque nele e depois em **"Baixar e Atualizar no Celular"**.
-4. O aplicativo baixa o novo APK assinado oficial (`v4.0.0+6`), **verifica automaticamente o hash criptográfico `SHA-256`** e abre o instalador do Android para atualizar por cima, preservando sua conta, replays, progresso e Callsign!
+4. O aplicativo baixa o novo APK assinado oficial (`v4.0.1+7`), **verifica automaticamente o hash criptográfico `SHA-256`** (*fail-closed*) e abre o instalador do Android para atualizar por cima, preservando sua conta, replays, progresso e Callsign!

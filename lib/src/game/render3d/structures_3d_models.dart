@@ -377,6 +377,7 @@ class Structures3DModels {
     required double visualTime,
     bool underConstruction = false,
     double constructionProgress = 1.0,
+    bool isProducing = false,
     double hpRatio = 1.0,
     int seedSlot = 0,
   }) {
@@ -418,6 +419,8 @@ class Structures3DModels {
       return;
     }
 
+    final animTime = isProducing ? visualTime * 2.45 : visualTime;
+
     if (spec.isMainBase) {
       _renderMainCitadel3D(
         canvas,
@@ -427,7 +430,7 @@ class Structures3DModels {
         r: radius,
         primary: primary,
         accent: accent,
-        visualTime: visualTime,
+        visualTime: animTime,
       );
     } else if (spec.id.startsWith('rea_')) {
       _renderReactorHangar3D(
@@ -438,7 +441,7 @@ class Structures3DModels {
         r: radius,
         primary: primary,
         accent: accent,
-        visualTime: visualTime,
+        visualTime: animTime,
       );
     } else {
       _renderTacticalTurret3D(
@@ -448,6 +451,19 @@ class Structures3DModels {
         cy: cy,
         r: radius,
         turretYaw: turretYaw,
+        primary: primary,
+        accent: accent,
+        visualTime: animTime,
+      );
+    }
+
+    if (isProducing) {
+      _renderActiveProductionBeacons3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        zRoof: radius * (spec.isMainBase ? 1.05 : 0.72),
         primary: primary,
         accent: accent,
         visualTime: visualTime,
@@ -464,6 +480,43 @@ class Structures3DModels {
       visualTime: visualTime,
       seedSlot: seedSlot,
     );
+  }
+
+  /// Renders pulsing 3D status beacons, energized launch-bay glow, and rotating
+  /// telemetry strobes when a Citadel or Power-Hangar is actively fabricating troops.
+  static void _renderActiveProductionBeacons3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double radius,
+    required double zRoof,
+    required Color primary,
+    required Color accent,
+    required double visualTime,
+  }) {
+    final pulse = 0.55 + 0.45 * math.sin(visualTime * 9.5);
+    // Energized front deployment ramp / bay aperture glow
+    final bayCenter = Offset(cx + radius * 0.56, cy + radius * 0.36 * Iso3D.tiltY);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: bayCenter,
+        width: radius * 0.62,
+        height: radius * 0.36,
+      ),
+      Paint()..color = accent.withValues(alpha: 0.28 + 0.34 * pulse),
+    );
+    // 4 pulsing cardinal status lights around upper deck
+    for (var k = 0; k < 4; k++) {
+      final a = visualTime * 3.8 + k * (math.pi * 0.5);
+      final lx = cx + math.cos(a) * radius * 0.82;
+      final ly = cy + math.sin(a) * radius * 0.82 * Iso3D.tiltY - zRoof * 0.52 * Iso3D.zScale;
+      final lit = ((visualTime * 8.0 + k).floor()).isEven;
+      canvas.drawCircle(
+        Offset(lx, ly),
+        lit ? 2.6 : 1.6,
+        Paint()..color = lit ? accent : primary.withValues(alpha: 0.65),
+      );
+    }
   }
 
   static void _renderConstructionScaffold3D(
@@ -912,6 +965,14 @@ class Structures3DModels {
             bandColor: primary,
             innerCoreColor: accent,
           );
+          // Rising industrial furnace exhaust puffs from twin smokestacks (`images (1).jpg`)
+          final puffPhase = (visualTime * 1.1 + (sxOff < -0.3 ? 0.0 : 0.5)) % 1.0;
+          final puffY = (cy - r * 0.42) - (r * 1.38 + puffPhase * r * 0.55) * Iso3D.zScale;
+          canvas.drawCircle(
+            Offset(cx + sxOff * r + puffPhase * 3.0, puffY),
+            (2.2 + puffPhase * 3.2),
+            Paint()..color = Color.fromRGBO(148, 163, 184, (1.0 - puffPhase) * 0.42),
+          );
         }
         Iso3D.drawBox3D(
           canvas,
@@ -1237,6 +1298,33 @@ class Structures3DModels {
           Offset(cx + r * 0.22, deckY),
           hPaint,
         );
+        // Rotating 3D ATC Radar Mast on rear-left corner (`images.jpg` & `outlive-25-4`)
+        final mastX = cx - r * 0.64;
+        final mastY = cy - r * 0.26;
+        Iso3D.drawCoolingTowerOrCylinder3D(
+          canvas,
+          cx: mastX,
+          cy: mastY,
+          radiusBottom: r * 0.14,
+          radiusTop: r * 0.10,
+          zBottom: r * 0.45,
+          zTop: r * 0.96,
+          bodyColor: const Color(0xFF52525B),
+          bandColor: primary,
+        );
+        final dishCenter = Offset(mastX, mastY - r * 1.02 * Iso3D.zScale);
+        final dishAng = visualTime * 3.1;
+        final dishDx = math.cos(dishAng) * r * 0.28;
+        final dishDy = math.sin(dishAng) * r * 0.28 * Iso3D.tiltY;
+        canvas.drawLine(
+          dishCenter - Offset(dishDx, dishDy),
+          dishCenter + Offset(dishDx, dishDy),
+          Paint()
+            ..color = const Color(0xFFE2E8F0)
+            ..strokeWidth = 2.6
+            ..strokeCap = StrokeCap.round,
+        );
+        canvas.drawCircle(dishCenter, 2.0, Paint()..color = primary);
 
       case FactionId.astralAlien:
         // Concentric Ring Matrix (`ol4.jpg`) + Violet Plasma Core (`outlive2.jpg`)

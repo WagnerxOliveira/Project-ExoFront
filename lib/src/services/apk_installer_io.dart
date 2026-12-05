@@ -10,8 +10,29 @@ import '../config/app_config.dart';
 
 typedef DownloadProgressCallback = void Function(double progress, String stage);
 
+final RegExp _sha256HexPattern = RegExp(r'^[a-f0-9]{64}$');
+
 bool _isTrustedUrl(String url) {
   return AppConfig.trustedDownloadPrefixes.any((prefix) => url.startsWith(prefix));
+}
+
+/// Fail-closed Zero-Trust cryptographic verification for OTA mobile binaries.
+/// Throws [SecurityException] if [expectedSha256] is empty, not a 64-character
+/// lowercase hexadecimal SHA-256 digest, or does not match `sha256(bytes)`.
+void verifyApkSha256OrThrow(List<int> bytes, String expectedSha256) {
+  final cleanExpected = expectedSha256.trim().toLowerCase();
+  if (!_sha256HexPattern.hasMatch(cleanExpected)) {
+    throw const SecurityException(
+      'Manifesto de atualizacao rejeitado: hash SHA-256 de 64 caracteres ausente ou invalido.',
+    );
+  }
+  final computedHash = sha256.convert(bytes).toString().toLowerCase();
+  if (computedHash != cleanExpected) {
+    throw SecurityException(
+      'Falha na verificacao SHA-256! O arquivo temporario foi removido por seguranca.\n'
+      'Esperado: $cleanExpected\nCalculado: $computedHash',
+    );
+  }
 }
 
 Future<void> downloadVerifyAndInstallUpdate({
@@ -30,6 +51,13 @@ Future<void> downloadVerifyAndInstallUpdate({
     final uri = Uri.parse(AppConfig.githubReleasesUrl);
     await launchUrl(uri, mode: LaunchMode.externalApplication);
     return;
+  }
+
+  final cleanExpected = expectedSha256.trim().toLowerCase();
+  if (!_sha256HexPattern.hasMatch(cleanExpected)) {
+    throw const SecurityException(
+      'Atualizacao bloqueada: manifesto sem assinatura SHA-256 valida de 64 caracteres.',
+    );
   }
 
   final tempDir = await getTemporaryDirectory();
@@ -59,15 +87,13 @@ Future<void> downloadVerifyAndInstallUpdate({
 
   onProgress(0.95, 'Verificando integridade criptografica SHA-256...');
   final bytes = await apkFile.readAsBytes();
-  final computedHash = sha256.convert(bytes).toString().toLowerCase();
-  final cleanExpected = expectedSha256.trim().toLowerCase();
-
-  if (cleanExpected.isNotEmpty && computedHash != cleanExpected) {
-    await apkFile.delete();
-    throw SecurityException(
-      'Falha na verificacao SHA-256! O arquivo temporario foi removido por seguranca.\n'
-      'Esperado: $cleanExpected\nCalculado: $computedHash',
-    );
+  try {
+    verifyApkSha256OrThrow(bytes, cleanExpected);
+  } on SecurityException {
+    if (await apkFile.exists()) {
+      await apkFile.delete();
+    }
+    rethrow;
   }
 
   onProgress(1.0, 'Abrindo instalador nativo do Android...');

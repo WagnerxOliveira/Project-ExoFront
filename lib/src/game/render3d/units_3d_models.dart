@@ -9,6 +9,58 @@ import 'iso_volumetric_primitives.dart';
 /// Unique Mounts, Monsters/Viruses, Heavy Siege Tanks/Mechs, Air Supremacy Ships,
 /// and Ultimate Weapons in TERRAVEIN: SOVEREIGNS OF 3021.
 class Units3DModels {
+  /// Renders only the displaced `Z = 0` ground shadow of an airborne unit, mount,
+  /// or flying-mounted Hero so ground structures/units can occlude the ground shadow
+  /// naturally before the aviation pass draws aircraft hulls above roofs!
+  static void renderAirborneGroundShadow3D(
+    Canvas canvas, {
+    required GameObjectSpec spec,
+    required FactionId faction,
+    required double cx,
+    required double cy,
+    required double radius,
+    required double visualTime,
+    bool heroMounted = false,
+  }) {
+    if (spec.isCommander) {
+      final alt =
+          Iso3D.flyingHeroBaseAltitude + math.sin(visualTime * 3.8) * 2.2;
+      Iso3D.drawGroundShadow3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        width: radius * 2.1,
+        depth: radius * 1.9,
+        altitudeZ: alt,
+        alpha: 0.44,
+      );
+    } else if (spec.isMount && spec.isFlying) {
+      final alt =
+          Iso3D.flyingMountBaseAltitude + math.sin(visualTime * 4.2) * 2.0;
+      Iso3D.drawGroundShadow3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        width: radius * 2.1,
+        depth: radius * 1.6,
+        altitudeZ: alt,
+        alpha: 0.44,
+      );
+    } else if (spec.isAircraft) {
+      final alt = Iso3D.airUnitBaseAltitude +
+          math.sin(visualTime * 4.0 + cx * 0.05) * 2.4;
+      Iso3D.drawGroundShadow3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        width: radius * 2.1,
+        depth: radius * 1.7,
+        altitudeZ: alt,
+        alpha: 0.48,
+      );
+    }
+  }
+
   static void renderUnitOrWeapon3D(
     Canvas canvas, {
     required GameObjectSpec spec,
@@ -17,6 +69,7 @@ class Units3DModels {
     required double cy,
     required double radius,
     required double yaw,
+    double? turretYaw,
     required Color primary,
     required Color accent,
     required double visualTime,
@@ -27,6 +80,7 @@ class Units3DModels {
     double shieldRatio = 0.0,
     double hpRatio = 1.0,
     int seedSlot = 0,
+    bool drawGroundShadow = true,
   }) {
     final walkPhase = isMoving ? visualTime * 11.0 + seedSlot : seedSlot * 0.7;
 
@@ -61,6 +115,7 @@ class Units3DModels {
         hasUlt: heroHasUltimate,
         abilityReady: abilityReady,
         shieldRatio: shieldRatio,
+        drawGroundShadow: drawGroundShadow,
       );
     } else if (spec.isHarvester) {
       _renderConstructor3D(
@@ -88,6 +143,7 @@ class Units3DModels {
         visualTime: visualTime,
         walkPhase: walkPhase,
         isFlying: spec.isFlying,
+        drawGroundShadow: drawGroundShadow,
       );
     } else if (spec.isMonster) {
       _renderMonster3D(
@@ -113,7 +169,7 @@ class Units3DModels {
         primary: primary,
         accent: accent,
         visualTime: visualTime,
-        shieldRatio: shieldRatio,
+        drawGroundShadow: drawGroundShadow,
       );
     } else {
       _renderHeavyTankOrMech3D(
@@ -123,11 +179,41 @@ class Units3DModels {
         cy: cy,
         r: radius,
         yaw: yaw,
+        turretYaw: turretYaw ?? yaw,
         primary: primary,
         accent: accent,
         visualTime: visualTime,
         walkPhase: walkPhase,
-        shieldRatio: shieldRatio,
+      );
+    }
+
+    // Translucent 3D Spherical Energy Shield Dome on all shielded non-Hero units
+    // (`7AY3QUFDZVPHZKCJSAODGQ5PJQ.png` & Master Prompt §1.1: `shield > 0`)!
+    if (!spec.isCommander && shieldRatio > 0.08) {
+      final double shieldZ;
+      if (spec.isAircraft) {
+        shieldZ = Iso3D.airUnitBaseAltitude +
+            math.sin(visualTime * 4.0 + cx * 0.05) * 2.4 +
+            radius * 0.28;
+      } else if (spec.isMount && spec.isFlying) {
+        shieldZ = Iso3D.flyingMountBaseAltitude +
+            math.sin(visualTime * 4.2) * 2.0 +
+            radius * 0.25;
+      } else if (spec.isMonster &&
+          (faction == FactionId.solarHuman ||
+              faction == FactionId.astralAlien)) {
+        shieldZ = 8.0 + math.sin(visualTime * 4.5) * 1.8 + radius * 0.55;
+      } else {
+        shieldZ = radius * 0.58;
+      }
+      Iso3D.drawEnergyShieldSphere3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        zCenter: shieldZ,
+        radius: radius * (spec.isMachine || spec.isAircraft ? 1.40 : 1.28),
+        shieldColor: primary,
+        intensity: (0.28 + shieldRatio * 0.42).clamp(0.24, 0.72),
       );
     }
 
@@ -135,7 +221,7 @@ class Units3DModels {
       canvas,
       cx: cx,
       cy: cy,
-      zRoof: spec.isFlying ? 20.0 : radius * 0.85,
+      zRoof: spec.isFlying ? Iso3D.airUnitBaseAltitude + 2.0 : radius * 0.85,
       radius: radius * 0.85,
       hpRatio: hpRatio,
       visualTime: visualTime,
@@ -204,6 +290,7 @@ class Units3DModels {
     required bool hasUlt,
     required bool abilityReady,
     required double shieldRatio,
+    bool drawGroundShadow = true,
   }) {
     final flies = mounted &&
         (faction == FactionId.solarHuman ||
@@ -211,17 +298,19 @@ class Units3DModels {
             faction == FactionId.astralAlien ||
             faction == FactionId.phageVirus);
     final baseAlt = flies
-        ? 13.0 + math.sin(visualTime * 3.8) * 2.2
+        ? Iso3D.flyingHeroBaseAltitude + math.sin(visualTime * 3.8) * 2.2
         : (mounted ? 5.5 : 0.0);
 
-    Iso3D.drawGroundShadow3D(
-      canvas,
-      cx: cx,
-      cy: cy,
-      width: r * 2.1,
-      depth: r * 1.9,
-      altitudeZ: baseAlt,
-    );
+    if (drawGroundShadow || !flies) {
+      Iso3D.drawGroundShadow3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        width: r * 2.1,
+        depth: r * 1.9,
+        altitudeZ: baseAlt,
+      );
+    }
 
     if (abilityReady) {
       final auraY = cy - baseAlt * Iso3D.zScale;
@@ -543,7 +632,8 @@ class Units3DModels {
     }
   }
 
-  /// 6 Unique 3D Mounts (`mnt_*`).
+  /// 6 Unique 3D Mounts (`mnt_*` — Griffin, Mag-Lev Tesseract Steed, Fenrir-V8,
+  /// Celestial Manta Ray, Thunder-Scale Behemoth, Quantum Double-Helix Serpent).
   static void _renderMount3D(
     Canvas canvas, {
     required FactionId faction,
@@ -556,48 +646,161 @@ class Units3DModels {
     required double visualTime,
     required double walkPhase,
     required bool isFlying,
+    bool drawGroundShadow = true,
   }) {
-    final alt = isFlying ? 14.0 + math.sin(visualTime * 4.2) * 2.0 : 0.0;
-    Iso3D.drawGroundShadow3D(
-      canvas,
-      cx: cx,
-      cy: cy,
-      width: r * 2.1,
-      depth: r * 1.6,
-      altitudeZ: alt,
-    );
+    final alt = isFlying
+        ? Iso3D.flyingMountBaseAltitude + math.sin(visualTime * 4.2) * 2.0
+        : 0.0;
+    if (drawGroundShadow || !isFlying) {
+      Iso3D.drawGroundShadow3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        width: r * 2.1,
+        depth: r * 1.6,
+        altitudeZ: alt,
+      );
+    }
     final c = math.cos(yaw);
     final s = math.sin(yaw);
 
     if (isFlying) {
-      final flap = math.sin(visualTime * 10.0) * r * 0.42;
-      for (final side in const <double>[-1.0, 1.0]) {
-        final p0 = Iso3D.project(cx, cy, r * 0.25, side * r * 0.2, alt + 3, c, s);
-        final p1 = Iso3D.project(cx, cy, -r * 0.35, side * r * 1.55, alt + 6 + flap, c, s);
-        final p2 = Iso3D.project(cx, cy, -r * 0.95, side * r * 0.4, alt + 2, c, s);
-        final wPath = Path()
-          ..moveTo(p0.dx, p0.dy)
-          ..lineTo(p1.dx, p1.dy)
-          ..lineTo(p2.dx, p2.dy)
-          ..close();
-        canvas.drawPath(wPath, Paint()..color = accent.withValues(alpha: 0.86));
+      switch (faction) {
+        case FactionId.axiomMachine:
+          // `mnt_axiom` — Corcel Mag-Lev Tesseract: mirrored-chrome hover steed with 4 cyan repulsor pods!
+          for (final lx in <double>[-r * 0.62, r * 0.62]) {
+            for (final side in const <double>[-0.55, 0.55]) {
+              final pod = Iso3D.project(cx, cy, lx, side * r, alt, c, s);
+              canvas.drawCircle(pod, 3.0, Paint()..color = primary);
+            }
+          }
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: yaw,
+            zBottom: alt + 1.5,
+            zTop: alt + r * 0.54,
+            halfLenX: r * 1.12,
+            halfWidY: r * 0.46,
+            topTaper: 0.76,
+            baseColor: const Color(0xFFCBD5E1),
+            topColor: Colors.white,
+            rimColor: primary,
+          );
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: yaw + visualTime * 2.2,
+            zBottom: alt + r * 0.56,
+            zTop: alt + r * 0.96,
+            halfLenX: r * 0.28,
+            halfWidY: r * 0.28,
+            baseColor: primary,
+            topColor: Colors.white,
+            rimColor: accent,
+          );
+
+        case FactionId.astralAlien:
+          // `mnt_alien` — Arraia Celeste Nebulosa-X: bio-astral manta ray with undulating luminous tail!
+          final nose = Iso3D.project(cx, cy, r * 1.15, 0, alt + 3, c, s);
+          final lw = Iso3D.project(cx, cy, -r * 0.25, -r * 1.55, alt + 4, c, s);
+          final rw = Iso3D.project(cx, cy, -r * 0.25, r * 1.55, alt + 4, c, s);
+          final rear = Iso3D.project(cx, cy, -r * 0.78, 0, alt + 2, c, s);
+          final ray = Path()
+            ..moveTo(nose.dx, nose.dy)
+            ..lineTo(rw.dx, rw.dy)
+            ..lineTo(rear.dx, rear.dy)
+            ..lineTo(lw.dx, lw.dy)
+            ..close();
+          canvas.drawPath(ray, Paint()..color = primary.withValues(alpha: 0.88));
+          final whip = math.sin(visualTime * 9.0) * r * 0.45;
+          final tailTip = Iso3D.project(cx, cy, -r * 1.75, whip, alt + 1, c, s);
+          canvas.drawLine(
+            rear,
+            tailTip,
+            Paint()
+              ..color = accent
+              ..strokeWidth = 2.4
+              ..strokeCap = StrokeCap.round,
+          );
+          canvas.drawCircle(tailTip, 2.5, Paint()..color = Colors.white);
+
+        case FactionId.phageVirus:
+          // `mnt_virus` — Serpente Quântica Helicoide: counter-rotating double-helix floating serpent!
+          Offset? prevA;
+          Offset? prevB;
+          for (var seg = 0; seg < 6; seg++) {
+            final t = seg / 5.0;
+            final lx = r * (1.15 - t * 2.35);
+            final phase = visualTime * 8.5 + seg * 1.05;
+            final lyA = math.sin(phase) * r * 0.48;
+            final lzA = alt + 3.0 + math.cos(phase) * r * 0.28;
+            final ptA = Iso3D.project(cx, cy, lx, lyA, lzA, c, s);
+            final ptB = Iso3D.project(
+              cx,
+              cy,
+              lx,
+              -lyA,
+              alt + 3.0 - math.cos(phase) * r * 0.28,
+              c,
+              s,
+            );
+            if (prevA != null && prevB != null) {
+              canvas.drawLine(
+                prevA,
+                ptA,
+                Paint()
+                  ..color = primary
+                  ..strokeWidth = 2.6
+                  ..strokeCap = StrokeCap.round,
+              );
+              canvas.drawLine(
+                prevB,
+                ptB,
+                Paint()
+                  ..color = accent
+                  ..strokeWidth = 2.4
+                  ..strokeCap = StrokeCap.round,
+              );
+            }
+            canvas.drawCircle(ptA, seg == 0 ? 3.4 : 2.0, Paint()..color = Colors.white);
+            prevA = ptA;
+            prevB = ptB;
+          }
+
+        default:
+          // `mnt_solar` — Grifo Fotônico Aether-IX: solar biomech griffin with 4 photonic wings!
+          final flap = math.sin(visualTime * 10.0) * r * 0.42;
+          for (final side in const <double>[-1.0, 1.0]) {
+            final p0 = Iso3D.project(cx, cy, r * 0.25, side * r * 0.2, alt + 3, c, s);
+            final p1 = Iso3D.project(cx, cy, -r * 0.35, side * r * 1.55, alt + 6 + flap, c, s);
+            final p2 = Iso3D.project(cx, cy, -r * 0.95, side * r * 0.4, alt + 2, c, s);
+            final wPath = Path()
+              ..moveTo(p0.dx, p0.dy)
+              ..lineTo(p1.dx, p1.dy)
+              ..lineTo(p2.dx, p2.dy)
+              ..close();
+            canvas.drawPath(wPath, Paint()..color = accent.withValues(alpha: 0.86));
+          }
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: yaw,
+            zBottom: alt,
+            zTop: alt + r * 0.48,
+            halfLenX: r * 1.08,
+            halfWidY: r * 0.38,
+            topTaper: 0.72,
+            baseColor: primary,
+            topColor: Colors.white,
+            rimColor: accent,
+          );
       }
-      Iso3D.drawBox3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        yaw: yaw,
-        zBottom: alt,
-        zTop: alt + r * 0.48,
-        halfLenX: r * 1.08,
-        halfWidY: r * 0.38,
-        topTaper: 0.72,
-        baseColor: primary,
-        topColor: Colors.white,
-        rimColor: accent,
-      );
     } else {
-      // Quadruped Fenrir-V8 Cyber-Wolf / Thunder-Scale Behemoth
+      // Quadruped Fenrir-V8 Cyber-Wolf (`cyborg`) / Thunder-Scale Behemoth (`gaia`)
       for (final lx in <double>[-r * 0.55, r * 0.55]) {
         for (final side in const <double>[-1.0, 1.0]) {
           final step = math.sin(walkPhase + lx + side) * r * 0.22;
@@ -661,6 +864,9 @@ class Units3DModels {
       altitudeZ: alt,
     );
 
+    final c = math.cos(yaw);
+    final s = math.sin(yaw);
+
     if (faction == FactionId.axiomMachine) {
       // Iconic 4-legged Arachnid Mecha Walker ("Chaos" — `7AY3QUFDZVPHZKCJSAODGQ5PJQ.png`!)
       for (final lx in <double>[-r * 0.52, r * 0.52]) {
@@ -698,19 +904,91 @@ class Units3DModels {
       return;
     }
 
-    if (levitates) {
-      // Seraph of Living Plasma (`solar`) / Multi-Segment Void Leviathan (`alien`)
+    if (faction == FactionId.solarHuman) {
+      // `mon_solar` — Serafim de Plasma Vivente: levitating astral guardian with 4 incandescent plasma wings!
+      final flap = math.sin(visualTime * 8.5) * r * 0.34;
+      for (final tier in const <double>[0.0, 1.0]) {
+        final zOff = tier * r * 0.36;
+        final span = tier == 0.0 ? 1.55 : 1.18;
+        for (final side in const <double>[-1.0, 1.0]) {
+          final root = Iso3D.project(cx, cy, 0, side * r * 0.22, alt + r * 0.45 + zOff, c, s);
+          final tip = Iso3D.project(
+            cx,
+            cy,
+            -r * (0.45 + tier * 0.22),
+            side * r * span,
+            alt + r * 0.85 + zOff + flap * (tier == 0 ? 1.0 : -0.7),
+            c,
+            s,
+          );
+          final trail = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.75,
+            side * r * 0.45,
+            alt + r * 0.25 + zOff,
+            c,
+            s,
+          );
+          final wing = Path()
+            ..moveTo(root.dx, root.dy)
+            ..lineTo(tip.dx, tip.dy)
+            ..lineTo(trail.dx, trail.dy)
+            ..close();
+          canvas.drawPath(
+            wing,
+            Paint()
+              ..color = (tier == 0.0 ? accent : primary).withValues(alpha: 0.82),
+          );
+        }
+      }
       Iso3D.drawCrystalOctahedron3D(
         canvas,
         cx: cx,
         cy: cy,
         zCenter: alt + r * 0.65,
-        radius: r * 0.68,
+        radius: r * 0.56,
         halfHeight: r * 0.78,
         spinAngle: yaw,
         primary: primary,
         accent: accent,
       );
+      return;
+    }
+
+    if (faction == FactionId.astralAlien) {
+      // `mon_alien` — Leviatã do Vácuo Estelar: 5-segment undulating 3D cosmic serpent!
+      for (var seg = 4; seg >= 0; seg--) {
+        final t = seg / 4.0;
+        final lx = r * (0.95 - t * 2.15);
+        final sway = math.sin(visualTime * 7.2 + seg * 0.95) * r * (0.14 + t * 0.34);
+        final lz = alt + r * (0.52 - t * 0.16) + math.cos(visualTime * 6.0 + seg) * 1.4;
+        final pt = Iso3D.project(cx, cy, lx, sway, lz, c, s);
+        final segR = r * (0.56 - t * 0.26);
+        Iso3D.drawDome3D(
+          canvas,
+          cx: pt.dx,
+          cy: pt.dy,
+          zBase: 0,
+          radius: segR,
+          fullSphere: true,
+          domeColor: seg == 0 ? Iso3D.tint(primary, Colors.white, 0.28) : primary,
+          collarColor: seg.isEven ? accent : null,
+        );
+      }
+      // Twin cosmic quasar mandibles on head
+      for (final side in const <double>[-0.32, 0.32]) {
+        final jaw0 = Iso3D.project(cx, cy, r * 1.05, side * r, alt + r * 0.48, c, s);
+        final jaw1 = Iso3D.project(cx, cy, r * 1.52, side * r * 0.45, alt + r * 0.42, c, s);
+        canvas.drawLine(
+          jaw0,
+          jaw1,
+          Paint()
+            ..color = accent
+            ..strokeWidth = 2.2
+            ..strokeCap = StrokeCap.round,
+        );
+      }
       return;
     }
 
@@ -749,9 +1027,75 @@ class Units3DModels {
       topColor: Iso3D.tint(primary, accent, 0.5),
       rimColor: Colors.white,
     );
+
+    if (faction == FactionId.chromeCyborg) {
+      // `mon_cyborg` — Quimera Cromo-Carniceira: dorsal flame cannon + thermal fore-claws!
+      final m0 = Iso3D.project(cx, cy, -r * 0.1, 0, r * 1.05, c, s);
+      final m1 = Iso3D.project(cx, cy, r * 1.15, 0, r * 1.08, c, s);
+      canvas.drawLine(
+        m0,
+        m1,
+        Paint()
+          ..color = const Color(0xFFE2E8F0)
+          ..strokeWidth = 3.0
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawCircle(m1, 2.8, Paint()..color = const Color(0xFFFB923C));
+      for (final side in const <double>[-0.45, 0.45]) {
+        final c0 = Iso3D.project(cx, cy, r * 0.85, side * r, r * 0.42, c, s);
+        final c1 = Iso3D.project(cx, cy, r * 1.38, side * r * 0.55, r * 0.32, c, s);
+        canvas.drawLine(
+          c0,
+          c1,
+          Paint()
+            ..color = accent
+            ..strokeWidth = 2.2,
+        );
+      }
+    } else if (faction == FactionId.gaiaMonster) {
+      // `mon_gaia` — Carnifex Dracônico Esmeralda: glowing dorsal bio-spines & draconic jaws!
+      for (final sx in const <double>[-0.45, 0.0, 0.45]) {
+        final spBase = Iso3D.project(cx, cy, sx * r, 0, r * 0.90, c, s);
+        final spTip = Iso3D.project(cx, cy, (sx - 0.16) * r, 0, r * 1.36, c, s);
+        canvas.drawLine(
+          spBase,
+          spTip,
+          Paint()
+            ..color = accent
+            ..strokeWidth = 2.4
+            ..strokeCap = StrokeCap.round,
+        );
+      }
+      for (final side in const <double>[-0.28, 0.28]) {
+        final j0 = Iso3D.project(cx, cy, r * 0.88, side * r, r * 0.55, c, s);
+        final j1 = Iso3D.project(cx, cy, r * 1.36, side * r * 0.35, r * 0.48, c, s);
+        canvas.drawLine(
+          j0,
+          j1,
+          Paint()
+            ..color = Colors.white
+            ..strokeWidth = 2.0,
+        );
+      }
+    } else {
+      // `mon_virus` — Aberração Polimórfica Phage-X: assimilated cyber-blades & viral tentacles!
+      for (final side in const <double>[-1.0, 1.0]) {
+        final lash = math.sin(visualTime * 10.0 + side) * r * 0.35;
+        final t0 = Iso3D.project(cx, cy, -r * 0.2, side * r * 0.5, r * 0.78, c, s);
+        final t1 = Iso3D.project(cx, cy, r * 1.25, side * r * 1.05 + lash, r * 0.95, c, s);
+        canvas.drawLine(
+          t0,
+          t1,
+          Paint()
+            ..color = side < 0 ? accent : Colors.white
+            ..strokeWidth = 2.2
+            ..strokeCap = StrokeCap.round,
+        );
+      }
+    }
   }
 
-  /// 6 Heavy 3D Siege Tanks, Bipedal Missile Mechs & Gravitational Tripods (`mac_*`).
+  /// 6 Heavy 3D Siege Tanks, Bipedal Missile Mechs, Hexa-Walkers & Gravitational Tripods (`mac_*`).
   static void _renderHeavyTankOrMech3D(
     Canvas canvas, {
     required FactionId faction,
@@ -759,11 +1103,11 @@ class Units3DModels {
     required double cy,
     required double r,
     required double yaw,
+    required double turretYaw,
     required Color primary,
     required Color accent,
     required double visualTime,
     required double walkPhase,
-    required double shieldRatio,
   }) {
     Iso3D.drawGroundShadow3D(
       canvas,
@@ -774,6 +1118,8 @@ class Units3DModels {
     );
     final c = math.cos(yaw);
     final s = math.sin(yaw);
+    final tc = math.cos(turretYaw);
+    final ts = math.sin(turretYaw);
 
     switch (faction) {
       case FactionId.chromeCyborg:
@@ -797,12 +1143,12 @@ class Units3DModels {
             thickness: 3.4,
           );
         }
-        // Armored mech chest
+        // Armored mech chest rotating toward turretYaw
         Iso3D.drawBox3D(
           canvas,
           cx: cx,
           cy: cy,
-          yaw: yaw,
+          yaw: turretYaw,
           zBottom: r * 0.52,
           zTop: r * 1.18,
           halfLenX: r * 0.58,
@@ -817,7 +1163,7 @@ class Units3DModels {
             canvas,
             cx: cx,
             cy: cy,
-            yaw: yaw,
+            yaw: turretYaw,
             bx: -r * 0.1,
             by: side * r,
             zBottom: r * 1.05,
@@ -863,8 +1209,8 @@ class Units3DModels {
           collarColor: accent,
         );
         for (final side in const <double>[-0.25, 0.25]) {
-          final p0 = Iso3D.project(cx, cy, r * 0.4, side * r, r * 0.85, c, s);
-          final p1 = Iso3D.project(cx, cy, r * 1.38, side * r, r * 0.80, c, s);
+          final p0 = Iso3D.project(cx, cy, r * 0.4, side * r, r * 0.85, tc, ts);
+          final p1 = Iso3D.project(cx, cy, r * 1.38, side * r, r * 0.80, tc, ts);
           canvas.drawLine(
             p0,
             p1,
@@ -916,11 +1262,93 @@ class Units3DModels {
           Paint()..color = accent,
         );
 
-      case FactionId.solarHuman:
       case FactionId.axiomMachine:
+        // `mac_axiom` — Aniquilador Hexa-Goliath: 6 heavy articulated outrigger pods + dorsal rack + twin railguns!
+        for (var leg = 0; leg < 3; leg++) {
+          final lx = (leg - 1) * r * 0.66;
+          for (final side in const <double>[-1.0, 1.0]) {
+            final step = math.sin(walkPhase + leg * 1.1 + side) * r * 0.16;
+            Iso3D.drawArticulatedLeg3D(
+              canvas,
+              cx: cx,
+              cy: cy,
+              yaw: yaw,
+              hipLx: lx,
+              hipLy: side * r * 0.58,
+              hipLz: r * 0.36,
+              footLx: lx + step,
+              footLy: side * r * 1.08,
+              kneeLiftZ: r * 0.20,
+              femurColor: const Color(0xFF475569),
+              tibiaColor: const Color(0xFF94A3B8),
+              jointGlow: primary,
+              thickness: 2.6,
+            );
+          }
+        }
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          zBottom: r * 0.24,
+          zTop: r * 0.68,
+          halfLenX: r * 1.06,
+          halfWidY: r * 0.66,
+          topTaper: 0.86,
+          baseColor: const Color(0xFF1E293B),
+          topColor: const Color(0xFF334155),
+          rimColor: primary,
+        );
+        // Rear dorsal launcher pod
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          bx: -r * 0.55,
+          zBottom: r * 0.68,
+          zTop: r * 1.08,
+          halfLenX: r * 0.28,
+          halfWidY: r * 0.46,
+          baseColor: const Color(0xFF0F172A),
+          topColor: accent,
+          rimColor: primary,
+        );
+        // Independent rotating 3D railgun turret (`turretYaw` decoupled from hull `yaw`!)
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: turretYaw,
+          bx: r * 0.14,
+          zBottom: r * 0.68,
+          zTop: r * 1.04,
+          halfLenX: r * 0.52,
+          halfWidY: r * 0.46,
+          topTaper: 0.82,
+          baseColor: primary,
+          topColor: Colors.white,
+          rimColor: accent,
+        );
+        for (final side in const <double>[-0.22, 0.22]) {
+          final b0 = Iso3D.project(cx, cy, r * 0.45, side * r, r * 0.86, tc, ts);
+          final b1 = Iso3D.project(cx, cy, r * 1.58, side * r, r * 0.86, tc, ts);
+          canvas.drawLine(
+            b0,
+            b1,
+            Paint()
+              ..color = accent
+              ..strokeWidth = 2.8
+              ..strokeCap = StrokeCap.round,
+          );
+          canvas.drawCircle(b1, 2.0, Paint()..color = primary);
+        }
+
+      case FactionId.solarHuman:
       case FactionId.phageVirus:
       case FactionId.neutral:
-        // Heavy Double-Tracked 3D Siege Tank (`Colosso Prisma-Titã`, `Hexa-Goliath`, `Devastador Químico`)!
+        // Heavy Double-Tracked 3D Siege Tank (`Colosso Prisma-Titã`, `Devastador Químico`)!
         _drawWheelsOrTracks3D(
           canvas,
           cx: cx,
@@ -931,11 +1359,9 @@ class Units3DModels {
           wheelPairs: 4,
           isTracked: true,
         );
-        final hullCol = switch (faction) {
-          FactionId.solarHuman => const Color(0xFFE2E8F0),
-          FactionId.axiomMachine => const Color(0xFF1E293B),
-          _ => const Color(0xFF3F1D38),
-        };
+        final hullCol = faction == FactionId.solarHuman
+            ? const Color(0xFFE2E8F0)
+            : const Color(0xFF3F1D38);
         // Sloped 3D armored tank hull
         Iso3D.drawBox3D(
           canvas,
@@ -967,12 +1393,12 @@ class Units3DModels {
             );
           }
         }
-        // Elevated 3D turret + Twin Siege Cannons (`outlive2.jpg`!)
+        // Independently rotating 3D turret (`turretYaw`) + Twin Siege Cannons (`outlive2.jpg`!)
         Iso3D.drawBox3D(
           canvas,
           cx: cx,
           cy: cy,
-          yaw: yaw,
+          yaw: turretYaw,
           bx: r * 0.05,
           zBottom: r * 0.66,
           zTop: r * 1.02,
@@ -984,8 +1410,8 @@ class Units3DModels {
           rimColor: accent,
         );
         for (final side in const <double>[-0.22, 0.22]) {
-          final b0 = Iso3D.project(cx, cy, r * 0.45, side * r, r * 0.84, c, s);
-          final b1 = Iso3D.project(cx, cy, r * 1.55, side * r, r * 0.84, c, s);
+          final b0 = Iso3D.project(cx, cy, r * 0.45, side * r, r * 0.84, tc, ts);
+          final b1 = Iso3D.project(cx, cy, r * 1.55, side * r, r * 0.84, tc, ts);
           canvas.drawLine(
             b0,
             b1,
@@ -997,21 +1423,10 @@ class Units3DModels {
           canvas.drawCircle(b1, 2.0, Paint()..color = accent);
         }
     }
-
-    if (shieldRatio > 0.25 && faction == FactionId.solarHuman) {
-      Iso3D.drawEnergyShieldSphere3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        zCenter: r * 0.6,
-        radius: r * 1.42,
-        shieldColor: primary,
-        intensity: 0.48,
-      );
-    }
   }
 
-  /// 6 Air Supremacy 3D Ships, Delta Fighters & Twin-Rotor Gunships (`ol4.jpg`, `outlive-25-4`, `outlive-02.webp`).
+  /// 6 Air Supremacy 3D Ships, Delta Fighters, Manta Bombers, Star Cruisers,
+  /// Twin-Rotor Gunships, Wyverns & Viral Aerosol Carriers (`ol4.jpg`, `outlive-25-4`, `outlive-02.webp`).
   static void _renderAircraft3D(
     Canvas canvas, {
     required FactionId faction,
@@ -1022,19 +1437,22 @@ class Units3DModels {
     required Color primary,
     required Color accent,
     required double visualTime,
-    required double shieldRatio,
+    bool drawGroundShadow = true,
   }) {
-    final alt = 18.0 + math.sin(visualTime * 4.0 + cx * 0.05) * 2.4;
-    // Crisp dark displaced ground shadow (`ol4.jpg` & `outlive-25-4` signature!)
-    Iso3D.drawGroundShadow3D(
-      canvas,
-      cx: cx,
-      cy: cy,
-      width: r * 2.1,
-      depth: r * 1.7,
-      altitudeZ: alt,
-      alpha: 0.48,
-    );
+    final alt =
+        Iso3D.airUnitBaseAltitude + math.sin(visualTime * 4.0 + cx * 0.05) * 2.4;
+    if (drawGroundShadow) {
+      // Crisp dark displaced ground shadow (`ol4.jpg` & `outlive-25-4` signature!)
+      Iso3D.drawGroundShadow3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        width: r * 2.1,
+        depth: r * 1.7,
+        altitudeZ: alt,
+        alpha: 0.48,
+      );
+    }
 
     final c = math.cos(yaw);
     final s = math.sin(yaw);
@@ -1096,11 +1514,86 @@ class Units3DModels {
           );
         }
 
-      case FactionId.solarHuman:
       case FactionId.axiomMachine:
+        // `air_axiom` — Bombardeiro Manta Cálculo-Zero: wide dark-titanium stealth manta wing (`ol4.jpg`)!
+        final nose = Iso3D.project(cx, cy, r * 1.05, 0, alt + r * 0.18, c, s);
+        final lw = Iso3D.project(cx, cy, -r * 0.35, -r * 1.65, alt + r * 0.10, c, s);
+        final lNotch = Iso3D.project(cx, cy, -r * 0.88, -r * 0.65, alt + r * 0.14, c, s);
+        final centerNotch = Iso3D.project(cx, cy, -r * 0.52, 0, alt + r * 0.22, c, s);
+        final rNotch = Iso3D.project(cx, cy, -r * 0.88, r * 0.65, alt + r * 0.14, c, s);
+        final rw = Iso3D.project(cx, cy, -r * 0.35, r * 1.65, alt + r * 0.10, c, s);
+        final manta = Path()
+          ..moveTo(nose.dx, nose.dy)
+          ..lineTo(rw.dx, rw.dy)
+          ..lineTo(rNotch.dx, rNotch.dy)
+          ..lineTo(centerNotch.dx, centerNotch.dy)
+          ..lineTo(lNotch.dx, lNotch.dy)
+          ..lineTo(lw.dx, lw.dy)
+          ..close();
+        canvas.drawPath(manta, Paint()..color = const Color(0xFF1E293B));
+        canvas.drawPath(
+          manta,
+          Paint()
+            ..color = primary
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5,
+        );
+        final corePt = Iso3D.project(cx, cy, 0, 0, alt + r * 0.24, c, s);
+        Iso3D.drawDome3D(
+          canvas,
+          cx: corePt.dx,
+          cy: corePt.dy,
+          zBase: 0,
+          radius: r * 0.38,
+          fullSphere: true,
+          domeColor: primary,
+          collarColor: accent,
+        );
+
       case FactionId.astralAlien:
-        // Swept Delta-Wing Fighter (`solar`), Stealth Manta Bomber (`axiom`), Star Cruiser (`alien`)
-        final nose = Iso3D.project(cx, cy, r * 1.48, 0, alt + r * 0.20, c, s);
+        // `air_alien` — Cruzador de Dobra Áuriga-IX: crescent-arc star cruiser + forward antimatter lance!
+        final bow = Iso3D.project(cx, cy, r * 1.55, 0, alt + r * 0.24, c, s);
+        final lTip = Iso3D.project(cx, cy, r * 0.35, -r * 1.48, alt + r * 0.16, c, s);
+        final rTip = Iso3D.project(cx, cy, r * 0.35, r * 1.48, alt + r * 0.16, c, s);
+        final stern = Iso3D.project(cx, cy, -r * 0.78, 0, alt + r * 0.28, c, s);
+        final crescent = Path()
+          ..moveTo(lTip.dx, lTip.dy)
+          ..quadraticBezierTo(bow.dx, bow.dy, rTip.dx, rTip.dy)
+          ..quadraticBezierTo(stern.dx, stern.dy, lTip.dx, lTip.dy)
+          ..close();
+        canvas.drawPath(crescent, Paint()..color = const Color(0xFF312E81));
+        canvas.drawPath(
+          crescent,
+          Paint()
+            ..color = accent
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6,
+        );
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 6,
+          radiusBottom: r * 0.56,
+          radiusTop: r * 0.32,
+          zBottom: alt + r * 0.18,
+          zTop: alt + r * 0.62,
+          yaw: yaw,
+          wallColor: primary,
+          roofColor: Colors.white,
+          rimColor: accent,
+        );
+        canvas.drawLine(
+          stern,
+          bow,
+          Paint()
+            ..color = accent
+            ..strokeWidth = 2.0,
+        );
+
+      case FactionId.solarHuman:
+        // `air_solar` — Interceptador Delta Hélios-V: platinum-gold supersonic delta fighter!
+        final nose = Iso3D.project(cx, cy, r * 1.52, 0, alt + r * 0.20, c, s);
         final leftWing = Iso3D.project(cx, cy, -r * 0.72, -r * 1.38, alt + r * 0.12, c, s);
         final rightWing = Iso3D.project(cx, cy, -r * 0.72, r * 1.38, alt + r * 0.12, c, s);
         final tail = Iso3D.project(cx, cy, -r * 0.45, 0, alt + r * 0.35, c, s);
@@ -1113,19 +1606,15 @@ class Units3DModels {
           ..close();
         canvas.drawPath(
           delta,
-          Paint()
-            ..color = faction == FactionId.axiomMachine
-                ? const Color(0xFF1E293B)
-                : Iso3D.tint(primary, Colors.white, 0.28),
+          Paint()..color = const Color(0xFFF1F5F9),
         );
         canvas.drawPath(
           delta,
           Paint()
             ..color = accent
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.4,
+            ..strokeWidth = 1.5,
         );
-        // Elevated 3D cockpit fuselage spine
         Iso3D.drawBox3D(
           canvas,
           cx: cx,
@@ -1141,38 +1630,24 @@ class Units3DModels {
           topColor: Colors.white,
           rimColor: accent,
         );
-        // Twin glowing afterburners
         for (final side in const <double>[-0.28, 0.28]) {
           final jet = Iso3D.project(cx, cy, -r * 0.78, side * r, alt + r * 0.2, c, s);
           canvas.drawCircle(jet, 2.8, Paint()..color = accent);
         }
-        if (faction == FactionId.astralAlien && shieldRatio > 0.1) {
-          Iso3D.drawEnergyShieldSphere3D(
-            canvas,
-            cx: cx,
-            cy: cy,
-            zCenter: alt + r * 0.25,
-            radius: r * 1.45,
-            shieldColor: primary,
-            intensity: 0.55,
-          );
-        }
 
       case FactionId.gaiaMonster:
-      case FactionId.phageVirus:
-      case FactionId.neutral:
-        // Bio-Electric Wyvern (`gaia`) / Nanoviral Capsid Swarm Carrier (`virus`)
-        final flap = math.sin(visualTime * 11.0) * r * 0.48;
+        // `air_gaia` — Wyvern Bio-Elétrico Trovão-Verde: winged draconic wyvern + tail + bio-lightning!
+        final flap = math.sin(visualTime * 11.0) * r * 0.50;
         for (final side in const <double>[-1.0, 1.0]) {
-          final w0 = Iso3D.project(cx, cy, r * 0.2, side * r * 0.25, alt + 3, c, s);
-          final w1 = Iso3D.project(cx, cy, -r * 0.2, side * r * 1.52, alt + 6 + flap, c, s);
-          final w2 = Iso3D.project(cx, cy, -r * 1.0, side * r * 0.45, alt + 2, c, s);
+          final w0 = Iso3D.project(cx, cy, r * 0.25, side * r * 0.22, alt + 3, c, s);
+          final w1 = Iso3D.project(cx, cy, -r * 0.15, side * r * 1.62, alt + 6 + flap, c, s);
+          final w2 = Iso3D.project(cx, cy, -r * 0.95, side * r * 0.45, alt + 2, c, s);
           final wing = Path()
             ..moveTo(w0.dx, w0.dy)
             ..lineTo(w1.dx, w1.dy)
             ..lineTo(w2.dx, w2.dy)
             ..close();
-          canvas.drawPath(wing, Paint()..color = accent.withValues(alpha: 0.80));
+          canvas.drawPath(wing, Paint()..color = accent.withValues(alpha: 0.84));
         }
         Iso3D.drawPrism3D(
           canvas,
@@ -1182,13 +1657,73 @@ class Units3DModels {
           radiusBottom: r * 0.82,
           radiusTop: r * 0.48,
           zBottom: alt,
-          zTop: alt + r * 0.58,
+          zTop: alt + r * 0.56,
           yaw: yaw,
-          stretchX: 1.35,
+          stretchX: 1.38,
           wallColor: primary,
-          roofColor: Iso3D.tint(primary, Colors.white, 0.3),
+          roofColor: accent,
+          rimColor: Colors.white,
+        );
+        final tailBase = Iso3D.project(cx, cy, -r * 0.95, 0, alt + 2, c, s);
+        final tailWhip = Iso3D.project(
+          cx,
+          cy,
+          -r * 1.75,
+          math.sin(visualTime * 9.5) * r * 0.35,
+          alt + 1,
+          c,
+          s,
+        );
+        canvas.drawLine(
+          tailBase,
+          tailWhip,
+          Paint()
+            ..color = primary
+            ..strokeWidth = 2.6
+            ..strokeCap = StrokeCap.round,
+        );
+        canvas.drawCircle(tailWhip, 2.3, Paint()..color = const Color(0xFFFEF08A));
+
+      case FactionId.phageVirus:
+      case FactionId.neutral:
+        // `air_virus` — Dispersor Aéreo Nuvem-Negra: icosahedral capsid carrier dispersing nanoviral mist!
+        for (var p = 1; p <= 3; p++) {
+          final mistPt = Iso3D.project(
+            cx,
+            cy,
+            -r * (0.55 + p * 0.42),
+            math.sin(visualTime * 7.0 + p) * r * 0.25,
+            alt - p * 1.8,
+            c,
+            s,
+          );
+          canvas.drawCircle(
+            mistPt,
+            r * (0.48 - p * 0.08),
+            Paint()
+              ..color = (p.isOdd ? const Color(0xFF4ADE80) : primary)
+                  .withValues(alpha: 0.36 - p * 0.07),
+          );
+        }
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 6,
+          radiusBottom: r * 0.88,
+          radiusTop: r * 0.52,
+          zBottom: alt,
+          zTop: alt + r * 0.64,
+          yaw: yaw,
+          stretchX: 1.22,
+          wallColor: primary,
+          roofColor: Iso3D.tint(primary, Colors.white, 0.32),
           rimColor: accent,
         );
+        for (final side in const <double>[-0.85, 0.85]) {
+          final pod = Iso3D.project(cx, cy, -r * 0.1, side * r, alt + r * 0.25, c, s);
+          canvas.drawCircle(pod, r * 0.24, Paint()..color = accent);
+        }
     }
   }
 

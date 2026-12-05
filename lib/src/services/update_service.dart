@@ -60,7 +60,13 @@ class UpdateStatusSnapshot {
   });
 
   bool get hasUpdate =>
-      latestRelease != null && latestRelease!.buildNumber > installedBuild;
+      latestRelease != null &&
+      (latestRelease!.buildNumber > installedBuild ||
+          UpdateController.compareSemver(
+                latestRelease!.version,
+                installedVersion,
+              ) >
+              0);
 
   UpdateStatusSnapshot copyWith({
     UpdatePhase? phase,
@@ -101,8 +107,22 @@ class UpdateController extends ValueNotifier<UpdateStatusSnapshot> {
       // Keep compile-time fallback version
     }
 
-    ReleaseManifest? remote = await _fetchFromSupabase();
-    remote ??= await _fetchFromGithubFallback();
+    final candidates = await Future.wait<ReleaseManifest?>(<Future<ReleaseManifest?>>[
+      _fetchFromSupabase(),
+      _fetchFromGithubFallback(),
+    ]);
+    final supaManifest = candidates[0];
+    final ghManifest = candidates[1];
+
+    ReleaseManifest? remote = supaManifest ?? ghManifest;
+    if (supaManifest != null && ghManifest != null) {
+      final ghNewer = ghManifest.buildNumber > supaManifest.buildNumber ||
+          (ghManifest.buildNumber == supaManifest.buildNumber &&
+              compareSemver(ghManifest.version, supaManifest.version) > 0);
+      if (ghNewer && ghManifest.sha256Checksum.length == 64) {
+        remote = ghManifest;
+      }
+    }
 
     if (remote == null) {
       value = value.copyWith(
@@ -115,7 +135,7 @@ class UpdateController extends ValueNotifier<UpdateStatusSnapshot> {
     }
 
     final isNewer = remote.buildNumber > currentBuild ||
-        _compareSemver(remote.version, currentVersion) > 0;
+        compareSemver(remote.version, currentVersion) > 0;
 
     value = value.copyWith(
       phase: isNewer ? UpdatePhase.available : UpdatePhase.upToDate,
@@ -155,10 +175,56 @@ class UpdateController extends ValueNotifier<UpdateStatusSnapshot> {
     }
   }
 
+  /// Parses a GitHub Releases API JSON payload (`releases/latest`), extracting
+  /// semantic version, build number, preferred `arm64-v8a` APK download URL,
+  /// and cryptographic 64-hex `SHA-256` digest from GitHub's `digest` metadata.
+  static ReleaseManifest? parseGithubReleaseJson(Map<String, dynamic> data) {
+    final tagName = (data['tag_name'] as String? ?? '').trim();
+    if (tagName.isEmpty) return null;
+    final cleanVer = tagName.startsWith('v') ? tagName.substring(1) : tagName;
+    final parts = cleanVer.split('+');
+    final semver = parts.first;
+    final buildNum = parts.length > 1 ? (int.tryParse(parts[1]) ?? 1) : 1;
+
+    final assets = (data['assets'] as List<dynamic>? ?? const []);
+    Map<String, dynamic>? apkAsset;
+    for (final item in assets) {
+      if (item is! Map<String, dynamic>) continue;
+      final name = (item['name'] as String? ?? '').toLowerCase();
+      if (name.endsWith('.apk')) {
+        apkAsset = item;
+        if (name.contains('arm64')) break;
+      }
+    }
+    if (apkAsset == null) return null;
+
+    var sha256Hex = '';
+    final rawDigest = (apkAsset['digest'] as String? ?? '').trim().toLowerCase();
+    if (rawDigest.startsWith('sha256:')) {
+      final candidate = rawDigest.substring('sha256:'.length).trim();
+      if (RegExp(r'^[a-f0-9]{64}$').hasMatch(candidate)) {
+        sha256Hex = candidate;
+      }
+    }
+
+    return ReleaseManifest(
+      version: semver,
+      buildNumber: buildNum,
+      tagName: tagName,
+      apkDownloadUrl: apkAsset['browser_download_url'] as String,
+      sha256Checksum: sha256Hex,
+      apkSizeBytes: (apkAsset['size'] as num?)?.toInt() ?? 24000000,
+      releaseNotesPt:
+          (data['body'] as String?) ?? 'Melhorias taticas e de estabilidade.',
+      minSupportedBuild: 1,
+      isCritical: false,
+    );
+  }
+
   Future<ReleaseManifest?> _fetchFromGithubFallback() async {
     try {
       final dio = Dio(
-        BaseOptions(connectTimeout: const Duration(seconds: 10)),
+        BaseOptions(connectTimeout: const Duration(seconds: 8)),
       );
       final resp = await dio.get<Map<String, dynamic>>(
         AppConfig.githubLatestApiUrl,
@@ -166,36 +232,39 @@ class UpdateController extends ValueNotifier<UpdateStatusSnapshot> {
       final data = resp.data;
       if (data == null) return null;
 
-      final tagName = (data['tag_name'] as String? ?? '').trim();
-      final cleanVer = tagName.startsWith('v') ? tagName.substring(1) : tagName;
-      final parts = cleanVer.split('+');
-      final semver = parts.first;
-      final buildNum = parts.length > 1 ? (int.tryParse(parts[1]) ?? 1) : 1;
+      final parsed = parseGithubReleaseJson(data);
+      if (parsed == null) return null;
+      if (parsed.sha256Checksum.length == 64) return parsed;
 
+      // Secondary fallback: read companion `.apk.sha256` asset when `digest` field is absent
       final assets = (data['assets'] as List<dynamic>? ?? const []);
-      Map<String, dynamic>? apkAsset;
       for (final item in assets) {
-        final map = item as Map<String, dynamic>;
-        final name = (map['name'] as String? ?? '').toLowerCase();
-        if (name.endsWith('.apk')) {
-          apkAsset = map;
-          if (name.contains('arm64')) break;
+        if (item is! Map<String, dynamic>) continue;
+        final name = (item['name'] as String? ?? '').toLowerCase();
+        if (name.endsWith('.apk.sha256') && name.contains('arm64')) {
+          final shaUrl = item['browser_download_url'] as String? ?? '';
+          if (shaUrl.isNotEmpty) {
+            final shaResp = await dio.get<String>(shaUrl);
+            final firstToken =
+                (shaResp.data ?? '').trim().split(RegExp(r'\s+')).first.toLowerCase();
+            if (RegExp(r'^[a-f0-9]{64}$').hasMatch(firstToken)) {
+              return ReleaseManifest(
+                version: parsed.version,
+                buildNumber: parsed.buildNumber,
+                tagName: parsed.tagName,
+                apkDownloadUrl: parsed.apkDownloadUrl,
+                sha256Checksum: firstToken,
+                apkSizeBytes: parsed.apkSizeBytes,
+                releaseNotesPt: parsed.releaseNotesPt,
+                minSupportedBuild: parsed.minSupportedBuild,
+                isCritical: parsed.isCritical,
+              );
+            }
+          }
+          break;
         }
       }
-      if (apkAsset == null) return null;
-
-      return ReleaseManifest(
-        version: semver,
-        buildNumber: buildNum,
-        tagName: tagName,
-        apkDownloadUrl: apkAsset['browser_download_url'] as String,
-        sha256Checksum: '',
-        apkSizeBytes: (apkAsset['size'] as num?)?.toInt() ?? 24000000,
-        releaseNotesPt:
-            (data['body'] as String?) ?? 'Melhorias taticas e de estabilidade.',
-        minSupportedBuild: 1,
-        isCritical: false,
-      );
+      return parsed;
     } on Object {
       return null;
     }
@@ -238,7 +307,7 @@ class UpdateController extends ValueNotifier<UpdateStatusSnapshot> {
     }
   }
 
-  static int _compareSemver(String a, String b) {
+  static int compareSemver(String a, String b) {
     final pa = a.split('.').map((e) => int.tryParse(e) ?? 0).toList();
     final pb = b.split('.').map((e) => int.tryParse(e) ?? 0).toList();
     for (var i = 0; i < 3; i++) {

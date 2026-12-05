@@ -225,7 +225,9 @@ class _TacticalUpdateDrawer extends StatelessWidget {
                         if (release.sha256Checksum.isNotEmpty) ...[
                           const SizedBox(height: 6),
                           Text(
-                            'SHA-256: ${release.sha256Checksum.substring(0, 16)}...${release.sha256Checksum.substring(release.sha256Checksum.length - 12)}',
+                            release.sha256Checksum.length >= 28
+                                ? 'SHA-256: ${release.sha256Checksum.substring(0, 16)}...${release.sha256Checksum.substring(release.sha256Checksum.length - 12)}'
+                                : 'SHA-256: ${release.sha256Checksum}',
                             style: const TextStyle(
                               fontSize: 11,
                               fontFamily: 'monospace',

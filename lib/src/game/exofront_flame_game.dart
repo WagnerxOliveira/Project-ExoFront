@@ -597,11 +597,15 @@ class ExoFrontFlameGame extends FlameGame {
       if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) {
         continue;
       }
+      final spec = catalog.byIndex(simWorld.specIndices[i]);
       final wx = Fix32.fromRaw(simWorld.posXRaw[i]).toDouble();
       final wy = Fix32.fromRaw(simWorld.posYRaw[i]).toDouble();
-      final screenPt = worldCellToScreen(wx, wy);
-      if (rect.contains(screenPt)) {
-        final spec = catalog.byIndex(simWorld.specIndices[i]);
+      final groundPt = worldCellToScreen(wx, wy);
+      final liftPx = _entityVisualLiftPx(i, spec);
+      final visualPt = liftPx > 0.0
+          ? Offset(groundPt.dx, groundPt.dy - liftPx)
+          : groundPt;
+      if (rect.contains(visualPt) || rect.contains(groundPt)) {
         if (spec.isMobile) {
           foundUnits.add(simWorld.entityIds[i]);
         } else {
@@ -952,9 +956,32 @@ class ExoFrontFlameGame extends FlameGame {
     );
   }
 
+  bool _isSlotAirborne(int slot, GameObjectSpec spec) {
+    if (spec.isFlying) return true;
+    return spec.isCommander &&
+        simWorld.heroMounted[slot] != 0 &&
+        _factionMountFlies(simWorld.teamIds[slot]);
+  }
+
+  /// Vertical screen-space lift (`px`) of an entity's 3D hull above its `Z = 0` ground anchor.
+  double _entityVisualLiftPx(int slot, GameObjectSpec spec) {
+    if (spec.isAircraft) {
+      return Iso3D.airUnitBaseAltitude * Iso3D.zScale;
+    }
+    if (spec.isMount && spec.isFlying) {
+      return Iso3D.flyingMountBaseAltitude * Iso3D.zScale;
+    }
+    if (spec.isCommander &&
+        simWorld.heroMounted[slot] != 0 &&
+        _factionMountFlies(simWorld.teamIds[slot])) {
+      return Iso3D.flyingHeroBaseAltitude * Iso3D.zScale;
+    }
+    return 0.0;
+  }
+
   int _pickEntityAtScreen(Offset screenPos, {double radiusTolerancePx = 20.0}) {
     var bestSlot = -1;
-    var bestDist = radiusTolerancePx;
+    var bestScore = double.infinity;
     for (var i = 0; i < SimulationWorld.maxEntities; i++) {
       if (simWorld.active[i] == 0) continue;
       final spec = catalog.byIndex(simWorld.specIndices[i]);
@@ -964,12 +991,27 @@ class ExoFrontFlameGame extends FlameGame {
       }
       final wx = Fix32.fromRaw(simWorld.posXRaw[i]).toDouble();
       final wy = Fix32.fromRaw(simWorld.posYRaw[i]).toDouble();
-      final pos = worldCellToScreen(wx, wy);
-      final hitRadius =
-          (spec.collisionRadiusMilliCells / 1000.0) * cellSize + 8.0;
-      final d = (pos - screenPos).distance;
-      if (d <= math.max(bestDist, hitRadius)) {
-        bestDist = d;
+      final groundPos = worldCellToScreen(wx, wy);
+      final liftPx = _entityVisualLiftPx(i, spec);
+      final visualPos = liftPx > 0.0
+          ? Offset(groundPos.dx, groundPos.dy - liftPx)
+          : groundPos;
+      final hitRadius = math.max(
+        radiusTolerancePx,
+        (spec.collisionRadiusMilliCells / 1000.0) * cellSize + 8.0,
+      );
+      final d = math.min(
+        (visualPos - screenPos).distance,
+        (groundPos - screenPos).distance,
+      );
+      if (d > hitRadius) continue;
+
+      // Slight priority to airborne & mobile units over sprawling background footprints
+      final priorityBias =
+          liftPx > 0.0 ? 5.0 : (spec.isMobile ? 2.5 : 0.0);
+      final score = d - priorityBias;
+      if (score <= bestScore) {
+        bestScore = score;
         bestSlot = i;
       }
     }
@@ -1348,11 +1390,48 @@ class ExoFrontFlameGame extends FlameGame {
     final mapW = simWorld.mapWidth * cellSize;
     final mapH = simWorld.mapHeight * cellSize;
 
+    // World-pixel frustum culling bounds (`60–144 FPS` late-game optimization)
+    final canCull = hasLayout && size.x > 0 && size.y > 0;
+    final cullMargin = cellSize * 4.5;
+    final cullLeft = canCull ? cameraOriginPx.dx - cullMargin : -1e9;
+    final cullRight = canCull ? cameraOriginPx.dx + size.x + cullMargin : 1e9;
+    final cullTop = canCull ? cameraOriginPx.dy - cullMargin : -1e9;
+    final cullBottom =
+        canCull ? cameraOriginPx.dy + size.y + cullMargin + 44.0 : 1e9;
+
     // 1. Lush Earth 3021 Living Meadow, 3D Segmented Bridge & Swaying Flora
     _renderEarth3021Ground(canvas, mapW, mapH);
 
     // 2. Discreet Animated Veins of Technology (Blue, Green & Yellow Electric Currents)
-    _renderTerraVeins(canvas);
+    _renderTerraVeins(canvas, cullLeft, cullRight, cullTop, cullBottom);
+
+    // 2.5. Dedicated `Z = 0` Ground Shadow Pass for Airborne Entities (prevents air
+    // shadows from painting over tall 3D ground building roofs & walls!)
+    for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+      if (simWorld.active[i] == 0) continue;
+      final spec = catalog.byIndex(simWorld.specIndices[i]);
+      if (!_isSlotAirborne(i, spec)) continue;
+      if (!revealAllFog && !simWorld.isSlotVisibleToTeam(i, localTeam)) {
+        continue;
+      }
+      final px = Fix32.fromRaw(simWorld.posXRaw[i]).toDouble() * cellSize;
+      final py = Fix32.fromRaw(simWorld.posYRaw[i]).toDouble() * cellSize;
+      if (px < cullLeft || px > cullRight || py < cullTop || py > cullBottom) {
+        continue;
+      }
+      final radius =
+          math.max(7.5, (spec.collisionRadiusMilliCells / 1000.0) * cellSize);
+      Units3DModels.renderAirborneGroundShadow3D(
+        canvas,
+        spec: spec,
+        faction: simWorld.factionOfTeam(simWorld.teamIds[i]),
+        cx: px,
+        cy: py,
+        radius: radius,
+        visualTime: _visualTime,
+        heroMounted: simWorld.heroMounted[i] != 0,
+      );
+    }
 
     // 3. Painter's Algorithm Depth-Sorted Isometric 3D Entities (Ground Y-sorted -> Air Y-sorted)
     for (var layer = 0; layer < 2; layer++) {
@@ -1361,12 +1440,17 @@ class ExoFrontFlameGame extends FlameGame {
       for (var i = 0; i < SimulationWorld.maxEntities; i++) {
         if (simWorld.active[i] == 0) continue;
         final spec = catalog.byIndex(simWorld.specIndices[i]);
-        final isAir = spec.isFlying ||
-            (spec.isCommander &&
-                simWorld.heroMounted[i] != 0 &&
-                _factionMountFlies(simWorld.teamIds[i]));
+        final isAir = _isSlotAirborne(i, spec);
         if (isAir != renderAir) continue;
         if (!revealAllFog && !simWorld.isSlotVisibleToTeam(i, localTeam)) {
+          continue;
+        }
+        final px = Fix32.fromRaw(simWorld.posXRaw[i]).toDouble() * cellSize;
+        final py = Fix32.fromRaw(simWorld.posYRaw[i]).toDouble() * cellSize;
+        if (px < cullLeft ||
+            px > cullRight ||
+            py < cullTop ||
+            py > cullBottom) {
           continue;
         }
         _sortedSlots[count++] = i;
@@ -1392,10 +1476,19 @@ class ExoFrontFlameGame extends FlameGame {
     }
 
     // 4. Render 3D Projectiles, Twin Continuous Laser Beams & Smoke Trails
-    _renderProjectiles(canvas);
+    _renderProjectiles(canvas, cullLeft, cullRight, cullTop, cullBottom);
 
     // 5. Render Volumetric 3D Powers (EMP Spark Rings, Bio-Pandemic Clouds, Mushroom Blasts)
     for (final vfx in _volumetricVfxs) {
+      final vx = vfx.worldCell.dx * cellSize;
+      final vy = vfx.worldCell.dy * cellSize;
+      final vr = vfx.maxRadiusCells * cellSize + 40.0;
+      if (vx + vr < cullLeft ||
+          vx - vr > cullRight ||
+          vy + vr < cullTop ||
+          vy - vr > cullBottom) {
+        continue;
+      }
       Vfx3DModels.renderVolumetricVfx3D(
         canvas,
         vfx: vfx,
@@ -1588,7 +1681,13 @@ class ExoFrontFlameGame extends FlameGame {
 
   /// Renders discreet sub-crustal Veins of Technology with animated blue, green, and yellow
   /// electric currents flowing across the floor of Earth 3021.
-  void _renderTerraVeins(Canvas canvas) {
+  void _renderTerraVeins(
+    Canvas canvas,
+    double cullLeft,
+    double cullRight,
+    double cullTop,
+    double cullBottom,
+  ) {
     final groovePaint = Paint()
       ..color = const Color(0x5506131F)
       ..style = PaintingStyle.stroke
@@ -1625,10 +1724,16 @@ class ExoFrontFlameGame extends FlameGame {
           ..strokeJoin = StrokeJoin.round,
       );
 
-      // Animated discreet electric pulses gliding along each segment!
+      // Animated discreet electric pulses gliding along each visible segment!
       for (var i = 0; i < pts.length - 1; i++) {
         final a = Offset(pts[i].$1 * cellSize, pts[i].$2 * cellSize);
         final b = Offset(pts[i + 1].$1 * cellSize, pts[i + 1].$2 * cellSize);
+        if (math.max(a.dx, b.dx) < cullLeft ||
+            math.min(a.dx, b.dx) > cullRight ||
+            math.max(a.dy, b.dy) < cullTop ||
+            math.min(a.dy, b.dy) > cullBottom) {
+          continue;
+        }
         final delta = b - a;
         final len = delta.distance;
         if (len < 1.0) continue;
@@ -1818,7 +1923,13 @@ class ExoFrontFlameGame extends FlameGame {
     }
   }
 
-  void _renderProjectiles(Canvas canvas) {
+  void _renderProjectiles(
+    Canvas canvas,
+    double cullLeft,
+    double cullRight,
+    double cullTop,
+    double cullBottom,
+  ) {
     for (var p = 0; p < SimulationWorld.maxProjectiles; p++) {
       if (simWorld.projActive[p] == 0) continue;
       final wx = Fix32.fromRaw(simWorld.projXRaw[p]).toDouble();
@@ -1828,10 +1939,33 @@ class ExoFrontFlameGame extends FlameGame {
               SimulationWorld.fogVisible) {
         continue;
       }
-      final px = wx * cellSize;
-      final py = wy * cellSize;
       final sx = Fix32.fromRaw(simWorld.projStartXRaw[p]).toDouble() * cellSize;
-      final sy = Fix32.fromRaw(simWorld.projStartYRaw[p]).toDouble() * cellSize;
+      final syBase =
+          Fix32.fromRaw(simWorld.projStartYRaw[p]).toDouble() * cellSize;
+      final px = wx * cellSize;
+      final pyBase = wy * cellSize;
+      if (math.max(sx, px) < cullLeft ||
+          math.min(sx, px) > cullRight ||
+          math.max(syBase, pyBase) < cullTop ||
+          math.min(syBase, pyBase) > cullBottom) {
+        continue;
+      }
+
+      // Elevate projectile origin & impact endpoints to true 3D air altitude!
+      final startLift = simWorld.projFromAir[p] != 0
+          ? Iso3D.airUnitBaseAltitude * Iso3D.zScale
+          : 0.0;
+      var targetLift = 0.0;
+      final tSlot = simWorld.findSlotByEntityId(simWorld.projTargetEntityId[p]);
+      if (tSlot >= 0) {
+        final tSpec = catalog.byIndex(simWorld.specIndices[tSlot]);
+        targetLift = _entityVisualLiftPx(tSlot, tSpec);
+      }
+      final total = math.max(1, simWorld.projTotalTicks[p]);
+      final progress =
+          ((total - simWorld.projTicksLeft[p]) / total).clamp(0.0, 1.0);
+      final curLift = startLift + (targetLift - startLift) * progress;
+
       final pSpec = catalog.byIndex(simWorld.projSpecIndex[p]);
       final isUlt = pSpec.id.startsWith('prj_ult_');
       final isSplash = simWorld.projSplashMilli[p] > 0;
@@ -1842,8 +1976,8 @@ class ExoFrontFlameGame extends FlameGame {
         faction: fac,
         isUltimate: isUlt,
         isSplash: isSplash,
-        startPx: Offset(sx, sy),
-        currentPx: Offset(px, py),
+        startPx: Offset(sx, syBase - startLift),
+        currentPx: Offset(px, pyBase - curLift),
         primary: AppConfig.factionPrimaryColor(fac),
         accent: AppConfig.factionAccentColor(fac),
       );
@@ -1907,6 +2041,14 @@ class ExoFrontFlameGame extends FlameGame {
       final buildPct = building
           ? 1.0 - (simWorld.constructionTicksLeft[i] / totalBuild).clamp(0.0, 1.0)
           : 1.0;
+      final prodIdx = simWorld.producingSpecIndex[i];
+      // Stationary defense turrets sweep a sentry radar arc when idle, and lock onto `angle` in combat!
+      final isSentryTurret = !spec.isMainBase &&
+          !spec.isEnergyCrystal &&
+          !spec.id.startsWith('rea_');
+      final effectiveTurretYaw = isSentryTurret && simWorld.cooldownTicks[i] == 0
+          ? angle + math.sin(_visualTime * 1.45 + i * 0.9) * 0.78
+          : angle;
 
       Structures3DModels.renderFactionStructure3D(
         canvas,
@@ -1915,12 +2057,13 @@ class ExoFrontFlameGame extends FlameGame {
         cx: px,
         cy: py,
         radius: radius,
-        turretYaw: angle,
+        turretYaw: effectiveTurretYaw,
         primary: primary,
         accent: accent,
         visualTime: _visualTime,
         underConstruction: building,
         constructionProgress: buildPct,
+        isProducing: !building && prodIdx >= 0,
         hpRatio: hpRatio,
         seedSlot: i,
       );
@@ -1936,7 +2079,6 @@ class ExoFrontFlameGame extends FlameGame {
         );
       }
 
-      final prodIdx = simWorld.producingSpecIndex[i];
       if (!building && prodIdx >= 0) {
         final prodSpec = catalog.byIndex(prodIdx);
         final progress = 1.0 -
@@ -1961,6 +2103,9 @@ class ExoFrontFlameGame extends FlameGame {
       final isMoving = order == EntityOrder.move ||
           order == EntityOrder.attackMove ||
           order == EntityOrder.constructStructure;
+      final tankTurretYaw = spec.isMachine && simWorld.cooldownTicks[i] == 0
+          ? angle + math.sin(_visualTime * 1.65 + i * 1.1) * 0.30
+          : angle;
 
       Units3DModels.renderUnitOrWeapon3D(
         canvas,
@@ -1970,6 +2115,7 @@ class ExoFrontFlameGame extends FlameGame {
         cy: py,
         radius: radius,
         yaw: angle,
+        turretYaw: tankTurretYaw,
         primary: primary,
         accent: accent,
         visualTime: _visualTime,
@@ -1980,6 +2126,7 @@ class ExoFrontFlameGame extends FlameGame {
         shieldRatio: shieldRatio,
         hpRatio: hpRatio,
         seedSlot: i,
+        drawGroundShadow: !isAir,
       );
 
       // Active 3D plasma welding beam when Builder/Hero is assembling a nearby structure!

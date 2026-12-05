@@ -4,9 +4,9 @@ REFERENCIAS/
 .dart_tool/
 packages/exofront_core/.dart_tool/
 symbols/
-build/app/
-build/ios/
-build/unit_test_assets/
+build/*
+!build/web
+!build/web/**
 .git/
 *.jks
 *.keystore

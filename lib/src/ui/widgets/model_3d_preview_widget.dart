@@ -181,6 +181,7 @@ class _Model3DPreviewPainter extends CustomPainter {
         (oldDelegate.phase - phase).abs() > 0.02 ||
         oldDelegate.heroMounted != heroMounted ||
         oldDelegate.heroHasUltimate != heroHasUltimate ||
-        (oldDelegate.hpRatio - hpRatio).abs() > 0.02;
+        (oldDelegate.hpRatio - hpRatio).abs() > 0.02 ||
+        (oldDelegate.shieldRatio - shieldRatio).abs() > 0.02;
   }
 }

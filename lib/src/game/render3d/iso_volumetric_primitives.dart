@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -16,9 +17,28 @@ class Iso3D {
   static const double tiltY = 0.64;
   static const double zScale = 0.88;
 
+  // Canonical airborne 3D altitudes (`Z` units above ground plane)
+  static const double airUnitBaseAltitude = 18.0;
+  static const double flyingMountBaseAltitude = 14.0;
+  static const double flyingHeroBaseAltitude = 13.0;
+
   // Normalized Northwest-Zenith directional sunlight vector components
   static const double _lightX = -0.66;
   static const double _lightY = -0.54;
+
+  // Pre-allocated zero-GC scratch buffers for 60-144 FPS loop rendering
+  static const int _maxPrismSides = 16;
+  static final Float64List _botDx = Float64List(_maxPrismSides);
+  static final Float64List _botDy = Float64List(_maxPrismSides);
+  static final Float64List _topDx = Float64List(_maxPrismSides);
+  static final Float64List _topDy = Float64List(_maxPrismSides);
+  static final Float64List _wxTop = Float64List(_maxPrismSides);
+  static final Float64List _wyTop = Float64List(_maxPrismSides);
+  static final Float64List _eqDx = Float64List(4);
+  static final Float64List _eqDy = Float64List(4);
+  static final Path _scratchPath = Path();
+  static final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _strokePaint = Paint()..style = PaintingStyle.stroke;
 
   static Offset project(
     double cx,
@@ -68,23 +88,25 @@ class Iso3D {
     final dx = 3.5 + altitudeZ * 0.56;
     final dy = 4.2 + altitudeZ * 0.70;
     final scale = altitudeZ > 0 ? 0.88 : 1.0;
+    _fillPaint.color = Color.fromRGBO(2, 8, 12, alpha.clamp(0.08, 0.65));
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(cx + dx, cy + dy),
         width: width * scale,
         height: depth * tiltY * scale,
       ),
-      Paint()..color = Color.fromRGBO(2, 8, 12, alpha.clamp(0.08, 0.65)),
+      _fillPaint,
     );
     if (altitudeZ <= 1.0) {
       // Tight contact ambient occlusion ring under grounded structures & hulls
+      _fillPaint.color = const Color(0x48010509);
       canvas.drawOval(
         Rect.fromCenter(
           center: Offset(cx, cy + 1.2),
           width: width * 0.92,
           height: depth * tiltY * 0.88,
         ),
-        Paint()..color = const Color(0x48010509),
+        _fillPaint,
       );
     }
   }
@@ -126,21 +148,20 @@ class Iso3D {
     final t3 = project(cx, cy, bx - tx, by - ty, zTop, c, s);
 
     void drawQuad(Offset p0, Offset p1, Offset p2, Offset p3, Color col) {
-      final path = Path()
+      _scratchPath
+        ..reset()
         ..moveTo(p0.dx, p0.dy)
         ..lineTo(p1.dx, p1.dy)
         ..lineTo(p2.dx, p2.dy)
         ..lineTo(p3.dx, p3.dy)
         ..close();
-      canvas.drawPath(path, Paint()..color = col);
+      _fillPaint.color = col;
+      canvas.drawPath(_scratchPath, _fillPaint);
       if (rimColor != null) {
-        canvas.drawPath(
-          path,
-          Paint()
-            ..color = rimColor.withValues(alpha: 0.35)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = strokeWidth * 0.85,
-        );
+        _strokePaint
+          ..color = rimColor.withValues(alpha: 0.35)
+          ..strokeWidth = strokeWidth * 0.85;
+        canvas.drawPath(_scratchPath, _strokePaint);
       }
     }
 
@@ -163,20 +184,19 @@ class Iso3D {
 
     // Top face (+Z)
     final roofCol = topColor ?? shade(baseColor, 1.26);
-    final roof = Path()
+    _scratchPath
+      ..reset()
       ..moveTo(t0.dx, t0.dy)
       ..lineTo(t1.dx, t1.dy)
       ..lineTo(t2.dx, t2.dy)
       ..lineTo(t3.dx, t3.dy)
       ..close();
-    canvas.drawPath(roof, Paint()..color = roofCol);
-    canvas.drawPath(
-      roof,
-      Paint()
-        ..color = (rimColor ?? Colors.white).withValues(alpha: 0.55)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth,
-    );
+    _fillPaint.color = roofCol;
+    canvas.drawPath(_scratchPath, _fillPaint);
+    _strokePaint
+      ..color = (rimColor ?? Colors.white).withValues(alpha: 0.55)
+      ..strokeWidth = strokeWidth;
+    canvas.drawPath(_scratchPath, _strokePaint);
   }
 
   /// Draws an N-sided 3D extruded polygon/frustum (triangles, octagons, hexagons,
@@ -198,87 +218,78 @@ class Iso3D {
     Color? rimColor,
     double rimWidth = 1.2,
   }) {
+    final clampedSides = sides.clamp(3, _maxPrismSides);
     final rTop = radiusTop ?? radiusBottom * 0.88;
     final cYaw = math.cos(yaw);
     final sYaw = math.sin(yaw);
 
-    final botPts = List<Offset>.filled(sides, Offset.zero);
-    final topPts = List<Offset>.filled(sides, Offset.zero);
-    final wxTop = List<double>.filled(sides, 0.0);
-    final wyTop = List<double>.filled(sides, 0.0);
-
-    for (var k = 0; k < sides; k++) {
-      final a = (2.0 * math.pi * k) / sides;
+    for (var k = 0; k < clampedSides; k++) {
+      final a = (2.0 * math.pi * k) / clampedSides;
       final ca = math.cos(a) * stretchX;
       final sa = math.sin(a) * stretchY;
 
-      botPts[k] = project(
-        cx,
-        cy,
-        ca * radiusBottom,
-        sa * radiusBottom,
-        zBottom,
-        cYaw,
-        sYaw,
-      );
+      final lxB = ca * radiusBottom;
+      final lyB = sa * radiusBottom;
+      final wxB = lxB * cYaw - lyB * sYaw;
+      final wyB = lxB * sYaw + lyB * cYaw;
+      _botDx[k] = cx + wxB;
+      _botDy[k] = cy + wyB * tiltY - zBottom * zScale;
+
       final lxT = ca * rTop;
       final lyT = sa * rTop;
-      wxTop[k] = lxT * cYaw - lyT * sYaw;
-      wyTop[k] = lxT * sYaw + lyT * cYaw;
-      topPts[k] = Offset(cx + wxTop[k], cy + wyTop[k] * tiltY - zTop * zScale);
+      final wxT = lxT * cYaw - lyT * sYaw;
+      final wyT = lxT * sYaw + lyT * cYaw;
+      _wxTop[k] = wxT;
+      _wyTop[k] = wyT;
+      _topDx[k] = cx + wxT;
+      _topDy[k] = cy + wyT * tiltY - zTop * zScale;
     }
 
-    // Draw front-facing side walls sorted or filtered by outward normal `ny > 0`
-    for (var k = 0; k < sides; k++) {
-      final next = (k + 1) % sides;
-      final dx = wxTop[next] - wxTop[k];
-      final dy = wyTop[next] - wyTop[k];
-      // Outward normal for CCW polygon in (wx, wy) is (dy, -dx) or (-dy, dx);
-      // Midpoint vector from center gives exact outward direction:
-      final mx = (wxTop[k] + wxTop[next]) * 0.5;
-      final my = (wyTop[k] + wyTop[next]) * 0.5;
+    // Draw front-facing side walls filtered by outward normal `ny > 0`
+    for (var k = 0; k < clampedSides; k++) {
+      final next = (k + 1) % clampedSides;
+      final dx = _wxTop[next] - _wxTop[k];
+      final dy = _wyTop[next] - _wyTop[k];
+      final mx = (_wxTop[k] + _wxTop[next]) * 0.5;
+      final my = (_wyTop[k] + _wyTop[next]) * 0.5;
       final len = math.sqrt(mx * mx + my * my);
       final nx = len > 0.001 ? mx / len : dy;
       final ny = len > 0.001 ? my / len : -dx;
 
       if (ny > -0.08) {
-        final quad = Path()
-          ..moveTo(botPts[k].dx, botPts[k].dy)
-          ..lineTo(botPts[next].dx, botPts[next].dy)
-          ..lineTo(topPts[next].dx, topPts[next].dy)
-          ..lineTo(topPts[k].dx, topPts[k].dy)
+        _scratchPath
+          ..reset()
+          ..moveTo(_botDx[k], _botDy[k])
+          ..lineTo(_botDx[next], _botDy[next])
+          ..lineTo(_topDx[next], _topDy[next])
+          ..lineTo(_topDx[k], _topDy[k])
           ..close();
-        canvas.drawPath(quad, Paint()..color = lambertSide(wallColor, nx, ny));
+        _fillPaint.color = lambertSide(wallColor, nx, ny);
+        canvas.drawPath(_scratchPath, _fillPaint);
         if (rimColor != null) {
-          canvas.drawPath(
-            quad,
-            Paint()
-              ..color = rimColor.withValues(alpha: 0.30)
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 0.9,
-          );
+          _strokePaint
+            ..color = rimColor.withValues(alpha: 0.30)
+            ..strokeWidth = 0.9;
+          canvas.drawPath(_scratchPath, _strokePaint);
         }
       }
     }
 
     // Roof cap
-    final roof = Path()..moveTo(topPts[0].dx, topPts[0].dy);
-    for (var k = 1; k < sides; k++) {
-      roof.lineTo(topPts[k].dx, topPts[k].dy);
+    _scratchPath
+      ..reset()
+      ..moveTo(_topDx[0], _topDy[0]);
+    for (var k = 1; k < clampedSides; k++) {
+      _scratchPath.lineTo(_topDx[k], _topDy[k]);
     }
-    roof.close();
-    canvas.drawPath(
-      roof,
-      Paint()..color = roofColor ?? shade(wallColor, 1.28),
-    );
+    _scratchPath.close();
+    _fillPaint.color = roofColor ?? shade(wallColor, 1.28);
+    canvas.drawPath(_scratchPath, _fillPaint);
     if (rimColor != null) {
-      canvas.drawPath(
-        roof,
-        Paint()
-          ..color = rimColor.withValues(alpha: 0.78)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = rimWidth,
-      );
+      _strokePaint
+        ..color = rimColor.withValues(alpha: 0.78)
+        ..strokeWidth = rimWidth;
+      canvas.drawPath(_scratchPath, _strokePaint);
     }
   }
 
@@ -566,59 +577,54 @@ class Iso3D {
     required Color primary,
     required Color accent,
   }) {
-    final top = Offset(cx, cy - (zCenter + halfHeight) * zScale);
-    final bot = Offset(cx, cy - (zCenter - halfHeight) * zScale);
+    final topDx = cx;
+    final topDy = cy - (zCenter + halfHeight) * zScale;
+    final botDx = cx;
+    final botDy = cy - (zCenter - halfHeight) * zScale;
+    final centerY = cy - zCenter * zScale;
 
-    final eq = List<Offset>.generate(4, (k) {
+    for (var k = 0; k < 4; k++) {
       final a = spinAngle + k * (math.pi * 0.5);
-      return Offset(
-        cx + math.cos(a) * radius,
-        cy + math.sin(a) * radius * tiltY - zCenter * zScale,
-      );
-    });
+      _eqDx[k] = cx + math.cos(a) * radius;
+      _eqDy[k] = centerY + math.sin(a) * radius * tiltY;
+    }
 
     for (var k = 0; k < 4; k++) {
       final next = (k + 1) % 4;
-      final midY = (eq[k].dy + eq[next].dy) * 0.5 - (cy - zCenter * zScale);
+      final midY = (_eqDy[k] + _eqDy[next]) * 0.5 - centerY;
       if (midY >= -radius * 0.15) {
-        final lit = (eq[k].dx + eq[next].dx) * 0.5 < cx;
-        final upperCol = lit
-            ? tint(primary, Colors.white, 0.35)
-            : shade(primary, 0.78);
-        final lowerCol = lit
-            ? shade(primary, 0.86)
-            : shade(primary, 0.52);
+        final lit = (_eqDx[k] + _eqDx[next]) * 0.5 < cx;
+        final upperCol =
+            lit ? tint(primary, Colors.white, 0.35) : shade(primary, 0.78);
+        final lowerCol = lit ? shade(primary, 0.86) : shade(primary, 0.52);
 
-        final upFace = Path()
-          ..moveTo(top.dx, top.dy)
-          ..lineTo(eq[k].dx, eq[k].dy)
-          ..lineTo(eq[next].dx, eq[next].dy)
+        _scratchPath
+          ..reset()
+          ..moveTo(topDx, topDy)
+          ..lineTo(_eqDx[k], _eqDy[k])
+          ..lineTo(_eqDx[next], _eqDy[next])
           ..close();
-        canvas.drawPath(upFace, Paint()..color = upperCol);
+        _fillPaint.color = upperCol;
+        canvas.drawPath(_scratchPath, _fillPaint);
+        _strokePaint
+          ..color = Colors.white.withValues(alpha: 0.65)
+          ..strokeWidth = 0.9;
+        canvas.drawPath(_scratchPath, _strokePaint);
 
-        final lowFace = Path()
-          ..moveTo(bot.dx, bot.dy)
-          ..lineTo(eq[next].dx, eq[next].dy)
-          ..lineTo(eq[k].dx, eq[k].dy)
+        _scratchPath
+          ..reset()
+          ..moveTo(botDx, botDy)
+          ..lineTo(_eqDx[next], _eqDy[next])
+          ..lineTo(_eqDx[k], _eqDy[k])
           ..close();
-        canvas.drawPath(lowFace, Paint()..color = lowerCol);
-
-        canvas.drawPath(
-          upFace,
-          Paint()
-            ..color = Colors.white.withValues(alpha: 0.65)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.9,
-        );
+        _fillPaint.color = lowerCol;
+        canvas.drawPath(_scratchPath, _fillPaint);
       }
     }
 
     // Inner incandescent Mana core
-    canvas.drawCircle(
-      Offset(cx, cy - zCenter * zScale),
-      radius * 0.32,
-      Paint()..color = accent.withValues(alpha: 0.92),
-    );
+    _fillPaint.color = accent.withValues(alpha: 0.92);
+    canvas.drawCircle(Offset(cx, centerY), radius * 0.32, _fillPaint);
   }
 
   /// Draws a translucent 3D Spherical Energy Shield Dome around shielded units

@@ -1,4 +1,4 @@
-# Segurança Cibernética, Red Team e Blindagem Extrema do Supabase (`v4.0.0+6`)
+# Segurança Cibernética, Red Team e Blindagem Extrema do Supabase (`v4.0.1+7`)
 
 > Documento técnico detalhando todas as camadas de proteção **Zero-Trust** aplicadas ao banco PostgreSQL 17 no **Supabase**, às **Edge Functions autoritativas** (`submit-match-result` e `matchmaking-lobby`), às salas privadas **Realtime Lockstep** e ao **auto-atualizador mobile OTA**.
 
@@ -49,5 +49,5 @@ Provisiona e conecta salas PvP 1v1 sem expor permissões de escrita nas tabelas:
 
 ## 4. Segurança OTA Mobile e Status do Auditor
 
-- [`apk_installer_io.dart`](../lib/src/services/apk_installer_io.dart) restringe downloads exclusivamente aos domínios oficiais do GitHub e recalcula o `SHA-256` completo antes de acionar o instalador do Android.
+- [`apk_installer_io.dart`](../lib/src/services/apk_installer_io.dart) restringe downloads exclusivamente aos domínios oficiais do GitHub e aplica validação criptográfica *fail-closed* `SHA-256` de 64 hexadecimais (incluindo extração do `digest: sha256:...` oficial da API do GitHub em [`update_service.dart`](../lib/src/services/update_service.dart)) antes de acionar o instalador do Android.
 - **Status do Auditor Oficial Supabase (`get_issues` — Segurança):** Auditado após a migração `v4.0.0` (`20261205173000_terravein_3021_v4_3d_catalog.sql`) com **`0` vulnerabilidades e `0` alertas (`issues: []`)**.

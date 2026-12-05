@@ -455,6 +455,7 @@ class SimulationWorld {
   final Int32List projSplashMilli = Int32List(maxProjectiles);
   final Int32List projTicksLeft = Int32List(maxProjectiles);
   final Int32List projTotalTicks = Int32List(maxProjectiles);
+  final Uint8List projFromAir = Uint8List(maxProjectiles);
 
   // --- Shared Flow Field Pool & Fog of War Grids ---
   late final List<FlowFieldGrid> flowFields;
@@ -2225,6 +2226,8 @@ class SimulationWorld {
         projSplashMilli[p] = weaponSpec.splashRadiusMilliCells;
         projTotalTicks[p] = travelTicks;
         projTicksLeft[p] = travelTicks;
+        final attackerBaseSpec = catalog.byIndex(specIndices[attackerSlot]);
+        projFromAir[p] = _isEntityFlying(attackerSlot, attackerBaseSpec) ? 1 : 0;
         return;
       }
     }

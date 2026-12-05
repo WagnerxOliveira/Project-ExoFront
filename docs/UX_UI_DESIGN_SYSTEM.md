@@ -1,6 +1,6 @@
-# UX, UI, Retratos 3D, Ergonomia Multiplataforma e Identidade Visual (`v4.0.0+6`)
+# UX, UI, Retratos 3D, Ergonomia Multiplataforma e Identidade Visual (`v4.0.1+7`)
 
-> Guia visual e ergonômico oficial de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.0+6`)**, detalhando o brasão **TerraVein Crest**, a paleta das 6 facções soberanas, os retratos volumétricos 3D ao vivo, os controles híbridos (Navegador e Celular), o Minimapa Tático com alertas `⚡` e o botão discreto de atualização.
+> Guia visual e ergonômico oficial de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.1+7`)**, detalhando o brasão **TerraVein Crest**, a paleta das 6 facções soberanas, os retratos volumétricos 3D ao vivo, os controles híbridos (Navegador e Celular), o Minimapa Tático com alertas `⚡` e o botão discreto de atualização.
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [Retrato 3D (`model_3d_preview_widget.dart`)](../lib/src/ui/widgets/model_3d_preview_widget.dart) • [Minimapa Tático (`tactical_minimap.dart`)](../lib/src/ui/widgets/tactical_minimap.dart) • [Tutorial Mobile](./MOBILE_INSTALL_AND_UPDATES.md)
 
@@ -45,4 +45,4 @@
 ## 4. Orientação Paisagem Automática & Atualização Discreta em 1 Toque
 
 - **Modo Paisagem Automático:** Força `sensorLandscape` + `immersiveSticky` nativamente em Android/iOS, `Fullscreen + Orientation Lock` na Web e Guarda Tática no Safari iOS, mantendo zero *overflow* em alturas compactas (`360px–430px`).
-- **Botão Discreto de Atualização (`discrete_update_badge.dart`):** Posicionado exclusivamente no canto superior direito do Menu Principal, exibe **`Atualizar v4.0.0`** quando há nova versão em `public.app_releases` e valida o `SHA-256` antes de acionar o instalador.
+- **Botão Discreto de Atualização (`discrete_update_badge.dart`):** Posicionado exclusivamente no canto superior direito do Menu Principal, exibe **`Atualizar v4.0.1`** quando há nova versão em `public.app_releases` ou GitHub Releases e valida o `SHA-256` *fail-closed* antes de acionar o instalador.

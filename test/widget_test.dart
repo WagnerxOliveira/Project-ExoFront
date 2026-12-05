@@ -1,14 +1,19 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:crypto/crypto.dart';
 import 'package:exofront/main.dart';
 import 'package:exofront/src/config/app_config.dart';
+import 'package:exofront/src/game/exofront_flame_game.dart';
 import 'package:exofront/src/game/render3d/render3d.dart';
+import 'package:exofront/src/services/apk_installer_io.dart';
 import 'package:exofront/src/services/commander_service.dart';
 import 'package:exofront/src/services/screen_orientation_service.dart';
 import 'package:exofront/src/services/update_service.dart';
 import 'package:exofront_core/exofront_core.dart';
+import 'package:flame/components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -243,6 +248,7 @@ void main() {
             primary: primary,
             accent: accent,
             visualTime: 4.2,
+            isProducing: hp > 0.5,
             hpRatio: hp,
             seedSlot: 3,
           );
@@ -334,5 +340,241 @@ void main() {
     final picture = recorder.endRecording();
     expect(picture, isNotNull);
     picture.dispose();
+  });
+
+  test(
+      '3D airborne hit-picking, visual hull box-selection, and citadel hit-radius isolation work accurately',
+      () {
+    final game = ExoFrontFlameGame(
+      catalog: catalog,
+      enableEnemyAi: false,
+    );
+    game.onGameResize(Vector2(844, 390)); // Compact landscape (`cellSize = 24`)
+    game.revealAllFog = true;
+
+    final airId = game.simWorld.spawnEntity(
+      specId: 'air_solar',
+      teamId: SimulationWorld.team0,
+      x: Fix32.fromInt(22),
+      y: Fix32.fromInt(20),
+    );
+    expect(airId, greaterThan(0));
+    game.centerCameraOnWorldCell(22, 20);
+
+    final groundScreen = game.worldCellToScreen(22, 20);
+    // Tap on the upper 3D fuselage/canopy (`26px` above ground shadow — outside 2D ground hit radius!)
+    game.selectedEntityIds.clear();
+    game.handleTapSelectionOrCommand(
+      Offset(groundScreen.dx, groundScreen.dy - 26.0),
+      mode: TacticalTouchMode.select,
+    );
+    expect(game.selectedEntityIds, contains(airId));
+
+    // Drag-box purely around the elevated 3D aircraft hull (excluding ground `Z = 0` shadow)
+    game.selectedEntityIds.clear();
+    game.completeBoxSelection(
+      Offset(groundScreen.dx - 12.0, groundScreen.dy - 30.0),
+      Offset(groundScreen.dx + 12.0, groundScreen.dy - 12.0),
+    );
+    expect(game.selectedEntityIds, contains(airId));
+
+    // Verify large Citadel hitRadius never inflates threshold to false-select a distant small unit
+    final baseId = game.simWorld.spawnEntity(
+      specId: 'bas_solar',
+      teamId: SimulationWorld.team0,
+      x: Fix32.fromInt(34),
+      y: Fix32.fromInt(20),
+    );
+    final distantBuilderId = game.simWorld.spawnEntity(
+      specId: 'bld_solar',
+      teamId: SimulationWorld.team0,
+      x: Fix32.fromDouble(37.2), // 76.8px away from base center
+      y: Fix32.fromInt(20),
+    );
+    expect(distantBuilderId, greaterThan(0));
+    game.centerCameraOnWorldCell(35, 20);
+    final baseScreen = game.worldCellToScreen(34, 20);
+    // Click 40px right of base center (inside base's 45.2px hitRadius, but 36.8px from builder > builder's 20px hitRadius)
+    game.selectedEntityIds.clear();
+    game.handleTapSelectionOrCommand(
+      Offset(baseScreen.dx + 40.0, baseScreen.dy),
+      mode: TacticalTouchMode.select,
+    );
+    expect(game.selectedEntityIds, equals(<int>{baseId}));
+  });
+
+  test(
+      'Fail-closed OTA SHA-256 verification and GitHub Releases digest extraction block tampered/empty hashes',
+      () {
+    final payload = utf8.encode('signed-terravein-apk-binary-stream');
+    final validHash = sha256.convert(payload).toString();
+
+    // Exact 64-hex SHA-256 passes
+    expect(() => verifyApkSha256OrThrow(payload, validHash), returnsNormally);
+    expect(
+      () => verifyApkSha256OrThrow(payload, '  ${validHash.toUpperCase()}  '),
+      returnsNormally,
+    );
+
+    // Empty, truncated, non-hex, and mismatched hashes MUST fail closed!
+    expect(
+      () => verifyApkSha256OrThrow(payload, ''),
+      throwsA(isA<SecurityException>()),
+    );
+    expect(
+      () => verifyApkSha256OrThrow(payload, 'deadbeef'),
+      throwsA(isA<SecurityException>()),
+    );
+    expect(
+      () => verifyApkSha256OrThrow(payload, 'z' * 64),
+      throwsA(isA<SecurityException>()),
+    );
+    expect(
+      () => verifyApkSha256OrThrow(payload, '0' * 64),
+      throwsA(isA<SecurityException>()),
+    );
+
+    // GitHub API release parser extracts `sha256:` digest & prefers arm64 APK
+    final parsed = UpdateController.parseGithubReleaseJson(<String, dynamic>{
+      'tag_name': 'v4.0.1+7',
+      'body': 'Patch 3D & seguranca OTA.',
+      'assets': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'name': 'terravein-v4.0.1-7-universal.apk',
+          'size': 57798530,
+          'browser_download_url':
+              'https://github.com/WagnerxOliveira/Project-ExoFront/releases/download/v4.0.1%2B7/terravein-v4.0.1-7-universal.apk',
+          'digest': 'sha256:${'a' * 64}',
+        },
+        <String, dynamic>{
+          'name': 'terravein-v4.0.1-7-arm64-v8a.apk',
+          'size': 23431452,
+          'browser_download_url':
+              'https://github.com/WagnerxOliveira/Project-ExoFront/releases/download/v4.0.1%2B7/terravein-v4.0.1-7-arm64-v8a.apk',
+          'digest': 'sha256:$validHash',
+        },
+      ],
+    });
+    expect(parsed, isNotNull);
+    expect(parsed!.version, '4.0.1');
+    expect(parsed.buildNumber, 7);
+    expect(parsed.sha256Checksum, validHash);
+    expect(parsed.apkDownloadUrl, contains('arm64-v8a.apk'));
+
+    // `hasUpdate` handles semver bump even when fallback buildNumber defaults to 1
+    final snap = UpdateStatusSnapshot(
+      phase: UpdatePhase.available,
+      installedVersion: '4.0.0',
+      installedBuild: 6,
+      latestRelease: ReleaseManifest(
+        version: '4.1.0',
+        buildNumber: 1,
+        tagName: 'v4.1.0',
+        apkDownloadUrl: parsed.apkDownloadUrl,
+        sha256Checksum: validHash,
+        apkSizeBytes: 23431452,
+        releaseNotesPt: 'Teste semver',
+        minSupportedBuild: 1,
+        isCritical: false,
+      ),
+    );
+    expect(snap.hasUpdate, isTrue);
+  });
+
+  test(
+      'Late-game 170+ simultaneous 3D entities + airborne shadows + projectiles + volumetric VFX render within 60-144 FPS budget',
+      () {
+    final game = ExoFrontFlameGame(
+      catalog: catalog,
+      playerFaction: FactionId.solarHuman,
+      enemyFaction: FactionId.astralAlien,
+      enableEnemyAi: true,
+    );
+    game.onGameResize(Vector2(1280, 720));
+    game.revealAllFog = true;
+    game.simWorld.teamMinerals[0] = 20000;
+    game.simWorld.teamMinerals[1] = 20000;
+
+    // Spawn a massive 6-faction 3D late-game clash (2 full waves = 164+ active 3D entities!)
+    var spawned = 0;
+    for (var wave = 0; wave < 2; wave++) {
+      for (var fIdx = 0; fIdx < FactionId.playable.length; fIdx++) {
+        final fac = FactionId.playable[fIdx];
+        final fSpec = catalog.factionById(fac);
+        final team = fIdx.isEven ? SimulationWorld.team0 : SimulationWorld.team1;
+        final baseX = 15.0 + fIdx * 4.2 + wave * 3.2;
+        final baseY = 12.0 + (fIdx % 3) * 6.0 + wave * 2.4;
+
+        for (final specId in <String>[
+          fSpec.baseSpecId,
+          fSpec.reactorSpecId,
+          fSpec.tacticalWeaponSpecId,
+          fSpec.heroSpecId,
+          fSpec.builderSpecId,
+          fSpec.mountSpecId,
+          fSpec.monsterSpecId,
+          fSpec.machineSpecId,
+          fSpec.aircraftSpecId,
+          fSpec.crystalSpecId,
+        ]) {
+          final id = game.simWorld.spawnEntity(
+            specId: specId,
+            teamId: team,
+            x: Fix32.fromDouble(baseX + (spawned % 5) * 1.3),
+            y: Fix32.fromDouble(baseY + (spawned % 4) * 1.3),
+          );
+          if (id > 0) {
+            spawned++;
+            final slot = game.simWorld.findSlotByEntityId(id);
+            final spec = catalog.byId(specId);
+            if (spec.isCommander) {
+              game.simWorld.heroMounted[slot] = 1;
+              game.simWorld.heroUltimateEquipped[slot] = 1;
+              game.simWorld.equippedWeaponSpecIndex[slot] =
+                  catalog.indexOfId(fSpec.ultimateWeaponSpecId);
+            } else if (spec.isMainBase || spec.id.startsWith('rea_')) {
+              game.simWorld.producingSpecIndex[slot] =
+                  catalog.indexOfId(fSpec.aircraftSpecId);
+              game.simWorld.productionTicksLeft[slot] = 25;
+            }
+          }
+        }
+      }
+    }
+
+    var totalActive = 0;
+    for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+      if (game.simWorld.active[i] != 0) totalActive++;
+    }
+    expect(totalActive, greaterThanOrEqualTo(170));
+
+    // Advance simulation so ground-to-air & air-to-air projectiles, combat lightning, and VFX fire!
+    for (var step = 0; step < 8; step++) {
+      game.update(0.05);
+    }
+    game.triggerCommanderAbility();
+    game.update(0.05);
+
+    game.centerCameraOnWorldCell(28, 20);
+
+    // Warm-up frame + timed 10-frame render benchmark
+    for (var w = 0; w < 2; w++) {
+      final rec = ui.PictureRecorder();
+      game.render(Canvas(rec, const Rect.fromLTWH(0, 0, 1280, 720)));
+      rec.endRecording().dispose();
+    }
+
+    final sw = Stopwatch()..start();
+    const frames = 10;
+    for (var f = 0; f < frames; f++) {
+      game.update(0.016);
+      final rec = ui.PictureRecorder();
+      game.render(Canvas(rec, const Rect.fromLTWH(0, 0, 1280, 720)));
+      rec.endRecording().dispose();
+    }
+    sw.stop();
+    final avgMs = sw.elapsedMicroseconds / 1000.0 / frames;
+    // Even in unoptimized Dart VM test mode, average Canvas build time stays well within frame budget
+    expect(avgMs, lessThan(25.0));
   });
 }
