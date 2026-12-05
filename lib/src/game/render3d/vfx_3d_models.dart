@@ -113,8 +113,8 @@ class Vfx3DModels {
     }
     final rawProgress = (1.0 - vfx.ttl / vfx.totalTtl).clamp(0.0, 1.0);
     if (rawProgress >= 0.99) return;
-    final progQ = (rawProgress * 16.0).floor().clamp(0, 15);
-    final progress = (progQ + 0.5) / 16.0;
+    final progQ = (rawProgress * 10.0).floor().clamp(0, 9);
+    final progress = (progQ + 0.5) / 10.0;
     final fade = (1.0 - progress).clamp(0.0, 1.0);
     final cx = vfx.worldCell.dx * cellSize;
     final cy = vfx.worldCell.dy * cellSize;

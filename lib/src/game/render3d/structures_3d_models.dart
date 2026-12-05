@@ -32,9 +32,43 @@ class Structures3DModels {
     required double heightPx,
     required double visualTime,
   }) {
+    final wPx = widthPx.round().clamp(8, 511);
+    final hQ = (heightPx * 0.25).round().clamp(1, 31);
+    final animQ = ((visualTime * 4.0).floor()) & 7;
+    final packedKey = Iso3D.packModelKey(
+      specCode: 950,
+      radiusPx: wPx,
+      yawQ: hQ,
+      animQ: animQ,
+    );
+    if (Iso3D.drawCachedHit3D(canvas, packedKey, cx, cy)) return;
+
+    final cycleRad = (animQ / 8.0) * (2.0 * math.pi);
+    Iso3D.recordAndDrawModel3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      packedKey: packedKey,
+      recordModelAtOrigin: (mc) => _recordBridge3DAtOrigin(
+        mc,
+        widthPx: widthPx,
+        heightPx: heightPx,
+        cycleRad: cycleRad,
+      ),
+    );
+  }
+
+  static void _recordBridge3DAtOrigin(
+    Canvas canvas, {
+    required double widthPx,
+    required double heightPx,
+    required double cycleRad,
+  }) {
+    const cx = 0.0;
+    const cy = 0.0;
     // Bridge pilings & dark water shadow underneath
     final shadowRect = Rect.fromCenter(
-      center: Offset(cx + 4, cy + 7),
+      center: const Offset(cx + 4, cy + 7),
       width: widthPx * 1.02,
       height: heightPx * 1.05,
     );
@@ -46,7 +80,7 @@ class Structures3DModels {
 
     // Extruded bridge abutment side walls
     final deckRect = Rect.fromCenter(
-      center: Offset(cx, cy),
+      center: Offset.zero,
       width: widthPx,
       height: heightPx,
     );
@@ -90,8 +124,9 @@ class Structures3DModels {
     }
 
     // Elevated top & bottom 3D guardrails + pulsing cyan photon guide strips
-    final pulse = 0.55 + 0.45 * math.sin(visualTime * 3.2);
-    final guideCol = Iso3D.withAlpha(const Color(0xFF00E5FF), 0.35 + 0.35 * pulse);
+    final pulse = 0.55 + 0.45 * math.sin(cycleRad);
+    final guideCol =
+        Iso3D.withAlpha(const Color(0xFF00E5FF), 0.35 + 0.35 * pulse);
     for (final railY in <double>[deckRect.top + 2.5, deckRect.bottom - 2.5]) {
       Iso3D.drawLineRound(
         canvas,
@@ -453,7 +488,7 @@ class Structures3DModels {
         : 0;
     final slotPhase = seedSlot & 3;
     final animQ =
-        ((visualTime * 7.0 + slotPhase * 4.25).floor()) & 15;
+        ((visualTime * 5.0 + slotPhase * 4.25).floor()) & 15;
     final prodFlag = isProducing ? 1 : 0;
     final dmgQ = hpRatio >= 0.60 ? 0 : (hpRatio >= 0.30 ? 1 : 2);
 

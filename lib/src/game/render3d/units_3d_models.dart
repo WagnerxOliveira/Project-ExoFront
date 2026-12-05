@@ -25,7 +25,7 @@ class Units3DModels {
     int seedSlot = 0,
   }) {
     final slotPhase = seedSlot & 3;
-    final animQ = ((visualTime * 8.0 + slotPhase * 4.25).floor()) & 15;
+    final animQ = ((visualTime * 5.0 + slotPhase * 4.25).floor()) & 15;
     final cycleRad = (animQ / 16.0) * (2.0 * math.pi);
     final bob = math.sin(cycleRad);
 
@@ -108,7 +108,7 @@ class Units3DModels {
     final slotPhase = seedSlot & 3;
     // Staggered fractional phase prevents all 170+ units from missing cache on the same frame!
     final animQ = (isMoving || animatesIdle || hpRatio < 0.60)
-        ? (((visualTime * 8.0 + slotPhase * 4.25).floor()) & 15)
+        ? (((visualTime * 5.0 + slotPhase * 4.25).floor()) & 15)
         : slotPhase;
 
     final flags = (isMoving ? 1 : 0) |
@@ -118,7 +118,7 @@ class Units3DModels {
         (drawGroundShadow ? 16 : 0);
     final shieldQ = shieldRatio <= 0.05
         ? 0
-        : (shieldRatio.clamp(0.0, 1.0) * 8.0).ceil();
+        : (shieldRatio < 0.50 ? 1 : 2);
     final dmgQ = hpRatio >= 0.60 ? 0 : (hpRatio >= 0.30 ? 1 : 2);
 
     final packedKey = Iso3D.packModelKey(
@@ -138,7 +138,7 @@ class Units3DModels {
     final cycleRad = (animQ / 16.0) * (2.0 * math.pi);
     final qYaw = yawQ * 2.0 * math.pi / 32.0;
     final qTurretYaw = hasTurret ? (turretQ * 2.0 * math.pi / 32.0) : qYaw;
-    final qShieldRatio = shieldQ / 8.0;
+    final qShieldRatio = shieldQ == 0 ? 0.0 : (shieldQ == 1 ? 0.38 : 0.88);
     final qHpRatio = dmgQ == 0 ? 1.0 : (dmgQ == 1 ? 0.45 : 0.15);
 
     Iso3D.recordAndDrawModel3D(

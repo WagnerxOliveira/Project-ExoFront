@@ -647,10 +647,20 @@ class SimulationWorld {
     );
   }
 
+  final Int32List _entityIdSlotHint = Int32List(4096)..fillRange(0, 4096, -1);
+
   int findSlotByEntityId(int entityId) {
     if (entityId <= 0) return -1;
+    final bucket = entityId & 4095;
+    final hint = _entityIdSlotHint[bucket];
+    if (hint >= 0 && active[hint] != 0 && entityIds[hint] == entityId) {
+      return hint;
+    }
     for (var i = 0; i < maxEntities; i++) {
-      if (active[i] != 0 && entityIds[i] == entityId) return i;
+      if (active[i] != 0 && entityIds[i] == entityId) {
+        _entityIdSlotHint[bucket] = i;
+        return i;
+      }
     }
     return -1;
   }

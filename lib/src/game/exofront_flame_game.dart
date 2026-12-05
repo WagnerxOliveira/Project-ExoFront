@@ -244,8 +244,16 @@ class ExoFrontFlameGame extends FlameGame {
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.2
     ..strokeCap = StrokeCap.round;
-  final Paint _pollenCyan = Paint()..color = const Color(0x8867F3FF);
-  final Paint _pollenGold = Paint()..color = const Color(0x88FDE047);
+  final Paint _pollenCyan = Paint()
+    ..color = const Color(0x8867F3FF)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.7
+    ..strokeCap = StrokeCap.round;
+  final Paint _pollenGold = Paint()
+    ..color = const Color(0x88FDE047)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.7
+    ..strokeCap = StrokeCap.round;
   final Paint _ghostLayerPaint = Paint()..color = const Color(0x9EFFFFFF);
 
   ExoFrontFlameGame({
@@ -1709,6 +1717,12 @@ class ExoFrontFlameGame extends FlameGame {
     }
   }
 
+  static final Float64List _windSwayTable = Float64List(8);
+  static final Float64List _sparkJitterTable = Float64List(8);
+  static final Path _pollenPathCyan = Path();
+  static final Path _pollenPathGold = Path();
+  static final Path _sparkHeadsPath = Path();
+
   void _renderEarth3021Ground(Canvas canvas, double mapW, double mapH) {
     _ensureStaticBackdropPictures();
     _drawScaledBackdropPicture(canvas, _staticGroundPicture!);
@@ -1735,18 +1749,26 @@ class ExoFrontFlameGame extends FlameGame {
         .ceil()
         .clamp(1, simWorld.mapHeight - 2);
 
+    for (var w = 0; w < 8; w++) {
+      _windSwayTable[w] = math.sin(_visualTime * 1.9 + w * 0.785) * 2.4;
+    }
+
     final h = cellSize * 0.24;
     final hB = h * 0.85;
     Iso3D.scratchPath.reset();
     Iso3D.scratchPathB.reset();
+    _pollenPathCyan.reset();
+    _pollenPathGold.reset();
+    var hasCyanPollen = false;
+    var hasGoldPollen = false;
+
     for (var cy = minCy; cy <= maxCy; cy += 2) {
       for (var cx = minCx; cx <= maxCx; cx += 2) {
         final hash = ((cx * 73856093) ^ (cy * 19349663)) & 0xFFFF;
         if (hash % 3 == 0) continue;
         final gx = (cx + ((hash & 0xFF) / 255.0 - 0.5) * 1.1) * cellSize;
         final gy = (cy + (((hash >> 8) & 0xFF) / 255.0 - 0.5) * 1.1) * cellSize;
-        final sway =
-            math.sin(_visualTime * 1.9 + (cx * 0.4) + (cy * 0.3)) * 2.4;
+        final sway = _windSwayTable[(cx + cy) & 7];
 
         Iso3D.scratchPath
           ..moveTo(gx, gy)
@@ -1755,16 +1777,30 @@ class ExoFrontFlameGame extends FlameGame {
           ..moveTo(gx + 2.5, gy + 0.8)
           ..lineTo(gx + 4.0 + sway, gy - hB);
         if (hash % 11 == 0) {
-          canvas.drawCircle(
-            Offset(gx + sway * 0.6, gy - h * 1.05),
-            1.35,
-            (hash.isEven) ? _pollenCyan : _pollenGold,
-          );
+          final px = gx + sway * 0.6;
+          final py = gy - h * 1.05;
+          if (hash.isEven) {
+            _pollenPathCyan
+              ..moveTo(px, py)
+              ..lineTo(px + 0.05, py);
+            hasCyanPollen = true;
+          } else {
+            _pollenPathGold
+              ..moveTo(px, py)
+              ..lineTo(px + 0.05, py);
+            hasGoldPollen = true;
+          }
         }
       }
     }
     canvas.drawPath(Iso3D.scratchPath, _grassPaintA);
     canvas.drawPath(Iso3D.scratchPathB, _grassPaintB);
+    if (hasCyanPollen) {
+      canvas.drawPath(_pollenPathCyan, _pollenCyan);
+    }
+    if (hasGoldPollen) {
+      canvas.drawPath(_pollenPathGold, _pollenGold);
+    }
 
     canvas.drawRect(Rect.fromLTWH(0, 0, mapW, mapH), _borderPaint);
   }
@@ -1782,6 +1818,12 @@ class ExoFrontFlameGame extends FlameGame {
   ) {
     _ensureStaticBackdropPictures();
     _drawScaledBackdropPicture(canvas, _staticVeinGroovesPicture!);
+
+    for (var j = 0; j < 8; j++) {
+      _sparkJitterTable[j] = math.sin(_visualTime * 14.0 + j * 0.9) * 1.8;
+    }
+    _sparkHeadsPath.reset();
+    var anySparkHeads = false;
 
     for (final channel in VeinCurrentChannel.values) {
       final (Color haloCol, Color coreCol) = switch (channel) {
@@ -1811,19 +1853,23 @@ class ExoFrontFlameGame extends FlameGame {
         if (pts.length < 2) continue;
 
         for (var i = 0; i < pts.length - 1; i++) {
-          final a = Offset(pts[i].$1 * cellSize, pts[i].$2 * cellSize);
-          final b = Offset(pts[i + 1].$1 * cellSize, pts[i + 1].$2 * cellSize);
-          if (math.max(a.dx, b.dx) < cullLeft ||
-              math.min(a.dx, b.dx) > cullRight ||
-              math.max(a.dy, b.dy) < cullTop ||
-              math.min(a.dy, b.dy) > cullBottom) {
+          final ax = pts[i].$1 * cellSize;
+          final ay = pts[i].$2 * cellSize;
+          final bx = pts[i + 1].$1 * cellSize;
+          final by = pts[i + 1].$2 * cellSize;
+          if ((ax < cullLeft && bx < cullLeft) ||
+              (ax > cullRight && bx > cullRight) ||
+              (ay < cullTop && by < cullTop) ||
+              (ay > cullBottom && by > cullBottom)) {
             continue;
           }
-          final delta = b - a;
-          final len = delta.distance;
-          if (len < 1.0) continue;
-          final dir = delta / len;
-          final perp = Offset(-dir.dy, dir.dx);
+          final dx = bx - ax;
+          final dy = by - ay;
+          final lenSq = dx * dx + dy * dy;
+          if (lenSq < 1.0) continue;
+          final invLen = 1.0 / math.sqrt(lenSq);
+          final perpX = -dy * invLen;
+          final perpY = dx * invLen;
 
           for (var pulseIdx = 0; pulseIdx < 2; pulseIdx++) {
             final rawPhase = (_visualTime * 0.42 +
@@ -1831,17 +1877,23 @@ class ExoFrontFlameGame extends FlameGame {
                 pulseIdx * 0.5 +
                 segIdx * 0.13);
             final t = rawPhase - rawPhase.floorToDouble();
-            final head = a + delta * t;
+            final hx = ax + dx * t;
+            final hy = ay + dy * t;
             final tailT = (t - 0.14).clamp(0.0, 1.0);
-            final tail = a + delta * tailT;
-            final mid = (head + tail) * 0.5 +
-                perp * (math.sin(_visualTime * 14.0 + i + pulseIdx) * 1.8);
+            final tx = ax + dx * tailT;
+            final ty = ay + dy * tailT;
+            final jit = _sparkJitterTable[(i + pulseIdx + segIdx) & 7];
+            final mx = (hx + tx) * 0.5 + perpX * jit;
+            final my = (hy + ty) * 0.5 + perpY * jit;
 
             Iso3D.scratchPath
-              ..moveTo(tail.dx, tail.dy)
-              ..quadraticBezierTo(mid.dx, mid.dy, head.dx, head.dy);
-            Iso3D.fillCircle(canvas, head, 2.1, const Color(0xC7FFFFFF));
+              ..moveTo(tx, ty)
+              ..quadraticBezierTo(mx, my, hx, hy);
+            _sparkHeadsPath
+              ..moveTo(hx, hy)
+              ..lineTo(hx + 0.05, hy);
             hasSparks = true;
+            anySparkHeads = true;
           }
         }
       }
@@ -1850,6 +1902,16 @@ class ExoFrontFlameGame extends FlameGame {
         Iso3D.strokePath(canvas, Iso3D.scratchPath, haloCol, 4.2, round: true);
         Iso3D.strokePath(canvas, Iso3D.scratchPath, coreCol, 1.6, round: true);
       }
+    }
+
+    if (anySparkHeads) {
+      Iso3D.strokePath(
+        canvas,
+        _sparkHeadsPath,
+        const Color(0xC7FFFFFF),
+        4.2,
+        round: true,
+      );
     }
   }
 
