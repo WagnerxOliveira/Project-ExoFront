@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../config/app_config.dart';
 import 'widgets/model_3d_preview_widget.dart';
+import 'widgets/terravein_icons.dart';
 
 class CodexDialog extends StatefulWidget {
   final GameCatalog catalog;
@@ -49,14 +50,20 @@ class _CodexDialogState extends State<CodexDialog> {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.hub_rounded, color: AppConfig.cyanTactical),
+                  const TacticalIconBox(
+                    kind: TerraVeinIconKind.codexEntities,
+                    color: AppConfig.cyanTactical,
+                    boxSize: 28,
+                    iconSize: 15,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       'Códice Soberano da Terra 3021 (${widget.catalog.objects.length} Entidades • v${widget.catalog.schemaVersion} • #${widget.catalog.checksumHex})',
-                      style: const TextStyle(
-                        fontSize: 15.0,
-                        fontWeight: FontWeight.bold,
+                      style: AppConfig.displayStyle(
+                        fontSize: compactH ? 13.0 : 14.8,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.85,
                         color: AppConfig.textPrimary,
                       ),
                     ),
@@ -77,13 +84,19 @@ class _CodexDialogState extends State<CodexDialog> {
                       child: ChoiceChip(
                         label: Text('Todos (${widget.catalog.objects.length})'),
                         selected: _filterFaction == null,
-                        onSelected: (_) => setState(() => _filterFaction = null),
+                        onSelected: (_) =>
+                            setState(() => _filterFaction = null),
                       ),
                     ),
                     for (final f in widget.catalog.factions)
                       Padding(
                         padding: const EdgeInsets.only(right: 6),
                         child: ChoiceChip(
+                          avatar: SovereignCrestWidget(
+                            faction: f.id,
+                            size: 18,
+                            highlighted: _filterFaction == f.id,
+                          ),
                           label: Text(f.name),
                           selected: _filterFaction == f.id,
                           onSelected: (_) =>
@@ -100,7 +113,8 @@ class _CodexDialogState extends State<CodexDialog> {
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     final obj = filtered[index];
-                    final badgeColor = AppConfig.factionPrimaryColor(obj.faction);
+                    final badgeColor =
+                        AppConfig.factionPrimaryColor(obj.faction);
                     return Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
@@ -127,13 +141,20 @@ class _CodexDialogState extends State<CodexDialog> {
                               children: [
                                 Wrap(
                                   spacing: 8,
+                                  runSpacing: 4,
                                   crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
+                                    SovereignCrestWidget(
+                                      faction: obj.faction,
+                                      size: 20,
+                                      highlighted: true,
+                                    ),
                                     Text(
                                       obj.name,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14.5,
+                                      style: AppConfig.uiStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 15.2,
+                                        letterSpacing: 0.45,
                                         color: AppConfig.textPrimary,
                                       ),
                                     ),
@@ -149,8 +170,8 @@ class _CodexDialogState extends State<CodexDialog> {
                                       ),
                                       child: Text(
                                         '${obj.faction.name} • ${obj.category.name} • 3D',
-                                        style: TextStyle(
-                                          fontSize: 11,
+                                        style: AppConfig.monoStyle(
+                                          fontSize: 10.5,
                                           fontWeight: FontWeight.w700,
                                           color: badgeColor,
                                         ),
@@ -158,9 +179,8 @@ class _CodexDialogState extends State<CodexDialog> {
                                     ),
                                     Text(
                                       'ID: ${obj.id}',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontFamily: 'monospace',
+                                      style: AppConfig.monoStyle(
+                                        fontSize: 10.8,
                                         color: AppConfig.textMuted,
                                       ),
                                     ),
@@ -169,17 +189,18 @@ class _CodexDialogState extends State<CodexDialog> {
                                 const SizedBox(height: 4),
                                 Text(
                                   obj.roleSummary,
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
+                                  style: AppConfig.uiStyle(
+                                    fontSize: 13.4,
+                                    fontWeight: FontWeight.w500,
                                     color: AppConfig.textMuted,
                                   ),
                                 ),
                                 if (obj.hasActiveAbility) ...[
                                   const SizedBox(height: 4),
                                   Text(
-                                    '⚡ Poder Único [${obj.abilityName}]: ${obj.abilitySummary}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
+                                    'Poder Único [${obj.abilityName}]: ${obj.abilitySummary}',
+                                    style: AppConfig.uiStyle(
+                                      fontSize: 12.8,
                                       fontWeight: FontWeight.w600,
                                       color: AppConfig.cyanTactical,
                                     ),
@@ -188,9 +209,10 @@ class _CodexDialogState extends State<CodexDialog> {
                                 if (obj.passiveName != null) ...[
                                   const SizedBox(height: 3),
                                   Text(
-                                    '✨ Passiva [${obj.passiveName}]: ${obj.passiveSummary}',
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
+                                    'Passiva [${obj.passiveName}]: ${obj.passiveSummary}',
+                                    style: AppConfig.uiStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
                                       color: AppConfig.emeraldOk,
                                     ),
                                   ),
@@ -199,9 +221,10 @@ class _CodexDialogState extends State<CodexDialog> {
                                     obj.battleCryPtBr!.isNotEmpty) ...[
                                   const SizedBox(height: 3),
                                   Text(
-                                    '🎙️ Voz (PT-BR): "${obj.battleCryPtBr}"',
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
+                                    'Voz (PT-BR): "${obj.battleCryPtBr}"',
+                                    style: AppConfig.uiStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
                                       fontStyle: FontStyle.italic,
                                       color: AppConfig.amberCore,
                                     ),
@@ -223,7 +246,7 @@ class _CodexDialogState extends State<CodexDialog> {
                                     if (obj.requiredCrystals > 0)
                                       _StatChip(
                                         'Requer Cristais',
-                                        '${obj.requiredCrystals}💎',
+                                        '${obj.requiredCrystals}',
                                       ),
                                     if (obj.manaPerSec > 0)
                                       _StatChip(
@@ -264,9 +287,9 @@ class _StatChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       '$label: $value',
-      style: const TextStyle(
-        fontSize: 11.5,
-        fontWeight: FontWeight.w600,
+      style: AppConfig.monoStyle(
+        fontSize: 11.2,
+        fontWeight: FontWeight.w700,
         color: AppConfig.amberCore,
       ),
     );

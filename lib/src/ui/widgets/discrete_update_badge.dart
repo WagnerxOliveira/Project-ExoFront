@@ -113,12 +113,12 @@ class _DiscreteUpdateBadgeState extends State<DiscreteUpdateBadge>
                       hasUpdate
                           ? 'Atualizar v${state.latestRelease!.version}'
                           : 'v${state.installedVersion}+${state.installedBuild}',
-                      style: TextStyle(
-                        fontSize: 12,
+                      style: AppConfig.monoStyle(
+                        fontSize: 11.2,
                         fontWeight:
                             hasUpdate ? FontWeight.w700 : FontWeight.w500,
                         color: hasUpdate ? accent : AppConfig.textMuted,
-                        letterSpacing: 0.4,
+                        letterSpacing: 0.45,
                       ),
                     ),
                   ],
@@ -164,9 +164,10 @@ class _TacticalUpdateDrawer extends StatelessWidget {
                         hasUpdate
                             ? 'Nova Atualizacao Oficial Disponivel'
                             : 'Central de Versao & Download Mobile',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
+                        style: AppConfig.displayStyle(
+                          fontSize: 15.0,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.85,
                           color: AppConfig.textPrimary,
                         ),
                       ),
@@ -228,9 +229,8 @@ class _TacticalUpdateDrawer extends StatelessWidget {
                             release.sha256Checksum.length >= 28
                                 ? 'SHA-256: ${release.sha256Checksum.substring(0, 16)}...${release.sha256Checksum.substring(release.sha256Checksum.length - 12)}'
                                 : 'SHA-256: ${release.sha256Checksum}',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontFamily: 'monospace',
+                            style: AppConfig.monoStyle(
+                              fontSize: 10.8,
                               color: AppConfig.emeraldOk,
                             ),
                           ),

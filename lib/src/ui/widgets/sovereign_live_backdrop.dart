@@ -672,12 +672,10 @@ class SovereignShowcaseController extends ChangeNotifier {
 /// with automatic `O(1)` hibernation when covered by another route or paused.
 class SovereignLiveBackdrop extends StatefulWidget {
   final SovereignShowcaseController controller;
-  final bool asymmetricCommandDeck;
 
   const SovereignLiveBackdrop({
     super.key,
     required this.controller,
-    this.asymmetricCommandDeck = true,
   });
 
   @override
@@ -767,7 +765,6 @@ class _SovereignLiveBackdropState extends State<SovereignLiveBackdrop>
         size: Size.infinite,
         painter: SovereignLiveBackdropPainter(
           controller: widget.controller,
-          asymmetricCommandDeck: widget.asymmetricCommandDeck,
         ),
       ),
     );
@@ -775,7 +772,7 @@ class _SovereignLiveBackdropState extends State<SovereignLiveBackdrop>
 }
 
 /// Zero-GC 60–144 FPS 3D Isometric World Painter with `O(V)` Bucket-Insertion Depth Sort,
-/// Per-Sovereign Atmospheric Biome Grading, and Cached Optical Vignette Shaders.
+/// Per-Sovereign Atmospheric Biome Grading, and Symmetrical Panoramic Vignette Shader.
 class SovereignLiveBackdropPainter extends CustomPainter {
   static const double refCellSize = 28.0;
   static const int _yBuckets = 256;
@@ -816,24 +813,19 @@ class SovereignLiveBackdropPainter extends CustomPainter {
   static final Paint _hpFillPaint = Paint()..color = const Color(0xFF22C55E);
   static final Paint _shieldFillPaint = Paint()..color = const Color(0xFF38BDF8);
   static final Paint _vignettePaint = Paint();
-  static final Paint _scrimLeftPaint = Paint();
   static final Paint _flashTintPaint = Paint();
   static final Path _particlePathA = Path();
   static final Path _particlePathB = Path();
   static final Path _sparkHeadsPath = Path();
 
   final SovereignShowcaseController controller;
-  final bool asymmetricCommandDeck;
 
   Size? _cachedShaderSize;
   FactionId? _cachedShaderFaction;
-  bool? _cachedAsymmetric;
   Shader? _cachedVignetteShader;
-  Shader? _cachedLeftScrimShader;
 
   SovereignLiveBackdropPainter({
     required this.controller,
-    required this.asymmetricCommandDeck,
   }) : super(repaint: controller);
 
   @override
@@ -849,11 +841,11 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     _voidPaint.color = theme.vignetteVoid;
     canvas.drawRect(Offset.zero & size, _voidPaint);
 
-    final isWideDeck =
-        asymmetricCommandDeck && size.width >= 900 && size.width > size.height;
-    final focalScreenX = isWideDeck ? 0.63 : 0.50;
-    final focalScreenY = isWideDeck ? 0.46 : 0.44;
-    final cellSize = (size.width / (isWideDeck ? 36.0 : 30.0)).clamp(21.0, 38.0);
+    // Panoramic centered framing (`focalScreenX = 0.50`, wide tactical zoom)
+    const focalScreenX = 0.50;
+    const focalScreenY = 0.46;
+    final cellSize =
+        (size.width / (size.width >= 900 ? 38.0 : 32.0)).clamp(19.5, 36.0);
 
     paintWorldScene(
       canvas: canvas,
@@ -895,57 +887,36 @@ class SovereignLiveBackdropPainter extends CustomPainter {
       }
     }
 
-    // Cached `O(1)` Optical Vignette & Asymmetric HUD Readability Mask
-    _ensureOpticalShaders(size, faction, isWideDeck);
+    // Symmetrical Panoramic Optical Vignette (`O(1)` cached — crisp 360° perimeter gameplay)
+    _ensureOpticalShaders(size, faction);
     _vignettePaint.shader = _cachedVignetteShader;
     canvas.drawRect(Offset.zero & size, _vignettePaint);
-    if (isWideDeck && _cachedLeftScrimShader != null) {
-      _scrimLeftPaint.shader = _cachedLeftScrimShader;
-      canvas.drawRect(Offset.zero & size, _scrimLeftPaint);
-    }
   }
 
-  void _ensureOpticalShaders(Size size, FactionId faction, bool wideDeck) {
+  void _ensureOpticalShaders(Size size, FactionId faction) {
     if (_cachedShaderSize == size &&
         _cachedShaderFaction == faction &&
-        _cachedAsymmetric == wideDeck &&
         _cachedVignetteShader != null) {
       return;
     }
     _cachedShaderSize = size;
     _cachedShaderFaction = faction;
-    _cachedAsymmetric = wideDeck;
 
     final theme = SovereignBiomeTheme.of(faction);
     final primary = AppConfig.factionPrimaryColor(faction);
     final rect = Offset.zero & size;
 
     _cachedVignetteShader = RadialGradient(
-      center: Alignment(wideDeck ? 0.28 : 0.0, -0.08),
-      radius: wideDeck ? 1.08 : 0.98,
+      center: const Alignment(0.0, -0.04),
+      radius: 1.08,
       colors: <Color>[
-        theme.vignetteVoid.withValues(alpha: wideDeck ? 0.14 : 0.28),
-        theme.vignetteVoid.withValues(alpha: wideDeck ? 0.56 : 0.68),
+        theme.vignetteVoid.withValues(alpha: 0.10),
+        theme.vignetteVoid.withValues(alpha: 0.42),
         Color.lerp(theme.vignetteVoid, primary, 0.08)!
-            .withValues(alpha: 0.90),
+            .withValues(alpha: 0.84),
       ],
-      stops: const <double>[0.0, 0.68, 1.0],
+      stops: const <double>[0.0, 0.72, 1.0],
     ).createShader(rect);
-
-    if (wideDeck) {
-      _cachedLeftScrimShader = LinearGradient(
-        begin: Alignment.centerLeft,
-        end: Alignment.centerRight,
-        colors: <Color>[
-          theme.vignetteVoid.withValues(alpha: 0.86),
-          theme.vignetteVoid.withValues(alpha: 0.54),
-          theme.vignetteVoid.withValues(alpha: 0.0),
-        ],
-        stops: const <double>[0.0, 0.38, 0.66],
-      ).createShader(rect);
-    } else {
-      _cachedLeftScrimShader = null;
-    }
   }
 
   static void _paintFactionZenithRays(
@@ -1659,7 +1630,6 @@ class SovereignLiveBackdropPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant SovereignLiveBackdropPainter oldDelegate) {
-    return oldDelegate.controller != controller ||
-        oldDelegate.asymmetricCommandDeck != asymmetricCommandDeck;
+    return oldDelegate.controller != controller;
   }
 }

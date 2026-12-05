@@ -14,6 +14,7 @@ import '../services/tactical_audio_service.dart';
 import 'codex_dialog.dart';
 import 'widgets/model_3d_preview_widget.dart';
 import 'widgets/tactical_minimap.dart';
+import 'widgets/terravein_icons.dart';
 
 class BattleLaunchConfig {
   final String mode;
@@ -515,14 +516,14 @@ class _BattleScreenState extends State<BattleScreen>
                                   const SizedBox(width: 12),
                                   if (!hud.isReplay) ...[
                                     _ResourceBadge(
-                                      icon: Icons.bolt_rounded,
+                                      icon: TerraVeinIconKind.primordialMana,
                                       color: AppConfig.cyanTactical,
                                       label: 'Mana',
                                       value: '${hud.mana} (+${hud.manaPerSec}/s)',
                                     ),
                                     const SizedBox(width: 12),
                                     _ResourceBadge(
-                                      icon: Icons.diamond_rounded,
+                                      icon: TerraVeinIconKind.energyCrystal,
                                       color: AppConfig.amberCore,
                                       label: 'Cristais',
                                       value:
@@ -530,7 +531,7 @@ class _BattleScreenState extends State<BattleScreen>
                                     ),
                                     const SizedBox(width: 12),
                                     _ResourceBadge(
-                                      icon: Icons.groups_rounded,
+                                      icon: TerraVeinIconKind.troopSupply,
                                       color: AppConfig.emeraldOk,
                                       label: 'Tropas',
                                       value:
@@ -538,11 +539,12 @@ class _BattleScreenState extends State<BattleScreen>
                                     ),
                                     const SizedBox(width: 12),
                                   ] else ...[
-                                    const Text(
+                                    Text(
                                       'REPLAY',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
+                                      style: AppConfig.displayStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 1.1,
                                         color: AppConfig.amberCore,
                                       ),
                                     ),
@@ -571,9 +573,10 @@ class _BattleScreenState extends State<BattleScreen>
                                           ),
                                           child: Text(
                                             '${spd.toInt()}x',
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.bold,
+                                            style: AppConfig.monoStyle(
+                                              fontSize: 11.0,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppConfig.textPrimary,
                                             ),
                                           ),
                                         ),
@@ -583,9 +586,8 @@ class _BattleScreenState extends State<BattleScreen>
                                   ],
                                   Text(
                                     '${mapSpec.name} • T${hud.tick} • #${hud.stateHashHex}',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontFamily: 'monospace',
+                                    style: AppConfig.monoStyle(
+                                      fontSize: 10.6,
                                       color: AppConfig.textMuted,
                                     ),
                                   ),
@@ -989,9 +991,10 @@ class _BattleScreenState extends State<BattleScreen>
                                                   ),
                                                   Text(
                                                     '${hud.selectedHp}/${hud.selectedMaxHp} HP',
-                                                    style: const TextStyle(
+                                                    style: AppConfig.monoStyle(
                                                       fontSize: 9.8,
-                                                      fontFamily: 'monospace',
+                                                      fontWeight:
+                                                          FontWeight.w700,
                                                       color:
                                                           AppConfig.emeraldOk,
                                                     ),
@@ -1149,7 +1152,7 @@ class _BattleScreenState extends State<BattleScreen>
                                                               .precision_manufacturing_rounded
                                                           : (uSpec.isMount
                                                               ? Icons
-                                                                  .pets_rounded
+                                                                  .speed_rounded
                                                               : (uSpec
                                                                       .isHarvester
                                                                   ? Icons
@@ -1334,18 +1337,18 @@ class _BattleScreenState extends State<BattleScreen>
                                 ? 'SOBERANIA DA TERRA 3021 CONQUISTADA!'
                                 : 'SANTUÁRIOS PERDIDOS — DERROTA TÁTICA',
                             textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: isCompactLandscape ? 17 : 19,
-                              fontWeight: FontWeight.bold,
+                            style: AppConfig.displayStyle(
+                              fontSize: isCompactLandscape ? 16 : 18.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.2,
                               color: AppConfig.textPrimary,
                             ),
                           ),
                           const SizedBox(height: 6),
                           Text(
                             'Ticks simulados: ${hud.tick}  •  Hash final: ${hud.stateHashHex}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontFamily: 'monospace',
+                            style: AppConfig.monoStyle(
+                              fontSize: 11.5,
                               color: AppConfig.textMuted,
                             ),
                           ),
@@ -1498,7 +1501,7 @@ class _BattleScreenState extends State<BattleScreen>
 }
 
 class _ResourceBadge extends StatelessWidget {
-  final IconData icon;
+  final TerraVeinIconKind icon;
   final Color color;
   final String label;
   final String value;
@@ -1515,17 +1518,21 @@ class _ResourceBadge extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 14, color: color),
-        const SizedBox(width: 4),
+        TerraVeinIcon(kind: icon, size: 14, color: color),
+        const SizedBox(width: 5),
         Text(
           '$label: ',
-          style: const TextStyle(fontSize: 11, color: AppConfig.textMuted),
+          style: AppConfig.uiStyle(
+            fontSize: 12.0,
+            fontWeight: FontWeight.w600,
+            color: AppConfig.textMuted,
+          ),
         ),
         Text(
           value,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
+          style: AppConfig.monoStyle(
+            fontSize: 11.4,
+            fontWeight: FontWeight.w700,
             color: color,
           ),
         ),

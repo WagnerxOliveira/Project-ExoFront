@@ -13,6 +13,8 @@ import 'package:exofront/src/services/commander_service.dart';
 import 'package:exofront/src/services/screen_orientation_service.dart';
 import 'package:exofront/src/services/update_service.dart';
 import 'package:exofront/src/ui/widgets/sovereign_live_backdrop.dart';
+import 'package:exofront/src/ui/widgets/terravein_icons.dart';
+import 'package:exofront/src/ui/widgets/terravein_title_wordmark.dart';
 import 'package:exofront_core/exofront_core.dart';
 import 'package:flame/components.dart';
 import 'package:flutter/material.dart';
@@ -1261,5 +1263,260 @@ void main() {
     tester.view.physicalSize = const Size(932, 430);
     await tester.pump(const Duration(milliseconds: 150));
     expect(tester.takeException(), isNull);
+    expect(find.byIcon(Icons.pets_rounded), findsNothing);
+  });
+
+  test(
+      'Offline OFL sci-fi fonts (Orbitron, Rajdhani, JetBrainsMono), 6 Heraldic Crests, 24 TerraVeinIcons, ChamferedHoloContainer & TerraVeinTitleWordmark rasterize cleanly with O(1) cache hits',
+      () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+
+    // 1. Verify all 7 bundled offline TTF assets load from rootBundle with TrueType 0x00010000 header
+    const bundledFonts = <String>[
+      'assets/fonts/Orbitron-Bold.ttf',
+      'assets/fonts/Orbitron-Black.ttf',
+      'assets/fonts/Rajdhani-Medium.ttf',
+      'assets/fonts/Rajdhani-SemiBold.ttf',
+      'assets/fonts/Rajdhani-Bold.ttf',
+      'assets/fonts/JetBrainsMono-Medium.ttf',
+      'assets/fonts/JetBrainsMono-Bold.ttf',
+    ];
+    for (final fontAsset in bundledFonts) {
+      final data = await rootBundle.load(fontAsset);
+      expect(data.lengthInBytes, greaterThan(12000), reason: fontAsset);
+      expect(data.getUint32(0), equals(0x00010000), reason: fontAsset);
+    }
+
+    final theme = AppConfig.buildTheme();
+    expect(theme.textTheme.displayLarge?.fontFamily, equals('Orbitron'));
+    expect(theme.textTheme.bodyLarge?.fontFamily, equals('Rajdhani'));
+    expect(theme.textTheme.labelSmall?.fontFamily, equals('JetBrainsMono'));
+
+    // 2. Rasterize all SovereignCrestWidget variants & verify real lit pixels + O(1) cache hits
+    for (final faction in FactionId.values) {
+      for (final hi in const <bool>[false, true]) {
+        final pic =
+            SovereignCrestWidget.ensureCrestPicture(faction, highlighted: hi);
+        final img = await pic.toImage(64, 64);
+        final rgba =
+            (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        img.dispose();
+        var lit = 0;
+        for (var i = 3; i < rgba.lengthInBytes; i += 4) {
+          if (rgba.getUint8(i) > 25) lit++;
+        }
+        expect(
+          lit,
+          greaterThan(200),
+          reason: 'SovereignCrestWidget($faction, highlighted=$hi) was empty!',
+        );
+      }
+    }
+    final crestHitsBefore = SovereignCrestWidget.crestCacheHits;
+    for (final faction in FactionId.playable) {
+      SovereignCrestWidget.ensureCrestPicture(faction, highlighted: true);
+    }
+    expect(
+      SovereignCrestWidget.crestCacheHits,
+      equals(crestHitsBefore + FactionId.playable.length),
+    );
+
+    // 3. Rasterize all 24 TerraVeinIconKind values + TacticalIconBox + ChamferedHoloContainer + O(1) cache hits
+    for (final kind in TerraVeinIconKind.values) {
+      final pic = TerraVeinIcon.ensureIconPicture(kind, AppConfig.cyanTactical);
+      final img = await pic.toImage(24, 24);
+      final rgba = (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      img.dispose();
+      var lit = 0;
+      for (var i = 3; i < rgba.lengthInBytes; i += 4) {
+        if (rgba.getUint8(i) > 20) lit++;
+      }
+      expect(lit, greaterThan(15), reason: 'TerraVeinIcon($kind) was empty!');
+    }
+    final iconHitsBefore = TerraVeinIcon.iconCacheHits;
+    for (final kind in TerraVeinIconKind.values) {
+      TerraVeinIcon.ensureIconPicture(kind, AppConfig.cyanTactical);
+    }
+    expect(
+      TerraVeinIcon.iconCacheHits,
+      equals(iconHitsBefore + TerraVeinIconKind.values.length),
+    );
+
+    TacticalIconBox.ensureFramePicture(AppConfig.amberCore);
+    final frameHitsBefore = TacticalIconBox.frameCacheHits;
+    TacticalIconBox.ensureFramePicture(AppConfig.amberCore);
+    expect(TacticalIconBox.frameCacheHits, equals(frameHitsBefore + 1));
+
+    ChamferedHoloContainer.ensureConsolePicture(
+      size: const Size(860, 380),
+      faction: FactionId.solarHuman,
+      chamfer: 16.0,
+      fillAlpha: 0.89,
+      elevatedGlow: true,
+    );
+    final consoleHitsBefore = ChamferedHoloContainer.consoleCacheHits;
+    ChamferedHoloContainer.ensureConsolePicture(
+      size: const Size(860, 380),
+      faction: FactionId.solarHuman,
+      chamfer: 16.0,
+      fillAlpha: 0.89,
+      elevatedGlow: true,
+    );
+    expect(
+      ChamferedHoloContainer.consoleCacheHits,
+      equals(consoleHitsBefore + 1),
+    );
+
+    // 4. TerraVeinTitleWordmark O(1) shader & ornament cache + degenerate 0x0 bounds safety
+    for (final faction in FactionId.playable) {
+      TerraVeinTitleWordmark.resolveMetallicPrismaticShader(
+        faction,
+        Rect.zero, // Boundary case: zero rect on initial layout pass
+      );
+      TerraVeinTitleWordmark.resolveMetallicPrismaticShader(
+        faction,
+        const Rect.fromLTWH(0, 0, 480, 32),
+      );
+      TerraVeinTitleWordmark.ensureOrnamentPicture(faction, centered: false);
+      TerraVeinTitleWordmark.ensureOrnamentPicture(faction, centered: true);
+    }
+    final shaderHitsBefore = TerraVeinTitleWordmark.shaderCacheHits;
+    final ornHitsBefore = TerraVeinTitleWordmark.ornamentCacheHits;
+    for (final faction in FactionId.playable) {
+      TerraVeinTitleWordmark.resolveMetallicPrismaticShader(
+        faction,
+        const Rect.fromLTWH(0, 0, 480, 32),
+      );
+      TerraVeinTitleWordmark.ensureOrnamentPicture(faction, centered: false);
+    }
+    expect(
+      TerraVeinTitleWordmark.shaderCacheHits,
+      equals(shaderHitsBefore + FactionId.playable.length),
+    );
+    expect(
+      TerraVeinTitleWordmark.ornamentCacheHits,
+      equals(ornHitsBefore + FactionId.playable.length),
+    );
+  });
+
+  testWidgets(
+      'Centralized Sovereign Holographic Console stays geometrically centered, untruncated across all 6 Sovereigns, and overflow-free on 1920x1080, 1366x768, 960x500, 844x390, 800x360, and 390x844',
+      (WidgetTester tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.devicePixelRatio = 1.0;
+
+    const viewports = <Size>[
+      Size(1920, 1080),
+      Size(1366, 768),
+      Size(960, 500),
+      Size(844, 390),
+      Size(800, 360),
+      Size(390, 844),
+    ];
+
+    for (final vp in viewports) {
+      tester.view.physicalSize = vp;
+      await tester.pumpWidget(
+        ExoFrontApp(
+          catalog: catalog,
+          updateController: UpdateController(),
+          commanderService: CommanderService(),
+          skipIntro: true,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 140));
+      expect(tester.takeException(), isNull, reason: 'Initial render at $vp');
+
+      // Single accessible Title Wordmark invariant + zero paw icons
+      expect(find.text('TERRAVEIN: SOVEREIGNS OF 3021'), findsOneWidget);
+      expect(find.byIcon(Icons.pets_rounded), findsNothing);
+
+      // Verify central console horizontal centering (`center.dx == vp.width / 2`)
+      final consoleFinder = find.byKey(const Key('sovereign_central_console'));
+      expect(consoleFinder, findsOneWidget);
+      final consoleRect = tester.getRect(consoleFinder);
+      expect(
+        consoleRect.center.dx,
+        closeTo(vp.width * 0.5, 2.0),
+        reason: 'Sovereign console not horizontally centered at $vp',
+      );
+      if (vp.width >= 960) {
+        expect(consoleRect.width, lessThanOrEqualTo(860.5));
+      }
+
+      // On all landscape viewports, launch button must be 100% visible on-screen without scrolling
+      if (vp.width > vp.height) {
+        final launchRect =
+            tester.getRect(find.byKey(const Key('launch_terra_3021_button')));
+        expect(launchRect.top, greaterThanOrEqualTo(0.0), reason: '$vp');
+        expect(
+          launchRect.bottom,
+          lessThanOrEqualTo(vp.height),
+          reason: 'Launch CTA clipped below viewport at $vp',
+        );
+      }
+    }
+
+    // At 1366x768, cycle all 6 Sovereigns and verify full untruncated headers, 6 tactical cards & 8 3D slots
+    tester.view.physicalSize = const Size(1366, 768);
+    await tester.pumpWidget(
+      ExoFrontApp(
+        catalog: catalog,
+        updateController: UpdateController(),
+        commanderService: CommanderService(),
+        skipIntro: true,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+
+    for (final fSpec in catalog.playableFactions) {
+      final hero = catalog.byId(fSpec.heroSpecId);
+      await tester.tap(find.byKey(Key('sovereign_card_${fSpec.id.name}')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+
+      final fullHeaderText = '${hero.name} — ${fSpec.classTitle}';
+      final headerFinder = find.text(fullHeaderText);
+      expect(headerFinder, findsOneWidget);
+      final headerWidget = tester.widget<Text>(headerFinder);
+      expect(headerWidget.overflow, isNot(equals(TextOverflow.ellipsis)));
+      expect(headerWidget.maxLines, isNull);
+
+      for (final cardLabel in const <String>[
+        'PODER ÚNICO',
+        'MONTARIA 3D',
+        'CONSTRUÇÕES 3D',
+        'BIOTITÃ / MONSTRO',
+        'BLINDADO PESADO',
+        'SUPREMACIA AÉREA & SUPREMA',
+      ]) {
+        expect(find.text(cardLabel), findsOneWidget);
+      }
+      for (final slotLabel in const <String>[
+        '3D Soberano',
+        '3D Cidadela',
+        '3D Usina',
+        '3D Montaria',
+        '3D Monstro',
+        '3D Tank',
+        '3D Nave',
+        '3D Suprema',
+      ]) {
+        expect(find.text(slotLabel), findsOneWidget);
+      }
+      expect(
+        find.text('JOGAR COM ${hero.name.toUpperCase()}'),
+        findsOneWidget,
+      );
+    }
   });
 }

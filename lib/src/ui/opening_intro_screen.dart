@@ -15,6 +15,7 @@ import '../services/update_service.dart';
 import 'main_menu_screen.dart';
 import 'widgets/discrete_update_badge.dart';
 import 'widgets/sovereign_live_backdrop.dart';
+import 'widgets/terravein_title_wordmark.dart';
 
 /// AAA Sci-Fi RTS Opening Sequence & Live Attract-Mode Title Screen for TERRAVEIN: SOVEREIGNS OF 3021.
 class OpeningIntroScreen extends StatefulWidget {
@@ -246,9 +247,8 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
                               isStartReady
                                   ? 'ATTRACT MODE AO VIVO • TERRA 3021'
                                   : 'UPLINK PLANETÁRIO // TERRA 3021',
-                              style: const TextStyle(
+                              style: AppConfig.monoStyle(
                                 fontSize: 10.5,
-                                fontFamily: 'monospace',
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 1.0,
                                 color: AppConfig.textPrimary,
@@ -324,11 +324,11 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
                               ),
                             ),
                             const SizedBox(height: 12),
-                            const Text(
+                            Text(
                               'TERRAVEIN NEXUS 3021',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
+                              style: AppConfig.displayStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
                                 letterSpacing: 3.0,
                                 color: AppConfig.cyanTactical,
                               ),
@@ -373,28 +373,19 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
                                 ),
                               ),
                               SizedBox(height: compactH ? 8 : 16),
-                              Text(
-                                'TERRAVEIN: SOVEREIGNS OF 3021',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: compactH ? 22 : 36,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: compactH ? 1.8 : 3.2,
-                                  color: AppConfig.textPrimary,
-                                  shadows: const [
-                                    Shadow(
-                                      color: Color(0xAA00E5FF),
-                                      blurRadius: 18,
-                                    ),
-                                  ],
-                                ),
+                              TerraVeinTitleWordmark(
+                                faction: FactionId.solarHuman,
+                                fontSize: compactH ? 21.0 : 34.0,
+                                letterSpacing: compactH ? 1.6 : 2.8,
+                                centered: true,
+                                maxLines: 2,
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 6),
                               Text(
                                 'TERRA • ANO 3021  •  6 CLASSES DE SOBERANOS CONSTRUTORES',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: compactH ? 10.5 : 12.5,
+                                style: AppConfig.uiStyle(
+                                  fontSize: compactH ? 11.5 : 14.0,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: 1.8,
                                   color: AppConfig.amberCore,
@@ -411,9 +402,8 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
                               Text(
                                 'TOQUE EM START OU PRESSIONE [ENTER] PARA ESCOLHER SEU SOBERANO',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
+                                style: AppConfig.monoStyle(
                                   fontSize: compactH ? 9.5 : 11.0,
-                                  fontFamily: 'monospace',
                                   letterSpacing: 1.1,
                                   color: AppConfig.textMuted,
                                 ),
@@ -453,11 +443,10 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
                                   Text(
                                     _narrativeHeadline,
                                     textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontFamily: 'monospace',
-                                      fontWeight: FontWeight.bold,
-                                      letterSpacing: 1.4,
+                                    style: AppConfig.monoStyle(
+                                      fontSize: 11.0,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 1.3,
                                       color: AppConfig.amberCore,
                                     ),
                                   ),
@@ -465,9 +454,10 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
                                   Text(
                                     _narrativeSubtitle,
                                     textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: compactH ? 12 : 13.5,
-                                      height: 1.35,
+                                    style: AppConfig.uiStyle(
+                                      fontSize: compactH ? 13.0 : 14.6,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.38,
                                       color: AppConfig.textPrimary,
                                     ),
                                   ),
@@ -564,10 +554,10 @@ class _PulsingStartButton extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text(
                   'START',
-                  style: TextStyle(
-                    fontSize: compact ? 20 : 24,
+                  style: AppConfig.displayStyle(
+                    fontSize: compact ? 19 : 23,
                     fontWeight: FontWeight.w900,
-                    letterSpacing: 4.5,
+                    letterSpacing: 4.2,
                     color: const Color(0xFF03101C),
                   ),
                 ),

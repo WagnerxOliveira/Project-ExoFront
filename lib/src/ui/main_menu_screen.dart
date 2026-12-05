@@ -16,23 +16,33 @@ import 'opening_intro_screen.dart';
 import 'widgets/discrete_update_badge.dart';
 import 'widgets/model_3d_preview_widget.dart';
 import 'widgets/sovereign_live_backdrop.dart';
+import 'widgets/terravein_icons.dart';
+import 'widgets/terravein_title_wordmark.dart';
 
 enum _ArsenalPreviewSlot {
   hero('Soberano'),
-  heroSolo('Solo'),
   base('Cidadela'),
   reactor('Usina'),
-  crystal('Cristal'),
-  builder('Construtor'),
   mount('Montaria'),
   monster('Monstro'),
   machine('Tank'),
   aircraft('Nave'),
-  turret('Defesa'),
   ultimate('Suprema');
 
   final String shortLabel;
   const _ArsenalPreviewSlot(this.shortLabel);
+}
+
+class _TacticalAttributeSpec {
+  final TerraVeinIconKind icon;
+  final String label;
+  final String value;
+
+  const _TacticalAttributeSpec({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
 }
 
 class MainMenuScreen extends StatefulWidget {
@@ -191,19 +201,13 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
 
   GameObjectSpec _resolvePreviewSpec(FactionSpec fSpec) {
     return switch (_previewSlot) {
-      _ArsenalPreviewSlot.hero ||
-      _ArsenalPreviewSlot.heroSolo =>
-        widget.catalog.byId(fSpec.heroSpecId),
+      _ArsenalPreviewSlot.hero => widget.catalog.byId(fSpec.heroSpecId),
       _ArsenalPreviewSlot.base => widget.catalog.byId(fSpec.baseSpecId),
       _ArsenalPreviewSlot.reactor => widget.catalog.byId(fSpec.reactorSpecId),
-      _ArsenalPreviewSlot.crystal => widget.catalog.byId(fSpec.crystalSpecId),
-      _ArsenalPreviewSlot.builder => widget.catalog.byId(fSpec.builderSpecId),
       _ArsenalPreviewSlot.mount => widget.catalog.byId(fSpec.mountSpecId),
       _ArsenalPreviewSlot.monster => widget.catalog.byId(fSpec.monsterSpecId),
       _ArsenalPreviewSlot.machine => widget.catalog.byId(fSpec.machineSpecId),
       _ArsenalPreviewSlot.aircraft => widget.catalog.byId(fSpec.aircraftSpecId),
-      _ArsenalPreviewSlot.turret =>
-        widget.catalog.byId(fSpec.tacticalWeaponSpecId),
       _ArsenalPreviewSlot.ultimate =>
         widget.catalog.byId(fSpec.ultimateWeaponSpecId),
     };
@@ -253,17 +257,20 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(
-                        Icons.auto_stories_rounded,
+                      const TacticalIconBox(
+                        kind: TerraVeinIconKind.chronicles3021,
                         color: AppConfig.cyanTactical,
+                        boxSize: 28,
+                        iconSize: 15,
                       ),
                       const SizedBox(width: 10),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Crônicas Oficiais: A Guerra da Terra em 3021',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                          style: AppConfig.displayStyle(
+                            fontSize: 15.0,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.0,
                           ),
                         ),
                       ),
@@ -300,12 +307,19 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                             children: [
                               Row(
                                 children: [
+                                  SovereignCrestWidget(
+                                    faction: act.playerFaction,
+                                    size: 26,
+                                    highlighted: true,
+                                  ),
+                                  const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
                                       act.title,
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.bold,
+                                      style: AppConfig.displayStyle(
+                                        fontSize: 13.8,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 0.8,
                                       ),
                                     ),
                                   ),
@@ -320,17 +334,18 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                               const SizedBox(height: 4),
                               Text(
                                 '${act.yearLabel} • Soberano: ${fSpec.classTitle} • IA: ${act.difficulty.label}',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
+                                style: AppConfig.uiStyle(
+                                  fontSize: 13.0,
+                                  fontWeight: FontWeight.w700,
                                   color: accent,
                                 ),
                               ),
                               const SizedBox(height: 5),
                               Text(
                                 act.tacticalObjective,
-                                style: const TextStyle(
-                                  fontSize: 12.5,
+                                style: AppConfig.uiStyle(
+                                  fontSize: 13.2,
+                                  fontWeight: FontWeight.w500,
                                   color: AppConfig.textMuted,
                                 ),
                               ),
@@ -394,14 +409,17 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
               scrollable: true,
               title: const Text('Batalha Customizada — Terra 3021'),
               content: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 540),
+                constraints: const BoxConstraints(maxWidth: 560),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
+                    Text(
                       '1. Escolha seu Personagem Principal (6 Classes Jogáveis):',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                      style: AppConfig.uiStyle(
+                        fontSize: 14.0,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     Wrap(
@@ -410,6 +428,11 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                       children: [
                         for (final f in widget.catalog.playableFactions)
                           ChoiceChip(
+                            avatar: SovereignCrestWidget(
+                              faction: f.id,
+                              size: 18,
+                              highlighted: playerFac == f.id,
+                            ),
                             label: Text(
                               '${widget.catalog.byId(f.heroSpecId).name} (${f.classTitle.split('(').first.trim()})',
                             ),
@@ -437,21 +460,38 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            '👑 ${hero.name} — ${pSpec.name}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: AppConfig.factionPrimaryColor(playerFac),
-                            ),
+                          Row(
+                            children: [
+                              SovereignCrestWidget(
+                                faction: playerFac,
+                                size: 22,
+                                highlighted: true,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '${hero.name} — ${pSpec.name}',
+                                  style: AppConfig.displayStyle(
+                                    fontSize: 13.0,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.7,
+                                    color: AppConfig.factionPrimaryColor(
+                                      playerFac,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 4),
                           Text(
                             '• Propósito: ${pSpec.purposeSummary}\n'
                             '• Poder Único: ${hero.abilityName}  |  Arma Suprema: ${ult.name}\n'
                             '• Voz (PT-BR): "${pSpec.battleCryPtBr}"',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              height: 1.35,
+                            style: AppConfig.uiStyle(
+                              fontSize: 12.8,
+                              fontWeight: FontWeight.w500,
+                              height: 1.40,
                               color: AppConfig.textMuted,
                             ),
                           ),
@@ -459,9 +499,12 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    const Text(
+                    Text(
                       '2. Soberano Oponente na Terra 3021:',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                      style: AppConfig.uiStyle(
+                        fontSize: 14.0,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     Wrap(
@@ -470,6 +513,11 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                       children: [
                         for (final f in widget.catalog.playableFactions)
                           ChoiceChip(
+                            avatar: SovereignCrestWidget(
+                              faction: f.id,
+                              size: 18,
+                              highlighted: enemyFac == f.id,
+                            ),
                             label: Text(widget.catalog.byId(f.heroSpecId).name),
                             selected: enemyFac == f.id,
                             onSelected: (_) =>
@@ -478,9 +526,12 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    const Text(
+                    Text(
                       '3. Nível Estratégico da IA:',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                      style: AppConfig.uiStyle(
+                        fontSize: 14.0,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     Wrap(
@@ -526,7 +577,11 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                       ),
                     );
                   },
-                  icon: const Icon(Icons.rocket_launch_rounded),
+                  icon: const TerraVeinIcon(
+                    kind: TerraVeinIconKind.launchEngage,
+                    size: 16,
+                    color: Color(0xFF03101C),
+                  ),
                   label: const Text('Lançar Batalha em Terra 3021'),
                 ),
               ],
@@ -565,10 +620,11 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Salas sincronizadas via Supabase Realtime privado (RLS Zero-Trust) com hash determinístico FNV-1a.',
-                      style: TextStyle(
-                        fontSize: 12.5,
+                      style: AppConfig.uiStyle(
+                        fontSize: 13.2,
+                        fontWeight: FontWeight.w500,
                         color: AppConfig.textMuted,
                       ),
                     ),
@@ -579,6 +635,11 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                       children: [
                         for (final f in widget.catalog.playableFactions)
                           ChoiceChip(
+                            avatar: SovereignCrestWidget(
+                              faction: f.id,
+                              size: 18,
+                              highlighted: faction == f.id,
+                            ),
                             label: Text(widget.catalog.byId(f.heroSpecId).name),
                             selected: faction == f.id,
                             onSelected: (_) =>
@@ -598,8 +659,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                       const SizedBox(height: 10),
                       SelectableText(
                         statusMsg!,
-                        style: const TextStyle(
-                          fontSize: 12,
+                        style: AppConfig.uiStyle(
+                          fontSize: 12.8,
                           color: AppConfig.amberCore,
                         ),
                       ),
@@ -716,9 +777,9 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 ? null
                 : (vh * 0.55).clamp(150.0, 380.0),
             child: _savedReplays.isEmpty
-                ? const Text(
+                ? Text(
                     'Nenhuma operação gravada ainda. Conclua qualquer batalha em Terra 3021 para registrar o replay determinístico.',
-                    style: TextStyle(color: AppConfig.textMuted),
+                    style: AppConfig.uiStyle(color: AppConfig.textMuted),
                   )
                 : ListView.separated(
                     shrinkWrap: true,
@@ -731,13 +792,15 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                         contentPadding: EdgeInsets.zero,
                         title: Text(
                           r.title,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
+                          style: AppConfig.uiStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         subtitle: Text(
                           'Ticks: ${r.finalTick} • Comandos: ${r.commands.length} • Hash #${r.finalStateHash}',
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontFamily: 'monospace',
+                          style: AppConfig.monoStyle(
+                            fontSize: 11.2,
                             color: AppConfig.textMuted,
                           ),
                         ),
@@ -803,8 +866,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                       const SizedBox(height: 10),
                       Text(
                         feedback!,
-                        style: const TextStyle(
-                          fontSize: 12,
+                        style: AppConfig.uiStyle(
+                          fontSize: 12.8,
                           color: AppConfig.amberCore,
                         ),
                       ),
@@ -857,30 +920,26 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     );
   }
 
-  Widget _buildTopCommandBar({required bool compact}) {
+  Widget _buildTopCommandBar({
+    required bool compact,
+    required bool ultraCompact,
+  }) {
     final primary = AppConfig.factionPrimaryColor(_selectedFaction);
     final activeSpec = widget.catalog.factionById(_selectedFaction);
     final activeHero = widget.catalog.byId(activeSpec.heroSpecId);
     final rivalSpec = widget.catalog.factionById(_selectedEnemyFaction);
     final rivalHero = widget.catalog.byId(rivalSpec.heroSpecId);
     final biome = SovereignBiomeTheme.of(_selectedFaction);
-    final crestSize = compact ? 38.0 : 50.0;
+    final crestSize = ultraCompact ? 30.0 : (compact ? 38.0 : 48.0);
 
-    return Container(
+    return ChamferedHoloContainer(
+      faction: _selectedFaction,
+      chamfer: ultraCompact ? 8.0 : 11.0,
+      fillAlpha: 0.84,
+      elevatedGlow: false,
       padding: EdgeInsets.symmetric(
-        horizontal: compact ? 10 : 14,
-        vertical: compact ? 6 : 9,
-      ),
-      decoration: BoxDecoration(
-        color: AppConfig.bgVoid.withValues(alpha: 0.76),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: primary.withValues(alpha: 0.42)),
-        boxShadow: [
-          BoxShadow(
-            color: primary.withValues(alpha: 0.14),
-            blurRadius: 18,
-          ),
-        ],
+        horizontal: ultraCompact ? 8 : (compact ? 11 : 16),
+        vertical: ultraCompact ? 4 : (compact ? 6 : 8),
       ),
       child: Row(
         children: [
@@ -888,13 +947,15 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             width: crestSize,
             height: crestSize,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(compact ? 10 : 13),
-              border:
-                  Border.all(color: primary.withValues(alpha: 0.72), width: 1.4),
+              borderRadius: BorderRadius.circular(ultraCompact ? 7 : 11),
+              border: Border.all(
+                color: primary.withValues(alpha: 0.72),
+                width: 1.3,
+              ),
               boxShadow: [
                 BoxShadow(
-                  color: primary.withValues(alpha: 0.35),
-                  blurRadius: 12,
+                  color: primary.withValues(alpha: 0.30),
+                  blurRadius: 10,
                 ),
               ],
             ),
@@ -904,53 +965,59 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
               fit: BoxFit.cover,
             ),
           ),
-          SizedBox(width: compact ? 8 : 12),
+          SizedBox(width: ultraCompact ? 7 : 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  'TERRAVEIN: SOVEREIGNS OF 3021',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: compact ? 13.5 : 18.0,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.3,
-                    color: AppConfig.textPrimary,
-                  ),
+                TerraVeinTitleWordmark(
+                  faction: _selectedFaction,
+                  fontSize: ultraCompact ? 12.2 : (compact ? 14.5 : 18.5),
+                  letterSpacing: ultraCompact ? 1.2 : (compact ? 1.6 : 2.1),
+                  showOrnament: !ultraCompact,
                 ),
-                Text(
-                  'AO VIVO • ${biome.atmosphereTitle.toUpperCase()} // ${activeHero.name.toUpperCase()} VS ${rivalHero.name.toUpperCase()}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: compact ? 9.5 : 10.8,
-                    fontFamily: 'monospace',
-                    fontWeight: FontWeight.w700,
-                    color: primary,
-                  ),
+                Row(
+                  children: [
+                    TerraVeinIcon(
+                      kind: TerraVeinIconKind.liveBroadcast,
+                      size: ultraCompact ? 10.0 : 12.0,
+                      color: AppConfig.emeraldOk,
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        'AO VIVO • ${biome.atmosphereTitle.toUpperCase()} // ${activeHero.name.toUpperCase()} VS ${rivalHero.name.toUpperCase()}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppConfig.monoStyle(
+                          fontSize: ultraCompact ? 8.8 : (compact ? 9.6 : 10.6),
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.55,
+                          color: primary,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-          if (!compact) ...[
-            const SizedBox(width: 8),
+          if (!ultraCompact) ...[
+            const SizedBox(width: 6),
             IconButton(
               key: const Key('toggle_showcase_camera_button'),
               tooltip: 'Alternar Câmera do Gameplay Ao Vivo',
               visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              padding: const EdgeInsets.all(5),
               onPressed: () {
                 _showcaseController.toggleCameraMode();
                 setState(() {});
               },
-              icon: Icon(
-                _showcaseController.cameraMode ==
-                        ShowcaseCameraMode.heroVanguard
-                    ? Icons.center_focus_strong_rounded
-                    : Icons.panorama_wide_angle_select_rounded,
-                size: 18,
+              icon: TerraVeinIcon(
+                kind: TerraVeinIconKind.cameraFocus,
+                size: 16,
                 color: primary,
               ),
             ),
@@ -958,15 +1025,17 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
               key: const Key('reset_showcase_battle_button'),
               tooltip: 'Reiniciar Clímax de Batalha ao Vivo',
               visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              padding: const EdgeInsets.all(5),
               onPressed: _showcaseController.resetActiveTheater,
-              icon: const Icon(
-                Icons.refresh_rounded,
-                size: 18,
+              icon: const TerraVeinIcon(
+                kind: TerraVeinIconKind.resetClimax,
+                size: 15,
                 color: AppConfig.textMuted,
               ),
             ),
           ],
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           DiscreteUpdateBadge(controller: widget.updateController),
         ],
       ),
@@ -975,6 +1044,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
 
   Widget _buildSovereignSelectorRail({
     required bool compact,
+    required bool ultraCompact,
     required bool sixColumnLandscape,
   }) {
     final factions = widget.catalog.playableFactions;
@@ -994,23 +1064,23 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
             padding: EdgeInsets.symmetric(
-              horizontal: compact ? 6 : 9,
-              vertical: compact ? 5 : 7,
+              horizontal: ultraCompact ? 5 : (compact ? 7 : 10),
+              vertical: ultraCompact ? 3.5 : (compact ? 5 : 7),
             ),
             decoration: BoxDecoration(
               gradient: sel
                   ? LinearGradient(
                       colors: [
-                        col.withValues(alpha: 0.32),
+                        col.withValues(alpha: 0.30),
                         AppConfig.bgCard.withValues(alpha: 0.92),
                       ],
                     )
                   : null,
-              color: sel ? null : AppConfig.bgVoid.withValues(alpha: 0.80),
+              color: sel ? null : AppConfig.bgVoid.withValues(alpha: 0.82),
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: sel ? col : Colors.white12,
-                width: sel ? 1.7 : 1.0,
+                width: sel ? 1.6 : 1.0,
               ),
               boxShadow: sel
                   ? [
@@ -1037,31 +1107,42 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                   ),
                   child: Text(
                     '${idx + 1}',
-                    style: TextStyle(
-                      fontSize: 9.2,
-                      fontFamily: 'monospace',
-                      fontWeight: FontWeight.w800,
+                    style: AppConfig.monoStyle(
+                      fontSize: ultraCompact ? 8.5 : 9.4,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.2,
                       color: col,
                     ),
                   ),
                 ),
-                const SizedBox(width: 4),
-                Icon(
-                  AppConfig.factionIcon(f.id),
-                  size: compact ? 13 : 15,
-                  color: col,
+                SizedBox(width: ultraCompact ? 4 : 6),
+                SovereignCrestWidget(
+                  faction: f.id,
+                  size: ultraCompact ? 15.0 : (compact ? 18.0 : 21.0),
+                  highlighted: sel,
                 ),
-                const SizedBox(width: 4),
+                SizedBox(width: ultraCompact ? 4 : 6),
                 Flexible(
                   child: Text(
                     h.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: compact ? 10.8 : 12.0,
-                      fontWeight: sel ? FontWeight.w900 : FontWeight.w600,
-                      color: AppConfig.textPrimary,
-                    ),
+                    style: sel
+                        ? AppConfig.displayStyle(
+                            fontSize:
+                                ultraCompact ? 10.0 : (compact ? 11.2 : 12.2),
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.65,
+                            height: 1.2,
+                          )
+                        : AppConfig.uiStyle(
+                            fontSize:
+                                ultraCompact ? 11.2 : (compact ? 12.4 : 13.5),
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.40,
+                            height: 1.2,
+                            color: const Color(0xFFD8E4F2),
+                          ),
                   ),
                 ),
               ],
@@ -1092,7 +1173,12 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     );
   }
 
-  Widget _buildSovereignCommandDossier({required bool compact}) {
+  Widget _buildSovereignCentralConsole({
+    required bool compact,
+    required bool ultraCompact,
+    required bool twoColumnBody,
+    double? maxConsoleHeight,
+  }) {
     final activeSpec = widget.catalog.factionById(_selectedFaction);
     final activeHero = widget.catalog.byId(activeSpec.heroSpecId);
     final activeMount = widget.catalog.byId(activeSpec.mountSpecId);
@@ -1102,190 +1188,456 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     final activeMachine = widget.catalog.byId(activeSpec.machineSpecId);
     final activeAircraft = widget.catalog.byId(activeSpec.aircraftSpecId);
     final activeUlt = widget.catalog.byId(activeSpec.ultimateWeaponSpecId);
+    final rivalSpec = widget.catalog.factionById(_selectedEnemyFaction);
+    final rivalHero = widget.catalog.byId(rivalSpec.heroSpecId);
     final previewSpec = _resolvePreviewSpec(activeSpec);
     final primary = AppConfig.factionPrimaryColor(_selectedFaction);
     final accent = AppConfig.factionAccentColor(_selectedFaction);
 
-    return Container(
-      padding: EdgeInsets.all(compact ? 9 : 13),
-      decoration: BoxDecoration(
-        color: AppConfig.bgPanel.withValues(alpha: 0.84),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: primary.withValues(alpha: 0.50), width: 1.3),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.45),
-            blurRadius: 22,
-            offset: const Offset(0, 8),
-          ),
-        ],
+    final attributes = <_TacticalAttributeSpec>[
+      _TacticalAttributeSpec(
+        icon: TerraVeinIconKind.uniquePower,
+        label: 'PODER ÚNICO',
+        value: activeHero.abilityName ?? 'Pulso Soberano',
+      ),
+      _TacticalAttributeSpec(
+        icon: TerraVeinIconKind.mount3d,
+        label: 'MONTARIA 3D',
+        value: activeMount.name,
+      ),
+      _TacticalAttributeSpec(
+        icon: TerraVeinIconKind.citadelReactor,
+        label: 'CONSTRUÇÕES 3D',
+        value: '${activeBase.name} • ${activeReactor.name}',
+      ),
+      _TacticalAttributeSpec(
+        icon: TerraVeinIconKind.bioTitanMonster,
+        label: 'BIOTITÃ / MONSTRO',
+        value: activeMonster.name,
+      ),
+      _TacticalAttributeSpec(
+        icon: TerraVeinIconKind.heavyTank,
+        label: 'BLINDADO PESADO',
+        value: activeMachine.name,
+      ),
+      _TacticalAttributeSpec(
+        icon: TerraVeinIconKind.airSupremacyUltimate,
+        label: 'SUPREMACIA AÉREA & SUPREMA',
+        value: '${activeAircraft.name} • ${activeUlt.name}',
+      ),
+    ];
+
+    final crestHeaderSize = ultraCompact ? 26.0 : (compact ? 34.0 : 48.0);
+    final modelTurntableSize = ultraCompact ? 52.0 : (compact ? 68.0 : 108.0);
+
+    final bodyContent = twoColumnBody
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: ultraCompact ? 196 : (compact ? 228 : 246),
+                child: _build3DStationColumn(
+                  previewSpec: previewSpec,
+                  turntableSize: modelTurntableSize,
+                  primary: primary,
+                  compact: compact,
+                  ultraCompact: ultraCompact,
+                ),
+              ),
+              SizedBox(width: ultraCompact ? 8 : (compact ? 11 : 16)),
+              Expanded(
+                child: _buildTacticalGrid2x3(
+                  attributes: attributes,
+                  primary: primary,
+                  accent: accent,
+                  compact: compact,
+                  ultraCompact: ultraCompact,
+                  twoColumns: true,
+                ),
+              ),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _build3DStationColumn(
+                previewSpec: previewSpec,
+                turntableSize: 92.0,
+                primary: primary,
+                compact: false,
+                ultraCompact: false,
+              ),
+              const SizedBox(height: 10),
+              _buildTacticalGrid2x3(
+                attributes: attributes,
+                primary: primary,
+                accent: accent,
+                compact: false,
+                ultraCompact: false,
+                twoColumns: false,
+              ),
+            ],
+          );
+
+    final console = ChamferedHoloContainer(
+      key: const Key('sovereign_central_console'),
+      faction: _selectedFaction,
+      chamfer: ultraCompact ? 10.0 : (compact ? 13.0 : 16.0),
+      fillAlpha: 0.89,
+      padding: EdgeInsets.symmetric(
+        horizontal: ultraCompact ? 10 : (compact ? 14 : 20),
+        vertical: ultraCompact ? 5 : (compact ? 8 : 16),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
+          // 1. Spacious Full Sovereign Header (Zero Truncation!)
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Model3DPreviewWidget(
-                    spec: previewSpec,
-                    size: compact ? 58 : 80,
-                    phaseListenable: _showcaseController.turntablePhase,
-                    heroMounted: _previewSlot == _ArsenalPreviewSlot.hero,
-                    heroHasUltimate: _previewSlot == _ArsenalPreviewSlot.hero,
-                    shieldRatio: previewSpec.maxShield > 0 ? 1.0 : 0.0,
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    _previewSlot.shortLabel.toUpperCase(),
-                    style: TextStyle(
-                      fontSize: 9.0,
-                      fontFamily: 'monospace',
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.8,
-                      color: primary,
-                    ),
-                  ),
-                ],
+              SovereignCrestWidget(
+                faction: _selectedFaction,
+                size: crestHeaderSize,
+                highlighted: true,
               ),
-              SizedBox(width: compact ? 8 : 12),
+              SizedBox(width: ultraCompact ? 8 : 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${activeHero.name} — ${activeSpec.classTitle}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: compact ? 12.0 : 13.8,
-                              fontWeight: FontWeight.w900,
-                              color: primary,
-                            ),
-                          ),
-                        ),
-                        TextButton.icon(
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            foregroundColor: AppConfig.amberCore,
-                          ),
-                          onPressed: () => _menuAudio.speakHeroBattleCry(
-                            activeSpec,
-                            heroName: activeHero.name,
-                            bypassCooldown: true,
-                          ),
-                          icon: const Icon(
-                            Icons.record_voice_over_rounded,
-                            size: 14,
-                          ),
-                          label: const Text(
-                            'Ouvir Voz (PT-BR)',
-                            style: TextStyle(
-                              fontSize: 10.8,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
                     Text(
-                      '⚡ Poder: ${activeHero.abilityName}  •  🐎 Montaria: ${activeMount.name}\n'
-                      '🏰 Base & Usina: ${activeBase.name} & ${activeReactor.name}\n'
-                      '🐉 Monstro: ${activeMonster.name}  •  🛡️ Tank: ${activeMachine.name}  •  ✈️ Nave: ${activeAircraft.name}\n'
-                      '🗡️ Suprema: ${activeUlt.name}  •  🎙️ "${activeSpec.battleCryPtBr}"',
-                      style: TextStyle(
-                        fontSize: compact ? 10.0 : 11.0,
-                        height: 1.28,
-                        color: AppConfig.textMuted,
+                      '${activeHero.name} — ${activeSpec.classTitle}',
+                      softWrap: true,
+                      style: AppConfig.displayStyle(
+                        fontSize:
+                            ultraCompact ? 11.4 : (compact ? 13.2 : 16.5),
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: ultraCompact ? 0.60 : 0.95,
+                        height: 1.22,
+                        color: AppConfig.textPrimary,
+                        shadows: [
+                          Shadow(
+                            color: primary.withValues(alpha: 0.45),
+                            blurRadius: 10,
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(height: ultraCompact ? 1.0 : 2.5),
+                    Text(
+                      '"${activeSpec.battleCryPtBr}"  •  Rival Ao Vivo: ${rivalHero.name}',
+                      softWrap: true,
+                      style: AppConfig.uiStyle(
+                        fontSize:
+                            ultraCompact ? 10.6 : (compact ? 11.8 : 13.6),
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.38,
+                        height: 1.22,
+                        color: Color.lerp(primary, AppConfig.amberCore, 0.32)!,
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
-          if (!compact) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 5,
-              runSpacing: 5,
-              children: [
-                for (final slot in _ArsenalPreviewSlot.values)
-                  InkWell(
-                    borderRadius: BorderRadius.circular(7),
-                    onTap: () => setState(() => _previewSlot = slot),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _previewSlot == slot
-                            ? primary.withValues(alpha: 0.24)
-                            : AppConfig.bgVoid.withValues(alpha: 0.65),
-                        borderRadius: BorderRadius.circular(7),
-                        border: Border.all(
-                          color:
-                              _previewSlot == slot ? primary : Colors.white12,
-                        ),
-                      ),
-                      child: Text(
-                        '3D ${slot.shortLabel}',
-                        style: TextStyle(
-                          fontSize: 10.2,
-                          fontWeight: _previewSlot == slot
-                              ? FontWeight.w800
-                              : FontWeight.w600,
-                          color: _previewSlot == slot
-                              ? AppConfig.textPrimary
-                              : AppConfig.textMuted,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-          SizedBox(height: compact ? 7 : 10),
-          SizedBox(
-            width: double.infinity,
-            height: compact ? 40 : 46,
-            child: FilledButton.icon(
-              key: const Key('launch_terra_3021_button'),
-              style: FilledButton.styleFrom(
-                backgroundColor: primary,
-                foregroundColor: const Color(0xFF03101C),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: accent.withValues(alpha: 0.75)),
-                ),
-                elevation: 6,
-                textStyle: TextStyle(
-                  fontSize: compact ? 12.0 : 13.8,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 0.7,
+              const SizedBox(width: 8),
+              ChamferedTacticalButton(
+                icon: TerraVeinIconKind.voicePtBr,
+                label: 'Ouvir Voz (PT-BR)',
+                accentColor: AppConfig.amberCore,
+                highlighted: true,
+                compact: true,
+                onPressed: () => _menuAudio.speakHeroBattleCry(
+                  activeSpec,
+                  heroName: activeHero.name,
+                  bypassCooldown: true,
                 ),
               ),
+            ],
+          ),
+
+          SizedBox(height: ultraCompact ? 4 : (compact ? 6 : 11)),
+          HoloGradientDivider(color: primary),
+          SizedBox(height: ultraCompact ? 4 : (compact ? 6 : 12)),
+
+          // 2. Dual Spacious Body (scroll-guarded inside console so footer CTA never clips off-screen)
+          if (maxConsoleHeight != null)
+            Flexible(
+              fit: FlexFit.loose,
+              child: SingleChildScrollView(
+                child: bodyContent,
+              ),
+            )
+          else
+            bodyContent,
+
+          SizedBox(height: ultraCompact ? 4 : (compact ? 6 : 13)),
+          HoloGradientDivider(color: primary),
+          SizedBox(height: ultraCompact ? 4 : (compact ? 6 : 11)),
+
+          // 3. Integrated Chamfered Command Footer (`Key('launch_terra_3021_button')`)
+          SizedBox(
+            width: double.infinity,
+            height: ultraCompact ? 32 : (compact ? 38 : 48),
+            child: _SovereignLaunchButton(
+              key: const Key('launch_terra_3021_button'),
+              heroName: activeHero.name,
+              primary: primary,
+              accent: accent,
+              compact: compact,
+              ultraCompact: ultraCompact,
               onPressed: () => _launchBattle(
                 BattleLaunchConfig(
                   playerFaction: _selectedFaction,
                   enemyFaction: _selectedEnemyFaction,
                 ),
               ),
-              icon: const Icon(Icons.rocket_launch_rounded, size: 18),
-              label: Text('JOGAR COM ${activeHero.name.toUpperCase()}'),
             ),
           ),
         ],
       ),
+    );
+
+    if (maxConsoleHeight != null) {
+      return ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 860,
+          maxHeight: maxConsoleHeight,
+        ),
+        child: console,
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 860),
+      child: console,
+    );
+  }
+
+  Widget _build3DStationColumn({
+    required GameObjectSpec previewSpec,
+    required double turntableSize,
+    required Color primary,
+    required bool compact,
+    required bool ultraCompact,
+  }) {
+    return Container(
+      padding: EdgeInsets.all(ultraCompact ? 6 : (compact ? 8 : 10)),
+      decoration: BoxDecoration(
+        color: AppConfig.bgVoid.withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: primary.withValues(alpha: 0.32)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Model3DPreviewWidget(
+                spec: previewSpec,
+                size: turntableSize,
+                phaseListenable: _showcaseController.turntablePhase,
+                heroMounted: _previewSlot == _ArsenalPreviewSlot.hero,
+                heroHasUltimate: _previewSlot == _ArsenalPreviewSlot.hero,
+                shieldRatio: previewSpec.maxShield > 0 ? 1.0 : 0.0,
+              ),
+              if (ultraCompact) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'ESTAÇÃO 3D',
+                        style: AppConfig.monoStyle(
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.9,
+                          color: primary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        previewSpec.name,
+                        softWrap: true,
+                        style: AppConfig.uiStyle(
+                          fontSize: 11.2,
+                          fontWeight: FontWeight.w700,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (!ultraCompact) ...[
+            const SizedBox(height: 4),
+            Text(
+              'PEDESTAL 3D • ${_previewSlot.shortLabel.toUpperCase()}',
+              textAlign: TextAlign.center,
+              style: AppConfig.monoStyle(
+                fontSize: compact ? 9.0 : 9.8,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.95,
+                color: primary,
+              ),
+            ),
+          ],
+          SizedBox(height: ultraCompact ? 5 : 7),
+          Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            alignment: WrapAlignment.center,
+            children: [
+              for (final slot in _ArsenalPreviewSlot.values)
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () => setState(() => _previewSlot = slot),
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: ultraCompact ? 5.5 : 7.0,
+                      vertical: ultraCompact ? 2.2 : 3.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _previewSlot == slot
+                          ? primary.withValues(alpha: 0.26)
+                          : AppConfig.bgPanel.withValues(alpha: 0.78),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: _previewSlot == slot ? primary : Colors.white12,
+                      ),
+                    ),
+                    child: Text(
+                      '3D ${slot.shortLabel}',
+                      style: AppConfig.uiStyle(
+                        fontSize: ultraCompact ? 9.8 : (compact ? 10.6 : 11.4),
+                        fontWeight: _previewSlot == slot
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        letterSpacing: 0.35,
+                        height: 1.15,
+                        color: _previewSlot == slot
+                            ? AppConfig.textPrimary
+                            : AppConfig.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTacticalGrid2x3({
+    required List<_TacticalAttributeSpec> attributes,
+    required Color primary,
+    required Color accent,
+    required bool compact,
+    required bool ultraCompact,
+    required bool twoColumns,
+  }) {
+    Widget buildCard(_TacticalAttributeSpec attr, int index) {
+      final iconTint = index.isEven ? primary : Color.lerp(primary, accent, 0.55)!;
+      return Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: ultraCompact ? 7 : (compact ? 9 : 11),
+          vertical: ultraCompact ? 4.5 : (compact ? 6.5 : 8.5),
+        ),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              AppConfig.bgCard.withValues(alpha: 0.78),
+              AppConfig.bgVoid.withValues(alpha: 0.72),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: primary.withValues(alpha: 0.28)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            TacticalIconBox(
+              kind: attr.icon,
+              color: iconTint,
+              boxSize: ultraCompact ? 22.0 : (compact ? 25.0 : 28.0),
+              iconSize: ultraCompact ? 12.5 : (compact ? 14.0 : 15.5),
+            ),
+            SizedBox(width: ultraCompact ? 6 : 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    attr.label,
+                    style: AppConfig.monoStyle(
+                      fontSize: ultraCompact ? 8.2 : (compact ? 8.8 : 9.5),
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.85,
+                      height: 1.15,
+                      color: iconTint,
+                    ),
+                  ),
+                  const SizedBox(height: 1.5),
+                  Text(
+                    attr.value,
+                    softWrap: true,
+                    style: AppConfig.uiStyle(
+                      fontSize: ultraCompact ? 11.0 : (compact ? 12.0 : 13.4),
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.35,
+                      height: 1.24,
+                      color: AppConfig.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (!twoColumns) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < attributes.length; i++) ...[
+            if (i > 0) const SizedBox(height: 6),
+            buildCard(attributes[i], i),
+          ],
+        ],
+      );
+    }
+
+    final gap = ultraCompact ? 5.0 : (compact ? 7.0 : 9.0);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var row = 0; row < 3; row++) ...[
+          if (row > 0) SizedBox(height: gap),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: buildCard(attributes[row * 2], row * 2)),
+                SizedBox(width: gap),
+                Expanded(
+                  child: buildCard(attributes[row * 2 + 1], row * 2 + 1),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -1293,77 +1645,83 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     required bool compact,
     bool singleRowScroll = false,
   }) {
-    final density = compact ? VisualDensity.compact : VisualDensity.standard;
     final primary = AppConfig.factionPrimaryColor(_selectedFaction);
+    final accent = AppConfig.factionAccentColor(_selectedFaction);
+    final primaryHighlight = Color.lerp(primary, accent, 0.38)!;
+
     final buttons = <Widget>[
-      FilledButton.tonalIcon(
-        style: FilledButton.styleFrom(visualDensity: density),
+      ChamferedTacticalButton(
+        icon: TerraVeinIconKind.chronicles3021,
+        label:
+            'Crônicas 3021 (${_completedActs.length}/${CampaignActs.all.length})',
+        accentColor: primaryHighlight,
+        highlighted: true,
+        compact: compact,
         onPressed: _openCampaignModal,
-        icon: const Icon(Icons.auto_stories_rounded, size: 16),
-        label: Text(
-          'Crônicas 3021 (${_completedActs.length}/${CampaignActs.all.length})',
-        ),
       ),
-      FilledButton.tonalIcon(
-        style: FilledButton.styleFrom(visualDensity: density),
+      ChamferedTacticalButton(
+        icon: TerraVeinIconKind.customSkirmish,
+        label: 'Duelo Customizado',
+        accentColor: primaryHighlight,
+        highlighted: true,
+        compact: compact,
         onPressed: _openSkirmishConfiguratorModal,
-        icon: const Icon(Icons.tune_rounded, size: 16),
-        label: const Text('Duelo Customizado'),
       ),
-      FilledButton.tonalIcon(
-        style: FilledButton.styleFrom(visualDensity: density),
+      ChamferedTacticalButton(
+        icon: TerraVeinIconKind.multiplayer1v1,
+        label: 'Multiplayer 1v1',
+        accentColor: primaryHighlight,
+        highlighted: true,
+        compact: compact,
         onPressed: _openMultiplayerLobbyModal,
-        icon: const Icon(Icons.wifi_tethering_rounded, size: 16),
-        label: const Text('Multiplayer 1v1'),
       ),
-      OutlinedButton.icon(
-        style: OutlinedButton.styleFrom(visualDensity: density),
+      ChamferedTacticalButton(
+        icon: TerraVeinIconKind.deterministicReplays,
+        label: 'Replays (${_savedReplays.length})',
+        accentColor: AppConfig.cyanTactical,
+        compact: compact,
         onPressed: _openReplaysModal,
-        icon: const Icon(Icons.movie_outlined, size: 16),
-        label: Text('Replays (${_savedReplays.length})'),
       ),
-      OutlinedButton.icon(
-        style: OutlinedButton.styleFrom(visualDensity: density),
+      ChamferedTacticalButton(
+        icon: TerraVeinIconKind.codexEntities,
+        label: 'Códice (${widget.catalog.objects.length} Entidades)',
+        accentColor: AppConfig.cyanTactical,
+        compact: compact,
         onPressed: () => showDialog<void>(
           context: context,
           builder: (_) => CodexDialog(catalog: widget.catalog),
         ),
-        icon: const Icon(Icons.hub_rounded, size: 16),
-        label: Text(
-          'Códice (${widget.catalog.objects.length} Entidades)',
-        ),
       ),
-      OutlinedButton.icon(
-        style: OutlinedButton.styleFrom(visualDensity: density),
+      ChamferedTacticalButton(
+        icon: TerraVeinIconKind.connectSovereign,
+        label: _profile == null
+            ? 'Conectar Soberano'
+            : '${_profile!.callsign} (${_profile!.eloRating} ELO) • Sair',
+        accentColor:
+            _profile == null ? AppConfig.cyanTactical : AppConfig.emeraldOk,
+        compact: compact,
         onPressed: _profile == null
             ? _openAuthModal
             : () async {
                 await widget.commanderService.signOut();
                 await _refreshAllState();
               },
-        icon: Icon(
-          _profile == null
-              ? Icons.person_outline_rounded
-              : Icons.logout_rounded,
-          size: 16,
-        ),
-        label: Text(
-          _profile == null
-              ? 'Conectar Soberano'
-              : '${_profile!.callsign} (${_profile!.eloRating} ELO) • Sair',
-        ),
       ),
-      OutlinedButton.icon(
-        style: OutlinedButton.styleFrom(visualDensity: density),
+      ChamferedTacticalButton(
+        icon: TerraVeinIconKind.mobileDownload,
+        label: 'Baixar App Mobile',
+        accentColor: AppConfig.emeraldOk,
+        compact: compact,
         onPressed: () => launchUrl(
           Uri.parse(AppConfig.githubReleasesUrl),
           mode: LaunchMode.externalApplication,
         ),
-        icon: const Icon(Icons.install_mobile_rounded, size: 16),
-        label: const Text('Baixar App Mobile'),
       ),
-      OutlinedButton.icon(
-        style: OutlinedButton.styleFrom(visualDensity: density),
+      ChamferedTacticalButton(
+        icon: TerraVeinIconKind.replayIntro,
+        label: 'Rever Intro',
+        accentColor: AppConfig.amberCore,
+        compact: compact,
         onPressed: () {
           Navigator.of(context).pushReplacement(
             MaterialPageRoute<void>(
@@ -1375,20 +1733,17 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             ),
           );
         },
-        icon: const Icon(Icons.theaters_rounded, size: 16),
-        label: const Text('Rever Intro'),
       ),
     ];
 
-    return Container(
+    return ChamferedHoloContainer(
+      faction: _selectedFaction,
+      chamfer: compact ? 8.0 : 11.0,
+      fillAlpha: 0.84,
+      elevatedGlow: false,
       padding: EdgeInsets.symmetric(
-        horizontal: compact ? 10 : 14,
-        vertical: compact ? 6 : 9,
-      ),
-      decoration: BoxDecoration(
-        color: AppConfig.bgVoid.withValues(alpha: 0.80),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: primary.withValues(alpha: 0.34)),
+        horizontal: compact ? 9 : 14,
+        vertical: compact ? 4.5 : 8,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1407,25 +1762,36 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             )
           else
             Wrap(
-              spacing: 6,
+              spacing: 7,
               runSpacing: 6,
               alignment: WrapAlignment.center,
               children: buttons,
             ),
-          if (_leaderboard.isNotEmpty) ...[
+          if (_leaderboard.isNotEmpty && !compact) ...[
             const SizedBox(height: 6),
             Wrap(
-              spacing: 10,
+              spacing: 12,
               runSpacing: 4,
               alignment: WrapAlignment.center,
               children: [
                 for (var i = 0; i < _leaderboard.length && i < 4; i++)
-                  Text(
-                    '🏆 #${i + 1} ${_leaderboard[i].callsign} (${_leaderboard[i].eloRating} ELO)',
-                    style: const TextStyle(
-                      fontSize: 11.2,
-                      color: AppConfig.textMuted,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const TerraVeinIcon(
+                        kind: TerraVeinIconKind.eloTrophy,
+                        size: 13,
+                        color: AppConfig.amberCore,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '#${i + 1} ${_leaderboard[i].callsign} (${_leaderboard[i].eloRating} ELO)',
+                        style: AppConfig.monoStyle(
+                          fontSize: 10.8,
+                          color: AppConfig.textMuted,
+                        ),
+                      ),
+                    ],
                   ),
               ],
             ),
@@ -1435,88 +1801,14 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     );
   }
 
-  Widget _buildLiveTheaterHudOverlay() {
-    final activeSpec = widget.catalog.factionById(_selectedFaction);
-    final rivalSpec = widget.catalog.factionById(_selectedEnemyFaction);
-    final rivalHero = widget.catalog.byId(rivalSpec.heroSpecId);
-    final primary = AppConfig.factionPrimaryColor(_selectedFaction);
-    final rivalCol = AppConfig.factionPrimaryColor(_selectedEnemyFaction);
-    final biome = SovereignBiomeTheme.of(_selectedFaction);
-
-    return Align(
-      alignment: Alignment.bottomRight,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 360),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(
-          color: AppConfig.bgVoid.withValues(alpha: 0.72),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: primary.withValues(alpha: 0.38)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppConfig.emeraldOk,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    'GAMEPLAY AO VIVO • ${biome.atmosphereTitle}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontFamily: 'monospace',
-                      fontWeight: FontWeight.w800,
-                      color: primary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 3),
-            Text(
-              '💎 3+ Cristais Ativos • 🗡️ Suprema Forjada • ⚔️ Oponente: ${rivalHero.name}',
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                fontSize: 10.8,
-                color: Color.lerp(AppConfig.textMuted, rivalCol, 0.25),
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              activeSpec.purposeSummary,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                fontSize: 10.4,
-                color: AppConfig.textMuted,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.sizeOf(context);
-    final isLandscape = screenSize.width > screenSize.height;
-    final isWideCommandDeck =
-        isLandscape && screenSize.width >= 900 && screenSize.height >= 470;
-    final isCompactLandscape = isLandscape && !isWideCommandDeck;
+    final vw = screenSize.width;
+    final vh = screenSize.height;
+    final isPortrait = vh > vw;
+    final ultraCompact = !isPortrait && vh < 450;
+    final compact = !isPortrait && vh < 650;
 
     return Scaffold(
       backgroundColor: AppConfig.bgVoid,
@@ -1529,118 +1821,182 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             Positioned.fill(
               child: SovereignLiveBackdrop(
                 controller: _showcaseController,
-                asymmetricCommandDeck: isWideCommandDeck,
               ),
             ),
             SafeArea(
               child: RepaintBoundary(
-                child: Stack(
-                  children: [
-                    if (isWideCommandDeck)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildTopCommandBar(compact: screenSize.height < 580),
-                            const SizedBox(height: 6),
-                            _buildSovereignSelectorRail(
-                              compact: screenSize.height < 600,
-                              sixColumnLandscape: true,
-                            ),
-                            const SizedBox(height: 8),
-                            Expanded(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  SizedBox(
-                                    width: (screenSize.width * 0.45)
-                                        .clamp(410.0, 520.0),
-                                    child: Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: SingleChildScrollView(
-                                        child: _buildSovereignCommandDossier(
-                                          compact: screenSize.height < 600,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: _buildLiveTheaterHudOverlay(),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            _buildModeDockPanel(
-                              compact: screenSize.height < 600,
-                              singleRowScroll: screenSize.height < 620,
-                            ),
-                          ],
-                        ),
-                      )
-                    else if (isCompactLandscape)
-                      SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildTopCommandBar(compact: true),
-                            const SizedBox(height: 6),
-                            _buildSovereignSelectorRail(
-                              compact: true,
-                              sixColumnLandscape: screenSize.width >= 720,
-                            ),
-                            const SizedBox(height: 6),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  flex: 6,
-                                  child: _buildSovereignCommandDossier(
-                                    compact: true,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  flex: 5,
-                                  child: _buildModeDockPanel(compact: true),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      )
-                    else
-                      SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 18),
+                child: isPortrait
+                    ? SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
                         child: Center(
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 680),
+                            constraints: const BoxConstraints(maxWidth: 860),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                _buildTopCommandBar(compact: true),
+                                _buildTopCommandBar(
+                                  compact: true,
+                                  ultraCompact: false,
+                                ),
                                 const SizedBox(height: 8),
                                 _buildSovereignSelectorRail(
                                   compact: true,
+                                  ultraCompact: false,
                                   sixColumnLandscape: false,
                                 ),
-                                const SizedBox(height: 8),
-                                _buildSovereignCommandDossier(compact: false),
+                                const SizedBox(height: 10),
+                                Align(
+                                  alignment: Alignment.center,
+                                  child: ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 860),
+                                    child: _buildSovereignCentralConsole(
+                                      compact: false,
+                                      ultraCompact: false,
+                                      twoColumnBody: vw >= 640,
+                                    ),
+                                  ),
+                                ),
                                 const SizedBox(height: 10),
                                 _buildModeDockPanel(compact: true),
                               ],
                             ),
                           ),
                         ),
+                      )
+                    : Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          ultraCompact ? 10 : 16,
+                          ultraCompact ? 4 : (compact ? 6 : 10),
+                          ultraCompact ? 10 : 16,
+                          ultraCompact ? 4 : (compact ? 6 : 10),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildTopCommandBar(
+                              compact: compact,
+                              ultraCompact: ultraCompact,
+                            ),
+                            SizedBox(
+                              height: ultraCompact ? 4 : (compact ? 5 : 8),
+                            ),
+                            _buildSovereignSelectorRail(
+                              compact: compact,
+                              ultraCompact: ultraCompact,
+                              sixColumnLandscape: vw >= 680,
+                            ),
+                            SizedBox(
+                              height: ultraCompact ? 4 : (compact ? 6 : 10),
+                            ),
+                            Expanded(
+                              child: LayoutBuilder(
+                                builder: (context, middleConstraints) {
+                                  return Center(
+                                    child: _buildSovereignCentralConsole(
+                                      compact: compact,
+                                      ultraCompact: ultraCompact,
+                                      twoColumnBody: vw >= 640,
+                                      maxConsoleHeight:
+                                          middleConstraints.maxHeight,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                            SizedBox(
+                              height: ultraCompact ? 4 : (compact ? 6 : 10),
+                            ),
+                            _buildModeDockPanel(
+                              compact: compact,
+                              singleRowScroll: vh < 680 || vw < 1220,
+                            ),
+                          ],
+                        ),
                       ),
-                  ],
-                ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SovereignLaunchButton extends StatelessWidget {
+  final String heroName;
+  final Color primary;
+  final Color accent;
+  final bool compact;
+  final bool ultraCompact;
+  final VoidCallback onPressed;
+
+  const _SovereignLaunchButton({
+    super.key,
+    required this.heroName,
+    required this.primary,
+    required this.accent,
+    required this.compact,
+    required this.ultraCompact,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cut = ultraCompact ? 8.0 : 11.0;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(cut),
+        onTap: onPressed,
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: <Color>[
+                primary,
+                Color.lerp(primary, accent, 0.42)!,
+                primary,
+              ],
+              stops: const <double>[0.0, 0.52, 1.0],
+            ),
+            borderRadius: BorderRadius.circular(cut),
+            border: Border.all(
+              color: Color.lerp(accent, Colors.white, 0.45)!,
+              width: 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: primary.withValues(alpha: 0.42),
+                blurRadius: 16,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TerraVeinIcon(
+                kind: TerraVeinIconKind.launchEngage,
+                size: ultraCompact ? 15.0 : (compact ? 17.0 : 19.0),
+                color: const Color(0xFF03101C),
+              ),
+              const SizedBox(width: 9),
+              Flexible(
+                child: Text(
+                  'JOGAR COM ${heroName.toUpperCase()}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppConfig.displayStyle(
+                    fontSize: ultraCompact ? 11.5 : (compact ? 13.2 : 14.8),
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: ultraCompact ? 1.1 : 1.7,
+                    height: 1.15,
+                    color: const Color(0xFF03101C),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

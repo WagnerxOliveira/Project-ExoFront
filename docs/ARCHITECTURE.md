@@ -1,6 +1,6 @@
-# Arquitetura de Software e Modelagem 3D — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.2.0+12`)
+# Arquitetura de Software e Modelagem 3D — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.3.0+13`)
 
-> Explicação clara e completa de como o código de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.2.0+12`)** está estruturado para unir simulação RTS determinística bit a bit (`Fix32`) e modelagem isométrica volumétrica 3D Zero-GC (`render3d`) a `60–144 FPS` no celular e no navegador.
+> Explicação clara e completa de como o código de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.3.0+13`)** está estruturado para unir simulação RTS determinística bit a bit (`Fix32`) e modelagem isométrica volumétrica 3D Zero-GC (`render3d`) a `60–144 FPS` no celular e no navegador.
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [Guia de Instalação e Stack](./SETUP_AND_STACK.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [Catálogo 3D (83 Entidades)](./GAME_OBJECTS_CATALOG.md)
 
@@ -77,7 +77,7 @@ flowchart TD
 | [`assets/data/game_objects.json`](../assets/data/game_objects.json) | Fonte única de verdade (`v4.2.0`, checksum `212ebb38`) das **83 entidades 3D** e das 6 classes de Soberanos. |
 | [`lib/src/game/render3d/`](../lib/src/game/render3d) | Motor procedural isométrico volumétrico 3D (`iso_volumetric_primitives.dart`, `structures_3d_models.dart`, `units_3d_models.dart`, `vfx_3d_models.dart`). |
 | [`lib/src/game/exofront_flame_game.dart`](../lib/src/game/exofront_flame_game.dart) | Renderizador Flame `60–144 FPS` com ordenação `Y`, *TerraVeins* elétricas, Névoa de Guerra e alertas de raio (`⚡`). |
-| [`lib/src/ui/`](../lib/src/ui) | Intro Cinemática 3D, Command Deck Assimétrico das 6 Classes com Gameplay ao Vivo `O(1)` ([`widgets/sovereign_live_backdrop.dart`](../lib/src/ui/widgets/sovereign_live_backdrop.dart)), HUD de Batalha, Retrato 3D Rotativo ([`widgets/model_3d_preview_widget.dart`](../lib/src/ui/widgets/model_3d_preview_widget.dart)), Minimapa Tático e Códice 3D. |
+| [`lib/src/ui/`](../lib/src/ui) | Intro Cinemática 3D, Console Soberano Centralizado `O(1)` com Gameplay Panorâmico ao Vivo ([`widgets/sovereign_live_backdrop.dart`](../lib/src/ui/widgets/sovereign_live_backdrop.dart)), Wordmark Metálico-Prismática ([`widgets/terravein_title_wordmark.dart`](../lib/src/ui/widgets/terravein_title_wordmark.dart)), Brasões/Ícones Vetoriais `O(1)` ([`widgets/terravein_icons.dart`](../lib/src/ui/widgets/terravein_icons.dart)), HUD de Batalha, Retrato 3D Rotativo ([`widgets/model_3d_preview_widget.dart`](../lib/src/ui/widgets/model_3d_preview_widget.dart)), Minimapa Tático e Códice 3D. |
 | [`lib/src/services/`](../lib/src/services) | Orientação Paisagem (`screen_orientation_service.dart`), áudio/vozes `pt-BR` (`tactical_audio_service.dart`), Lockstep (`lockstep_room_service.dart`) e OTA `SHA-256` (`update_service.dart`). |
 | [`supabase/`](../supabase) | Migrações SQL Zero-Trust e Edge Functions [`submit-match-result`](../supabase/functions/submit-match-result/index.ts) e [`matchmaking-lobby`](../supabase/functions/matchmaking-lobby/index.ts). |
 | [`tool/`](../tool) | Utilitários de validação e sincronização (`print_catalog_checksum.dart`, `sync_catalog_docs.dart`, `verify_markdown_links.dart`). |
