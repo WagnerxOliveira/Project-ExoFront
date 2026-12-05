@@ -1,8 +1,8 @@
-# Segurança Cibernética, Red Team e Blindagem Extrema do Supabase
+# Segurança Cibernética, Red Team e Blindagem Extrema do Supabase (`v4.0.0+6`)
 
 > Documento técnico detalhando todas as camadas de proteção **Zero-Trust** aplicadas ao banco PostgreSQL 17 no **Supabase**, às **Edge Functions autoritativas** (`submit-match-result` e `matchmaking-lobby`), às salas privadas **Realtime Lockstep** e ao **auto-atualizador mobile OTA**.
 
-**Navegação rápida:** [Voltar ao README](../README.md) • [Migração Inicial](../supabase/migrations/20261129130000_exofront_initial_schema.sql) • [Migração v1.0.0](../supabase/migrations/20261129152500_exofront_v1_campaign_catalog_and_lobby.sql) • [Regras de Negócio](./BUSINESS_RULES.md)
+**Navegação rápida:** [Voltar ao README](../README.md) • [Migração Inicial](../supabase/migrations/20261129130000_exofront_initial_schema.sql) • [Migração v4.0.0 3D](../supabase/migrations/20261205173000_terravein_3021_v4_3d_catalog.sql) • [Regras de Negócio](./BUSINESS_RULES.md)
 
 ---
 
@@ -20,12 +20,12 @@ Todo aplicativo cliente (APK no Android, IPA no iOS ou WebAssembly no navegador)
 | :--- | :---: | :--- | :--- | :--- |
 | `public.profiles` | Sim (`FORCE`) | `SELECT` | `SELECT` + `UPDATE (callsign, preferred_faction, updated_at)` | Bloqueio por coluna impede alteração direta de `elo_rating`, `matches_played` ou `matches_won`. Políticas `UPDATE` validam `USING` e `WITH CHECK` com `(SELECT auth.uid()) = id`. |
 | `public.app_releases` | Sim (`FORCE`) | `SELECT` | `SELECT` | Somente leitura. *Constraints* `CHECK` exigem URLs oficiais `https://github.com/WagnerxOliveira/Project-ExoFront/releases/download/%` e hashes `SHA-256` de 64 hexadecimais. |
-| `public.game_catalog_versions` | Sim (`FORCE`) | `SELECT` (ativos) | `SELECT` (ativos) | Somente leitura. Registra o checksum canônico (`ade2609a` na `v2.0.0`, mantendo retrocompatibilidade controlada durante transição de clientes) contra adulteração de atributos JSON. |
-| `public.matches` | Sim (`FORCE`) | Bloqueado | `SELECT` (participantes ou concluídas) | Zero escrita direta pelo cliente. Criação de salas e encerramento ocorrem apenas nas Edge Functions com validação de modos (`campaign`, `skirmish_ai`, `ranked_1v1`, `custom_lobby`) e mapas oficiais. |
-| `public.match_players` | Sim (`FORCE`) | Bloqueado | `SELECT` (participantes) | Zero escrita direta. Autoriza participantes legítimos em salas privadas Realtime. |
+| `public.game_catalog_versions` | Sim (`FORCE`) | `SELECT` (ativos) | `SELECT` (ativos) | Somente leitura. Registra o checksum canônico (`9768c01e` na `v4.0.0` com 83 entidades, mantendo retrocompatibilidade controlada durante transição) contra adulteração de atributos JSON. |
+| `public.matches` | Sim (`FORCE`) | Bloqueado | `SELECT` (participantes ou concluídas) | Zero escrita direta pelo cliente. Criação de salas e encerramento ocorrem apenas nas Edge Functions com validação estrita de modos e mapas oficiais (`terra_3021_nexus`). |
+| `public.match_players` | Sim (`FORCE`) | Bloqueado | `SELECT` (participantes) | Zero escrita direta. Autoriza participantes legítimos das 6 facções soberanas em salas privadas Realtime. |
 | `public.security_audit_logs` | Sim (`FORCE`) | Bloqueado (`false`) | Bloqueado (`false`) | 100% inacessível a clientes. Registra auditoria anti-cheat, rate limiting e chaves únicas `idempotency_key`. |
 | `public.leaderboard_view` | `security_invoker = true` | `SELECT` | `SELECT` | Criada com `WITH (security_invoker = true)` para respeitar integralmente o RLS das tabelas base. |
-| `realtime.messages` | Sim | Bloqueado | `SELECT` / `INSERT` apenas em `match:<uuid>` | Exige `private: true` e confirma participação real via `private.is_current_user_in_match(uuid)`. |
+| `realtime.messages` | Sim | Bloqueado | `SELECT` / `INSERT` apenas em `match:<uuid>` | Exige `private: true` e confirma participação real via `private.is_current_user_in_match(uuid)` (`SET search_path = ''`). |
 
 ---
 
@@ -34,14 +34,14 @@ Todo aplicativo cliente (APK no Android, IPA no iOS ou WebAssembly no navegador)
 ### 3.1. [`submit-match-result/index.ts`](../supabase/functions/submit-match-result/index.ts)
 Executa 5 barreiras antes de registrar resultado e atualizar ELO:
 1. Validação real do token JWT via `auth.getUser()` (sem confiar em `user_metadata`);
-2. Sanidade matemática (`final_tick >= 100`, limites físicos de tropas/abates e validação estrita de `mode` e `map_id`);
+2. Sanidade matemática (`final_tick >= 100`, limites físicos de tropas/abates e validação estrita de `mode`, `faction` e `map_id`);
 3. Rate limiting mínimo de `15 segundos` entre partidas por usuário (`429`);
 4. Verificação do `catalog_checksum` ativo em `public.game_catalog_versions` (`403`);
 5. Chave criptográfica única `idempotency_key` contra ataques de *replay* (`409`).
 
 ### 3.2. [`matchmaking-lobby/index.ts`](../supabase/functions/matchmaking-lobby/index.ts)
 Provisiona e conecta salas PvP 1v1 sem expor permissões de escrita nas tabelas:
-1. Valida sessão JWT, facção e `catalog_checksum` idêntico entre os dois oponentes;
+1. Valida sessão JWT, facção soberana e `catalog_checksum` idêntico entre os dois oponentes;
 2. Aplica rate limiting de `5 segundos` por comandante contra spam de salas;
 3. Gera `rng_seed` criptográfico no servidor (`crypto.getRandomValues`) e registra os slots `0` e `1` em `public.match_players`, habilitando imediatamente o canal privado `match:<uuid>`.
 
@@ -50,4 +50,4 @@ Provisiona e conecta salas PvP 1v1 sem expor permissões de escrita nas tabelas:
 ## 4. Segurança OTA Mobile e Status do Auditor
 
 - [`apk_installer_io.dart`](../lib/src/services/apk_installer_io.dart) restringe downloads exclusivamente aos domínios oficiais do GitHub e recalcula o `SHA-256` completo antes de acionar o instalador do Android.
-- **Status do Auditor Oficial Supabase (`get_advisors` — Segurança):** Auditado após todas as migrações da `v1.0.0` com **`0` vulnerabilidades e `0` alertas (`lints: []`)**.
+- **Status do Auditor Oficial Supabase (`get_issues` — Segurança):** Auditado após a migração `v4.0.0` (`20261205173000_terravein_3021_v4_3d_catalog.sql`) com **`0` vulnerabilidades e `0` alertas (`issues: []`)**.

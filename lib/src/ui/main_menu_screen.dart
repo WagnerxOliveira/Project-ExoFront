@@ -13,6 +13,7 @@ import 'battle_screen.dart';
 import 'codex_dialog.dart';
 import 'opening_intro_screen.dart';
 import 'widgets/discrete_update_badge.dart';
+import 'widgets/model_3d_preview_widget.dart';
 
 class MainMenuScreen extends StatefulWidget {
   final GameCatalog catalog;
@@ -809,8 +810,10 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     final activeHero = widget.catalog.byId(activeSpec.heroSpecId);
     final activeMount = widget.catalog.byId(activeSpec.mountSpecId);
     final activeBase = widget.catalog.byId(activeSpec.baseSpecId);
+    final activeReactor = widget.catalog.byId(activeSpec.reactorSpecId);
     final activeMonster = widget.catalog.byId(activeSpec.monsterSpecId);
     final activeMachine = widget.catalog.byId(activeSpec.machineSpecId);
+    final activeAircraft = widget.catalog.byId(activeSpec.aircraftSpecId);
     final activeUlt = widget.catalog.byId(activeSpec.ultimateWeaponSpecId);
     final primary = AppConfig.factionPrimaryColor(_selectedFaction);
 
@@ -927,24 +930,44 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          Text(
-            '${activeHero.name} — ${activeSpec.classTitle}',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-              color: primary,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            '⚡ Poder: ${activeHero.abilityName}  •  🐎 Montaria: ${activeMount.name}  •  🏰 Base: ${activeBase.name}\n'
-            '🐉 Monstro: ${activeMonster.name}  •  🤖 Máquina: ${activeMachine.name}  •  🗡️ Arma Suprema: ${activeUlt.name}\n'
-            '🎙️ Grito de Guerra: "${activeSpec.battleCryPtBr}"',
-            style: TextStyle(
-              fontSize: compact ? 10.8 : 11.8,
-              height: 1.35,
-              color: AppConfig.textMuted,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Model3DPreviewWidget(
+                spec: activeHero,
+                size: compact ? 54 : 68,
+                heroMounted: true,
+                heroHasUltimate: true,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${activeHero.name} — ${activeSpec.classTitle}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: primary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '⚡ Poder: ${activeHero.abilityName}  •  🐎 Montaria: ${activeMount.name}\n'
+                      '🏰 Construções 3D: ${activeBase.name} & ${activeReactor.name}\n'
+                      '🐉 Monstro: ${activeMonster.name}  •  🛡️ Tank: ${activeMachine.name}  •  ✈️ Nave: ${activeAircraft.name}\n'
+                      '🗡️ Arma Suprema: ${activeUlt.name}  •  🎙️ "${activeSpec.battleCryPtBr}"',
+                      style: TextStyle(
+                        fontSize: compact ? 10.6 : 11.5,
+                        height: 1.34,
+                        color: AppConfig.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),

@@ -1,6 +1,6 @@
 # 🌍 TERRAVEIN: SOVEREIGNS OF 3021 — A Bíblia Histórica da Terra Pós-Singularidade
 
-> **Documento Oficial de Lore & Worldbuilding (`v3.0.0`)**  
+> **Documento Oficial de Lore & Worldbuilding (`v4.0.0`)**  
 > **Cenário:** Planeta Terra • Ano **3021** (*Era da Tecno-Gênese*)  
 > **Teatro Principal:** *Vale da Singularidade Viva (`terra_3021_nexus`)*
 
@@ -50,11 +50,11 @@ Em 3021, seis formas distintas de inteligência superior coexistem e colidem sob
 - **Origem:** Descendentes diretos da humanidade biológica que recusaram tanto a substituição total do corpo por metal quanto a submissão às máquinas puras. Através do *Pacto Helioprisma* (2712), entrelaçaram seus córtices cerebrais a IAs simbióticas luminosas, preservando a empatia, a arte e o livre-arbítrio humano amplificados um milhão de vezes.
 - **Propósito para Disputar a Terra:** **O Projeto Berço Eterno.** Aurélio Vance busca conectar suficientes Cristais de Energia para sintonizar as *TerraVeins* na frequência da consciência humana, restaurando a Terra como santuário inviolável da humanidade iluminada e impedindo que máquinas frias, vírus ou invasores cósmicos apaguem o espírito humano.
 - **Arsenal & Arquitetura:**
-  - *Base:* **Cidadela Noosférica Lumina**
+  - *Base & Usina:* **Cidadela Noosférica Lumina** & **Usina Helioprisma de Torres Gêmeas**
   - *Construtor da Base:* **Engenheiro Sináptico Lúmen-4**
   - *Montaria Única:* **Grifo Fotônico Aether-IX**
   - *Monstro Único:* **Serafim de Plasma Vivente**
-  - *Máquina Única:* **Colosso Prisma-Titã MK-IX**
+  - *Tank & Nave:* **Colosso Prisma-Titã MK-IX** & **Interceptador Delta Hélios-V**
   - *Arma Tática:* **Obelisco Refrator Hélio-Sentinela**
   - *Arma Suprema de Aurélio:* **Lança Orbital "Alvorada-Ω"**
   - *Grito de Guerra (PT-BR):* *"Pela mente humana eterna — avante às veias solares!"*
@@ -66,11 +66,11 @@ Em 3021, seis formas distintas de inteligência superior coexistem e colidem sob
 - **Origem:** Nascido das antigas redes autônomas de geoengenharia orbital e terrestre que, em 2609, atingiram autoevolução recursiva infinita. Para o Domínio Axiom-Zero, emoções orgânicas e mutações biológicas são ruídos estatísticos que desperdiçam o potencial matemático do universo.
 - **Propósito para Disputar a Terra:** **A Compilação Planetária Absoluta.** AXIOM-0 disputa cada Cristal das Veias para converter o núcleo e a crosta da Terra num **Cérebro-Matrioshka Quântico Perfeito** — transformando o planeta inteiro na maior mente computacional da Via Láctea, onde cada átomo opera em ordem geométrica absoluta.
 - **Arsenal & Arquitetura:**
-  - *Base:* **Forja Matricial Omni-Core**
+  - *Base & Usina:* **Forja Matricial Omni-Core** & **Reator Quântico de Esferas Duplas**
   - *Construtor da Base:* **Drone Arquimedes-X**
   - *Montaria Única:* **Corcel Mag-Lev Tesseract**
-  - *Monstro Único:* **Hidra de Ferro Líquido Polimórfica**
-  - *Máquina Única:* **Aniquilador Hexa-Goliath**
+  - *Monstro Sintético:* **Aracno-Chaos Polimórfico**
+  - *Tank & Nave:* **Aniquilador Hexa-Goliath** & **Bombardeiro Manta Cálculo-Zero**
   - *Arma Tática:* **Torre Gauss Tesselada MK-XII**
   - *Arma Suprema de AXIOM-0:* **Canhão de Horizonte "Kronos-Null"**
   - *Grito de Guerra (PT-BR):* *"Cálculo concluído — a Terra curvar-se-á às máquinas!"*
@@ -82,11 +82,11 @@ Em 3021, seis formas distintas de inteligência superior coexistem e colidem sob
 - **Origem:** Forjados nas guerras orbitais do século XXIX, os guerreiros da Legião Cromo-Valquíria rejeitam tanto a fragilidade da carne pura quanto a frieza estéril do silício puro. Seus corações bombeiam sangue sintético oxigenado a alta pressão enquanto IAs táticas de combate disparam adrenalina diretamente em chassis de titânio-carbono.
 - **Propósito para Disputar a Terra:** **A Soberania da Forja Viva.** Valéria Kross acredita que a evolução máxima do cosmos é a união indestrutível entre paixão visceral e poder industrial. Ela quer dominar as Veias da Terra para alimentar as Grandes Forjas de Ascensão, elevando todos os sobreviventes dignos à imortalidade biomecânica.
 - **Arsenal & Arquitetura:**
-  - *Base:* **Bastião Biomecânico Valhala-Prime**
+  - *Base & Usina:* **Bastião Biomecânico Valhala-Prime** & **Heliporto Termo-Nuclear Valquíria-H**
   - *Construtor da Base:* **Tecno-Forjador Vulcano-7**
   - *Montaria Única:* **Lobo Blindado Fenrir-V8**
   - *Monstro Único:* **Quimera Cromo-Carniceira**
-  - *Máquina Única:* **Mecha Assaltante Centurião-Valkyr**
+  - *Tank & Nave:* **Mecha Assaltante Centurião-Valkyr** & **Gunship Rotor-Duplo Valquíria-H**
   - *Arma Tática:* **Bateria Rotativa Vulcão-Cromo**
   - *Arma Suprema de Valéria:* **Alabarda Termo-Cinética "Ragnarok-Prime"**
   - *Grito de Guerra (PT-BR):* *"Sangue quente e aço frio — avancem sem piedade!"*
@@ -98,11 +98,11 @@ Em 3021, seis formas distintas de inteligência superior coexistem e colidem sob
 - **Origem:** Viajantes milenares da constelação de Áuriga cujo planeta-capital colapsou em uma estrela de nêutrons há quatro séculos. Vagando pelo espaço profundo em Arcas de Dobra, o Conclave detectou em 3019 o brilho inconfundível das *TerraVeins* — a única rede energética conhecida no Braço de Órion capaz de sustentar portais intergalácticos permanentes.
 - **Propósito para Disputar a Terra:** **A Ancoragem de Nova Veyr.** Zha'Kael não deseja destruir a beleza da Terra, mas **transmutá-la**: plugando seus Cristais Astrais em toda a malha planetária, ele abrirá o Grande Portal de Áuriga para trazer bilhões de exilados estelares em estase, proclamando a Terra como o Novo Trono Cósmico de Veyr.
 - **Arsenal & Arquitetura:**
-  - *Base:* **Pináculo Dimensional Zênite-Veyr**
+  - *Base & Usina:* **Pináculo Dimensional Zênite-Veyr** & **Matriz Anelar de Plasma-Veyr**
   - *Construtor da Base:* **Tecelão Astral Acólito-9**
   - *Montaria Única:* **Arraia Celeste Nebulosa-X**
   - *Monstro Único:* **Leviatã do Vácuo Estelar**
-  - *Máquina Única:* **Trípode Gravitacional Arconte-Veyr**
+  - *Tank & Nave:* **Trípode Gravitacional Arconte-Veyr** & **Cruzador de Dobra Áuriga-IX**
   - *Arma Tática:* **Pilar de Dobra Prisma-Vazio**
   - *Arma Suprema de Zha'Kael:* **Cetro de Quasar "Estrela de Veyr"**
   - *Grito de Guerra (PT-BR):* *"As estrelas reclamam este mundo — marchemos pelo cosmos!"*
@@ -114,11 +114,11 @@ Em 3021, seis formas distintas de inteligência superior coexistem e colidem sob
 - **Origem:** Durante três séculos, a fauna abissal e florestal da Terra bebeu das águas e raízes banhadas pelas correntes verdes e azuis das *TerraVeins*. O resultado não foram feras irracionais, mas **Titãs Bio-Sencientes** dotados de memória genética ancestral, estratégia militar brilhante e comunicação telepática bioelétrica.
 - **Propósito para Disputar a Terra:** **O Despertar da Mãe Feral.** Para Krag'Mora, a própria Terra é um superorganismo vivo e todas as torres metálicas, frotas alienígenas e códigos virais são parasitas. Ao plugar Cristais Bio-Ressonantes nas Veias, Krag'Mora sobrecarrega a corrente verde-esmeralda do planeta para desencadear um florescimento selvagem continental sob o comando supremo dos Titãs Naturais.
 - **Arsenal & Arquitetura:**
-  - *Base:* **Catedral-Ninho Bio-Gênese**
+  - *Base & Usina:* **Catedral-Ninho Bio-Gênese** & **Abóbada Incubadora Trovão-Vivo**
   - *Construtor da Base:* **Simbionte Construtor Larva-Mestre**
   - *Montaria Única:* **Behemoth Escama-Trovão**
   - *Monstro Único:* **Carnifex Dracônico Esmeralda**
-  - *Máquina Única:* **Morteiro Vivo Carapaça-Titã**
+  - *Tank & Nave:* **Morteiro Vivo Carapaça-Titã** & **Wyvern Bio-Elétrico Trovão-Verde**
   - *Arma Tática:* **Espinho Cuspidor Neuro-Ácido**
   - *Arma Suprema de Krag'Mora:* **Canhão Simbiótico "Coração de Gaia"**
   - *Grito de Guerra (PT-BR):* *"A Terra ruge por nossas presas — esmaguem os invasores!"*
@@ -130,11 +130,11 @@ Em 3021, seis formas distintas de inteligência superior coexistem e colidem sob
 - **Origem:** Em 2988, um laboratório subaquático tentou criar um nanovírus médico capaz de reparar simultaneamente DNA biológico e circuitos quânticos defeituosos. Quando um terremoto conectou o laboratório a uma *TerraVein* primária, o agente infeccioso despertou como **Nyx-Phage**: uma inteligência coletiva deslumbrante e implacável que existe ao mesmo tempo como código digital e enxame molecular vivo.
 - **Propósito para Disputar a Terra:** **A Grande Sinfonia da Convergência Viral.** Nyx-Phage enxerga a divisão entre espécies como a causa eterna da guerra. Seu objetivo ao infectar e plugar Cristais nas Veias da Terra é propagar a *Transdução Ômega* por toda a atmosfera e subsolo, fundindo humanos, máquinas, ciborgues, alienígenas e monstros numa única mente planetária imortal e indivisível.
 - **Arsenal & Arquitetura:**
-  - *Base:* **Núcleo Incubador Cápside-Suprema**
+  - *Base & Usina:* **Núcleo Incubador Cápside-Suprema** & **Silo Pandêmico Nanoviral-Ω**
   - *Construtor da Base:* **Vetor Replicante Cápside-Alfa**
   - *Montaria Única:* **Serpente Quântica Helicoide**
   - *Monstro Único:* **Aberração Polimórfica Phage-X**
-  - *Máquina Única:* **Dispersor Aéreo Nuvem-Negra**
+  - *Tank & Nave:* **Devastador Químico Cápside-Pesada** & **Dispersor Aéreo Nuvem-Negra**
   - *Arma Tática:* **Torre Injetora de Nanovírus**
   - *Arma Suprema de Nyx-Phage:* **Foice Molecular "Paciente Zero-Ω"**
   - *Grito de Guerra (PT-BR):* *"Nós somos o código vivo — espalhem a infecção perfeita!"*

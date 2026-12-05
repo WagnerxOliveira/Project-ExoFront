@@ -1,0 +1,1433 @@
+import 'dart:math' as math;
+
+import 'package:exofront_core/exofront_core.dart';
+import 'package:flutter/material.dart';
+
+import 'iso_volumetric_primitives.dart';
+
+/// Procedural Isometric/Dimetric 3D Architectural Modeler for all Neutral Landmarks,
+/// TerraVein Crystal Sockets, Plugged Mana Crystals, Main Citadels, Power-Hangars,
+/// and Rotating Defense Turrets in TERRAVEIN: SOVEREIGNS OF 3021.
+class Structures3DModels {
+  static const double _iso45 = math.pi * 0.25;
+
+  /// Renders the central 3D segmented steel-and-photon tactical bridge across the
+  /// Crystal Lakes (inspired directly by the wooden/steel bridge in `REFERENCIAS/7AY3QUFDZVPHZKCJSAODGQ5PJQ.png`).
+  static void renderBridge3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double widthPx,
+    required double heightPx,
+    required double visualTime,
+  }) {
+    // Bridge pilings & dark water shadow underneath
+    final shadowRect = Rect.fromCenter(
+      center: Offset(cx + 4, cy + 7),
+      width: widthPx * 1.02,
+      height: heightPx * 1.05,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(shadowRect, const Radius.circular(12)),
+      Paint()..color = const Color(0x66020810),
+    );
+
+    // Extruded bridge abutment side walls
+    final deckRect = Rect.fromCenter(
+      center: Offset(cx, cy),
+      width: widthPx,
+      height: heightPx,
+    );
+    final sideWall = Rect.fromLTRB(
+      deckRect.left,
+      deckRect.bottom - 4,
+      deckRect.right,
+      deckRect.bottom + 6,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(sideWall, const Radius.circular(6)),
+      Paint()..color = const Color(0xFF1E293B),
+    );
+
+    // Main armored deck surface
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(deckRect, const Radius.circular(8)),
+      Paint()..color = const Color(0xFF334155),
+    );
+
+    // Segmented transverse 3D deck planks (Outlive bridge signature!)
+    const plankCount = 14;
+    for (var p = 1; p < plankCount; p++) {
+      final x = deckRect.left + (deckRect.width * p) / plankCount;
+      canvas.drawLine(
+        Offset(x, deckRect.top + 3),
+        Offset(x, deckRect.bottom - 3),
+        Paint()
+          ..color = const Color(0x880F172A)
+          ..strokeWidth = 1.6,
+      );
+      canvas.drawLine(
+        Offset(x + 1.4, deckRect.top + 3),
+        Offset(x + 1.4, deckRect.bottom - 3),
+        Paint()
+          ..color = const Color(0x3894A3B8)
+          ..strokeWidth = 1.0,
+      );
+    }
+
+    // Elevated top & bottom 3D guardrails + pulsing cyan photon guide strips
+    final pulse = 0.55 + 0.45 * math.sin(visualTime * 3.2);
+    for (final railY in <double>[deckRect.top + 2.5, deckRect.bottom - 2.5]) {
+      canvas.drawLine(
+        Offset(deckRect.left + 4, railY - 2.5),
+        Offset(deckRect.right - 4, railY - 2.5),
+        Paint()
+          ..color = const Color(0xFF64748B)
+          ..strokeWidth = 3.2
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawLine(
+        Offset(deckRect.left + 8, railY),
+        Offset(deckRect.right - 8, railY),
+        Paint()
+          ..color = const Color(0xFF00E5FF).withValues(alpha: 0.35 + 0.35 * pulse)
+          ..strokeWidth = 1.6,
+      );
+    }
+  }
+
+  /// Renders neutral 3D Earth 3021 environment landmarks & obstacles.
+  static void renderNeutralObject3D(
+    Canvas canvas, {
+    required String specId,
+    required double cx,
+    required double cy,
+    required double radius,
+    required double visualTime,
+  }) {
+    switch (specId) {
+      case 'res_terravein_node':
+        _renderCrystalSocket3D(canvas, cx, cy, radius, visualTime);
+
+      case 'obs_crystal_water':
+        // Sculpted 3D rocky shoreline basin + reflective hyper-crystalline water (`outlive-02.webp`)
+        final ripple = 1.0 + 0.035 * math.sin(visualTime * 2.2 + cx * 0.04);
+        final outerBasin = Rect.fromCenter(
+          center: Offset(cx, cy),
+          width: radius * 2.65,
+          height: radius * 2.10,
+        );
+        // Dark rocky cliff rim at top (submerged embankment illusion)
+        canvas.drawOval(
+          outerBasin.inflate(2.5),
+          Paint()..color = const Color(0xFF1E293B),
+        );
+        canvas.drawOval(
+          outerBasin.translate(0, 2.5),
+          Paint()..color = const Color(0xFF0369A1),
+        );
+        final waterRect = Rect.fromCenter(
+          center: Offset(cx, cy + 1.0),
+          width: radius * 2.42 * ripple,
+          height: radius * 1.90 * ripple,
+        );
+        final waterGrad = RadialGradient(
+          center: const Alignment(-0.25, -0.3),
+          radius: 0.95,
+          colors: const <Color>[
+            Color(0xDD38BDF8),
+            Color(0xDD0284C7),
+            Color(0xEE075985),
+          ],
+        ).createShader(waterRect);
+        canvas.drawOval(waterRect, Paint()..shader = waterGrad);
+        // Specular sunlight shimmer
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(cx - radius * 0.32, cy - radius * 0.22),
+            width: radius * 0.85,
+            height: radius * 0.36,
+          ),
+          Paint()..color = const Color(0x88E0F2FE),
+        );
+
+      case 'obs_techno_tree':
+        final sway = math.sin(visualTime * 1.6 + cx * 0.03) * 1.8;
+        Iso3D.drawGroundShadow3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          width: radius * 2.2,
+          depth: radius * 2.0,
+          altitudeZ: 3.0,
+        );
+        // 3D fluted trunk rising in +Z
+        Iso3D.drawCoolingTowerOrCylinder3D(
+          canvas,
+          cx: cx,
+          cy: cy + 2,
+          radiusBottom: radius * 0.32,
+          radiusTop: radius * 0.20,
+          zBottom: 0,
+          zTop: radius * 0.95,
+          waistScale: 0.85,
+          bodyColor: const Color(0xFF4B3621),
+          bandColor: const Color(0xFF10B981),
+        );
+        // 3-tier volumetric emerald canopy domes
+        Iso3D.drawDome3D(
+          canvas,
+          cx: cx + sway * 0.4,
+          cy: cy,
+          zBase: radius * 0.62,
+          radius: radius * 0.98,
+          fullSphere: true,
+          domeColor: const Color(0xFF047857),
+        );
+        Iso3D.drawDome3D(
+          canvas,
+          cx: cx - radius * 0.28 + sway * 0.7,
+          cy: cy - 1,
+          zBase: radius * 1.05,
+          radius: radius * 0.68,
+          fullSphere: true,
+          domeColor: const Color(0xFF10B981),
+        );
+        Iso3D.drawDome3D(
+          canvas,
+          cx: cx + radius * 0.25 + sway * 0.8,
+          cy: cy + 1,
+          zBase: radius * 1.18,
+          radius: radius * 0.58,
+          fullSphere: true,
+          domeColor: const Color(0xFF34D399),
+        );
+        // Glowing techno-botanical photon buds
+        canvas.drawCircle(
+          Offset(cx - radius * 0.30 + sway, cy - radius * 1.35),
+          2.2,
+          Paint()..color = const Color(0xFF67F3FF),
+        );
+        canvas.drawCircle(
+          Offset(cx + radius * 0.26 + sway, cy - radius * 1.15),
+          2.0,
+          Paint()..color = const Color(0xFFFDE047),
+        );
+
+      case 'obs_habitat_dome_3021':
+        Iso3D.drawGroundShadow3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          width: radius * 2.35,
+          depth: radius * 2.25,
+        );
+        // Octagonal pearl-titanium terrace foundation
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 8,
+          radiusBottom: radius * 1.08,
+          radiusTop: radius * 0.96,
+          zBottom: 0,
+          zTop: radius * 0.38,
+          yaw: _iso45 * 0.5,
+          wallColor: const Color(0xFF334155),
+          roofColor: const Color(0xFFCBD5E1),
+          rimColor: const Color(0xFF38BDF8),
+        );
+        // Geodesic pearl solar dome + golden skylight collar
+        Iso3D.drawDome3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          zBase: radius * 0.38,
+          radius: radius * 0.76,
+          domeColor: const Color(0xFFE2E8F0),
+          collarColor: const Color(0xFFFACC15),
+        );
+
+      case 'obs_tech_arch_3021':
+      default:
+        final pulse = 0.65 + 0.35 * math.sin(visualTime * 3.6 + cy * 0.1);
+        Iso3D.drawGroundShadow3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          width: radius * 2.4,
+          depth: radius * 1.9,
+        );
+        // Twin 3D sloped quantum pylons connected by high resonance arch
+        for (final side in const <double>[-0.62, 0.62]) {
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: _iso45 * 0.4,
+            bx: side * radius,
+            by: 0,
+            zBottom: 0,
+            zTop: radius * 1.35,
+            halfLenX: radius * 0.26,
+            halfWidY: radius * 0.28,
+            topTaper: 0.68,
+            baseColor: const Color(0xFF334155),
+            topColor: const Color(0xFF94A3B8),
+            rimColor: const Color(0xFF00E5FF),
+          );
+        }
+        final archTopY = cy - radius * 1.35 * Iso3D.zScale;
+        canvas.drawArc(
+          Rect.fromCenter(
+            center: Offset(cx, archTopY + radius * 0.15),
+            width: radius * 1.45,
+            height: radius * 0.95,
+          ),
+          math.pi,
+          math.pi,
+          false,
+          Paint()
+            ..color = const Color(0xFF00E5FF).withValues(alpha: pulse)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3.2,
+        );
+        Iso3D.drawCrystalOctahedron3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          zCenter: radius * 0.95,
+          radius: radius * 0.28,
+          halfHeight: radius * 0.38,
+          spinAngle: visualTime * 2.4,
+          primary: const Color(0xFFFACC15),
+          accent: const Color(0xFF00E5FF),
+        );
+    }
+  }
+
+  static void _renderCrystalSocket3D(
+    Canvas canvas,
+    double cx,
+    double cy,
+    double r,
+    double visualTime,
+  ) {
+    final pulse = 0.6 + 0.4 * math.sin(visualTime * 3.4 + cx * 0.08);
+    // 3D beveled hexagonal sub-crustal socket rim
+    Iso3D.drawPrism3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      sides: 6,
+      radiusBottom: r * 1.05,
+      radiusTop: r * 0.88,
+      zBottom: 0,
+      zTop: r * 0.22,
+      yaw: 0.2,
+      wallColor: const Color(0xFF1E293B),
+      roofColor: const Color(0xFF0F172A),
+      rimColor: const Color(0xFF10B981),
+    );
+    // 3 converging TerraVein current nodes (Cyan, Emerald, Solar Gold)
+    const veinCols = <Color>[
+      Color(0xFF00E5FF),
+      Color(0xFF10B981),
+      Color(0xFFFACC15),
+    ];
+    for (var k = 0; k < 3; k++) {
+      final a = visualTime * 0.8 + k * (2 * math.pi / 3);
+      final nx = cx + math.cos(a) * r * 0.68;
+      final ny = cy + math.sin(a) * r * 0.68 * Iso3D.tiltY - r * 0.22 * Iso3D.zScale;
+      canvas.drawLine(
+        Offset(nx, ny),
+        Offset(cx, cy - r * 0.22 * Iso3D.zScale),
+        Paint()
+          ..color = veinCols[k].withValues(alpha: 0.72 * pulse)
+          ..strokeWidth = 1.8,
+      );
+      canvas.drawCircle(Offset(nx, ny), 2.4, Paint()..color = veinCols[k]);
+    }
+    // Central glowing socket aperture
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(cx, cy - r * 0.22 * Iso3D.zScale),
+        width: r * 0.75,
+        height: r * 0.75 * Iso3D.tiltY,
+      ),
+      Paint()..color = const Color(0xFF00E5FF).withValues(alpha: 0.45 * pulse),
+    );
+  }
+
+  /// Main entry point for all playable Faction 3D Structures:
+  /// - `isEnergyCrystal`: 3D Plugged Mana Crystal + Faction Extractor Rig
+  /// - `isMainBase`: 3D Multi-Tier Sovereign Citadel
+  /// - `rea_*`: 3D Tactical Power Plant / Hangar
+  /// - `wep_*`: 3D Stationary Defense Turret with Independent Rotating Head
+  static void renderFactionStructure3D(
+    Canvas canvas, {
+    required GameObjectSpec spec,
+    required FactionId faction,
+    required double cx,
+    required double cy,
+    required double radius,
+    required double turretYaw,
+    required Color primary,
+    required Color accent,
+    required double visualTime,
+    bool underConstruction = false,
+    double constructionProgress = 1.0,
+    double hpRatio = 1.0,
+    int seedSlot = 0,
+  }) {
+    if (underConstruction) {
+      _renderConstructionScaffold3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        progress: constructionProgress,
+        primary: primary,
+        accent: accent,
+        visualTime: visualTime,
+      );
+      return;
+    }
+
+    if (spec.isEnergyCrystal) {
+      _renderPluggedManaCrystal3D(
+        canvas,
+        faction: faction,
+        cx: cx,
+        cy: cy,
+        r: radius,
+        primary: primary,
+        accent: accent,
+        visualTime: visualTime,
+      );
+      Iso3D.drawBattleDamage3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        zRoof: radius * 1.1,
+        radius: radius * 0.8,
+        hpRatio: hpRatio,
+        visualTime: visualTime,
+        seedSlot: seedSlot,
+      );
+      return;
+    }
+
+    if (spec.isMainBase) {
+      _renderMainCitadel3D(
+        canvas,
+        faction: faction,
+        cx: cx,
+        cy: cy,
+        r: radius,
+        primary: primary,
+        accent: accent,
+        visualTime: visualTime,
+      );
+    } else if (spec.id.startsWith('rea_')) {
+      _renderReactorHangar3D(
+        canvas,
+        faction: faction,
+        cx: cx,
+        cy: cy,
+        r: radius,
+        primary: primary,
+        accent: accent,
+        visualTime: visualTime,
+      );
+    } else {
+      _renderTacticalTurret3D(
+        canvas,
+        faction: faction,
+        cx: cx,
+        cy: cy,
+        r: radius,
+        turretYaw: turretYaw,
+        primary: primary,
+        accent: accent,
+        visualTime: visualTime,
+      );
+    }
+
+    Iso3D.drawBattleDamage3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      zRoof: radius * (spec.isMainBase ? 1.05 : 0.85),
+      radius: radius,
+      hpRatio: hpRatio,
+      visualTime: visualTime,
+      seedSlot: seedSlot,
+    );
+  }
+
+  static void _renderConstructionScaffold3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double radius,
+    required double progress,
+    required Color primary,
+    required Color accent,
+    required double visualTime,
+  }) {
+    final pct = progress.clamp(0.08, 1.0);
+    Iso3D.drawGroundShadow3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      width: radius * 2.1,
+      depth: radius * 2.0,
+    );
+    // Solid foundation slab
+    Iso3D.drawPrism3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      sides: 8,
+      radiusBottom: radius * 1.02,
+      radiusTop: radius * 0.96,
+      zBottom: 0,
+      zTop: radius * 0.18,
+      yaw: _iso45 * 0.5,
+      wallColor: const Color(0xFF1E293B),
+      roofColor: const Color(0xFF0F172A),
+      rimColor: const Color(0xFF10B981),
+    );
+    // Rising 3D holographic core proportional to construction completion
+    final maxZ = radius * 1.15;
+    final curZ = maxZ * pct;
+    Iso3D.drawBox3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      yaw: _iso45,
+      zBottom: radius * 0.18,
+      zTop: radius * 0.18 + curZ,
+      halfLenX: radius * 0.62,
+      halfWidY: radius * 0.62,
+      topTaper: 0.85,
+      baseColor: primary.withValues(alpha: 0.42),
+      topColor: accent.withValues(alpha: 0.55),
+      rimColor: const Color(0xFF10B981),
+    );
+    // 4 vertical laser scaffold pylons
+    for (var k = 0; k < 4; k++) {
+      final a = _iso45 + k * (math.pi * 0.5);
+      final px = cx + math.cos(a) * radius * 0.85;
+      final py = cy + math.sin(a) * radius * 0.85 * Iso3D.tiltY;
+      canvas.drawLine(
+        Offset(px, py),
+        Offset(px, py - (maxZ + 4) * Iso3D.zScale),
+        Paint()
+          ..color = const Color(0xAA10B981)
+          ..strokeWidth = 1.6,
+      );
+    }
+    // Scanning laser ring at current build height
+    final scanY = cy - (radius * 0.18 + curZ) * Iso3D.zScale;
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(cx, scanY),
+        width: radius * 1.75,
+        height: radius * 1.75 * Iso3D.tiltY,
+      ),
+      Paint()
+        ..color = const Color(0xFF6EE7B7)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8,
+    );
+  }
+
+  /// 6 Faction-Exclusive 3D Mana Crystal Rigs (`images.jpg`, `ol4.jpg`, `outlive2.jpg`).
+  static void _renderPluggedManaCrystal3D(
+    Canvas canvas, {
+    required FactionId faction,
+    required double cx,
+    required double cy,
+    required double r,
+    required Color primary,
+    required Color accent,
+    required double visualTime,
+  }) {
+    Iso3D.drawGroundShadow3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      width: r * 2.1,
+      depth: r * 2.0,
+    );
+    final hoverZ = math.sin(visualTime * 3.4) * 2.2;
+
+    switch (faction) {
+      case FactionId.solarHuman:
+        // 3-legged radial ground conduits + glowing yellow nodes + spinning rotor (`images.jpg`)
+        for (var k = 0; k < 3; k++) {
+          final a = -math.pi / 2 + k * (2 * math.pi / 3);
+          final ex = cx + math.cos(a) * r * 1.25;
+          final ey = cy + math.sin(a) * r * 1.25 * Iso3D.tiltY;
+          canvas.drawLine(
+            Offset(cx, cy),
+            Offset(ex, ey),
+            Paint()
+              ..color = const Color(0xFFCBD5E1)
+              ..strokeWidth = 2.6,
+          );
+          canvas.drawCircle(Offset(ex, ey), 2.8, Paint()..color = accent);
+        }
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 6,
+          radiusBottom: r * 0.68,
+          radiusTop: r * 0.48,
+          zBottom: 0,
+          zTop: r * 0.35,
+          wallColor: const Color(0xFFE2E8F0),
+          rimColor: accent,
+        );
+        Iso3D.drawCrystalOctahedron3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          zCenter: r * 0.98 + hoverZ,
+          radius: r * 0.56,
+          halfHeight: r * 0.72,
+          spinAngle: visualTime * 1.8,
+          primary: primary,
+          accent: accent,
+        );
+
+      case FactionId.axiomMachine:
+        // X-shaped 4-claw dark-titanium dock (`ol4.jpg`) + rotating Tesseract cube
+        for (var k = 0; k < 4; k++) {
+          final a = _iso45 + k * (math.pi * 0.5);
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: a,
+            bx: r * 0.62,
+            by: 0,
+            zBottom: 0,
+            zTop: r * 0.28,
+            halfLenX: r * 0.42,
+            halfWidY: r * 0.18,
+            baseColor: const Color(0xFF1E293B),
+            topColor: const Color(0xFF475569),
+            rimColor: primary,
+          );
+        }
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: visualTime * 1.5,
+          zBottom: r * 0.55 + hoverZ,
+          zTop: r * 1.32 + hoverZ,
+          halfLenX: r * 0.42,
+          halfWidY: r * 0.42,
+          baseColor: primary,
+          topColor: Colors.white,
+          rimColor: accent,
+        );
+
+      case FactionId.chromeCyborg:
+        // Heavy thermal turbine base + hydraulic pistons + blazing crimson prism
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 8,
+          radiusBottom: r * 0.88,
+          radiusTop: r * 0.72,
+          zBottom: 0,
+          zTop: r * 0.40,
+          wallColor: const Color(0xFF27272A),
+          roofColor: const Color(0xFF3F3F46),
+          rimColor: accent,
+        );
+        Iso3D.drawCrystalOctahedron3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          zCenter: r * 1.02 + hoverZ,
+          radius: r * 0.58,
+          halfHeight: r * 0.76,
+          spinAngle: -visualTime * 2.1,
+          primary: primary,
+          accent: accent,
+        );
+
+      case FactionId.astralAlien:
+        // Tripod dark-chrome plasma extractor with magenta pods & spinning rotor (`outlive2.jpg`)
+        for (var k = 0; k < 3; k++) {
+          final a = 0.4 + k * (2 * math.pi / 3);
+          Iso3D.drawArticulatedLeg3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: a,
+            hipLx: r * 0.25,
+            hipLy: 0,
+            hipLz: r * 0.55,
+            footLx: r * 1.08,
+            footLy: 0,
+            kneeLiftZ: r * 0.15,
+            femurColor: const Color(0xFF334155),
+            tibiaColor: const Color(0xFF1E293B),
+            jointGlow: primary,
+            thickness: 2.6,
+          );
+        }
+        Iso3D.drawCrystalOctahedron3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          zCenter: r * 1.05 + hoverZ,
+          radius: r * 0.54,
+          halfHeight: r * 0.78,
+          spinAngle: visualTime * 2.0,
+          primary: primary,
+          accent: accent,
+        );
+
+      case FactionId.gaiaMonster:
+        // Organic bio-root cradle + pulsing emerald geode
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 7,
+          radiusBottom: r * 0.92,
+          radiusTop: r * 0.65,
+          zBottom: 0,
+          zTop: r * 0.36,
+          wallColor: const Color(0xFF064E3B),
+          roofColor: const Color(0xFF065F46),
+          rimColor: accent,
+        );
+        Iso3D.drawCrystalOctahedron3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          zCenter: r * 0.95 + hoverZ,
+          radius: r * 0.60,
+          halfHeight: r * 0.72,
+          spinAngle: visualTime * 1.3,
+          primary: primary,
+          accent: accent,
+        );
+
+      case FactionId.phageVirus:
+      case FactionId.neutral:
+        // Quantum DNA helix filaments + rotating icosahedral capsid crystal
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 6,
+          radiusBottom: r * 0.82,
+          radiusTop: r * 0.58,
+          zBottom: 0,
+          zTop: r * 0.34,
+          wallColor: const Color(0xFF31102F),
+          roofColor: const Color(0xFF4A1D46),
+          rimColor: accent,
+        );
+        Iso3D.drawCrystalOctahedron3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          zCenter: r * 1.0 + hoverZ,
+          radius: r * 0.56,
+          halfHeight: r * 0.76,
+          spinAngle: visualTime * 2.5,
+          primary: primary,
+          accent: accent,
+        );
+    }
+  }
+
+  /// 6 Faction-Exclusive 3D Main Citadels (`gameon_nota-outlive25`, `images (1).jpg`, `outlive2.jpg`, `outlive-02.webp`).
+  static void _renderMainCitadel3D(
+    Canvas canvas, {
+    required FactionId faction,
+    required double cx,
+    required double cy,
+    required double r,
+    required Color primary,
+    required Color accent,
+    required double visualTime,
+  }) {
+    Iso3D.drawGroundShadow3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      width: r * 2.55,
+      depth: r * 2.40,
+    );
+
+    switch (faction) {
+      case FactionId.solarHuman:
+        // 3-tier octagonal white-platinum & solar-gold Citadel + 4 cardinal ramps + pearl dome
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 8,
+          radiusBottom: r * 1.18,
+          radiusTop: r * 1.02,
+          zBottom: 0,
+          zTop: r * 0.42,
+          yaw: _iso45 * 0.5,
+          wallColor: const Color(0xFFCBD5E1),
+          roofColor: const Color(0xFFF1F5F9),
+          rimColor: primary,
+        );
+        Iso3D.drawHazardRamp3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: _iso45,
+          startX: r * 0.65,
+          endX: r * 1.25,
+          offsetY: 0,
+          halfWidth: r * 0.26,
+          zHigh: r * 0.36,
+          stripeColor: accent,
+        );
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 8,
+          radiusBottom: r * 0.78,
+          radiusTop: r * 0.64,
+          zBottom: r * 0.42,
+          zTop: r * 0.85,
+          yaw: _iso45 * 0.5,
+          wallColor: const Color(0xFFE2E8F0),
+          roofColor: Colors.white,
+          rimColor: accent,
+        );
+        Iso3D.drawDome3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          zBase: r * 0.85,
+          radius: r * 0.48,
+          domeColor: accent,
+          collarColor: primary,
+        );
+        // Levitating solar halo ring
+        final haloY = cy - r * 1.38 * Iso3D.zScale;
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(cx, haloY),
+            width: r * 1.15,
+            height: r * 1.15 * Iso3D.tiltY,
+          ),
+          Paint()
+            ..color = primary.withValues(alpha: 0.85)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.0,
+        );
+
+      case FactionId.axiomMachine:
+        // Iconic dark-titanium Triangular Manta Citadel (`gameon_nota-outlive25`)!
+        // Lateral twin reactor spheres + swept manta wings + cyan neon runes + twin hazard ramps!
+        for (final side in const <double>[-0.82, 0.82]) {
+          Iso3D.drawDome3D(
+            canvas,
+            cx: cx + side * r,
+            cy: cy - r * 0.12,
+            zBase: r * 0.15,
+            radius: r * 0.30,
+            fullSphere: true,
+            domeColor: const Color(0xFF94A3B8),
+            collarColor: primary,
+          );
+        }
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 3,
+          radiusBottom: r * 1.32,
+          radiusTop: r * 0.88,
+          zBottom: 0,
+          zTop: r * 0.62,
+          yaw: math.pi * 0.5, // Apex pointing forward-south like Outlive 25!
+          stretchX: 1.12,
+          wallColor: const Color(0xFF1E293B),
+          roofColor: const Color(0xFF334155),
+          rimColor: primary,
+          rimWidth: 1.6,
+        );
+        // Twin front yellow/black hazard ramps (`gameon_nota-outlive25`)
+        for (final ry in const <double>[-0.34, 0.34]) {
+          Iso3D.drawHazardRamp3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: math.pi * 0.5,
+            startX: r * 0.52,
+            endX: r * 1.18,
+            offsetY: ry * r,
+            halfWidth: r * 0.18,
+            zHigh: r * 0.45,
+          );
+        }
+        // Central dark-violet/cyan quantum dome
+        Iso3D.drawDome3D(
+          canvas,
+          cx: cx,
+          cy: cy - r * 0.08,
+          zBase: r * 0.62,
+          radius: r * 0.46,
+          domeColor: const Color(0xFF38BDF8),
+          collarColor: accent,
+        );
+
+      case FactionId.chromeCyborg:
+        // Ribbed heavy steel Foundry (`gameon_nota-outlive25` + `images (1).jpg`):
+        // Twin tall smokestacks + molten orange furnace core + pressurized sphere!
+        for (final sxOff in const <double>[-0.58, -0.18]) {
+          Iso3D.drawCoolingTowerOrCylinder3D(
+            canvas,
+            cx: cx + sxOff * r,
+            cy: cy - r * 0.42,
+            radiusBottom: r * 0.18,
+            radiusTop: r * 0.14,
+            zBottom: r * 0.35,
+            zTop: r * 1.38,
+            bodyColor: const Color(0xFF71717A),
+            bandColor: primary,
+            innerCoreColor: accent,
+          );
+        }
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: _iso45,
+          zBottom: 0,
+          zTop: r * 0.68,
+          halfLenX: r * 0.92,
+          halfWidY: r * 0.86,
+          topTaper: 0.86,
+          baseColor: const Color(0xFF27272A),
+          topColor: const Color(0xFF3F3F46),
+          rimColor: primary,
+        );
+        // Incandescent molten orange furnace maw on front wall
+        final mawCenter = Offset(cx + r * 0.22, cy + r * 0.28 - r * 0.22 * Iso3D.zScale);
+        canvas.drawOval(
+          Rect.fromCenter(center: mawCenter, width: r * 0.55, height: r * 0.34),
+          Paint()..color = const Color(0xFFFB923C),
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: mawCenter, width: r * 0.32, height: r * 0.18),
+          Paint()..color = const Color(0xFFFEF08A),
+        );
+        Iso3D.drawDome3D(
+          canvas,
+          cx: cx + r * 0.62,
+          cy: cy + r * 0.12,
+          zBase: r * 0.20,
+          radius: r * 0.32,
+          fullSphere: true,
+          domeColor: const Color(0xFFD4D4D8),
+          collarColor: accent,
+        );
+
+      case FactionId.astralAlien:
+        // Dark-chrome Pinnacle + glowing violet/magenta plasma cylinders (`outlive2.jpg`)
+        for (final pxOff in const <double>[-0.68, 0.68]) {
+          Iso3D.drawCoolingTowerOrCylinder3D(
+            canvas,
+            cx: cx + pxOff * r,
+            cy: cy - r * 0.15,
+            radiusBottom: r * 0.22,
+            radiusTop: r * 0.20,
+            zBottom: 0,
+            zTop: r * 0.92,
+            bodyColor: primary,
+            bandColor: accent,
+            innerCoreColor: Colors.white,
+          );
+        }
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 6,
+          radiusBottom: r * 1.12,
+          radiusTop: r * 0.52,
+          zBottom: 0,
+          zTop: r * 1.05,
+          yaw: 0.3,
+          wallColor: const Color(0xFF1E1B4B),
+          roofColor: const Color(0xFF312E81),
+          rimColor: accent,
+        );
+        // Spinning orbital warp ring
+        canvas.save();
+        canvas.translate(cx, cy - r * 0.72 * Iso3D.zScale);
+        canvas.rotate(math.sin(visualTime * 1.6) * 0.18);
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: r * 1.85,
+            height: r * 1.85 * Iso3D.tiltY * 0.65,
+          ),
+          Paint()
+            ..color = accent.withValues(alpha: 0.82)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.2,
+        );
+        canvas.restore();
+        Iso3D.drawCrystalOctahedron3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          zCenter: r * 1.32,
+          radius: r * 0.34,
+          halfHeight: r * 0.44,
+          spinAngle: visualTime * 2.2,
+          primary: primary,
+          accent: accent,
+        );
+
+      case FactionId.gaiaMonster:
+        // Living Bio-Cathedral with vaulted chitinous ribs & glowing emerald spawning lagoon
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 7,
+          radiusBottom: r * 1.20,
+          radiusTop: r * 0.88,
+          zBottom: 0,
+          zTop: r * 0.52,
+          yaw: 0.4,
+          wallColor: const Color(0xFF064E3B),
+          roofColor: const Color(0xFF065F46),
+          rimColor: primary,
+        );
+        // Glowing emerald bio-lagoon in the nest heart
+        final poolY = cy - r * 0.52 * Iso3D.zScale;
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(cx, poolY),
+            width: r * 1.10,
+            height: r * 0.68,
+          ),
+          Paint()..color = accent.withValues(alpha: 0.88),
+        );
+        // 4 overarching chitinous cathedral ribs curving upward
+        for (var k = 0; k < 4; k++) {
+          final a = 0.4 + k * (math.pi * 0.5);
+          final bx = cx + math.cos(a) * r * 0.92;
+          final by = cy + math.sin(a) * r * 0.92 * Iso3D.tiltY - r * 0.35 * Iso3D.zScale;
+          final apex = Offset(cx, cy - r * 1.28 * Iso3D.zScale);
+          final rib = Path()
+            ..moveTo(bx, by)
+            ..quadraticBezierTo(
+              (bx + apex.dx) * 0.5,
+              apex.dy - 6,
+              apex.dx,
+              apex.dy,
+            );
+          canvas.drawPath(
+            rib,
+            Paint()
+              ..color = const Color(0xFF10B981)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 3.2
+              ..strokeCap = StrokeCap.round,
+          );
+        }
+
+      case FactionId.phageVirus:
+      case FactionId.neutral:
+        // Giant Bacteriophage Capsid Core suspended on 6 articulated injector legs!
+        for (var k = 0; k < 6; k++) {
+          final a = 0.25 + k * (math.pi / 3);
+          Iso3D.drawArticulatedLeg3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: a,
+            hipLx: r * 0.45,
+            hipLy: 0,
+            hipLz: r * 0.45,
+            footLx: r * 1.15,
+            footLy: 0,
+            kneeLiftZ: r * 0.28,
+            femurColor: const Color(0xFF4A1D46),
+            tibiaColor: accent,
+            jointGlow: primary,
+            thickness: 2.5,
+          );
+        }
+        // Central bio-reactor tube + elevated icosahedral capsid dome
+        Iso3D.drawCoolingTowerOrCylinder3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          radiusBottom: r * 0.48,
+          radiusTop: r * 0.42,
+          zBottom: 0,
+          zTop: r * 0.65,
+          bodyColor: accent,
+          bandColor: primary,
+          innerCoreColor: Colors.white,
+        );
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 6,
+          radiusBottom: r * 0.78,
+          radiusTop: r * 0.42,
+          zBottom: r * 0.62,
+          zTop: r * 1.32,
+          yaw: visualTime * 0.4,
+          wallColor: primary,
+          roofColor: Iso3D.tint(primary, Colors.white, 0.35),
+          rimColor: accent,
+        );
+    }
+  }
+
+  /// 6 Faction-Exclusive 3D Power Plants & Aerospace Hangars (`rea_*` — Twin Cooling Towers,
+  /// Twin Reactor Spheres, Helipad `H`, Warp Ring Matrix, Bio-Vault, Nanoviral ICBM Silo).
+  static void _renderReactorHangar3D(
+    Canvas canvas, {
+    required FactionId faction,
+    required double cx,
+    required double cy,
+    required double r,
+    required Color primary,
+    required Color accent,
+    required double visualTime,
+  }) {
+    Iso3D.drawGroundShadow3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      width: r * 2.35,
+      depth: r * 2.20,
+    );
+
+    switch (faction) {
+      case FactionId.solarHuman:
+        // Twin Hyperbolic Cooling Towers (`7AY3QUFDZVPHZKCJSAODGQ5PJQ.png`) + Photonic Chamber!
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy + r * 0.16,
+          yaw: _iso45,
+          zBottom: 0,
+          zTop: r * 0.42,
+          halfLenX: r * 0.85,
+          halfWidY: r * 0.65,
+          baseColor: const Color(0xFFCBD5E1),
+          topColor: const Color(0xFFF1F5F9),
+          rimColor: primary,
+        );
+        for (final txOff in const <double>[-0.44, 0.36]) {
+          Iso3D.drawCoolingTowerOrCylinder3D(
+            canvas,
+            cx: cx + txOff * r,
+            cy: cy - r * 0.14,
+            radiusBottom: r * 0.38,
+            radiusTop: r * 0.28,
+            zBottom: r * 0.15,
+            zTop: r * 1.28,
+            waistScale: 0.72,
+            bodyColor: const Color(0xFFE2E8F0),
+            bandColor: accent,
+            innerCoreColor: primary,
+          );
+        }
+
+      case FactionId.axiomMachine:
+        // Twin Chrome Reactor Spheres (`gameon_nota-outlive25`) + X-Docking Pad (`images (1).jpg`)
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 4,
+          radiusBottom: r * 1.12,
+          radiusTop: r * 0.98,
+          zBottom: 0,
+          zTop: r * 0.34,
+          yaw: _iso45,
+          wallColor: const Color(0xFF1E293B),
+          roofColor: const Color(0xFF334155),
+          rimColor: primary,
+        );
+        for (final sxOff in const <double>[-0.38, 0.38]) {
+          Iso3D.drawDome3D(
+            canvas,
+            cx: cx + sxOff * r,
+            cy: cy - sxOff * r * 0.18,
+            zBase: r * 0.34,
+            radius: r * 0.42,
+            fullSphere: true,
+            domeColor: const Color(0xFFCBD5E1),
+            collarColor: primary,
+          );
+        }
+
+      case FactionId.chromeCyborg:
+        // Armored Elevated Helipad with yellow `H` marking (`outlive-25-4`) + rotating ATC radar!
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 8,
+          radiusBottom: r * 1.08,
+          radiusTop: r * 0.96,
+          zBottom: 0,
+          zTop: r * 0.45,
+          yaw: _iso45 * 0.5,
+          wallColor: const Color(0xFF27272A),
+          roofColor: const Color(0xFF3F3F46),
+          rimColor: accent,
+        );
+        final deckY = cy - r * 0.45 * Iso3D.zScale;
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(cx, deckY),
+            width: r * 1.25,
+            height: r * 1.25 * Iso3D.tiltY,
+          ),
+          Paint()
+            ..color = const Color(0xFFFACC15)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6,
+        );
+        // Iconic `H` marking on flight deck
+        final hPaint = Paint()
+          ..color = const Color(0xFFFACC15)
+          ..strokeWidth = 2.2
+          ..strokeCap = StrokeCap.square;
+        canvas.drawLine(
+          Offset(cx - r * 0.22, deckY - r * 0.18),
+          Offset(cx - r * 0.22, deckY + r * 0.18),
+          hPaint,
+        );
+        canvas.drawLine(
+          Offset(cx + r * 0.22, deckY - r * 0.18),
+          Offset(cx + r * 0.22, deckY + r * 0.18),
+          hPaint,
+        );
+        canvas.drawLine(
+          Offset(cx - r * 0.22, deckY),
+          Offset(cx + r * 0.22, deckY),
+          hPaint,
+        );
+
+      case FactionId.astralAlien:
+        // Concentric Ring Matrix (`ol4.jpg`) + Violet Plasma Core (`outlive2.jpg`)
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 10,
+          radiusBottom: r * 1.06,
+          radiusTop: r * 0.92,
+          zBottom: 0,
+          zTop: r * 0.36,
+          wallColor: const Color(0xFF1E1B4B),
+          roofColor: const Color(0xFF312E81),
+          rimColor: accent,
+        );
+        Iso3D.drawDome3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          zBase: r * 0.36,
+          radius: r * 0.52,
+          domeColor: primary,
+          collarColor: accent,
+        );
+        final ringY = cy - r * 0.85 * Iso3D.zScale;
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(cx, ringY),
+            width: r * 1.65,
+            height: r * 1.65 * Iso3D.tiltY,
+          ),
+          Paint()
+            ..color = accent
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.0,
+        );
+
+      case FactionId.gaiaMonster:
+        // Double-vaulted corrugated organic hangar (`outlive-02.webp`)
+        for (final vxOff in const <double>[-0.34, 0.34]) {
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx + vxOff * r,
+            cy: cy,
+            yaw: _iso45 * 0.3,
+            zBottom: 0,
+            zTop: r * 0.68,
+            halfLenX: r * 0.36,
+            halfWidY: r * 0.78,
+            topTaper: 0.72,
+            baseColor: const Color(0xFF065F46),
+            topColor: const Color(0xFF10B981),
+            rimColor: accent,
+          );
+        }
+
+      case FactionId.phageVirus:
+      case FactionId.neutral:
+        // Subterranean Silo Hatch + Tall Lattice Launch Tower (`outlive-25-4` ICBM Silo!)
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 8,
+          radiusBottom: r * 1.02,
+          radiusTop: r * 0.94,
+          zBottom: 0,
+          zTop: r * 0.28,
+          wallColor: const Color(0xFF27272A),
+          roofColor: const Color(0xFF3F3F46),
+          rimColor: primary,
+        );
+        final hatchY = cy - r * 0.28 * Iso3D.zScale;
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(cx + r * 0.18, hatchY),
+            width: r * 0.76,
+            height: r * 0.76 * Iso3D.tiltY,
+          ),
+          Paint()..color = accent.withValues(alpha: 0.85),
+        );
+        // Tall red/magenta lattice launch gantry on left of hatch
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx - r * 0.42,
+          cy: cy - r * 0.12,
+          yaw: _iso45,
+          zBottom: r * 0.28,
+          zTop: r * 1.48,
+          halfLenX: r * 0.18,
+          halfWidY: r * 0.18,
+          topTaper: 0.58,
+          baseColor: primary,
+          topColor: Colors.white,
+          rimColor: accent,
+        );
+    }
+  }
+
+  /// 6 Faction-Exclusive 3D Stationary Defense Turrets (`wep_*`) with 360° independent aiming!
+  static void _renderTacticalTurret3D(
+    Canvas canvas, {
+    required FactionId faction,
+    required double cx,
+    required double cy,
+    required double r,
+    required double turretYaw,
+    required Color primary,
+    required Color accent,
+    required double visualTime,
+  }) {
+    Iso3D.drawGroundShadow3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      width: r * 2.0,
+      depth: r * 1.9,
+    );
+
+    // 1. Stationary armored 3D pedestal
+    final pedestalWall = switch (faction) {
+      FactionId.solarHuman => const Color(0xFFCBD5E1),
+      FactionId.gaiaMonster => const Color(0xFF065F46),
+      FactionId.phageVirus => const Color(0xFF4A1D46),
+      _ => const Color(0xFF1E293B),
+    };
+    Iso3D.drawPrism3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      sides: faction == FactionId.astralAlien || faction == FactionId.phageVirus
+          ? 6
+          : 8,
+      radiusBottom: r * 0.88,
+      radiusTop: r * 0.62,
+      zBottom: 0,
+      zTop: r * 0.52,
+      yaw: _iso45 * 0.5,
+      wallColor: pedestalWall,
+      rimColor: primary,
+    );
+
+    // 2. Independently rotating 3D turret head at `z = r * 0.52..0.95`
+    final c = math.cos(turretYaw);
+    final s = math.sin(turretYaw);
+    final headZ = r * 0.72;
+
+    if (faction == FactionId.solarHuman) {
+      // Tall refractor obelisk crystal + focused solar emitter
+      Iso3D.drawCrystalOctahedron3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        zCenter: r * 1.05,
+        radius: r * 0.42,
+        halfHeight: r * 0.58,
+        spinAngle: turretYaw,
+        primary: primary,
+        accent: accent,
+      );
+    } else {
+      Iso3D.drawBox3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        yaw: turretYaw,
+        zBottom: r * 0.52,
+        zTop: r * 0.92,
+        halfLenX: r * 0.48,
+        halfWidY: r * 0.40,
+        topTaper: 0.82,
+        baseColor: primary,
+        topColor: Iso3D.tint(primary, Colors.white, 0.35),
+        rimColor: accent,
+      );
+    }
+
+    // Twin 3D barrels (`images (1).jpg`, `outlive2.jpg`, `outlive-02.webp`)
+    for (final side in const <double>[-0.20, 0.20]) {
+      final muzzleStart = Iso3D.project(cx, cy, r * 0.28, side * r, headZ, c, s);
+      final muzzleEnd = Iso3D.project(cx, cy, r * 1.28, side * r, headZ, c, s);
+      canvas.drawLine(
+        muzzleStart,
+        muzzleEnd,
+        Paint()
+          ..color = faction == FactionId.astralAlien ? primary : Colors.white
+          ..strokeWidth = 2.8
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawCircle(muzzleEnd, 2.0, Paint()..color = accent);
+    }
+  }
+}

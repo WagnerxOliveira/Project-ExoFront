@@ -12,6 +12,7 @@ import '../services/progression_and_replay_service.dart';
 import '../services/screen_orientation_service.dart';
 import '../services/tactical_audio_service.dart';
 import 'codex_dialog.dart';
+import 'widgets/model_3d_preview_widget.dart';
 import 'widgets/tactical_minimap.dart';
 
 class BattleLaunchConfig {
@@ -206,6 +207,7 @@ class _BattleScreenState extends State<BattleScreen>
     return <String>[
       f.crystalSpecId,
       f.baseSpecId,
+      f.reactorSpecId,
       f.tacticalWeaponSpecId,
     ];
   }
@@ -217,6 +219,7 @@ class _BattleScreenState extends State<BattleScreen>
       f.builderSpecId,
       f.monsterSpecId,
       f.machineSpecId,
+      f.aircraftSpecId,
       f.ultimateWeaponSpecId,
     ];
   }
@@ -259,22 +262,25 @@ class _BattleScreenState extends State<BattleScreen>
           _activeConfig.lockstepService == null) {
         setState(() => _userPaused = !_userPaused);
       } else {
-        final groupNum = switch (event.logicalKey) {
+        final slotNum = switch (event.logicalKey) {
           LogicalKeyboardKey.digit1 => 1,
           LogicalKeyboardKey.digit2 => 2,
           LogicalKeyboardKey.digit3 => 3,
           LogicalKeyboardKey.digit4 => 4,
+          LogicalKeyboardKey.digit5 => 5,
+          LogicalKeyboardKey.digit6 => 6,
           _ => 0,
         };
-        if (groupNum > 0) {
-          if (ctrlHeld) {
-            _game.assignControlGroup(groupNum);
-          } else if ((_game.controlGroups[groupNum]?.isNotEmpty ?? false)) {
-            _game.selectControlGroup(groupNum);
+        if (slotNum > 0) {
+          if (ctrlHeld && slotNum <= 4) {
+            _game.assignControlGroup(slotNum);
+          } else if (slotNum <= 4 &&
+              (_game.controlGroups[slotNum]?.isNotEmpty ?? false)) {
+            _game.selectControlGroup(slotNum);
           } else {
             final units = _factionCraftAndTrainIds;
-            if (groupNum - 1 < units.length) {
-              _game.queueUnitProduction(units[groupNum - 1]);
+            if (slotNum - 1 < units.length) {
+              _game.queueUnitProduction(units[slotNum - 1]);
             }
           }
         }
@@ -311,7 +317,7 @@ class _BattleScreenState extends State<BattleScreen>
 
   String _tierLabelForCrystals(int count) {
     if (count >= 3) return 'Tier III • Arma Suprema!';
-    if (count == 2) return 'Tier II • Máquinas';
+    if (count == 2) return 'Tier II • Tanks & Naves';
     if (count == 1) return 'Tier I • Montaria & Monstros';
     return 'Tier 0 • Plugue Cristais!';
   }
@@ -925,6 +931,85 @@ class _BattleScreenState extends State<BattleScreen>
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
+                                    if (hud.selectedPrimarySpecId != null &&
+                                        widget.catalog.containsId(
+                                          hud.selectedPrimarySpecId!,
+                                        )) ...[
+                                      Builder(
+                                        builder: (_) {
+                                          final selSpec = widget.catalog
+                                              .byId(hud.selectedPrimarySpecId!);
+                                          return Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Model3DPreviewWidget(
+                                                spec: selSpec,
+                                                size:
+                                                    isCompactLandscape ? 32 : 38,
+                                                phase: hud.visualTime,
+                                                heroMounted:
+                                                    selSpec.isCommander &&
+                                                        hud.heroMounted,
+                                                heroHasUltimate:
+                                                    selSpec.isCommander &&
+                                                        hud.heroHasUltimateWeapon,
+                                                hpRatio: (hud.selectedHp /
+                                                        hud.selectedMaxHp)
+                                                    .clamp(0.0, 1.0),
+                                                shieldRatio:
+                                                    hud.selectedMaxShield > 0
+                                                        ? (hud.selectedShield /
+                                                                hud.selectedMaxShield)
+                                                            .clamp(0.0, 1.0)
+                                                        : 0.0,
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    hud.selectedCount > 1
+                                                        ? '${selSpec.name.split(" ").first} (+${hud.selectedCount - 1})'
+                                                        : selSpec.name
+                                                            .split(' ')
+                                                            .take(2)
+                                                            .join(' '),
+                                                    style: TextStyle(
+                                                      fontSize:
+                                                          isCompactLandscape
+                                                              ? 10.5
+                                                              : 11.5,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: AppConfig
+                                                          .textPrimary,
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    '${hud.selectedHp}/${hud.selectedMaxHp} HP',
+                                                    style: const TextStyle(
+                                                      fontSize: 9.8,
+                                                      fontFamily: 'monospace',
+                                                      color:
+                                                          AppConfig.emeraldOk,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Container(
+                                                width: 1,
+                                                height: 24,
+                                                color: Colors.white12,
+                                              ),
+                                              const SizedBox(width: 8),
+                                            ],
+                                          );
+                                        },
+                                      ),
+                                    ],
                                     _ModeButton(
                                       icon: Icons.ads_click,
                                       fallbackIcon: Icons.select_all_rounded,
@@ -1056,13 +1141,21 @@ class _BattleScreenState extends State<BattleScreen>
                                             child: _ActionSmallButton(
                                               icon: isUlt
                                                   ? Icons.bolt_rounded
-                                                  : (uSpec.isMount
-                                                      ? Icons.pets_rounded
-                                                      : (uSpec.isHarvester
+                                                  : (uSpec.isAircraft
+                                                      ? Icons
+                                                          .flight_takeoff_rounded
+                                                      : (uSpec.isMachine
                                                           ? Icons
-                                                              .engineering_rounded
-                                                          : Icons
-                                                              .shield_rounded)),
+                                                              .precision_manufacturing_rounded
+                                                          : (uSpec.isMount
+                                                              ? Icons
+                                                                  .pets_rounded
+                                                              : (uSpec
+                                                                      .isHarvester
+                                                                  ? Icons
+                                                                      .engineering_rounded
+                                                                  : Icons
+                                                                      .shield_rounded)))),
                                               label: label,
                                               enabled: unlocked &&
                                                   canAfford &&

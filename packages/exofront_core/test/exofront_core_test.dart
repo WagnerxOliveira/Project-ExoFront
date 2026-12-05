@@ -12,22 +12,48 @@ void main() {
     catalog = GameCatalog.fromJsonString(jsonText);
   });
 
-  test('Catalog v3.0.0 validates all 6 Playable Sovereign Classes and 71 entities', () {
-    expect(catalog.schemaVersion, equals('3.0.0'));
+  test('Catalog v4.0.0 validates all 6 Playable Sovereign Classes and 83 entities', () {
+    expect(catalog.schemaVersion, equals('4.0.0'));
     expect(catalog.playableFactions.length, equals(6));
-    expect(catalog.objects.length, equals(71));
+    expect(catalog.objects.length, equals(83));
+    expect(catalog.checksumHex, equals('9768c01e'));
 
     for (final f in catalog.playableFactions) {
       expect(f.battleCryPtBr.trim(), isNotEmpty);
       expect(catalog.byId(f.heroSpecId).isCommander, isTrue);
       expect(catalog.byId(f.baseSpecId).isMainBase, isTrue);
+      expect(catalog.byId(f.reactorSpecId).isStructure, isTrue);
+      expect(catalog.byId(f.reactorSpecId).manaPerSec, greaterThan(0));
       expect(catalog.byId(f.crystalSpecId).isEnergyCrystal, isTrue);
       expect(catalog.byId(f.builderSpecId).isHarvester, isTrue);
       expect(catalog.byId(f.mountSpecId).isMount, isTrue);
       expect(catalog.byId(f.monsterSpecId).isMonster, isTrue);
       expect(catalog.byId(f.machineSpecId).isMachine, isTrue);
+      expect(catalog.byId(f.machineSpecId).isFlying, isFalse);
+      expect(catalog.byId(f.aircraftSpecId).isAircraft, isTrue);
+      expect(catalog.byId(f.aircraftSpecId).isFlying, isTrue);
       expect(catalog.byId(f.ultimateWeaponSpecId).isUltimateWeapon, isTrue);
     }
+
+    // Verify iconic Outlive-inspired Chaos walker & Virus heavy tank
+    expect(catalog.byId('mon_axiom').maxHp, equals(700));
+    expect(catalog.byId('mac_virus').isFlying, isFalse);
+    expect(catalog.byId('air_virus').isFlying, isTrue);
+  });
+
+  test('GameCatalog rejects malformed or dangling cross-references cleanly', () {
+    expect(
+      () => GameCatalog.fromJsonString(
+        '{"schemaVersion":"4.0.0","factions":[],"objects":[{"id":"","name":"Bad","faction":"neutral","category":"obstacle","roleSummary":"x","maxHp":10}]}',
+      ),
+      throwsFormatException,
+    );
+    expect(
+      () => GameCatalog.fromJsonString(
+        '{"schemaVersion":"4.0.0","factions":[],"objects":[{"id":"bad_proj","name":"Bad","faction":"neutral","category":"structure","roleSummary":"x","maxHp":10,"projectileId":"missing_proj"}]}',
+      ),
+      throwsFormatException,
+    );
   });
 
   test('Fix32 arithmetic and FlowFieldGrid pathfinding remain bit-exact', () {
@@ -108,6 +134,13 @@ void main() {
         world.isSpecUnlockedForTeam(
           SimulationWorld.team0,
           catalog.byId(fSpec.machineSpecId),
+        ),
+        isFalse,
+      );
+      expect(
+        world.isSpecUnlockedForTeam(
+          SimulationWorld.team0,
+          catalog.byId(fSpec.aircraftSpecId),
         ),
         isFalse,
       );
@@ -237,7 +270,7 @@ void main() {
           unitSpecId: fSpec.machineSpecId,
         ),
       );
-      // Base produces Unique Monster!
+      // Base produces Unique Monster & Unique Aircraft!
       world.enqueueCommand(
         ProduceUnitCommand(
           scheduledTick: world.currentTick + 1,
@@ -245,6 +278,27 @@ void main() {
           sequence: 8,
           structureEntityId: baseId,
           unitSpecId: fSpec.monsterSpecId,
+        ),
+      );
+      world.enqueueCommand(
+        ProduceUnitCommand(
+          scheduledTick: world.currentTick + 1,
+          teamId: SimulationWorld.team0,
+          sequence: 10,
+          structureEntityId: baseId,
+          unitSpecId: fSpec.aircraftSpecId,
+        ),
+      );
+      // Hero builds Usina-Hangar (`reactorSpecId`) on open ground at (9, 16)!
+      world.enqueueCommand(
+        BuildStructureCommand(
+          scheduledTick: world.currentTick + 1,
+          teamId: SimulationWorld.team0,
+          sequence: 11,
+          workerEntityId: heroId,
+          structureSpecId: fSpec.reactorSpecId,
+          cellX: 9,
+          cellY: 16,
         ),
       );
 
@@ -267,7 +321,7 @@ void main() {
       );
 
       var sawUltEvent = false;
-      for (var t = 0; t < 95; t++) {
+      for (var t = 0; t < 125; t++) {
         world.stepTick();
         if (world.recentEvents
             .any((e) => e.type == SimEventType.ultimateForged)) {
@@ -284,16 +338,26 @@ void main() {
         isTrue,
       );
 
-      // Verify Machine was fabricated
+      // Verify Machine & Aircraft were fabricated and Usina-Hangar completed
       var machineCount = 0;
+      var aircraftCount = 0;
       for (var i = 0; i < SimulationWorld.maxEntities; i++) {
-        if (world.active[i] != 0 &&
-            world.teamIds[i] == SimulationWorld.team0 &&
-            catalog.byIndex(world.specIndices[i]).id == fSpec.machineSpecId) {
-          machineCount++;
+        if (world.active[i] == 0 || world.teamIds[i] != SimulationWorld.team0) {
+          continue;
         }
+        final id = catalog.byIndex(world.specIndices[i]).id;
+        if (id == fSpec.machineSpecId) machineCount++;
+        if (id == fSpec.aircraftSpecId) aircraftCount++;
       }
       expect(machineCount, greaterThanOrEqualTo(1));
+      expect(aircraftCount, greaterThanOrEqualTo(1));
+      expect(
+        world.hasCompletedStructure(
+          SimulationWorld.team0,
+          fSpec.reactorSpecId,
+        ),
+        isTrue,
+      );
 
       // 5. Test Active Power + Under-Attack Events (Unit & Base)
       final enemyUnitId = world.spawnEntity(
@@ -315,7 +379,7 @@ void main() {
         CastAbilityCommand(
           scheduledTick: world.currentTick + 1,
           teamId: SimulationWorld.team0,
-          sequence: 10,
+          sequence: 12,
           casterEntityId: heroId,
         ),
       );

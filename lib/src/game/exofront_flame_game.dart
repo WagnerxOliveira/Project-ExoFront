@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:exofront_core/exofront_core.dart';
 import 'package:flame/game.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../config/app_config.dart';
 import '../services/tactical_audio_service.dart';
+import 'render3d/render3d.dart';
 
 enum TacticalTouchMode {
   select,
@@ -56,7 +58,12 @@ class HudTelemetry {
   final int supplyCap;
   final int selectedCount;
   final int? selectedStructureEntityId;
+  final String? selectedPrimarySpecId;
   final String? selectedTitle;
+  final int selectedHp;
+  final int selectedMaxHp;
+  final int selectedShield;
+  final int selectedMaxShield;
   final List<String> producibleUnitIds;
   final List<String> buildableStructureIds;
   final int selectedProdQueueCount;
@@ -73,6 +80,7 @@ class HudTelemetry {
   final MatchStatus matchStatus;
   final bool isReplay;
   final double playbackSpeed;
+  final double visualTime;
 
   const HudTelemetry({
     this.tick = 0,
@@ -86,7 +94,12 @@ class HudTelemetry {
     this.supplyCap = 16,
     this.selectedCount = 0,
     this.selectedStructureEntityId,
+    this.selectedPrimarySpecId,
     this.selectedTitle,
+    this.selectedHp = 0,
+    this.selectedMaxHp = 1,
+    this.selectedShield = 0,
+    this.selectedMaxShield = 0,
     this.producibleUnitIds = const <String>[],
     this.buildableStructureIds = const <String>[],
     this.selectedProdQueueCount = 0,
@@ -103,6 +116,7 @@ class HudTelemetry {
     this.matchStatus = MatchStatus.ongoing,
     this.isReplay = false,
     this.playbackSpeed = 1.0,
+    this.visualTime = 0.0,
   });
 
   // Compatibility aliases
@@ -149,7 +163,9 @@ class ExoFrontFlameGame extends FlameGame {
     4: <int>{},
   };
   final List<OrderPing> _pings = <OrderPing>[];
+  final List<VolumetricVfxInstance> _volumetricVfxs = <VolumetricVfxInstance>[];
   final List<CombatLightningAlert> combatAlerts = <CombatLightningAlert>[];
+  final Int32List _sortedSlots = Int32List(SimulationWorld.maxEntities);
 
   double _accumulator = 0.0;
   double _visualTime = 0.0;
@@ -195,8 +211,6 @@ class ExoFrontFlameGame extends FlameGame {
     ..color = const Color(0x6610B981)
     ..style = PaintingStyle.stroke
     ..strokeWidth = 2.2;
-  final Paint _airShadowPaint = Paint()..color = const Color(0x55000000);
-  final Paint _groundShadowPaint = Paint()..color = const Color(0x40020806);
   final Paint _fogUnexploredPaint = Paint()..color = const Color(0xD8030A10);
   final Paint _fogExploredPaint = Paint()..color = const Color(0x62051218);
   final Paint _selectRingPaint = Paint()
@@ -979,6 +993,13 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
 
+    for (var i = _volumetricVfxs.length - 1; i >= 0; i--) {
+      _volumetricVfxs[i].ttl -= dt;
+      if (_volumetricVfxs[i].ttl <= 0) {
+        _volumetricVfxs.removeAt(i);
+      }
+    }
+
     for (var i = combatAlerts.length - 1; i >= 0; i--) {
       combatAlerts[i].ttl -= dt;
       if (combatAlerts[i].ttl <= 0) {
@@ -1094,23 +1115,45 @@ class ExoFrontFlameGame extends FlameGame {
         case SimEventType.explosion:
           if (!isVisible) break;
           audio.play(TacticalSfx.explosion);
-          _pings.add(OrderPing(
-            worldCell: Offset(ev.x.toDouble(), ev.y.toDouble()),
-            color: const Color(0xFFF97316),
-            maxRadiusPx: ev.radius.toDouble() * cellSize,
-            totalTtl: 0.48,
-          ));
+          final radCells = ev.radius.toDouble();
+          if (radCells >= 1.8) {
+            if (_volumetricVfxs.length >= 24) _volumetricVfxs.removeAt(0);
+            _volumetricVfxs.add(
+              VolumetricVfxInstance(
+                kind: VolumetricVfxKind.mushroomExplosion,
+                worldCell: Offset(ev.x.toDouble(), ev.y.toDouble()),
+                maxRadiusCells: radCells,
+                primary: const Color(0xFFF97316),
+                accent: const Color(0xFFFEF08A),
+                totalTtl: 0.92,
+              ),
+            );
+          } else {
+            _pings.add(OrderPing(
+              worldCell: Offset(ev.x.toDouble(), ev.y.toDouble()),
+              color: const Color(0xFFF97316),
+              maxRadiusPx: radCells * cellSize,
+              totalTtl: 0.48,
+            ));
+          }
 
         case SimEventType.abilityPulse:
           if (!isVisible) break;
           audio.play(TacticalSfx.abilityNova);
           final fac = simWorld.factionOfTeam(ev.teamId);
-          _pings.add(OrderPing(
-            worldCell: Offset(ev.x.toDouble(), ev.y.toDouble()),
-            color: AppConfig.factionPrimaryColor(fac),
-            maxRadiusPx: ev.radius.toDouble() * cellSize,
-            totalTtl: 0.85,
-          ));
+          final pCol = AppConfig.factionPrimaryColor(fac);
+          final aCol = AppConfig.factionAccentColor(fac);
+          if (_volumetricVfxs.length >= 24) _volumetricVfxs.removeAt(0);
+          _volumetricVfxs.add(
+            Vfx3DModels.fromAbilityPulse(
+              abilityId: ev.specId,
+              faction: fac,
+              worldCell: Offset(ev.x.toDouble(), ev.y.toDouble()),
+              radiusCells: ev.radius.toDouble(),
+              primary: pCol,
+              accent: aCol,
+            ),
+          );
 
         case SimEventType.structureCompleted:
           if (ev.teamId == localTeam) {
@@ -1146,12 +1189,27 @@ class ExoFrontFlameGame extends FlameGame {
 
         case SimEventType.entityDestroyed:
           if (isVisible) {
-            _pings.add(OrderPing(
-              worldCell: Offset(ev.x.toDouble(), ev.y.toDouble()),
-              color: const Color(0xFFFF3D71),
-              maxRadiusPx: ev.radius.toDouble() * cellSize * 0.9,
-              totalTtl: 0.44,
-            ));
+            final dRadius = ev.radius.toDouble();
+            if (dRadius >= 1.6) {
+              if (_volumetricVfxs.length >= 24) _volumetricVfxs.removeAt(0);
+              _volumetricVfxs.add(
+                VolumetricVfxInstance(
+                  kind: VolumetricVfxKind.mushroomExplosion,
+                  worldCell: Offset(ev.x.toDouble(), ev.y.toDouble()),
+                  maxRadiusCells: dRadius * 1.15,
+                  primary: const Color(0xFFFF3D71),
+                  accent: const Color(0xFFFEF08A),
+                  totalTtl: 1.05,
+                ),
+              );
+            } else {
+              _pings.add(OrderPing(
+                worldCell: Offset(ev.x.toDouble(), ev.y.toDouble()),
+                color: const Color(0xFFFF3D71),
+                maxRadiusPx: dRadius * cellSize * 0.9,
+                totalTtl: 0.44,
+              ));
+            }
           }
 
         case SimEventType.unitTrained:
@@ -1162,7 +1220,12 @@ class ExoFrontFlameGame extends FlameGame {
 
   void _publishHudTelemetry() {
     String? title;
+    String? primarySpecId;
     int? structId;
+    int selHp = 0;
+    int selMaxHp = 1;
+    int selShield = 0;
+    int selMaxShield = 0;
     var producible = const <String>[];
     var buildable = const <String>[];
     var qCount = 0;
@@ -1173,7 +1236,12 @@ class ExoFrontFlameGame extends FlameGame {
       if (slot >= 0) {
         final spec = catalog.byIndex(simWorld.specIndices[slot]);
         title = spec.name;
+        primarySpecId = spec.id;
         structId = onlyId;
+        selHp = simWorld.hp[slot];
+        selMaxHp = math.max(1, simWorld.maxHp[slot]);
+        selShield = simWorld.shield[slot];
+        selMaxShield = simWorld.maxShield[slot];
         producible = spec.producesIds;
         buildable = spec.buildsIds;
         qCount = (simWorld.producingSpecIndex[slot] >= 0 ? 1 : 0) +
@@ -1185,6 +1253,13 @@ class ExoFrontFlameGame extends FlameGame {
         final s = simWorld.findSlotByEntityId(id);
         if (s < 0) continue;
         final spec = catalog.byIndex(simWorld.specIndices[s]);
+        if (primarySpecId == null) {
+          primarySpecId = spec.id;
+          selHp = simWorld.hp[s];
+          selMaxHp = math.max(1, simWorld.maxHp[s]);
+          selShield = simWorld.shield[s];
+          selMaxShield = simWorld.maxShield[s];
+        }
         if (spec.buildsIds.isNotEmpty && buildable.isEmpty) {
           buildable = spec.buildsIds;
         }
@@ -1231,7 +1306,12 @@ class ExoFrontFlameGame extends FlameGame {
       supplyCap: simWorld.teamSupplyCap[localTeam],
       selectedCount: selectedEntityIds.length,
       selectedStructureEntityId: structId,
+      selectedPrimarySpecId: primarySpecId,
       selectedTitle: title,
+      selectedHp: selHp,
+      selectedMaxHp: selMaxHp,
+      selectedShield: selShield,
+      selectedMaxShield: selMaxShield,
       producibleUnitIds: producible,
       buildableStructureIds: buildable,
       selectedProdQueueCount: qCount,
@@ -1253,6 +1333,7 @@ class ExoFrontFlameGame extends FlameGame {
       matchStatus: simWorld.matchStatus,
       isReplay: isReplayMode,
       playbackSpeed: playbackSpeed,
+      visualTime: _visualTime,
     );
   }
 
@@ -1267,30 +1348,61 @@ class ExoFrontFlameGame extends FlameGame {
     final mapW = simWorld.mapWidth * cellSize;
     final mapH = simWorld.mapHeight * cellSize;
 
-    // 1. Lush Earth 3021 Living Meadow, Photon Bridges & Swaying Bioluminescent Grasses
+    // 1. Lush Earth 3021 Living Meadow, 3D Segmented Bridge & Swaying Flora
     _renderEarth3021Ground(canvas, mapW, mapH);
 
     // 2. Discreet Animated Veins of Technology (Blue, Green & Yellow Electric Currents)
     _renderTerraVeins(canvas);
 
-    // 3. Render Ground & Structure Entities first, then Aerial/Floating Units on top
+    // 3. Painter's Algorithm Depth-Sorted Isometric 3D Entities (Ground Y-sorted -> Air Y-sorted)
     for (var layer = 0; layer < 2; layer++) {
       final renderAir = layer == 1;
+      var count = 0;
       for (var i = 0; i < SimulationWorld.maxEntities; i++) {
         if (simWorld.active[i] == 0) continue;
         final spec = catalog.byIndex(simWorld.specIndices[i]);
         final isAir = spec.isFlying ||
-            (spec.isCommander && simWorld.heroMounted[i] != 0 && _factionMountFlies(simWorld.teamIds[i]));
+            (spec.isCommander &&
+                simWorld.heroMounted[i] != 0 &&
+                _factionMountFlies(simWorld.teamIds[i]));
         if (isAir != renderAir) continue;
         if (!revealAllFog && !simWorld.isSlotVisibleToTeam(i, localTeam)) {
           continue;
         }
-        _renderEntity(canvas, i, spec, isAir: isAir);
+        _sortedSlots[count++] = i;
+      }
+
+      // Fast zero-allocation insertion sort by world Y (`posYRaw`) for true 3D occlusion
+      for (var a = 1; a < count; a++) {
+        final keySlot = _sortedSlots[a];
+        final keyY = simWorld.posYRaw[keySlot];
+        var b = a - 1;
+        while (b >= 0 && simWorld.posYRaw[_sortedSlots[b]] > keyY) {
+          _sortedSlots[b + 1] = _sortedSlots[b];
+          b--;
+        }
+        _sortedSlots[b + 1] = keySlot;
+      }
+
+      for (var k = 0; k < count; k++) {
+        final slot = _sortedSlots[k];
+        final spec = catalog.byIndex(simWorld.specIndices[slot]);
+        _renderEntity(canvas, slot, spec, isAir: renderAir);
       }
     }
 
-    // 4. Render Active Projectiles & Legendary Ultimate Beams
+    // 4. Render 3D Projectiles, Twin Continuous Laser Beams & Smoke Trails
     _renderProjectiles(canvas);
+
+    // 5. Render Volumetric 3D Powers (EMP Spark Rings, Bio-Pandemic Clouds, Mushroom Blasts)
+    for (final vfx in _volumetricVfxs) {
+      Vfx3DModels.renderVolumetricVfx3D(
+        canvas,
+        vfx: vfx,
+        cellSize: cellSize,
+        visualTime: _visualTime,
+      );
+    }
 
     // 5. Render Fog of War Shroud
     if (!revealAllFog) {
@@ -1398,22 +1510,14 @@ class ExoFrontFlameGame extends FlameGame {
       canvas.drawCircle(c, glade.$3 * cellSize * 0.62, meadowPaint2);
     }
 
-    // Central Photon Walkway Bridge between Northern & Southern Crystal Lakes
-    final bridgeRect = Rect.fromCenter(
-      center: Offset(32 * cellSize, 21 * cellSize),
-      width: 11.5 * cellSize,
-      height: 5.2 * cellSize,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(bridgeRect, Radius.circular(cellSize * 0.8)),
-      Paint()..color = const Color(0x551E3A4C),
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(bridgeRect, Radius.circular(cellSize * 0.8)),
-      Paint()
-        ..color = const Color(0x4400E5FF)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4,
+    // Central 3D Segmented Steel-Photon Walkway Bridge (`REFERENCIAS/7AY3QUFDZVPHZKCJSAODGQ5PJQ.png`)
+    Structures3DModels.renderBridge3D(
+      canvas,
+      cx: 32 * cellSize,
+      cy: 21 * cellSize,
+      widthPx: 11.5 * cellSize,
+      heightPx: 5.2 * cellSize,
+      visualTime: _visualTime,
     );
 
     // Delicate Tactical Grid
@@ -1618,22 +1722,51 @@ class ExoFrontFlameGame extends FlameGame {
 
     final ghostColor =
         valid ? const Color(0xFF10B981) : const Color(0xFFFF3D71);
-    final ghostRect = Rect.fromCenter(
-      center: Offset(gx * cellSize, gy * cellSize),
-      width: cellSize * 2.6,
-      height: cellSize * 2.6,
+    final gxPx = gx * cellSize;
+    final gyPx = gy * cellSize;
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(gxPx, gyPx),
+        width: cellSize * 2.8,
+        height: cellSize * 2.8 * Iso3D.tiltY,
+      ),
+      Paint()..color = ghostColor.withValues(alpha: 0.24),
     );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(ghostRect, const Radius.circular(8)),
-      Paint()..color = ghostColor.withValues(alpha: 0.28),
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(ghostRect, const Radius.circular(8)),
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(gxPx, gyPx),
+        width: cellSize * 2.8,
+        height: cellSize * 2.8 * Iso3D.tiltY,
+      ),
       Paint()
         ..color = ghostColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.2,
     );
+    if (catalog.containsId(specId)) {
+      final gSpec = catalog.byId(specId);
+      canvas.saveLayer(
+        Rect.fromCenter(
+          center: Offset(gxPx, gyPx - cellSize),
+          width: cellSize * 5,
+          height: cellSize * 5,
+        ),
+        Paint()..color = Colors.white.withValues(alpha: 0.62),
+      );
+      Structures3DModels.renderFactionStructure3D(
+        canvas,
+        spec: gSpec,
+        faction: simWorld.factionOfTeam(localTeam),
+        cx: gxPx,
+        cy: gyPx,
+        radius: (gSpec.collisionRadiusMilliCells / 1000.0) * cellSize,
+        turretYaw: math.pi * 0.25,
+        primary: valid ? ghostColor : const Color(0xFFFF3D71),
+        accent: Colors.white,
+        visualTime: _visualTime,
+      );
+      canvas.restore();
+    }
   }
 
   /// Renders a crisp flashing Lightning Bolt (`⚡`) above every active combat alert on the map.
@@ -1697,38 +1830,23 @@ class ExoFrontFlameGame extends FlameGame {
       }
       final px = wx * cellSize;
       final py = wy * cellSize;
+      final sx = Fix32.fromRaw(simWorld.projStartXRaw[p]).toDouble() * cellSize;
+      final sy = Fix32.fromRaw(simWorld.projStartYRaw[p]).toDouble() * cellSize;
       final pSpec = catalog.byIndex(simWorld.projSpecIndex[p]);
       final isUlt = pSpec.id.startsWith('prj_ult_');
       final isSplash = simWorld.projSplashMilli[p] > 0;
       final fac = simWorld.factionOfTeam(simWorld.projTeam[p]);
-      final primary = AppConfig.factionPrimaryColor(fac);
-      final accent = AppConfig.factionAccentColor(fac);
 
-      if (isUlt) {
-        final sx = Fix32.fromRaw(simWorld.projStartXRaw[p]).toDouble() * cellSize;
-        final sy = Fix32.fromRaw(simWorld.projStartYRaw[p]).toDouble() * cellSize;
-        canvas.drawLine(
-          Offset(sx, sy),
-          Offset(px, py),
-          Paint()
-            ..color = accent.withValues(alpha: 0.42)
-            ..strokeWidth = 5.0
-            ..strokeCap = StrokeCap.round,
-        );
-        canvas.drawCircle(Offset(px, py), 7.2, Paint()..color = accent);
-        canvas.drawCircle(Offset(px, py), 3.6, Paint()..color = Colors.white);
-      } else {
-        canvas.drawCircle(
-          Offset(px, py),
-          isSplash ? 5.4 : 3.5,
-          Paint()..color = primary,
-        );
-        canvas.drawCircle(
-          Offset(px, py),
-          isSplash ? 2.6 : 1.7,
-          Paint()..color = Colors.white,
-        );
-      }
+      Vfx3DModels.renderProjectile3D(
+        canvas,
+        faction: fac,
+        isUltimate: isUlt,
+        isSplash: isSplash,
+        startPx: Offset(sx, sy),
+        currentPx: Offset(px, py),
+        primary: AppConfig.factionPrimaryColor(fac),
+        accent: AppConfig.factionAccentColor(fac),
+      );
     }
   }
 
@@ -1741,722 +1859,205 @@ class ExoFrontFlameGame extends FlameGame {
     final px = Fix32.fromRaw(simWorld.posXRaw[i]).toDouble() * cellSize;
     final py = Fix32.fromRaw(simWorld.posYRaw[i]).toDouble() * cellSize;
     final radius =
-        math.max(7.0, (spec.collisionRadiusMilliCells / 1000.0) * cellSize);
+        math.max(7.5, (spec.collisionRadiusMilliCells / 1000.0) * cellSize);
     final id = simWorld.entityIds[i];
     final team = simWorld.teamIds[i];
     final isSelected = selectedEntityIds.contains(id);
 
-    if (spec.isObstacle) {
-      _renderEarth3021Obstacle(canvas, spec.id, px, py, radius);
-      return;
-    }
-
-    if (spec.isResource) {
-      _renderCrystalSocket(canvas, px, py, radius);
+    if (spec.isObstacle || spec.isResource) {
+      Structures3DModels.renderNeutralObject3D(
+        canvas,
+        specId: spec.id,
+        cx: px,
+        cy: py,
+        radius: radius,
+        visualTime: _visualTime,
+      );
       return;
     }
 
     if (isSelected) {
-      canvas.drawCircle(Offset(px, py), radius + 5.5, _selectRingPaint);
+      // Isometric foreshortened selection ring on ground plane (`Z = 0`)
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(px, py),
+          width: (radius + 6.5) * 2.0,
+          height: (radius + 6.5) * 2.0 * Iso3D.tiltY,
+        ),
+        _selectRingPaint,
+      );
     }
 
     final faction = simWorld.factionOfTeam(team);
     final primary = AppConfig.factionPrimaryColor(faction);
     final accent = AppConfig.factionAccentColor(faction);
-    final fillPaint = Paint()..color = primary;
-    final accentPaint = Paint()..color = accent;
 
     final fx = Fix32.fromRaw(simWorld.facingXRaw[i]).toDouble();
     final fy = Fix32.fromRaw(simWorld.facingYRaw[i]).toDouble();
     final angle = math.atan2(fy, fx);
+    final hpRatio =
+        (simWorld.hp[i] / math.max(1, simWorld.maxHp[i])).clamp(0.0, 1.0);
+    final shieldRatio = simWorld.maxShield[i] > 0
+        ? (simWorld.shield[i] / simWorld.maxShield[i]).clamp(0.0, 1.0)
+        : 0.0;
 
     if (spec.isStructure) {
-      _renderFactionStructure(
-        canvas,
-        i,
-        spec,
-        faction,
-        px,
-        py,
-        radius,
-        angle,
-        primary,
-        accent,
-        isSelected,
-      );
-    } else if (spec.isCommander) {
-      _renderSovereignHero(
-        canvas,
-        i,
-        spec,
-        faction,
-        px,
-        py,
-        radius,
-        angle,
-        primary,
-        accent,
-        isAir: isAir,
-      );
-    } else if (spec.isMount) {
-      _renderUniqueMount(
-        canvas,
-        faction,
-        px,
-        py,
-        radius,
-        angle,
-        primary,
-        accent,
-        isAir: isAir,
-      );
-    } else if (spec.isMonster) {
-      _renderUniqueMonster(
-        canvas,
-        faction,
-        px,
-        py,
-        radius,
-        angle,
-        primary,
-        accent,
-      );
-    } else if (spec.isMachine) {
-      _renderUniqueMachine(
-        canvas,
-        spec,
-        faction,
-        px,
-        py,
-        radius,
-        angle,
-        primary,
-        accent,
-        isAir: isAir,
-      );
-    } else {
-      // Secondary Constructor
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(px + 2, py + 4),
-          width: radius * 1.6,
-          height: radius * 1.1,
-        ),
-        _groundShadowPaint,
-      );
-      canvas.drawCircle(Offset(px, py), radius * 0.92, fillPaint);
-      canvas.drawCircle(Offset(px, py), radius * 0.52, accentPaint);
-      canvas.drawCircle(
-        Offset(px + math.cos(angle) * radius * 0.55, py + math.sin(angle) * radius * 0.55),
-        2.5,
-        Paint()..color = Colors.white,
-      );
-    }
+      final building = simWorld.underConstruction[i] != 0;
+      final totalBuild = math.max(1, simWorld.constructionTotalTicks[i]);
+      final buildPct = building
+          ? 1.0 - (simWorld.constructionTicksLeft[i] / totalBuild).clamp(0.0, 1.0)
+          : 1.0;
 
-    // Shield & Health bar above damaged, Hero, or selected entities
-    if (spec.isCommander ||
-        simWorld.hp[i] < simWorld.maxHp[i] ||
-        simWorld.shield[i] < simWorld.maxShield[i] ||
-        isSelected) {
-      final barW = math.max(24.0, radius * 2.1);
-      final barX = px - barW * 0.5;
-      final barY = py - radius - (spec.isCommander ? 13.0 : 9.0);
+      Structures3DModels.renderFactionStructure3D(
+        canvas,
+        spec: spec,
+        faction: faction,
+        cx: px,
+        cy: py,
+        radius: radius,
+        turretYaw: angle,
+        primary: primary,
+        accent: accent,
+        visualTime: _visualTime,
+        underConstruction: building,
+        constructionProgress: buildPct,
+        hpRatio: hpRatio,
+        seedSlot: i,
+      );
 
-      if (simWorld.maxShield[i] > 0) {
-        final sRatio =
-            (simWorld.shield[i] / simWorld.maxShield[i]).clamp(0.0, 1.0);
-        canvas.drawRect(Rect.fromLTWH(barX, barY - 3.6, barW, 2.6), _hpBgPaint);
-        canvas.drawRect(
-          Rect.fromLTWH(barX, barY - 3.6, barW * sRatio, 2.6),
-          _shieldFillPaint,
+      if (!building && isSelected && spec.producesIds.isNotEmpty) {
+        final rx = Fix32.fromRaw(simWorld.rallyXRaw[i]).toDouble() * cellSize;
+        final ry = Fix32.fromRaw(simWorld.rallyYRaw[i]).toDouble() * cellSize;
+        canvas.drawLine(Offset(px, py), Offset(rx, ry), _rallyLinePaint);
+        canvas.drawCircle(
+          Offset(rx, ry),
+          4.2,
+          Paint()..color = const Color(0xFFFACC15),
         );
       }
-      final hpRatio = (simWorld.hp[i] / simWorld.maxHp[i]).clamp(0.0, 1.0);
-      canvas.drawRect(Rect.fromLTWH(barX, barY, barW, 3.4), _hpBgPaint);
-      canvas.drawRect(
-        Rect.fromLTWH(barX, barY, barW * hpRatio, 3.4),
-        _hpFillPaint,
-      );
-    }
-  }
 
-  void _renderEarth3021Obstacle(
-    Canvas canvas,
-    String specId,
-    double px,
-    double py,
-    double r,
-  ) {
-    switch (specId) {
-      case 'obs_crystal_water':
-        final ripple = 1.0 + 0.05 * math.sin(_visualTime * 2.4 + px * 0.05);
-        final rect = Rect.fromCenter(
-          center: Offset(px, py),
-          width: r * 2.55 * ripple,
-          height: r * 2.15 * ripple,
-        );
-        canvas.drawOval(rect.inflate(3), Paint()..color = const Color(0x5510B981));
-        canvas.drawOval(rect, Paint()..color = const Color(0xCC0284C7));
-        canvas.drawOval(rect.deflate(4), Paint()..color = const Color(0xCC0EA5E9));
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(px - r * 0.25, py - r * 0.22),
-            width: r * 0.9,
-            height: r * 0.45,
-          ),
-          Paint()..color = const Color(0x88BAE6FD),
-        );
-
-      case 'obs_techno_tree':
-        final sway = math.sin(_visualTime * 1.5 + px * 0.03) * 1.8;
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(px + 5, py + 6),
-            width: r * 2.1,
-            height: r * 1.35,
-          ),
-          _groundShadowPaint,
-        );
-        canvas.drawCircle(
-          Offset(px, py + 2),
-          r * 0.34,
-          Paint()..color = const Color(0xFF3F2E21),
-        );
-        canvas.drawCircle(
-          Offset(px + sway * 0.5, py - 2),
-          r * 1.05,
-          Paint()..color = const Color(0xFF065F46),
-        );
-        canvas.drawCircle(
-          Offset(px - r * 0.22 + sway, py - r * 0.25),
-          r * 0.78,
-          Paint()..color = const Color(0xFF059669),
-        );
-        canvas.drawCircle(
-          Offset(px + r * 0.22 + sway, py - r * 0.18),
-          r * 0.68,
-          Paint()..color = const Color(0xFF10B981),
-        );
-        // Bioluminescent buds
-        canvas.drawCircle(
-          Offset(px - r * 0.3 + sway, py - r * 0.35),
-          2.2,
-          Paint()..color = const Color(0xFF67F3FF),
-        );
-        canvas.drawCircle(
-          Offset(px + r * 0.28 + sway, py - r * 0.1),
-          2.0,
-          Paint()..color = const Color(0xFFA3E635),
-        );
-
-      case 'obs_habitat_dome_3021':
-        // Futuristic 3021 Solar Pearl House / Villa Dome
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(px + 4, py + 6),
-            width: r * 2.2,
-            height: r * 1.5,
-          ),
-          _groundShadowPaint,
-        );
-        canvas.drawCircle(
-          Offset(px, py),
-          r * 1.08,
-          Paint()..color = const Color(0xFF1E293B),
-        );
-        canvas.drawCircle(
-          Offset(px, py - 1.5),
-          r * 0.88,
-          Paint()..color = const Color(0xFFE2E8F0),
-        );
+      final prodIdx = simWorld.producingSpecIndex[i];
+      if (!building && prodIdx >= 0) {
+        final prodSpec = catalog.byIndex(prodIdx);
+        final progress = 1.0 -
+            (simWorld.productionTicksLeft[i] / math.max(1, prodSpec.buildTicks));
         canvas.drawArc(
-          Rect.fromCircle(center: Offset(px, py - 1.5), radius: r * 0.65),
-          0,
-          math.pi,
+          Rect.fromCenter(
+            center: Offset(px, py),
+            width: (radius + 8) * 2.0,
+            height: (radius + 8) * 2.0 * Iso3D.tiltY,
+          ),
+          -math.pi / 2,
+          math.pi * 2 * progress.clamp(0.0, 1.0),
           false,
           Paint()
             ..color = const Color(0xFFFACC15)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2.8,
         );
-        canvas.drawCircle(
-          Offset(px - r * 0.24, py - r * 0.32),
-          r * 0.24,
-          Paint()..color = const Color(0xFF38BDF8),
-        );
+      }
+    } else {
+      final order = EntityOrder.values[simWorld.orders[i]];
+      final isMoving = order == EntityOrder.move ||
+          order == EntityOrder.attackMove ||
+          order == EntityOrder.constructStructure;
 
-      case 'obs_tech_arch_3021':
-      default:
-        // 3021 Quantum Resonance Archway
-        final pulse = 0.65 + 0.35 * math.sin(_visualTime * 3.8 + py);
-        final rect = Rect.fromCenter(
-          center: Offset(px, py),
-          width: r * 2.0,
-          height: r * 1.5,
-        );
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(rect, const Radius.circular(6)),
-          Paint()..color = const Color(0xFF1E293B),
-        );
-        canvas.drawArc(
-          rect.inflate(2),
-          math.pi * 0.9,
-          math.pi * 1.2,
-          false,
-          Paint()
-            ..color = const Color(0xFF00E5FF).withValues(alpha: pulse)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 3.0,
-        );
-        canvas.drawCircle(
-          Offset(px, py),
-          r * 0.36,
-          Paint()..color = const Color(0xFFFACC15).withValues(alpha: pulse),
-        );
-    }
-  }
-
-  void _renderCrystalSocket(Canvas canvas, double px, double py, double r) {
-    final pulse = 0.6 + 0.4 * math.sin(_visualTime * 3.2 + px * 0.1);
-    canvas.drawCircle(
-      Offset(px, py),
-      r * 1.25,
-      Paint()..color = const Color(0x2800E5FF),
-    );
-    canvas.drawCircle(
-      Offset(px, py),
-      r * 0.95,
-      Paint()
-        ..color = const Color(0xFFFACC15).withValues(alpha: 0.55 * pulse)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0,
-    );
-    final diamond = Path()
-      ..moveTo(px, py - r * 0.68)
-      ..lineTo(px + r * 0.68, py)
-      ..lineTo(px, py + r * 0.68)
-      ..lineTo(px - r * 0.68, py)
-      ..close();
-    canvas.drawPath(
-      diamond,
-      Paint()..color = const Color(0xFF10B981).withValues(alpha: 0.65),
-    );
-    canvas.drawCircle(
-      Offset(px, py),
-      r * 0.25,
-      Paint()..color = const Color(0xFF67F3FF),
-    );
-  }
-
-  void _renderFactionStructure(
-    Canvas canvas,
-    int i,
-    GameObjectSpec spec,
-    FactionId faction,
-    double px,
-    double py,
-    double radius,
-    double angle,
-    Color primary,
-    Color accent,
-    bool isSelected,
-  ) {
-    final building = simWorld.underConstruction[i] != 0;
-
-    if (spec.isEnergyCrystal && !building) {
-      // Radiant Plugged Energy Crystal pulsing with Mana!
-      final pulse = 0.75 + 0.25 * math.sin(_visualTime * 4.5 + i);
-      canvas.drawCircle(
-        Offset(px, py),
-        radius * 1.45 * pulse,
-        Paint()..color = primary.withValues(alpha: 0.24),
+      Units3DModels.renderUnitOrWeapon3D(
+        canvas,
+        spec: spec,
+        faction: faction,
+        cx: px,
+        cy: py,
+        radius: radius,
+        yaw: angle,
+        primary: primary,
+        accent: accent,
+        visualTime: _visualTime,
+        isMoving: isMoving,
+        heroMounted: simWorld.heroMounted[i] != 0,
+        heroHasUltimate: simWorld.heroUltimateEquipped[i] != 0,
+        abilityReady: simWorld.abilityCooldownLeft[i] == 0,
+        shieldRatio: shieldRatio,
+        hpRatio: hpRatio,
+        seedSlot: i,
       );
-      final prism = Path()
-        ..moveTo(px, py - radius * 1.35)
-        ..lineTo(px + radius * 0.85, py - radius * 0.2)
-        ..lineTo(px + radius * 0.55, py + radius * 0.95)
-        ..lineTo(px - radius * 0.55, py + radius * 0.95)
-        ..lineTo(px - radius * 0.85, py - radius * 0.2)
-        ..close();
-      canvas.drawPath(prism, Paint()..color = primary);
-      canvas.drawPath(
-        prism,
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.85)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6,
-      );
-      canvas.drawCircle(Offset(px, py - radius * 0.15), radius * 0.35, Paint()..color = accent);
-      return;
-    }
 
-    final rect = Rect.fromCenter(
-      center: Offset(px, py),
-      width: radius * 2.15,
-      height: radius * 2.15,
-    );
-
-    if (building) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(8)),
-        Paint()..color = primary.withValues(alpha: 0.25),
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(8)),
-        Paint()
-          ..color = const Color(0xFF10B981)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.0,
-      );
-      final total = math.max(1, simWorld.constructionTotalTicks[i]);
-      final pct =
-          1.0 - (simWorld.constructionTicksLeft[i] / total).clamp(0.0, 1.0);
-      canvas.drawArc(
-        Rect.fromCircle(center: Offset(px, py), radius: radius + 6),
-        -math.pi / 2,
-        math.pi * 2 * pct,
-        false,
-        Paint()
-          ..color = const Color(0xFF10B981)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.0,
-      );
-      return;
-    }
-
-    // Shadow
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(px + 4, py + 6),
-        width: radius * 2.3,
-        height: radius * 1.8,
-      ),
-      _groundShadowPaint,
-    );
-
-    // Custom architectural geometry for Main Bases vs Tactical Weapons
-    if (spec.isMainBase) {
-      final sides = switch (faction) {
-        FactionId.solarHuman => 8,
-        FactionId.axiomMachine => 4,
-        FactionId.chromeCyborg => 6,
-        FactionId.astralAlien => 3,
-        FactionId.gaiaMonster => 7,
-        FactionId.phageVirus => 5,
-        FactionId.neutral => 6,
-      };
-      final poly = Path();
-      for (var k = 0; k < sides; k++) {
-        final a = -math.pi / 2 + (2 * math.pi * k) / sides;
-        final vx = px + math.cos(a) * radius * 1.18;
-        final vy = py + math.sin(a) * radius * 1.18;
-        if (k == 0) {
-          poly.moveTo(vx, vy);
-        } else {
-          poly.lineTo(vx, vy);
+      // Active 3D plasma welding beam when Builder/Hero is assembling a nearby structure!
+      if (order == EntityOrder.constructStructure) {
+        final bSlot = simWorld.findSlotByEntityId(simWorld.targetEntityIds[i]);
+        if (bSlot >= 0 && simWorld.underConstruction[bSlot] != 0) {
+          final bx = Fix32.fromRaw(simWorld.posXRaw[bSlot]).toDouble() * cellSize;
+          final by = Fix32.fromRaw(simWorld.posYRaw[bSlot]).toDouble() * cellSize;
+          if ((Offset(bx, by) - Offset(px, py)).distance <= cellSize * 3.5) {
+            canvas.drawLine(
+              Offset(px, py - 8),
+              Offset(bx, by - 12),
+              Paint()
+                ..color = accent.withValues(alpha: 0.85)
+                ..strokeWidth = 2.2,
+            );
+            canvas.drawCircle(
+              Offset(bx, by - 12),
+              3.2,
+              Paint()..color = Colors.white,
+            );
+          }
         }
       }
-      poly.close();
-      canvas.drawPath(poly, Paint()..color = const Color(0xFF0F172A));
-      canvas.drawPath(
-        poly,
-        Paint()
-          ..color = primary
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.0,
-      );
-      canvas.drawCircle(Offset(px, py), radius * 0.62, Paint()..color = primary);
-      canvas.drawCircle(Offset(px, py), radius * 0.32, Paint()..color = accent);
-    } else {
-      // Tactical Field Weapon Turret
-      canvas.drawCircle(Offset(px, py), radius * 0.95, Paint()..color = const Color(0xFF1E293B));
-      canvas.drawCircle(
-        Offset(px, py),
-        radius * 0.95,
-        Paint()
-          ..color = primary
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.2,
-      );
-      canvas.drawCircle(Offset(px, py), radius * 0.48, Paint()..color = accent);
-      if (spec.canAttack) {
-        final barrelEnd = Offset(
-          px + math.cos(angle) * (radius * 1.25),
-          py + math.sin(angle) * (radius * 1.25),
-        );
-        canvas.drawLine(
-          Offset(px, py),
-          barrelEnd,
-          Paint()
-            ..color = Colors.white
-            ..strokeWidth = 3.2
-            ..strokeCap = StrokeCap.round,
-        );
+
+      if (spec.isCommander) {
+        final prodIdx = simWorld.producingSpecIndex[i];
+        if (prodIdx >= 0) {
+          final prodSpec = catalog.byIndex(prodIdx);
+          final progress = 1.0 -
+              (simWorld.productionTicksLeft[i] /
+                  math.max(1, prodSpec.buildTicks));
+          canvas.drawArc(
+            Rect.fromCenter(
+              center: Offset(px, py),
+              width: (radius + 9) * 2.0,
+              height: (radius + 9) * 2.0 * Iso3D.tiltY,
+            ),
+            -math.pi / 2,
+            math.pi * 2 * progress.clamp(0.0, 1.0),
+            false,
+            Paint()
+              ..color = prodSpec.isUltimateWeapon
+                  ? const Color(0xFFFACC15)
+                  : const Color(0xFF00FF9D)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 3.0,
+          );
+        }
       }
     }
 
-    if (isSelected && spec.producesIds.isNotEmpty) {
-      final rx = Fix32.fromRaw(simWorld.rallyXRaw[i]).toDouble() * cellSize;
-      final ry = Fix32.fromRaw(simWorld.rallyYRaw[i]).toDouble() * cellSize;
-      canvas.drawLine(Offset(px, py), Offset(rx, ry), _rallyLinePaint);
-      canvas.drawCircle(
-        Offset(rx, ry),
-        4.2,
-        Paint()..color = const Color(0xFFFACC15),
+    // Elevated Shield & Health bar above 3D roof/altitude
+    if (spec.isCommander ||
+        simWorld.hp[i] < simWorld.maxHp[i] ||
+        simWorld.shield[i] < simWorld.maxShield[i] ||
+        isSelected) {
+      final barW = math.max(24.0, radius * 2.05);
+      final barX = px - barW * 0.5;
+      final heightOffset = isAir
+          ? (radius + 26.0)
+          : (spec.isStructure
+              ? radius * 1.38 + 8.0
+              : (spec.isCommander ? radius * 1.35 + 11.0 : radius * 1.15 + 8.0));
+      final barY = py - heightOffset;
+
+      if (simWorld.maxShield[i] > 0) {
+        canvas.drawRect(Rect.fromLTWH(barX, barY - 3.6, barW, 2.6), _hpBgPaint);
+        canvas.drawRect(
+          Rect.fromLTWH(barX, barY - 3.6, barW * shieldRatio, 2.6),
+          _shieldFillPaint,
+        );
+      }
+      canvas.drawRect(Rect.fromLTWH(barX, barY, barW, 3.4), _hpBgPaint);
+      canvas.drawRect(
+        Rect.fromLTWH(barX, barY, barW * hpRatio, 3.4),
+        _hpFillPaint,
       );
     }
-
-    final prodIdx = simWorld.producingSpecIndex[i];
-    if (prodIdx >= 0) {
-      final prodSpec = catalog.byIndex(prodIdx);
-      final progress = 1.0 -
-          (simWorld.productionTicksLeft[i] / math.max(1, prodSpec.buildTicks));
-      canvas.drawArc(
-        Rect.fromCircle(center: Offset(px, py), radius: radius + 7),
-        -math.pi / 2,
-        math.pi * 2 * progress.clamp(0.0, 1.0),
-        false,
-        Paint()
-          ..color = const Color(0xFFFACC15)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.0,
-      );
-    }
-  }
-
-  void _renderSovereignHero(
-    Canvas canvas,
-    int i,
-    GameObjectSpec spec,
-    FactionId faction,
-    double px,
-    double py,
-    double radius,
-    double angle,
-    Color primary,
-    Color accent, {
-    required bool isAir,
-  }) {
-    final mounted = simWorld.heroMounted[i] != 0;
-    final hasUlt = simWorld.heroUltimateEquipped[i] != 0;
-    final abilityReady = simWorld.abilityCooldownLeft[i] == 0;
-
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(px + (isAir ? 6 : 3), py + (isAir ? 9 : 5)),
-        width: radius * 2.0,
-        height: radius * 1.2,
-      ),
-      isAir ? _airShadowPaint : _groundShadowPaint,
-    );
-
-    // Sovereign Crown Halo
-    if (abilityReady) {
-      canvas.drawCircle(
-        Offset(px, py),
-        radius * 1.55,
-        Paint()
-          ..color = accent.withValues(alpha: 0.45)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.0,
-      );
-    }
-
-    canvas.save();
-    canvas.translate(px, py);
-    canvas.rotate(angle);
-
-    // If mounted on Unique Steed, draw glowing Mount Wings / Chassis underneath Hero!
-    if (mounted) {
-      final steedWings = Path()
-        ..moveTo(radius * 0.6, 0)
-        ..lineTo(-radius * 0.9, radius * 1.55)
-        ..lineTo(-radius * 1.35, 0)
-        ..lineTo(-radius * 0.9, -radius * 1.55)
-        ..close();
-      canvas.drawPath(steedWings, Paint()..color = accent.withValues(alpha: 0.72));
-    }
-
-    // Sovereign Royal Armor Silhouette
-    final body = Path()
-      ..moveTo(radius * 1.35, 0)
-      ..lineTo(radius * 0.15, radius * 1.05)
-      ..lineTo(-radius * 1.15, radius * 0.72)
-      ..lineTo(-radius * 0.75, 0)
-      ..lineTo(-radius * 1.15, -radius * 0.72)
-      ..lineTo(radius * 0.15, -radius * 1.05)
-      ..close();
-    canvas.drawPath(body, Paint()..color = primary);
-    canvas.drawPath(
-      body,
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.85)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6,
-    );
-    canvas.drawCircle(Offset.zero, radius * 0.46, Paint()..color = accent);
-
-    // Legendary Ultimate Weapon blazing in the Hero's grasp!
-    if (hasUlt) {
-      canvas.drawLine(
-        Offset(radius * 0.2, 0),
-        Offset(radius * 2.15, 0),
-        Paint()
-          ..color = const Color(0xFFFACC15)
-          ..strokeWidth = 4.2
-          ..strokeCap = StrokeCap.round,
-      );
-      canvas.drawCircle(
-        Offset(radius * 2.15, 0),
-        4.2,
-        Paint()..color = Colors.white,
-      );
-    }
-
-    canvas.restore();
-
-    // Crafting progress ring when Hero is forging Mount, Monster, Machine, or Ultimate Weapon
-    final prodIdx = simWorld.producingSpecIndex[i];
-    if (prodIdx >= 0) {
-      final prodSpec = catalog.byIndex(prodIdx);
-      final progress = 1.0 -
-          (simWorld.productionTicksLeft[i] / math.max(1, prodSpec.buildTicks));
-      canvas.drawArc(
-        Rect.fromCircle(center: Offset(px, py), radius: radius + 8),
-        -math.pi / 2,
-        math.pi * 2 * progress.clamp(0.0, 1.0),
-        false,
-        Paint()
-          ..color = prodSpec.isUltimateWeapon
-              ? const Color(0xFFFACC15)
-              : const Color(0xFF00FF9D)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.2,
-      );
-    }
-  }
-
-  void _renderUniqueMount(
-    Canvas canvas,
-    FactionId faction,
-    double px,
-    double py,
-    double radius,
-    double angle,
-    Color primary,
-    Color accent, {
-    required bool isAir,
-  }) {
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(px + (isAir ? 6 : 2), py + (isAir ? 8 : 4)),
-        width: radius * 1.8,
-        height: radius * 1.0,
-      ),
-      isAir ? _airShadowPaint : _groundShadowPaint,
-    );
-    canvas.save();
-    canvas.translate(px, py);
-    canvas.rotate(angle);
-    final steed = Path()
-      ..moveTo(radius * 1.45, 0)
-      ..lineTo(-radius * 0.75, radius * 1.25)
-      ..lineTo(-radius * 0.35, 0)
-      ..lineTo(-radius * 0.75, -radius * 1.25)
-      ..close();
-    canvas.drawPath(steed, Paint()..color = accent);
-    canvas.drawCircle(Offset(radius * 0.15, 0), radius * 0.38, Paint()..color = primary);
-    canvas.restore();
-  }
-
-  void _renderUniqueMonster(
-    Canvas canvas,
-    FactionId faction,
-    double px,
-    double py,
-    double radius,
-    double angle,
-    Color primary,
-    Color accent,
-  ) {
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(px + 2, py + 4),
-        width: radius * 1.7,
-        height: radius * 1.1,
-      ),
-      _groundShadowPaint,
-    );
-    canvas.save();
-    canvas.translate(px, py);
-    canvas.rotate(angle);
-    final beast = Path()
-      ..moveTo(radius * 1.25, radius * 0.35)
-      ..lineTo(radius * 0.55, radius * 0.95)
-      ..lineTo(-radius * 0.95, radius * 0.65)
-      ..lineTo(-radius * 0.65, 0)
-      ..lineTo(-radius * 0.95, -radius * 0.65)
-      ..lineTo(radius * 0.55, -radius * 0.95)
-      ..lineTo(radius * 1.25, -radius * 0.35)
-      ..lineTo(radius * 0.75, 0)
-      ..close();
-    canvas.drawPath(beast, Paint()..color = primary);
-    canvas.drawCircle(Offset(radius * 0.15, 0), radius * 0.36, Paint()..color = accent);
-    canvas.restore();
-  }
-
-  void _renderUniqueMachine(
-    Canvas canvas,
-    GameObjectSpec spec,
-    FactionId faction,
-    double px,
-    double py,
-    double radius,
-    double angle,
-    Color primary,
-    Color accent, {
-    required bool isAir,
-  }) {
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(px + (isAir ? 7 : 3), py + (isAir ? 9 : 5)),
-        width: radius * 2.1,
-        height: radius * 1.4,
-      ),
-      isAir ? _airShadowPaint : _groundShadowPaint,
-    );
-    canvas.save();
-    canvas.translate(px, py);
-    canvas.rotate(angle);
-    final hull = Rect.fromCenter(
-      center: Offset.zero,
-      width: radius * 2.15,
-      height: radius * 1.65,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(hull, const Radius.circular(5)),
-      Paint()..color = const Color(0xFF1E293B),
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(hull.deflate(2), const Radius.circular(4)),
-      Paint()..color = primary,
-    );
-    canvas.drawCircle(Offset.zero, radius * 0.52, Paint()..color = accent);
-    // Twin Siege Barrels
-    canvas.drawLine(
-      Offset(0, -radius * 0.25),
-      Offset(radius * 1.42, -radius * 0.25),
-      Paint()
-        ..color = Colors.white
-        ..strokeWidth = 2.6,
-    );
-    canvas.drawLine(
-      Offset(0, radius * 0.25),
-      Offset(radius * 1.42, radius * 0.25),
-      Paint()
-        ..color = Colors.white
-        ..strokeWidth = 2.6,
-    );
-    canvas.restore();
   }
 }

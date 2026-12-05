@@ -96,7 +96,7 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  const mapId = body.map_id ?? "sector_cinza_01";
+  const mapId = body.map_id ?? "terra_3021_nexus";
 
   // 1. Validate mathematical & anti-cheat invariants
   const hex8 = /^[a-f0-9]{8}$/;

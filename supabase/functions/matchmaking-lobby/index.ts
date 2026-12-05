@@ -138,7 +138,7 @@ Deno.serve(async (req: Request) => {
   if (body.action === "create") {
     const mapId = VALID_MAPS.has(body.map_id ?? "")
       ? body.map_id!
-      : "sector_cinza_01";
+      : "terra_3021_nexus";
     const seedBytes = new Uint32Array(1);
     crypto.getRandomValues(seedBytes);
     const rngSeed = (seedBytes[0] & 0x7fffffff) || 44201;

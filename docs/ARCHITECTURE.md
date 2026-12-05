@@ -1,8 +1,8 @@
-# Arquitetura de Software e Engenharia de Games — Project ExoFront
+# Arquitetura de Software e Modelagem 3D — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.0+6`)
 
-> Explicação clara e completa de como o código do **Project ExoFront (`v1.0.0+2`)** está estruturado para rodar de forma fluida e determinística no celular e no navegador.
+> Explicação clara e completa de como o código de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.0+6`)** está estruturado para unir simulação RTS determinística bit a bit (`Fix32`) e modelagem isométrica volumétrica 3D (`render3d`) a `60–144 FPS` no celular e no navegador.
 
-**Navegação rápida:** [Voltar ao README](../README.md) • [Guia de Instalação e Stack](./SETUP_AND_STACK.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [Catálogo de Objetos (30 Entidades)](./GAME_OBJECTS_CATALOG.md)
+**Navegação rápida:** [Voltar ao README](../README.md) • [Guia de Instalação e Stack](./SETUP_AND_STACK.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [Catálogo 3D (83 Entidades)](./GAME_OBJECTS_CATALOG.md)
 
 ---
 
@@ -10,27 +10,28 @@
 
 ```mermaid
 flowchart TD
-    subgraph Client["Aplicativo Unico Flutter (Android, iOS e WebAssembly)"]
-        UI["Menu, Campanha, Escaramuca, Replays & HUD Tatico"]
-        Minimap["Minimapa Tatico Interativo (TacticalMinimap)"]
-        Flame["Renderizador Vetorial Flame 60-144 FPS + VFX + Fog Shroud"]
-        Audio["Sintetizador PCM 16-bit em Memoria + Haptics"]
+    subgraph Client["Aplicativo Unico Flutter 3.47.5 (Android, iOS e WebAssembly)"]
+        UI["Menu 6 Soberanos, Cronicas, Duelo, Replays & HUD com Retrato 3D"]
+        Minimap["Minimapa Tatico Interativo + Alertas de Raio"]
+        R3D["Motor Isometrico Volumetrico 3D (lib/src/game/render3d)"]
+        Flame["ExoFrontFlameGame (60-144 FPS + Painter's Depth Sort Y)"]
+        Audio["Trilha Musical + Sintese PCM 16-bit + Vozes PT-BR"]
         Lockstep["Cliente Lockstep 1v1 (LockstepRoomService)"]
-        Updater["Auto-Atualizador Discreto (SHA-256 + OpenFilex / Web Reload)"]
+        Updater["Auto-Atualizador Discreto 1 Toque (SHA-256 + OpenFilex)"]
     end
 
     subgraph Core["Pacote Puro Dart: packages/exofront_core"]
         ECS["SimulationWorld (Struct-of-Arrays ECS a 20 Hz + Fog of War)"]
         Fix32["Matematica Ponto Fixo Fix32 (Q16.16) + DeterministicRng"]
         Flow["FlowFieldGrid (Dijkstra + Vetores 8 Direcoes)"]
-        Scenarios["TheaterMaps (3 Mapas) + CampaignActs (3 Atos) + MatchReplay"]
-        Catalog["GameCatalog v2.0.0 (30 Objetos + Hash FNV-1a ade2609a)"]
+        Scenarios["Earth3021MapLayout (terra_3021_nexus) + CampaignActs + MatchReplay"]
+        Catalog["GameCatalog v4.0.0 (83 Entidades 3D + Hash FNV-1a 9768c01e)"]
     end
 
     subgraph Cloud["Infraestrutura Cloud & Distribuicao"]
-        Vercel["Vercel CDN Global (Build Web --wasm + Headers COOP/COEP)"]
-        GH["GitHub Releases (APKs Assinados + .sha256 + iOS Bundle)"]
-        Supa["Supabase PG17 (Auth + RLS Extremo + Edge Functions + Realtime Privado)"]
+        Vercel["Vercel CDN Global (https://project-exofront.vercel.app)"]
+        GH["GitHub Releases (APKs Assinados + .sha256 + iOS IPA)"]
+        Supa["Supabase PG17 (Auth + FORCE RLS + Edge Functions + Realtime Privado)"]
     end
 
     UI -->|"CommandIntent"| ECS
@@ -40,23 +41,30 @@ flowchart TD
     Scenarios --> ECS
     Catalog --> ECS
     ECS -->|"Arrays Contiguos + SimVfxEvent"| Flame
+    Flame --> R3D
+    UI --> R3D
     Flame --> Audio
     Lockstep <-->|"Canal Privado match:uuid"| Supa
     Lockstep -->|"CommandIntent Remoto"| ECS
-    Updater -->|"1. Manifesto Versao"| Supa
-    Updater -->|"2. APK Verificado"| GH
+    Updater -->|"1. Manifesto public.app_releases"| Supa
+    Updater -->|"2. APK Verificado SHA-256"| GH
     UI -->|"Auth, Lobby & ELO"| Supa
-    Client -.->|"Hospedado na Web"| Vercel
+    Client -.->|"Build Wasm Producao"| Vercel
 ```
 
 ---
 
-## 2. Pilares de Engenharia do Motor RTS
+## 2. Pilares de Engenharia do Motor RTS & Renderização 3D
 
-1. **Struct-of-Arrays (Data-Oriented ECS):** Em [`simulation_world.dart`](../packages/exofront_core/lib/src/ecs/simulation_world.dart), todas as posições (`posXRaw`, `posYRaw`), vidas (`hp`), escudos (`shield`), filas de produção (`prodQueueSpecs`), estados de construção (`underConstruction`) e grades de **Névoa de Guerra (`fogTeam0`, `fogTeam1`)** residem em arrays contíguos (`Int32List` / `Uint8List`), evitando pausas de *Garbage Collector*.
-2. **Aritmética `Fix32` (`Q16.16`):** Em [`fix32.dart`](../packages/exofront_core/lib/src/math/fix32.dart), números são escalados por `65536`, garantindo que **Android ARM64**, **iOS** e **WebAssembly** produzam exatamente o mesmo hash FNV-1a (`stateHashHex`) em todos os ticks.
-3. **Flow Fields Terrestres + Voo Direto Aéreo:** Em [`flow_field.dart`](../packages/exofront_core/lib/src/pathfinding/flow_field.dart), esquadrões terrestres compartilham campos de direção em `O(1)` contornando monólitos e estruturas, enquanto unidades `airUnit` atravessam livremente formações rochosas e fendas magmáticas.
-4. **Replays e Lockstep Sem Peso:** Em [`replay_data.dart`](../packages/exofront_core/lib/src/replay/replay_data.dart), como toda a simulação é determinística, gravar uma partida inteira ou sincronizá-la online exige apenas serializar os pequenos comandos `CommandIntent`.
+1. **Struct-of-Arrays (Data-Oriented ECS):** Em [`simulation_world.dart`](../packages/exofront_core/lib/src/ecs/simulation_world.dart), posições (`posXRaw`, `posYRaw`), vidas (`hp`), escudos (`shield`), estado de montaria (`heroMounted`), Arma Suprema (`heroUltimateEquipped`), filas de produção (`prodQueueSpecs`) e grades de **Névoa de Guerra (`fogTeam0`, `fogTeam1`)** residem em arrays contíguos (`Int32List` / `Uint8List`), evitando pausas de *Garbage Collector*.
+2. **Motor de Modelagem Isométrica Volumétrica 3D (`lib/src/game/render3d/`):**
+   - [`iso_volumetric_primitives.dart`](../lib/src/game/render3d/iso_volumetric_primitives.dart): Projeção axonométrica/dimétrica `(lx, ly, lz) -> (screenX, screenY)` com `tiltY = 0.64`, `zScale = 0.88`, *back-face culling* analítico (`ny > 0`), iluminação Lambertiana zenital-noroeste em 3 tons, domos com brilho especular, rampas com listras de alerta, patas articuladas 3D, escudos esféricos translúcidos e incêndios estruturais progressivos.
+   - [`structures_3d_models.dart`](../lib/src/game/render3d/structures_3d_models.dart): Modelagem 3D exclusiva das Cidadelas Soberanas, Usinas-Hangares (torres hiperbólicas gêmeas, esferas reatoras, heliportos `H`, silos e abóbadas vivas), Cristais de Mana e Torres de Defesa com rotação `360°`.
+   - [`units_3d_models.dart`](../lib/src/game/render3d/units_3d_models.dart): Modelagem 3D articulada dos 6 Soberanos, Construtores (incluindo caminhões de 6 e 8 rodas), Montarias, Monstros/Vírus (*Aracno-Chaos*), Tanks Pesados/Mechas e Naves Aéreas com sombra projetada deslocada por altitude.
+   - [`vfx_3d_models.dart`](../lib/src/game/render3d/vfx_3d_models.dart): Anéis elétricos concêntricos PEM, nuvens bio-pandêmicas volumétricas, explosões multi-estágio em cogumelo, feixes laser duplos contínuos e rastros de mísseis.
+   - **Ordenação de Profundidade (*Painter's Algorithm*):** Em [`exofront_flame_game.dart`](../lib/src/game/exofront_flame_game.dart), entidades terrestres e aéreas são ordenadas sem alocação (`Int32List _sortedSlots`) por coordenada `Y`, garantindo oclusão 3D real.
+3. **Aritmética `Fix32` (`Q16.16`):** Em [`fix32.dart`](../packages/exofront_core/lib/src/math/fix32.dart), números escalados por `65536` garantem que **Android ARM64**, **iOS** e **WebAssembly** produzam exatamente o mesmo `stateHashHex` em todos os ticks.
+4. **Flow Fields Terrestres + Voo Livre Aéreo:** Esquadrões terrestres navegam em `O(1)` via [`flow_field.dart`](../packages/exofront_core/lib/src/pathfinding/flow_field.dart), enquanto unidades `aircraft` e montarias aladas cruzam lagos cristalinos e obstáculos com elevação `Z` real.
 
 ---
 
@@ -64,12 +72,12 @@ flowchart TD
 
 | Caminho | Responsabilidade |
 | :--- | :--- |
+| [`AGENTS.md`](../AGENTS.md) | Constituição permanente multidisciplinar ativa em todas as atualizações do projeto. |
 | [`packages/exofront_core/`](../packages/exofront_core) | Motor determinístico puro em Dart (`fix32.dart`, `flow_field.dart`, `game_object_spec.dart`, `map_scenarios.dart`, `replay_data.dart` e `simulation_world.dart`). |
-| [`assets/data/game_objects.json`](../assets/data/game_objects.json) | Fonte única de verdade (`v2.0.0`, checksum `ade2609a`) dos atributos das 30 entidades e árvore tecnológica. |
-| [`assets/branding/`](../assets/branding) | Vetor SVG mestre e camadas `1024x1024` do logo oficial **Exo-Vanguard Crest**. |
-| [`lib/src/game/exofront_flame_game.dart`](../lib/src/game/exofront_flame_game.dart) | Renderizador vetorial direcional Flame, Névoa de Guerra, fantasma de construção e grupos de controle. |
-| [`lib/src/services/`](../lib/src/services) | Rotação horizontal e tela cheia (`screen_orientation_service.dart`), áudio procedural (`tactical_audio_service.dart`), progressão/replays (`progression_and_replay_service.dart`), salas Lockstep (`lockstep_room_service.dart`), conta/ELO (`commander_service.dart`) e atualizador `SHA-256` (`update_service.dart`). |
-| [`lib/src/ui/`](../lib/src/ui) | Abertura Cinemática & Attract Mode (`opening_intro_screen.dart`), Menu Principal em 2 colunas, Tela de Batalha Dual-Input, Minimapa Tático (`widgets/tactical_minimap.dart`), Códice Técnico e Botão Discreto de Atualização. |
+| [`assets/data/game_objects.json`](../assets/data/game_objects.json) | Fonte única de verdade (`v4.0.0`, checksum `9768c01e`) das **83 entidades 3D** e das 6 classes de Soberanos. |
+| [`lib/src/game/render3d/`](../lib/src/game/render3d) | Motor procedural isométrico volumétrico 3D (`iso_volumetric_primitives.dart`, `structures_3d_models.dart`, `units_3d_models.dart`, `vfx_3d_models.dart`). |
+| [`lib/src/game/exofront_flame_game.dart`](../lib/src/game/exofront_flame_game.dart) | Renderizador Flame `60–144 FPS` com ordenação `Y`, *TerraVeins* elétricas, Névoa de Guerra e alertas de raio (`⚡`). |
+| [`lib/src/ui/`](../lib/src/ui) | Intro Cinemática 3D, Menu Principal das 6 Classes, HUD de Batalha, Retrato 3D (`widgets/model_3d_preview_widget.dart`), Minimapa Tático e Códice 3D. |
+| [`lib/src/services/`](../lib/src/services) | Orientação Paisagem (`screen_orientation_service.dart`), áudio/vozes `pt-BR` (`tactical_audio_service.dart`), Lockstep (`lockstep_room_service.dart`) e OTA `SHA-256` (`update_service.dart`). |
 | [`supabase/`](../supabase) | Migrações SQL Zero-Trust e Edge Functions [`submit-match-result`](../supabase/functions/submit-match-result/index.ts) e [`matchmaking-lobby`](../supabase/functions/matchmaking-lobby/index.ts). |
-| [`.github/workflows/`](../.github/workflows) | Pipelines automatizados de CI/Deploy Web (Vercel) e Release Mobile (GitHub Releases). |
-| [`docs/`](./) | Suíte completa de documentação viva verificada automaticamente por [`verify_markdown_links.dart`](../tool/verify_markdown_links.dart). |
+| [`tool/`](../tool) | Utilitários de validação e sincronização (`print_catalog_checksum.dart`, `sync_catalog_docs.dart`, `verify_markdown_links.dart`). |

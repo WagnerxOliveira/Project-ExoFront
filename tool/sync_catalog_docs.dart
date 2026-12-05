@@ -1,0 +1,442 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:exofront_core/exofront_core.dart';
+
+class _FactionV4Upgrade {
+  final String suffix;
+  final String factionId;
+  final String reactorId;
+  final String reactorName;
+  final String reactorSummary;
+  final String aircraftId;
+  final String aircraftName;
+  final String aircraftSummary;
+  final int airHp;
+  final int airShield;
+  final int airArmor;
+  final int airSpeed;
+  final int airDamage;
+  final int airRange;
+  final int airCooldown;
+  final int airSplash;
+  final int airSight;
+
+  const _FactionV4Upgrade({
+    required this.suffix,
+    required this.factionId,
+    required this.reactorId,
+    required this.reactorName,
+    required this.reactorSummary,
+    required this.aircraftId,
+    required this.aircraftName,
+    required this.aircraftSummary,
+    required this.airHp,
+    required this.airShield,
+    required this.airArmor,
+    required this.airSpeed,
+    required this.airDamage,
+    required this.airRange,
+    required this.airCooldown,
+    required this.airSplash,
+    required this.airSight,
+  });
+}
+
+const List<_FactionV4Upgrade> _upgrades = <_FactionV4Upgrade>[
+  _FactionV4Upgrade(
+    suffix: 'solar',
+    factionId: 'solarHuman',
+    reactorId: 'rea_solar',
+    reactorName: 'Usina Helioprisma de Torres Gêmeas',
+    reactorSummary:
+        'Usina energética e hangar aeroespacial 3D com torres hiperbólicas gêmeas de resfriamento fotônico (Requer 1+ Cristal). Gera +9 Mana/s, provê +10 de suprimento e fabrica Colosso Prisma-Titã MK-IX, Interceptador Delta Hélios-V e Engenheiro Lúmen-4.',
+    aircraftId: 'air_solar',
+    aircraftName: 'Interceptador Delta Hélios-V',
+    aircraftSummary:
+        'Nave de Supremacia Aérea supersônica em asa-delta de Ordem Noosférica Helioprisma (Requer 2+ Cristais). Pós-combustores duplos fotônicos e mísseis solares de precisão.',
+    airHp: 640,
+    airShield: 320,
+    airArmor: 2,
+    airSpeed: 5400,
+    airDamage: 56,
+    airRange: 7200,
+    airCooldown: 15,
+    airSplash: 1100,
+    airSight: 9200,
+  ),
+  _FactionV4Upgrade(
+    suffix: 'axiom',
+    factionId: 'axiomMachine',
+    reactorId: 'rea_axiom',
+    reactorName: 'Reator Quântico de Esferas Duplas',
+    reactorSummary:
+        'Complexo energético sintético 3D com esferas reatoras gêmeas em cromo espelhado e doca orbital (Requer 1+ Cristal). Gera +9 Mana/s, provê +10 de suprimento e fabrica Aniquilador Hexa-Goliath, Bombardeiro Manta Cálculo-Zero e Drone Arquimedes-X.',
+    aircraftId: 'air_axiom',
+    aircraftName: 'Bombardeiro Manta Cálculo-Zero',
+    aircraftSummary:
+        'Nave Autônoma furtiva em asa-manta de Domínio Soberano Axiom-Zero (Requer 2+ Cristais). Titânio negro escovado, reator quântico ciano e cargas gravitacionais em área.',
+    airHp: 760,
+    airShield: 260,
+    airArmor: 3,
+    airSpeed: 4900,
+    airDamage: 66,
+    airRange: 7000,
+    airCooldown: 17,
+    airSplash: 1550,
+    airSight: 9000,
+  ),
+  _FactionV4Upgrade(
+    suffix: 'cyborg',
+    factionId: 'chromeCyborg',
+    reactorId: 'rea_cyborg',
+    reactorName: 'Heliporto Termo-Nuclear Valquíria-H',
+    reactorSummary:
+        'Plataforma couraçada 3D com convés elevado marcado "H", tanques pressurizados e radar rotativo (Requer 1+ Cristal). Gera +9 Mana/s, provê +10 de suprimento e lança Gunship Rotor-Duplo Valquíria-H, Mecha Centurião-Valkyr e Tecno-Forjador Vulcano-7.',
+    aircraftId: 'air_cyborg',
+    aircraftName: 'Gunship Rotor-Duplo Valquíria-H',
+    aircraftSummary:
+        'Helicóptero gunship blindado de ataque de Legião Cromo-Valquíria (Requer 2+ Cristais). Rotores duplos contra-rotativos e casulos laterais de foguetes termobáricos.',
+    airHp: 720,
+    airShield: 210,
+    airArmor: 3,
+    airSpeed: 5200,
+    airDamage: 62,
+    airRange: 6600,
+    airCooldown: 14,
+    airSplash: 1350,
+    airSight: 8900,
+  ),
+  _FactionV4Upgrade(
+    suffix: 'alien',
+    factionId: 'astralAlien',
+    reactorId: 'rea_alien',
+    reactorName: 'Matriz Anelar de Plasma-Veyr',
+    reactorSummary:
+        'Reator dimensional 3D em cromo escuro com cilindros luminosos de plasma violeta e anéis de dobra (Requer 1+ Cristal). Gera +9 Mana/s, provê +10 de suprimento e materializa Cruzador de Dobra Áuriga-IX, Trípode Arconte-Veyr e Tecelão Acólito-9.',
+    aircraftId: 'air_alien',
+    aircraftName: 'Cruzador de Dobra Áuriga-IX',
+    aircraftSummary:
+        'Nave Estelar em crescente cromo-violeta de Conclave Astral de Veyr (Requer 2+ Cristais). Escudo defletor esférico espesso e canhão proeiro de antimatéria.',
+    airHp: 590,
+    airShield: 430,
+    airArmor: 2,
+    airSpeed: 5500,
+    airDamage: 60,
+    airRange: 7600,
+    airCooldown: 15,
+    airSplash: 1250,
+    airSight: 9400,
+  ),
+  _FactionV4Upgrade(
+    suffix: 'gaia',
+    factionId: 'gaiaMonster',
+    reactorId: 'rea_gaia',
+    reactorName: 'Abóbada Incubadora Trovão-Vivo',
+    reactorSummary:
+        'Hangar bio-arquitetônico 3D de costelas quitinosas duplas abobadadas e espirais bioelétricas (Requer 1+ Cristal). Gera +9 Mana/s, provê +10 de suprimento e desperta Wyvern Bio-Elétrico Trovão-Verde, Morteiro Carapaça-Titã e Simbionte Larva-Mestre.',
+    aircraftId: 'air_gaia',
+    aircraftName: 'Wyvern Bio-Elétrico Trovão-Verde',
+    aircraftSummary:
+        'Criatura/Nave aérea alada senciente de Prole Senciente Gaia-Feral (Requer 2+ Cristais). Sobrevoa lagos e escarpas disparando relâmpagos bioelétricos.',
+    airHp: 860,
+    airShield: 140,
+    airArmor: 3,
+    airSpeed: 5100,
+    airDamage: 64,
+    airRange: 6400,
+    airCooldown: 15,
+    airSplash: 1300,
+    airSight: 8900,
+  ),
+  _FactionV4Upgrade(
+    suffix: 'virus',
+    factionId: 'phageVirus',
+    reactorId: 'rea_virus',
+    reactorName: 'Silo Pandêmico Nanoviral-Ω',
+    reactorSummary:
+        'Silo subterrâneo blindado 3D com torre treliçada de lançamento e comportas bio-quânticas (Requer 1+ Cristal). Gera +9 Mana/s, provê +10 de suprimento e expele Dispersor Aéreo Nuvem-Negra, Devastador Químico Cápside-Pesada e Vetor Cápside-Alfa.',
+    aircraftId: 'air_virus',
+    aircraftName: 'Dispersor Aéreo Nuvem-Negra',
+    aircraftSummary:
+        'Nave-enxame aérea bio-sintética de Enxame Consciente Phage-Omega (Requer 2+ Cristais). Sobrevoa defesas terrestres despejando nuvens volumétricas de nanovírus corrosivos.',
+    airHp: 680,
+    airShield: 310,
+    airArmor: 2,
+    airSpeed: 5600,
+    airDamage: 58,
+    airRange: 7100,
+    airCooldown: 15,
+    airSplash: 1650,
+    airSight: 9100,
+  ),
+];
+
+List<String> _ensureOrderedList(List<dynamic> raw, List<String> canonical) {
+  final set = <String>{...raw.map((e) => e as String), ...canonical};
+  return canonical.where(set.contains).toList(growable: false);
+}
+
+void main() {
+  final jsonFile = File('assets/data/game_objects.json');
+  final decoded =
+      jsonDecode(jsonFile.readAsStringSync()) as Map<String, dynamic>;
+
+  decoded['schemaVersion'] = '4.0.0';
+
+  final factions = (decoded['factions'] as List<dynamic>)
+      .cast<Map<String, dynamic>>();
+  for (final f in factions) {
+    final fId = f['id'] as String;
+    final up = _upgrades.where((u) => u.factionId == fId).firstOrNull;
+    if (up != null) {
+      f['reactorSpecId'] = up.reactorId;
+      f['aircraftSpecId'] = up.aircraftId;
+    }
+  }
+
+  final rawObjects = (decoded['objects'] as List<dynamic>)
+      .cast<Map<String, dynamic>>();
+  final byId = <String, Map<String, dynamic>>{
+    for (final o in rawObjects) o['id'] as String: o,
+  };
+
+  // Refine iconic Chaos spider-mech (`mon_axiom`) & heavy ground viral tank (`mac_virus`)
+  final monAxiom = byId['mon_axiom']!;
+  monAxiom['name'] = 'Aracno-Chaos Polimórfico';
+  monAxiom['roleSummary'] =
+      'Monstro Sintético quadrúpede de assalto de Domínio Soberano Axiom-Zero (Requer 1+ Cristal). Patas mecânicas articuladas em cromo-titânio inspiradas na linhagem Chaos e malha auto-reparadora.';
+  monAxiom['maxHp'] = 700;
+  monAxiom['maxShield'] = 140;
+  monAxiom['armor'] = 3;
+  monAxiom['attackDamage'] = 40;
+  monAxiom['attackRangeMilliCells'] = 4400;
+
+  final macVirus = byId['mac_virus']!;
+  macVirus['name'] = 'Devastador Químico Cápside-Pesada';
+  macVirus['category'] = 'machine';
+  macVirus['roleSummary'] =
+      'Tank Pesado Químico-Viral de Enxame Consciente Phage-Omega (Requer 2+ Cristais). Chassi couraçado sobre esteiras infectadas com cilindros gêmeos que disparam obuses de dissolução molecular em área.';
+  macVirus['maxHp'] = 1020;
+  macVirus['maxShield'] = 280;
+  macVirus['armor'] = 4;
+  macVirus['moveSpeedMilliCellsPerSec'] = 2650;
+  macVirus['attackDamage'] = 80;
+  macVirus['attackRangeMilliCells'] = 8100;
+  macVirus['attackCooldownTicks'] = 22;
+  macVirus['splashRadiusMilliCells'] = 2250;
+  macVirus['isFlying'] = false;
+
+  for (final up in _upgrades) {
+    final s = up.suffix;
+    byId[up.reactorId] = <String, dynamic>{
+      'id': up.reactorId,
+      'name': up.reactorName,
+      'faction': up.factionId,
+      'category': 'structure',
+      'roleSummary': up.reactorSummary,
+      'maxHp': 1320,
+      'maxShield': 320,
+      'armor': 3,
+      'moveSpeedMilliCellsPerSec': 0,
+      'attackDamage': 20,
+      'attackRangeMilliCells': 6000,
+      'attackCooldownTicks': 20,
+      'splashRadiusMilliCells': 0,
+      'sightRangeMilliCells': 8800,
+      'collisionRadiusMilliCells': 1320,
+      'manaCost': 195,
+      'requiredCrystals': 1,
+      'manaPerSec': 9,
+      'isMainBase': false,
+      'isResourceDropoff': true,
+      'supplyCost': 0,
+      'supplyProvided': 10,
+      'buildTicks': 70,
+      'projectileId': 'prj_std_$s',
+      'producesIds': <String>['bld_$s', 'mac_$s', up.aircraftId],
+      'buildsIds': <String>[],
+      'businessRuleRefs': <String>['RN-002', 'RN-004'],
+    };
+
+    byId[up.aircraftId] = <String, dynamic>{
+      'id': up.aircraftId,
+      'name': up.aircraftName,
+      'faction': up.factionId,
+      'category': 'aircraft',
+      'roleSummary': up.aircraftSummary,
+      'maxHp': up.airHp,
+      'maxShield': up.airShield,
+      'armor': up.airArmor,
+      'moveSpeedMilliCellsPerSec': up.airSpeed,
+      'attackDamage': up.airDamage,
+      'attackRangeMilliCells': up.airRange,
+      'attackCooldownTicks': up.airCooldown,
+      'splashRadiusMilliCells': up.airSplash,
+      'sightRangeMilliCells': up.airSight,
+      'collisionRadiusMilliCells': 640,
+      'manaCost': 215,
+      'requiredCrystals': 2,
+      'isFlying': true,
+      'supplyCost': 3,
+      'supplyProvided': 0,
+      'buildTicks': 56,
+      'projectileId': 'prj_std_$s',
+      'producesIds': <String>[],
+      'buildsIds': <String>[],
+      'businessRuleRefs': <String>['RN-007', 'RN-009'],
+    };
+
+    final hero = byId['hero_$s']!;
+    hero['producesIds'] = _ensureOrderedList(
+      hero['producesIds'] as List<dynamic>,
+      <String>['mnt_$s', 'mon_$s', 'mac_$s', up.aircraftId, 'ult_$s'],
+    );
+    hero['buildsIds'] = _ensureOrderedList(
+      hero['buildsIds'] as List<dynamic>,
+      <String>['str_crystal_$s', 'bas_$s', up.reactorId, 'wep_$s'],
+    );
+
+    final base = byId['bas_$s']!;
+    base['producesIds'] = _ensureOrderedList(
+      base['producesIds'] as List<dynamic>,
+      <String>['bld_$s', 'mon_$s', 'mac_$s', up.aircraftId, 'hero_$s'],
+    );
+    final bldName = byId['bld_$s']!['name'] as String;
+    final monName = byId['mon_$s']!['name'] as String;
+    final macName = byId['mac_$s']!['name'] as String;
+    final facName = factions
+        .firstWhere((f) => f['id'] == up.factionId)['name'] as String;
+    base['roleSummary'] =
+        'Base Soberana 3D de $facName. Gera fluxo basal de Mana (+6/s), provê suprimento (+16) e cria $bldName, $monName, $macName e ${up.aircraftName}.';
+
+    final bld = byId['bld_$s']!;
+    bld['producesIds'] = _ensureOrderedList(
+      bld['producesIds'] as List<dynamic>,
+      <String>['mon_$s', 'mac_$s', up.aircraftId],
+    );
+    bld['buildsIds'] = _ensureOrderedList(
+      bld['buildsIds'] as List<dynamic>,
+      <String>['str_crystal_$s', 'bas_$s', up.reactorId, 'wep_$s'],
+    );
+  }
+
+  // Assemble deterministic canonical object order
+  final orderedObjects = <Map<String, dynamic>>[];
+  for (final o in rawObjects) {
+    final id = o['id'] as String;
+    if (id.startsWith('prj_') ||
+        id.startsWith('res_') ||
+        id.startsWith('obs_')) {
+      orderedObjects.add(o);
+    }
+  }
+  for (final up in _upgrades) {
+    final s = up.suffix;
+    for (final id in <String>[
+      'hero_$s',
+      'bas_$s',
+      up.reactorId,
+      'str_crystal_$s',
+      'bld_$s',
+      'mnt_$s',
+      'mon_$s',
+      'mac_$s',
+      up.aircraftId,
+      'wep_$s',
+      'ult_$s',
+    ]) {
+      orderedObjects.add(byId[id]!);
+    }
+  }
+
+  decoded['objects'] = orderedObjects;
+  final formattedJson =
+      '${const JsonEncoder.withIndent('  ').convert(decoded)}\n';
+  jsonFile.writeAsStringSync(formattedJson);
+
+  // Validate with GameCatalog & regenerate docs/GAME_OBJECTS_CATALOG.md
+  final catalog = GameCatalog.fromJsonString(formattedJson);
+
+  final md = StringBuffer()
+    ..writeln(
+      '# 🧬 Catálogo Técnico Completo — TERRAVEIN: SOVEREIGNS OF 3021 (`v${catalog.schemaVersion}`)',
+    )
+    ..writeln()
+    ..writeln(
+      '> Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), checksum FNV-1a `#${catalog.checksumHex}`) contendo **${catalog.objects.length} entidades modeladas em 3D** distribuídas entre as **6 Classes Jogáveis de Soberano** e o **Ecossistema da Terra 3021**.',
+    )
+    ..writeln()
+    ..writeln('---')
+    ..writeln()
+    ..writeln('## 👑 Matriz 3D das 6 Classes Jogáveis (Soberanos da Terra 3021)')
+    ..writeln()
+    ..writeln(
+      '| Classe / Facção | Soberano | Base 3D & Usina-Hangar 3D | Construtor 3D | Montaria 3D | Monstro / Vírus 3D | Tank Pesado 3D | Nave Aérea 3D | Arma Suprema (3+💎) |',
+    )
+    ..writeln(
+      '| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |',
+    );
+
+  for (final f in catalog.playableFactions) {
+    final hero = catalog.byId(f.heroSpecId).name;
+    final base = catalog.byId(f.baseSpecId).name;
+    final rea = catalog.byId(f.reactorSpecId).name;
+    final bld = catalog.byId(f.builderSpecId).name;
+    final mnt = catalog.byId(f.mountSpecId).name;
+    final mon = catalog.byId(f.monsterSpecId).name;
+    final mac = catalog.byId(f.machineSpecId).name;
+    final air = catalog.byId(f.aircraftSpecId).name;
+    final ult = catalog.byId(f.ultimateWeaponSpecId).name;
+    md.writeln(
+      '| **${f.classTitle}** | **$hero** | $base / $rea | $bld | $mnt | $mon | $mac | $air | **$ult** |',
+    );
+  }
+
+  md
+    ..writeln()
+    ..writeln('---')
+    ..writeln()
+    ..writeln('## 🎙️ Gritos de Guerra em Português (`pt-BR`)')
+    ..writeln();
+
+  for (final f in catalog.playableFactions) {
+    final hero = catalog.byId(f.heroSpecId).name;
+    md.writeln('- **$hero** (*${f.name}*): *"${f.battleCryPtBr}"*');
+  }
+
+  md
+    ..writeln()
+    ..writeln('---')
+    ..writeln()
+    ..writeln(
+      '## 📋 Lista Técnica Completa (${catalog.objects.length} Objetos • Checksum `#${catalog.checksumHex}`)',
+    )
+    ..writeln()
+    ..writeln(
+      '| ID | Nome | Facção | Categoria | Mana | Cristais Req. | HP / Escudo | Dano |',
+    )
+    ..writeln(
+      '| :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: |',
+    );
+
+  for (final o in catalog.objects) {
+    md.writeln(
+      '| `${o.id}` | **${o.name}** | `${o.faction.name}` | `${o.category.name}` | ${o.manaCost} | ${o.requiredCrystals} | ${o.maxHp} / ${o.maxShield} | ${o.attackDamage} |',
+    );
+  }
+
+  md
+    ..writeln()
+    ..writeln('---')
+    ..writeln()
+    ..writeln('## 🔗 Navegação')
+    ..writeln('- [Portal Principal (`README.md`)](../README.md)')
+    ..writeln('- [Bíblia da Terra 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md)')
+    ..writeln('- [Regras de Negócio (`BUSINESS_RULES.md`)](./BUSINESS_RULES.md)');
+
+  File('docs/GAME_OBJECTS_CATALOG.md').writeAsStringSync(md.toString());
+  stdout.writeln(
+    'Synced v${catalog.schemaVersion} | checksum=${catalog.checksumHex} | objects=${catalog.objects.length}',
+  );
+}

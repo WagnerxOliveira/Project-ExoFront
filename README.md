@@ -3,13 +3,24 @@
 
   # 🌍 TERRAVEIN: SOVEREIGNS OF 3021
 
-  **Estratégia em Tempo Real (RTS) na Terra Pós-Singularidade — Android, iOS e Navegador Web**
+  **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
-  [![Versão](https://img.shields.io/badge/Versão-v3.0.0%2B5-00E5FF)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
-  [![Plataformas](https://img.shields.io/badge/Plataformas-Android%20%7C%20iOS%20%7C%20WebAssembly-FACC15)](./docs/SETUP_AND_STACK.md)
+  [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v4.0.0%2B6-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+
+  [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
-  [![Catálogo](https://img.shields.io/badge/Objetos%20RTS-71%20Entidades%20(v3.0.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
+  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-83%20Entidades%20(v4.0.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
 </div>
+
+---
+
+## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
+
+- **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
+- **📲 Instalar ou Atualizar no Celular (`v4.0.0+6`):**
+  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v4.0.0`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` em 1 toque!).
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v4.0.0+6`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -19,20 +30,20 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021`
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v4.0.0+6`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
 
-- **👑 6 Classes de Personagem Principal Jogáveis (Soberanos Construtores):**
-  1. **Aurélio Vance** (*Humano com IA — Ordem Noosférica Helioprisma*) • Arma Suprema: *Lança Orbital "Alvorada-Ω"*
-  2. **AXIOM-0** (*Máquina com IA — Domínio Soberano Axiom-Zero*) • Arma Suprema: *Canhão de Horizonte "Kronos-Null"*
-  3. **Valéria Kross** (*Ciborgue com IA — Legião Cromo-Valquíria*) • Arma Suprema: *Alabarda Termo-Cinética "Ragnarok-Prime"*
-  4. **Zha'Kael** (*Alienígena — Conclave Astral de Veyr*) • Arma Suprema: *Cetro de Quasar "Estrela de Veyr"*
-  5. **Krag'Mora** (*Monstro Inteligente — Prole Senciente Gaia-Feral*) • Arma Suprema: *Canhão Simbiótico "Coração de Gaia"*
-  6. **Nyx-Phage** (*Vírus Quântico Senciente — Enxame Phage-Omega*) • Arma Suprema: *Foice Molecular "Paciente Zero-Ω"*
-- **💎 Economia de Mana & Desbloqueio Progressivo por Cristais de Energia:** Plugue **Cristais de Energia** nos **Santuários das Veias** pelo mapa para gerar Mana contínua e desbloquear progressivamente **Montarias Únicas (`1+💎`)**, **Construtores Secundários (`1+💎`)**, **Monstros Únicos (`1+💎`)**, **Máquinas Únicas (`2+💎`)** e a **Forja da Arma Suprema (`3+💎`)**!
-- **🏗️ Construção Recursiva Completa:** Cada Soberano constrói Cristais, Bases, Armas Táticas, Montarias, Monstros, Máquinas e sua Arma Suprema; cada Base cria Monstros, Máquinas e um Construtor exclusivo que também ergue novas Bases, Cristais, Monstros, Máquinas e Armas!
-- **🎙️ Vozes em Português (`pt-BR`), Música de Fundo & Alertas com Raio Piscando (`⚡`):** Cada Soberano brada seu grito de guerra único em português ao movimentar-se pelo mapa, acompanhado por trilha musical contínua da Terra 3021, sons distintos para unidades e bases atacadas e um pequeno **raio elétrico piscando** no mapa e no minimapa onde há combate.
+- **🏛️ Motor de Modelagem Isométrica Volumétrica 3D (`render3d`):** Construções, cidadelas escalonadas, torres de resfriamento gêmeas, heliportos `H`, silos, cristais de Mana multifacetados, construtores de 6 e 8 rodas (*Gatherer*), mechas aracnídeos (*Aracno-Chaos*), tanks pesados sobre esteiras, naves supersônicas com sombras projetadas por altitude, escudos esféricos 3D translúcidos, ondas elétricas PEM, nuvens nanovirais volumétricas e explosões em cogumelo!
+- **👑 6 Classes de Personagem Principal Jogáveis (Soberanos Construtores & Elenco 3D Completo):**
+  1. **Aurélio Vance** (*Humano com IA — Ordem Noosférica Helioprisma*) • Cidadela Lumina, Usina de Torres Gêmeas, Engenheiro Lúmen-4, Grifo Aether-IX, Serafim de Plasma, Tank Colosso Prisma-Titã, Caça Delta Hélios-V e *Lança Orbital "Alvorada-Ω"*.
+  2. **AXIOM-0** (*Máquina com IA — Domínio Soberano Axiom-Zero*) • Forja Manta Omni-Core, Reator de Esferas Duplas, Drone Arquimedes-X, Corcel Tesseract, *Aracno-Chaos Polimórfico*, Tank Hexa-Goliath, Bombardeiro Manta e *Canhão "Kronos-Null"*.
+  3. **Valéria Kross** (*Ciborgue com IA — Legião Cromo-Valquíria*) • Bastião Valhala-Prime, Heliporto Termo-Nuclear `H`, Caminhão 8 Rodas Vulcano-7, Lobo Fenrir-V8, Quimera Cromo, Mecha de Mísseis Centurião-Valkyr, Gunship Rotor-Duplo e *Alabarda "Ragnarok-Prime"*.
+  4. **Zha'Kael** (*Alienígena — Conclave Astral de Veyr*) • Pináculo Zênite-Veyr, Matriz Anelar de Plasma, Tecelão Acólito-9, Arraia Nebulosa-X, Leviatã Estelar, Trípode de Feixe Duplo Arconte-Veyr, Cruzador Áuriga-IX e *Cetro "Estrela de Veyr"*.
+  5. **Krag'Mora** (*Monstro Inteligente — Prole Senciente Gaia-Feral*) • Catedral-Ninho Bio-Gênese, Abóbada Trovão-Vivo, Simbionte Larva-Mestre, Behemoth Escama-Trovão, Carnifex Dracônico, Tank Vivo Carapaça-Titã, Wyvern Bio-Elétrico e *Canhão "Coração de Gaia"*.
+  6. **Nyx-Phage** (*Vírus Quântico Senciente — Enxame Phage-Omega*) • Núcleo Cápside-Suprema, Silo Pandêmico Nanoviral-Ω, Vetor Cápside-Alfa, Serpente Helicoide, Aberração Phage-X, Tank Devastador Químico, Nave Nuvem-Negra e *Foice "Paciente Zero-Ω"*.
+- **💎 Economia de Mana & Desbloqueio Progressivo por Cristais de Energia:** Plugue **Cristais de Energia 3D** nos **Santuários das Veias** para gerar Mana contínua e desbloquear **Usinas-Hangares (`1+💎`)**, **Montarias (`1+💎`)**, **Construtores (`1+💎`)**, **Monstros/Vírus (`1+💎`)**, **Tanks Pesados (`2+💎`)**, **Naves Aéreas (`2+💎`)** e a **Arma Suprema (`3+💎`)**!
+- **🎙️ Vozes em Português (`pt-BR`), Retratos 3D no HUD & Alertas com Raio Piscando (`⚡`):** Retrato volumétrico 3D ao vivo da unidade selecionada, gritos de guerra exclusivos em português, trilha sonora contínua e alertas visuais/sonoros de combate.
 
 ---
 
@@ -42,15 +53,15 @@ Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial 
 | :--- | :--- |
 | **[🌍 Bíblia Histórica da Terra em 3021 (`EARTH_3021_LORE.md`)](./docs/EARTH_3021_LORE.md)** | A história detalhada da Terra em 3021, das Veias de Tecnologia e dos propósitos únicos das 6 potências. |
 | **[🌌 Linha do Tempo & Crônicas (`GAME_LORE.md`)](./docs/GAME_LORE.md)** | Marcos históricos (2190–3021) e as 3 Crônicas jogáveis no Vale da Singularidade Viva. |
-| **[🧬 Catálogo Técnico Completo — 71 Entidades (`GAME_OBJECTS_CATALOG.md`)](./docs/GAME_OBJECTS_CATALOG.md)** | Ficha técnica dos 6 Soberanos, Bases, Construtores, Montarias, Monstros, Máquinas, Cristais e Armas Supremas. |
-| **[📖 História do Projeto (`PROJECT_HISTORY.md`)](./docs/PROJECT_HISTORY.md)** | Evolução completa de engenharia e decisões arquiteturais. |
-| **[📲 Tutorial Mobile (`MOBILE_INSTALL_AND_UPDATES.md`)](./docs/MOBILE_INSTALL_AND_UPDATES.md)** | Instalação e atualização em Android e iOS. |
-| **[🛠️ Stack & Ferramentas (`SETUP_AND_STACK.md`)](./docs/SETUP_AND_STACK.md)** | Guia de configuração de Flutter, Dart, WebAssembly e Supabase. |
-| **[⚖️ Regras de Negócio (`BUSINESS_RULES.md`)](./docs/BUSINESS_RULES.md)** | Regras de economia, construção, Fog of War, Lockstep e segurança. |
-| **[🏗️ Arquitetura ECS & Flow Fields (`ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)** | Separação entre `exofront_core` determinístico (`Fix32`) e renderizador Flame. |
-| **[🛡️ Segurança Zero-Trust & Supabase (`SECURITY_AND_SUPABASE.md`)](./docs/SECURITY_AND_SUPABASE.md)** | Políticas RLS, Edge Functions e integridade `SHA-256` / `FNV-1a`. |
-| **[🎨 Design System & Controles (`UX_UI_DESIGN_SYSTEM.md`)](./docs/UX_UI_DESIGN_SYSTEM.md)** | Paleta visual, minimapa interativo e atalhos PC/Mobile. |
-| **[🧭 Governança Técnica (`GOVERNANCE_PROMPT.md`)](./docs/GOVERNANCE_PROMPT.md)** | *Definition of Done* e diretrizes permanentes de qualidade. |
+| **[🧬 Catálogo Técnico 3D — 83 Entidades (`GAME_OBJECTS_CATALOG.md`)](./docs/GAME_OBJECTS_CATALOG.md)** | Ficha técnica dos 6 Soberanos, Bases, Usinas-Hangares, Construtores, Montarias, Monstros, Tanks, Naves, Cristais e Armas Supremas. |
+| **[📖 História do Projeto (`PROJECT_HISTORY.md`)](./docs/PROJECT_HISTORY.md)** | Evolução completa de engenharia desde o protótipo inicial até o motor 3D `v4.0.0+6`. |
+| **[📲 Tutorial Mobile (`MOBILE_INSTALL_AND_UPDATES.md`)](./docs/MOBILE_INSTALL_AND_UPDATES.md)** | Instalação e atualização em 1 toque em Android e iOS. |
+| **[🛠️ Stack & Ferramentas (`SETUP_AND_STACK.md`)](./docs/SETUP_AND_STACK.md)** | Guia de configuração de Flutter `3.47.5`, Dart, `render3d`, WebAssembly e Supabase. |
+| **[⚖️ Regras de Negócio (`BUSINESS_RULES.md`)](./docs/BUSINESS_RULES.md)** | Regras de Mana, Cristais, construção recursiva, aviação, Fog of War, Lockstep e segurança. |
+| **[🏗️ Arquitetura 3D, ECS & Flow Fields (`ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)** | Separação entre `exofront_core` determinístico (`Fix32`) e o motor volumétrico `render3d`. |
+| **[🛡️ Segurança Zero-Trust & Supabase (`SECURITY_AND_SUPABASE.md`)](./docs/SECURITY_AND_SUPABASE.md)** | Políticas `FORCE RLS`, Edge Functions e integridade `SHA-256` / `FNV-1a` (`9768c01e`). |
+| **[🎨 Design System, Retratos 3D & Controles (`UX_UI_DESIGN_SYSTEM.md`)](./docs/UX_UI_DESIGN_SYSTEM.md)** | Paleta das 6 facções, retratos 3D, minimapa interativo e atalhos PC/Mobile. |
+| **[🧭 Governança Técnica (`GOVERNANCE_PROMPT.md`)](./docs/GOVERNANCE_PROMPT.md)** | *Definition of Done* e diretrizes permanentes de qualidade (`AGENTS.md`). |
 
 ---
 

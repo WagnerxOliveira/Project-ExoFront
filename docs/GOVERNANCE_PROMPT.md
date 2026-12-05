@@ -1,38 +1,37 @@
-# Constituição Técnica e Prompt Mestre — Project ExoFront (v2.1)
+# Constituição Técnica e Governança Permanente — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.0+6`)
 
-> Este documento registra de forma permanente a **Constituição Técnica, Arquitetural, de Segurança e de Produto** que governa todas as fases e evoluções do **Project ExoFront**, da fundação à versão completa `v1.0.0+2` e além.
-
----
-
-## 1. Visão Multidisciplinar Permanente
-
-Toda evolução do projeto integra simultaneamente:
-- **Engenharia de Games RTS Completa:** Simulação orientada a dados (ECS), aritmética determinística em ponto fixo (`Fix32` Q16.16), *Flow Fields*, *Fog of War* em 3 estados, construção livre no mapa, árvore tecnológica Tier 2, aviação, artilharia *splash*, habilidades de comandantes, áudio procedural e replays determinísticos.
-- **Arquitetura de Software Limpa:** Núcleo puro em Dart ([`packages/exofront_core`](../packages/exofront_core)) 100% isolado da camada visual Flutter + Flame ([`lib/`](../lib)).
-- **Entrega Multiplataforma Real:** Código-base único atendendo **Android**, **iOS** e **Navegador Web (WebAssembly + fallback JS)**.
-- **Distribuição Sem Fricção:** Acesso instantâneo no **Vercel**, pacotes assinados nas **Releases do GitHub** e **botão discreto de atualização** dentro do app com validação `SHA-256`.
-- **Segurança Cibernética & Red Team (Zero-Trust):** 100% das tabelas do **Supabase** com `ENABLE` e `FORCE ROW LEVEL SECURITY`, privilégios mínimos por coluna, funções privadas com `search_path = ''`, canais Realtime Lockstep privados e Edge Functions autoritativas (`submit-match-result` e `matchmaking-lobby`).
-- **Documentação Viva e Acessível:** Linguagem simples, objetiva e detalhada, mantendo todos os arquivos `.md` e links sincronizados e verificados automaticamente.
+> Este documento e o arquivo raiz [`AGENTS.md`](../AGENTS.md) registram de forma permanente a **Constituição Técnica, de Arte 3D, Game Design, Segurança Zero-Trust e Entrega Contínua** aplicada **do começo ao fim do projeto em todas as atualizações**.
 
 ---
 
-## 2. Regras Inegociáveis de Manutenção (Definition of Done)
+## 1. Conselho Multidisciplinar Sênior Permanente
+
+Toda evolução do projeto atua simultaneamente nos pilares:
+- **Game Design RTS & Narrativa 3021:** 6 Soberanos assimétricos, economia de Mana por Cristais (`0`, `1+`, `2+`, `3+`), construção recursiva, vozes em `pt-BR` e coesão total com [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md).
+- **Modelagem Isométrica Volumétrica 3D (`render3d`):** Inspirada nas referências clássicas pré-renderizadas de *Outlive* / *Outlive 25*, com extrusão `Z` real, iluminação Lambertiana em 3 tons, sombras por altitude, retratos 3D no HUD/Códice, escudos esféricos 3D e estados visuais de fumaça/chamas.
+- **Arquitetura Determinística (`packages/exofront_core`):** Dart puro, ECS *Struct-of-Arrays*, `Fix32` (`Q16.16`), `FlowFieldGrid`, *Fog of War* e `MatchReplay` bit-exato entre Android ARM64, iOS e WebAssembly.
+- **Segurança Cibernética & Supabase PostgreSQL 17:** Mentalidade *Assume Breach*, `ENABLE` + `FORCE ROW LEVEL SECURITY` em 100% das tabelas, privilégios mínimos por coluna, funções isoladas em `private` com `SET search_path = ''`, Edge Functions autoritativas e validação `SHA-256` em atualizações OTA.
+- **Entrega Contínua Web & Mobile:** Link jogável ativo na **Vercel** ([`https://project-exofront.vercel.app`](https://project-exofront.vercel.app)) em destaque no [`README.md`](../README.md) + pacotes mobile assinados nas **GitHub Releases** sincronizados com `public.app_releases`.
+
+---
+
+## 2. Portão Inegociável de Qualidade (*Definition of Done*)
 
 Nenhuma atualização é considerada concluída sem cumprir integralmente:
-1. `dart analyze` sem erros ou avisos no app raiz e em `packages/exofront_core`.
-2. Testes unitários determinísticos (`packages/exofront_core`) e testes de interface (`test/`) aprovados.
-3. Auditoria de segurança Supabase limpa (`get_advisors` `security` com `lints: []`) e zero segredos no Git.
-4. Ícone oficial **Exo-Vanguard Crest** preservado em Android, iOS e Web/PWA.
-5. Sincronização imediata de todos os documentos em [`docs/`](./) e [`README.md`](../README.md), aprovada por `dart run tool/verify_markdown_links.dart`.
-6. Publicação Web atualizada no **Vercel** e, em cada nova release mobile, artefatos assinados + `.sha256` publicados nas **Releases do GitHub** e registrados em `public.app_releases`.
+1. `dart analyze` com **zero** erros e **zero** avisos na raiz e em `packages/exofront_core`.
+2. `dart test` em `packages/exofront_core` e `flutter test` na raiz 100% aprovados.
+3. Checksum determinístico `FNV-1a` (`dart run tool/print_catalog_checksum.dart` → `4.0.0|9768c01e|83`) sincronizado com `public.game_catalog_versions` e auditoria de segurança Supabase limpa (`issues: []`).
+4. Sincronização completa de [`README.md`](../README.md) e de todos os documentos em [`docs/`](./), aprovada por `dart run tool/verify_markdown_links.dart`.
+5. Deploy WebAssembly ativo na **Vercel** e, em cada nova release mobile, APKs assinados + `.sha256` publicados nas **GitHub Releases** e registrados em `public.app_releases`.
 
 ---
 
 ## 3. Links Rápidos de Governança
 
+- [Constituição do Agente (`AGENTS.md`)](../AGENTS.md)
 - [Portal Principal (`README.md`)](../README.md)
 - [História do Projeto (`PROJECT_HISTORY.md`)](./PROJECT_HISTORY.md)
 - [Regras de Negócio (`BUSINESS_RULES.md`)](./BUSINESS_RULES.md)
-- [Arquitetura Técnica (`ARCHITECTURE.md`)](./ARCHITECTURE.md)
+- [Arquitetura 3D & ECS (`ARCHITECTURE.md`)](./ARCHITECTURE.md)
 - [Segurança e Supabase (`SECURITY_AND_SUPABASE.md`)](./SECURITY_AND_SUPABASE.md)
 - [Design System e Controles (`UX_UI_DESIGN_SYSTEM.md`)](./UX_UI_DESIGN_SYSTEM.md)

@@ -40,6 +40,7 @@ enum ObjectCategory {
   mount,
   monster,
   machine,
+  aircraft,
   ultimateWeapon,
   structure,
   resourceNode,
@@ -51,8 +52,9 @@ enum ObjectCategory {
       case 'infantry':
         return ObjectCategory.monster;
       case 'armoredVehicle':
-      case 'airUnit':
         return ObjectCategory.machine;
+      case 'airUnit':
+        return ObjectCategory.aircraft;
     }
     return ObjectCategory.values.firstWhere(
       (e) => e.name == value,
@@ -76,11 +78,13 @@ class FactionSpec {
   final double voiceRate;
   final String heroSpecId;
   final String baseSpecId;
+  final String reactorSpecId;
   final String crystalSpecId;
   final String builderSpecId;
   final String mountSpecId;
   final String monsterSpecId;
   final String machineSpecId;
+  final String aircraftSpecId;
   final String tacticalWeaponSpecId;
   final String ultimateWeaponSpecId;
 
@@ -99,11 +103,13 @@ class FactionSpec {
     this.voiceRate = 1.0,
     this.heroSpecId = '',
     this.baseSpecId = '',
+    this.reactorSpecId = '',
     this.crystalSpecId = '',
     this.builderSpecId = '',
     this.mountSpecId = '',
     this.monsterSpecId = '',
     this.machineSpecId = '',
+    this.aircraftSpecId = '',
     this.tacticalWeaponSpecId = '',
     this.ultimateWeaponSpecId = '',
   });
@@ -125,11 +131,13 @@ class FactionSpec {
       voiceRate: (json['voiceRate'] as num?)?.toDouble() ?? 1.0,
       heroSpecId: (json['heroSpecId'] as String?) ?? '',
       baseSpecId: (json['baseSpecId'] as String?) ?? '',
+      reactorSpecId: (json['reactorSpecId'] as String?) ?? '',
       crystalSpecId: (json['crystalSpecId'] as String?) ?? '',
       builderSpecId: (json['builderSpecId'] as String?) ?? '',
       mountSpecId: (json['mountSpecId'] as String?) ?? '',
       monsterSpecId: (json['monsterSpecId'] as String?) ?? '',
       machineSpecId: (json['machineSpecId'] as String?) ?? '',
+      aircraftSpecId: (json['aircraftSpecId'] as String?) ?? '',
       tacticalWeaponSpecId: (json['tacticalWeaponSpecId'] as String?) ?? '',
       ultimateWeaponSpecId: (json['ultimateWeaponSpecId'] as String?) ?? '',
     );
@@ -237,6 +245,7 @@ class GameObjectSpec {
   bool get isMount => category == ObjectCategory.mount;
   bool get isMonster => category == ObjectCategory.monster;
   bool get isMachine => category == ObjectCategory.machine;
+  bool get isAircraft => category == ObjectCategory.aircraft;
   bool get isUltimateWeapon => category == ObjectCategory.ultimateWeapon;
   bool get isResource => category == ObjectCategory.resourceNode;
   bool get isObstacle => category == ObjectCategory.obstacle;
@@ -351,7 +360,7 @@ class GameCatalog {
 
   factory GameCatalog.fromJsonString(String rawJson) {
     final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
-    final schemaVersion = decoded['schemaVersion'] as String? ?? '3.0.0';
+    final schemaVersion = decoded['schemaVersion'] as String? ?? '4.0.0';
     final factionsRaw = decoded['factions'] as List<dynamic>? ?? const [];
     final objectsRaw = decoded['objects'] as List<dynamic>? ?? const [];
 
@@ -410,11 +419,13 @@ class GameCatalog {
       for (final ref in <String>[
         f.heroSpecId,
         f.baseSpecId,
+        f.reactorSpecId,
         f.crystalSpecId,
         f.builderSpecId,
         f.mountSpecId,
         f.monsterSpecId,
         f.machineSpecId,
+        f.aircraftSpecId,
         f.tacticalWeaponSpecId,
         f.ultimateWeaponSpecId,
       ]) {

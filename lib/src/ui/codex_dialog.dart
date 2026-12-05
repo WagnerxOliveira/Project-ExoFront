@@ -2,6 +2,7 @@ import 'package:exofront_core/exofront_core.dart';
 import 'package:flutter/material.dart';
 
 import '../config/app_config.dart';
+import 'widgets/model_3d_preview_widget.dart';
 
 class CodexDialog extends StatefulWidget {
   final GameCatalog catalog;
@@ -109,113 +110,134 @@ class _CodexDialogState extends State<CodexDialog> {
                           color: badgeColor.withValues(alpha: 0.35),
                         ),
                       ),
-                      child: Column(
+                      child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Wrap(
-                            spacing: 8,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                obj.name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14.5,
-                                  color: AppConfig.textPrimary,
+                          Model3DPreviewWidget(
+                            spec: obj,
+                            size: compactH ? 52 : 66,
+                            heroMounted: obj.isCommander,
+                            heroHasUltimate: obj.isCommander,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      obj.name,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 14.5,
+                                        color: AppConfig.textPrimary,
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            badgeColor.withValues(alpha: 0.16),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        '${obj.faction.name} • ${obj.category.name} • 3D',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: badgeColor,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      'ID: ${obj.id}',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontFamily: 'monospace',
+                                        color: AppConfig.textMuted,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: badgeColor.withValues(alpha: 0.16),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  '${obj.faction.name} • ${obj.category.name}',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: badgeColor,
+                                const SizedBox(height: 4),
+                                Text(
+                                  obj.roleSummary,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppConfig.textMuted,
                                   ),
                                 ),
-                              ),
-                              Text(
-                                'ID: ${obj.id}',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontFamily: 'monospace',
-                                  color: AppConfig.textMuted,
+                                if (obj.hasActiveAbility) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '⚡ Poder Único [${obj.abilityName}]: ${obj.abilitySummary}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppConfig.cyanTactical,
+                                    ),
+                                  ),
+                                ],
+                                if (obj.passiveName != null) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    '✨ Passiva [${obj.passiveName}]: ${obj.passiveSummary}',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppConfig.emeraldOk,
+                                    ),
+                                  ),
+                                ],
+                                if (obj.battleCryPtBr != null &&
+                                    obj.battleCryPtBr!.isNotEmpty) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    '🎙️ Voz (PT-BR): "${obj.battleCryPtBr}"',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontStyle: FontStyle.italic,
+                                      color: AppConfig.amberCore,
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 12,
+                                  runSpacing: 4,
+                                  children: [
+                                    _StatChip('HP', '${obj.maxHp}'),
+                                    if (obj.maxShield > 0)
+                                      _StatChip('Escudo', '${obj.maxShield}'),
+                                    _StatChip('Armadura', '${obj.armor}'),
+                                    if (obj.attackDamage > 0)
+                                      _StatChip('Dano', '${obj.attackDamage}'),
+                                    if (obj.manaCost > 0)
+                                      _StatChip('Mana', '${obj.manaCost}'),
+                                    if (obj.requiredCrystals > 0)
+                                      _StatChip(
+                                        'Requer Cristais',
+                                        '${obj.requiredCrystals}💎',
+                                      ),
+                                    if (obj.manaPerSec > 0)
+                                      _StatChip(
+                                        'Gera Mana',
+                                        '+${obj.manaPerSec}/s',
+                                      ),
+                                    if (obj.supplyProvided > 0)
+                                      _StatChip(
+                                        'Suprimento+',
+                                        '${obj.supplyProvided}',
+                                      ),
+                                  ],
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            obj.roleSummary,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              color: AppConfig.textMuted,
+                              ],
                             ),
-                          ),
-                          if (obj.hasActiveAbility) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              '⚡ Poder Único [${obj.abilityName}]: ${obj.abilitySummary}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppConfig.cyanTactical,
-                              ),
-                            ),
-                          ],
-                          if (obj.passiveName != null) ...[
-                            const SizedBox(height: 3),
-                            Text(
-                              '✨ Passiva [${obj.passiveName}]: ${obj.passiveSummary}',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: AppConfig.emeraldOk,
-                              ),
-                            ),
-                          ],
-                          if (obj.battleCryPtBr != null &&
-                              obj.battleCryPtBr!.isNotEmpty) ...[
-                            const SizedBox(height: 3),
-                            Text(
-                              '🎙️ Voz (PT-BR): "${obj.battleCryPtBr}"',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontStyle: FontStyle.italic,
-                                color: AppConfig.amberCore,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 12,
-                            runSpacing: 4,
-                            children: [
-                              _StatChip('HP', '${obj.maxHp}'),
-                              if (obj.maxShield > 0)
-                                _StatChip('Escudo', '${obj.maxShield}'),
-                              _StatChip('Armadura', '${obj.armor}'),
-                              if (obj.attackDamage > 0)
-                                _StatChip('Dano', '${obj.attackDamage}'),
-                              if (obj.manaCost > 0)
-                                _StatChip('Mana', '${obj.manaCost}'),
-                              if (obj.requiredCrystals > 0)
-                                _StatChip(
-                                  'Requer Cristais',
-                                  '${obj.requiredCrystals}💎',
-                                ),
-                              if (obj.manaPerSec > 0)
-                                _StatChip('Gera Mana', '+${obj.manaPerSec}/s'),
-                              if (obj.supplyProvided > 0)
-                                _StatChip('Suprimento+', '${obj.supplyProvided}'),
-                            ],
                           ),
                         ],
                       ),

@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../config/app_config.dart';
+import '../game/render3d/render3d.dart';
 import '../services/commander_service.dart';
 import '../services/screen_orientation_service.dart';
 import '../services/tactical_audio_service.dart';
@@ -833,27 +834,57 @@ class _TerraVeinOpeningPainter extends CustomPainter {
 
       final spec = catalog.byIndex(sim.specIndices[i]);
       final r =
-          math.max(5.0, (spec.collisionRadiusMilliCells / 1000.0) * cellPx);
+          math.max(6.0, (spec.collisionRadiusMilliCells / 1000.0) * cellPx);
 
-      if (spec.isObstacle) {
-        canvas.drawCircle(
-          Offset(px, py),
-          r,
-          Paint()
-            ..color = spec.id == 'obs_crystal_water'
-                ? const Color(0xFF0284C7)
-                : const Color(0xFF059669),
-        );
-      } else if (spec.isResource) {
-        canvas.drawCircle(
-          Offset(px, py),
-          r * 0.85,
-          Paint()..color = const Color(0xFFFACC15),
+      if (spec.isObstacle || spec.isResource) {
+        Structures3DModels.renderNeutralObject3D(
+          canvas,
+          specId: spec.id,
+          cx: px,
+          cy: py,
+          radius: r,
+          visualTime: t,
         );
       } else {
         final fac = sim.factionOfTeam(sim.teamIds[i]);
-        final fill = Paint()..color = AppConfig.factionPrimaryColor(fac);
-        canvas.drawCircle(Offset(px, py), r, fill);
+        final primary = AppConfig.factionPrimaryColor(fac);
+        final accent = AppConfig.factionAccentColor(fac);
+        final fx = Fix32.fromRaw(sim.facingXRaw[i]).toDouble();
+        final fy = Fix32.fromRaw(sim.facingYRaw[i]).toDouble();
+        final yaw = math.atan2(fy, fx);
+        if (spec.isStructure) {
+          Structures3DModels.renderFactionStructure3D(
+            canvas,
+            spec: spec,
+            faction: fac,
+            cx: px,
+            cy: py,
+            radius: r,
+            turretYaw: yaw,
+            primary: primary,
+            accent: accent,
+            visualTime: t,
+            underConstruction: sim.underConstruction[i] != 0,
+            seedSlot: i,
+          );
+        } else {
+          Units3DModels.renderUnitOrWeapon3D(
+            canvas,
+            spec: spec,
+            faction: fac,
+            cx: px,
+            cy: py,
+            radius: r,
+            yaw: yaw,
+            primary: primary,
+            accent: accent,
+            visualTime: t,
+            isMoving: true,
+            heroMounted: sim.heroMounted[i] != 0,
+            heroHasUltimate: sim.heroUltimateEquipped[i] != 0,
+            seedSlot: i,
+          );
+        }
       }
     }
 

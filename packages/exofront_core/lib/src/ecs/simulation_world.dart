@@ -1061,7 +1061,10 @@ class SimulationWorld {
         // AXIOM-0 Self-Repairing Mesh & Gaia-Feral Bio-Regeneration
         if (hp[i] < maxHp[i]) {
           if (fId == FactionId.axiomMachine &&
-              (spec.isStructure || spec.isMachine || spec.isCommander)) {
+              (spec.isStructure ||
+                  spec.isMachine ||
+                  spec.isAircraft ||
+                  spec.isCommander)) {
             final nextHp = hp[i] + 7;
             hp[i] = nextHp > maxHp[i] ? maxHp[i] : nextHp;
           } else if (fId == FactionId.gaiaMonster) {
@@ -1390,6 +1393,7 @@ class SimulationWorld {
     int anyBuilderId = -1;
     int heroSlot = -1;
     int baseSlot = -1;
+    int reactorSlot = -1;
     int hqX = team == team0 ? 9 : 54;
     int hqY = 21;
 
@@ -1408,6 +1412,10 @@ class SimulationWorld {
         baseSlot = i;
         hqX = Fix32.fromRaw(posXRaw[i]).toIntRound();
         hqY = Fix32.fromRaw(posYRaw[i]).toIntRound();
+      } else if (spec.id == fSpec.reactorSpecId &&
+          underConstruction[i] == 0 &&
+          reactorSlot < 0) {
+        reactorSlot = i;
       }
 
       // Auto-cast Sovereign Unique Power when >= 2 enemies are in range
@@ -1465,11 +1473,32 @@ class SimulationWorld {
       }
     }
 
-    // 2. Build Tactical Field Weapon or second Base when Mana is abundant
-    if (anyBuilderId > 0 && crystals >= 1 && teamMinerals[team] >= 280) {
+    // 2. Build Usina-Hangar, Tactical Field Weapon, or second Base when Mana is abundant
+    if (anyBuilderId > 0 && crystals >= 1 && teamMinerals[team] >= 260) {
+      final reaCount = _countStructuresOfSpec(team, fSpec.reactorSpecId);
       final wepCount = _countStructuresOfSpec(team, fSpec.tacticalWeaponSpecId);
       final baseCount = _countStructuresOfSpec(team, fSpec.baseSpecId);
-      if (wepCount < 2) {
+      if (reaCount < 1) {
+        final spot = _findBuildSpotNear(
+          fSpec.reactorSpecId,
+          team,
+          hqX,
+          hqY,
+        );
+        if (spot != null) {
+          _applyCommand(
+            BuildStructureCommand(
+              scheduledTick: currentTick,
+              teamId: team,
+              sequence: 704,
+              workerEntityId: anyBuilderId,
+              structureSpecId: fSpec.reactorSpecId,
+              cellX: spot.$1,
+              cellY: spot.$2,
+            ),
+          );
+        }
+      } else if (wepCount < 2) {
         final spot = _findBuildSpotNear(
           fSpec.tacticalWeaponSpecId,
           team,
@@ -1537,17 +1566,22 @@ class SimulationWorld {
       }
     }
 
-    // 4. Base trains Secondary Constructors, Unique Monsters & Unique Machines
+    // 4. Base & Usina-Hangar train Secondary Constructors, Monsters, Heavy Tanks & Aircraft
     if (baseSlot >= 0 && producingSpecIndex[baseSlot] < 0 && crystals >= 1) {
       String desiredUnitId;
       if (heroSlot < 0 && teamMinerals[team] >= 300) {
         desiredUnitId = fSpec.heroSpecId;
       } else if (builderCount < 2) {
         desiredUnitId = fSpec.builderSpecId;
-      } else if (crystals >= 2 &&
-          teamMinerals[team] >= 240 &&
-          rng.nextRange(100) < 48) {
-        desiredUnitId = fSpec.machineSpecId;
+      } else if (crystals >= 2 && teamMinerals[team] >= 220) {
+        final roll = rng.nextRange(100);
+        if (roll < 34) {
+          desiredUnitId = fSpec.machineSpecId;
+        } else if (roll < 64) {
+          desiredUnitId = fSpec.aircraftSpecId;
+        } else {
+          desiredUnitId = fSpec.monsterSpecId;
+        }
       } else {
         desiredUnitId = fSpec.monsterSpecId;
       }
@@ -1558,6 +1592,22 @@ class SimulationWorld {
           sequence: 720,
           structureEntityId: entityIds[baseSlot],
           unitSpecId: desiredUnitId,
+        ),
+      );
+    }
+
+    if (reactorSlot >= 0 &&
+        producingSpecIndex[reactorSlot] < 0 &&
+        crystals >= 2 &&
+        teamMinerals[team] >= 240) {
+      final pickAir = rng.nextRange(100) < 60;
+      _applyCommand(
+        ProduceUnitCommand(
+          scheduledTick: currentTick,
+          teamId: team,
+          sequence: 725,
+          structureEntityId: entityIds[reactorSlot],
+          unitSpecId: pickAir ? fSpec.aircraftSpecId : fSpec.machineSpecId,
         ),
       );
     }

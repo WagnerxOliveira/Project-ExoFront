@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "3.0.0",
+  "schemaVersion": "4.0.0",
   "gameTitle": "TERRAVEIN: SOVEREIGNS OF 3021",
   "factions": [
     {
@@ -23,7 +23,9 @@
       "monsterSpecId": "mon_solar",
       "machineSpecId": "mac_solar",
       "tacticalWeaponSpecId": "wep_solar",
-      "ultimateWeaponSpecId": "ult_solar"
+      "ultimateWeaponSpecId": "ult_solar",
+      "reactorSpecId": "rea_solar",
+      "aircraftSpecId": "air_solar"
     },
     {
       "id": "axiomMachine",
@@ -46,7 +48,9 @@
       "monsterSpecId": "mon_axiom",
       "machineSpecId": "mac_axiom",
       "tacticalWeaponSpecId": "wep_axiom",
-      "ultimateWeaponSpecId": "ult_axiom"
+      "ultimateWeaponSpecId": "ult_axiom",
+      "reactorSpecId": "rea_axiom",
+      "aircraftSpecId": "air_axiom"
     },
     {
       "id": "chromeCyborg",
@@ -69,7 +73,9 @@
       "monsterSpecId": "mon_cyborg",
       "machineSpecId": "mac_cyborg",
       "tacticalWeaponSpecId": "wep_cyborg",
-      "ultimateWeaponSpecId": "ult_cyborg"
+      "ultimateWeaponSpecId": "ult_cyborg",
+      "reactorSpecId": "rea_cyborg",
+      "aircraftSpecId": "air_cyborg"
     },
     {
       "id": "astralAlien",
@@ -92,7 +98,9 @@
       "monsterSpecId": "mon_alien",
       "machineSpecId": "mac_alien",
       "tacticalWeaponSpecId": "wep_alien",
-      "ultimateWeaponSpecId": "ult_alien"
+      "ultimateWeaponSpecId": "ult_alien",
+      "reactorSpecId": "rea_alien",
+      "aircraftSpecId": "air_alien"
     },
     {
       "id": "gaiaMonster",
@@ -115,7 +123,9 @@
       "monsterSpecId": "mon_gaia",
       "machineSpecId": "mac_gaia",
       "tacticalWeaponSpecId": "wep_gaia",
-      "ultimateWeaponSpecId": "ult_gaia"
+      "ultimateWeaponSpecId": "ult_gaia",
+      "reactorSpecId": "rea_gaia",
+      "aircraftSpecId": "air_gaia"
     },
     {
       "id": "phageVirus",
@@ -138,7 +148,9 @@
       "monsterSpecId": "mon_virus",
       "machineSpecId": "mac_virus",
       "tacticalWeaponSpecId": "wep_virus",
-      "ultimateWeaponSpecId": "ult_virus"
+      "ultimateWeaponSpecId": "ult_virus",
+      "reactorSpecId": "rea_virus",
+      "aircraftSpecId": "air_virus"
     },
     {
       "id": "neutral",
@@ -629,11 +641,13 @@
         "mnt_solar",
         "mon_solar",
         "mac_solar",
+        "air_solar",
         "ult_solar"
       ],
       "buildsIds": [
         "str_crystal_solar",
         "bas_solar",
+        "rea_solar",
         "wep_solar"
       ],
       "abilityId": "solar_helioprism_dome",
@@ -657,7 +671,7 @@
       "name": "Cidadela Noosférica Lumina",
       "faction": "solarHuman",
       "category": "structure",
-      "roleSummary": "Base Soberana de Ordem Noosférica Helioprisma. Gera fluxo basal de Mana (+6/s), provê suprimento (+16) e cria Engenheiro Sináptico Lúmen-4, Serafim de Plasma Vivente e Colosso Prisma-Titã MK-IX.",
+      "roleSummary": "Base Soberana 3D de Ordem Noosférica Helioprisma. Gera fluxo basal de Mana (+6/s), provê suprimento (+16) e cria Engenheiro Sináptico Lúmen-4, Serafim de Plasma Vivente, Colosso Prisma-Titã MK-IX e Interceptador Delta Hélios-V.",
       "maxHp": 1850,
       "maxShield": 420,
       "armor": 4,
@@ -681,7 +695,44 @@
         "bld_solar",
         "mon_solar",
         "mac_solar",
+        "air_solar",
         "hero_solar"
+      ],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-002",
+        "RN-004"
+      ]
+    },
+    {
+      "id": "rea_solar",
+      "name": "Usina Helioprisma de Torres Gêmeas",
+      "faction": "solarHuman",
+      "category": "structure",
+      "roleSummary": "Usina energética e hangar aeroespacial 3D com torres hiperbólicas gêmeas de resfriamento fotônico (Requer 1+ Cristal). Gera +9 Mana/s, provê +10 de suprimento e fabrica Colosso Prisma-Titã MK-IX, Interceptador Delta Hélios-V e Engenheiro Lúmen-4.",
+      "maxHp": 1320,
+      "maxShield": 320,
+      "armor": 3,
+      "moveSpeedMilliCellsPerSec": 0,
+      "attackDamage": 20,
+      "attackRangeMilliCells": 6000,
+      "attackCooldownTicks": 20,
+      "splashRadiusMilliCells": 0,
+      "sightRangeMilliCells": 8800,
+      "collisionRadiusMilliCells": 1320,
+      "manaCost": 195,
+      "requiredCrystals": 1,
+      "manaPerSec": 9,
+      "isMainBase": false,
+      "isResourceDropoff": true,
+      "supplyCost": 0,
+      "supplyProvided": 10,
+      "buildTicks": 70,
+      "projectileId": "prj_std_solar",
+      "producesIds": [
+        "bld_solar",
+        "mac_solar",
+        "air_solar"
       ],
       "buildsIds": [],
       "businessRuleRefs": [
@@ -745,11 +796,13 @@
       "projectileId": "prj_std_solar",
       "producesIds": [
         "mon_solar",
-        "mac_solar"
+        "mac_solar",
+        "air_solar"
       ],
       "buildsIds": [
         "str_crystal_solar",
         "bas_solar",
+        "rea_solar",
         "wep_solar"
       ],
       "businessRuleRefs": [
@@ -845,6 +898,36 @@
       ]
     },
     {
+      "id": "air_solar",
+      "name": "Interceptador Delta Hélios-V",
+      "faction": "solarHuman",
+      "category": "aircraft",
+      "roleSummary": "Nave de Supremacia Aérea supersônica em asa-delta de Ordem Noosférica Helioprisma (Requer 2+ Cristais). Pós-combustores duplos fotônicos e mísseis solares de precisão.",
+      "maxHp": 640,
+      "maxShield": 320,
+      "armor": 2,
+      "moveSpeedMilliCellsPerSec": 5400,
+      "attackDamage": 56,
+      "attackRangeMilliCells": 7200,
+      "attackCooldownTicks": 15,
+      "splashRadiusMilliCells": 1100,
+      "sightRangeMilliCells": 9200,
+      "collisionRadiusMilliCells": 640,
+      "manaCost": 215,
+      "requiredCrystals": 2,
+      "isFlying": true,
+      "supplyCost": 3,
+      "supplyProvided": 0,
+      "buildTicks": 56,
+      "projectileId": "prj_std_solar",
+      "producesIds": [],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-007",
+        "RN-009"
+      ]
+    },
+    {
       "id": "wep_solar",
       "name": "Obelisco Refrator Hélio-Sentinela",
       "faction": "solarHuman",
@@ -926,11 +1009,13 @@
         "mnt_axiom",
         "mon_axiom",
         "mac_axiom",
+        "air_axiom",
         "ult_axiom"
       ],
       "buildsIds": [
         "str_crystal_axiom",
         "bas_axiom",
+        "rea_axiom",
         "wep_axiom"
       ],
       "abilityId": "axiom_singularity_emp",
@@ -954,7 +1039,7 @@
       "name": "Forja Matricial Omni-Core",
       "faction": "axiomMachine",
       "category": "structure",
-      "roleSummary": "Base Soberana de Domínio Soberano Axiom-Zero. Gera fluxo basal de Mana (+6/s), provê suprimento (+16) e cria Drone Arquimedes-X, Hidra de Ferro Líquido Polimórfica e Aniquilador Hexa-Goliath.",
+      "roleSummary": "Base Soberana 3D de Domínio Soberano Axiom-Zero. Gera fluxo basal de Mana (+6/s), provê suprimento (+16) e cria Drone Arquimedes-X, Aracno-Chaos Polimórfico, Aniquilador Hexa-Goliath e Bombardeiro Manta Cálculo-Zero.",
       "maxHp": 1850,
       "maxShield": 420,
       "armor": 4,
@@ -978,7 +1063,44 @@
         "bld_axiom",
         "mon_axiom",
         "mac_axiom",
+        "air_axiom",
         "hero_axiom"
+      ],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-002",
+        "RN-004"
+      ]
+    },
+    {
+      "id": "rea_axiom",
+      "name": "Reator Quântico de Esferas Duplas",
+      "faction": "axiomMachine",
+      "category": "structure",
+      "roleSummary": "Complexo energético sintético 3D com esferas reatoras gêmeas em cromo espelhado e doca orbital (Requer 1+ Cristal). Gera +9 Mana/s, provê +10 de suprimento e fabrica Aniquilador Hexa-Goliath, Bombardeiro Manta Cálculo-Zero e Drone Arquimedes-X.",
+      "maxHp": 1320,
+      "maxShield": 320,
+      "armor": 3,
+      "moveSpeedMilliCellsPerSec": 0,
+      "attackDamage": 20,
+      "attackRangeMilliCells": 6000,
+      "attackCooldownTicks": 20,
+      "splashRadiusMilliCells": 0,
+      "sightRangeMilliCells": 8800,
+      "collisionRadiusMilliCells": 1320,
+      "manaCost": 195,
+      "requiredCrystals": 1,
+      "manaPerSec": 9,
+      "isMainBase": false,
+      "isResourceDropoff": true,
+      "supplyCost": 0,
+      "supplyProvided": 10,
+      "buildTicks": 70,
+      "projectileId": "prj_std_axiom",
+      "producesIds": [
+        "bld_axiom",
+        "mac_axiom",
+        "air_axiom"
       ],
       "buildsIds": [],
       "businessRuleRefs": [
@@ -1042,11 +1164,13 @@
       "projectileId": "prj_std_axiom",
       "producesIds": [
         "mon_axiom",
-        "mac_axiom"
+        "mac_axiom",
+        "air_axiom"
       ],
       "buildsIds": [
         "str_crystal_axiom",
         "bas_axiom",
+        "rea_axiom",
         "wep_axiom"
       ],
       "businessRuleRefs": [
@@ -1085,16 +1209,16 @@
     },
     {
       "id": "mon_axiom",
-      "name": "Hidra de Ferro Líquido Polimórfica",
+      "name": "Aracno-Chaos Polimórfico",
       "faction": "axiomMachine",
       "category": "monster",
-      "roleSummary": "Monstro Único de combate de Domínio Soberano Axiom-Zero (Requer 1+ Cristal). Criado pelo Soberano, pela Base ou pelo Construtor para dominar escaramuças territoriais.",
-      "maxHp": 580,
-      "maxShield": 120,
+      "roleSummary": "Monstro Sintético quadrúpede de assalto de Domínio Soberano Axiom-Zero (Requer 1+ Cristal). Patas mecânicas articuladas em cromo-titânio inspiradas na linhagem Chaos e malha auto-reparadora.",
+      "maxHp": 700,
+      "maxShield": 140,
       "armor": 3,
       "moveSpeedMilliCellsPerSec": 3500,
-      "attackDamage": 38,
-      "attackRangeMilliCells": 4200,
+      "attackDamage": 40,
+      "attackRangeMilliCells": 4400,
       "attackCooldownTicks": 14,
       "splashRadiusMilliCells": 0,
       "sightRangeMilliCells": 7400,
@@ -1133,6 +1257,36 @@
       "supplyCost": 3,
       "supplyProvided": 0,
       "buildTicks": 64,
+      "projectileId": "prj_std_axiom",
+      "producesIds": [],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-007",
+        "RN-009"
+      ]
+    },
+    {
+      "id": "air_axiom",
+      "name": "Bombardeiro Manta Cálculo-Zero",
+      "faction": "axiomMachine",
+      "category": "aircraft",
+      "roleSummary": "Nave Autônoma furtiva em asa-manta de Domínio Soberano Axiom-Zero (Requer 2+ Cristais). Titânio negro escovado, reator quântico ciano e cargas gravitacionais em área.",
+      "maxHp": 760,
+      "maxShield": 260,
+      "armor": 3,
+      "moveSpeedMilliCellsPerSec": 4900,
+      "attackDamage": 66,
+      "attackRangeMilliCells": 7000,
+      "attackCooldownTicks": 17,
+      "splashRadiusMilliCells": 1550,
+      "sightRangeMilliCells": 9000,
+      "collisionRadiusMilliCells": 640,
+      "manaCost": 215,
+      "requiredCrystals": 2,
+      "isFlying": true,
+      "supplyCost": 3,
+      "supplyProvided": 0,
+      "buildTicks": 56,
       "projectileId": "prj_std_axiom",
       "producesIds": [],
       "buildsIds": [],
@@ -1223,11 +1377,13 @@
         "mnt_cyborg",
         "mon_cyborg",
         "mac_cyborg",
+        "air_cyborg",
         "ult_cyborg"
       ],
       "buildsIds": [
         "str_crystal_cyborg",
         "bas_cyborg",
+        "rea_cyborg",
         "wep_cyborg"
       ],
       "abilityId": "cyborg_adrenal_impact",
@@ -1251,7 +1407,7 @@
       "name": "Bastião Biomecânico Valhala-Prime",
       "faction": "chromeCyborg",
       "category": "structure",
-      "roleSummary": "Base Soberana de Legião Cromo-Valquíria. Gera fluxo basal de Mana (+6/s), provê suprimento (+16) e cria Tecno-Forjador Vulcano-7, Quimera Cromo-Carniceira e Mecha Assaltante Centurião-Valkyr.",
+      "roleSummary": "Base Soberana 3D de Legião Cromo-Valquíria. Gera fluxo basal de Mana (+6/s), provê suprimento (+16) e cria Tecno-Forjador Vulcano-7, Quimera Cromo-Carniceira, Mecha Assaltante Centurião-Valkyr e Gunship Rotor-Duplo Valquíria-H.",
       "maxHp": 1850,
       "maxShield": 420,
       "armor": 4,
@@ -1275,7 +1431,44 @@
         "bld_cyborg",
         "mon_cyborg",
         "mac_cyborg",
+        "air_cyborg",
         "hero_cyborg"
+      ],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-002",
+        "RN-004"
+      ]
+    },
+    {
+      "id": "rea_cyborg",
+      "name": "Heliporto Termo-Nuclear Valquíria-H",
+      "faction": "chromeCyborg",
+      "category": "structure",
+      "roleSummary": "Plataforma couraçada 3D com convés elevado marcado \"H\", tanques pressurizados e radar rotativo (Requer 1+ Cristal). Gera +9 Mana/s, provê +10 de suprimento e lança Gunship Rotor-Duplo Valquíria-H, Mecha Centurião-Valkyr e Tecno-Forjador Vulcano-7.",
+      "maxHp": 1320,
+      "maxShield": 320,
+      "armor": 3,
+      "moveSpeedMilliCellsPerSec": 0,
+      "attackDamage": 20,
+      "attackRangeMilliCells": 6000,
+      "attackCooldownTicks": 20,
+      "splashRadiusMilliCells": 0,
+      "sightRangeMilliCells": 8800,
+      "collisionRadiusMilliCells": 1320,
+      "manaCost": 195,
+      "requiredCrystals": 1,
+      "manaPerSec": 9,
+      "isMainBase": false,
+      "isResourceDropoff": true,
+      "supplyCost": 0,
+      "supplyProvided": 10,
+      "buildTicks": 70,
+      "projectileId": "prj_std_cyborg",
+      "producesIds": [
+        "bld_cyborg",
+        "mac_cyborg",
+        "air_cyborg"
       ],
       "buildsIds": [],
       "businessRuleRefs": [
@@ -1339,11 +1532,13 @@
       "projectileId": "prj_std_cyborg",
       "producesIds": [
         "mon_cyborg",
-        "mac_cyborg"
+        "mac_cyborg",
+        "air_cyborg"
       ],
       "buildsIds": [
         "str_crystal_cyborg",
         "bas_cyborg",
+        "rea_cyborg",
         "wep_cyborg"
       ],
       "businessRuleRefs": [
@@ -1439,6 +1634,36 @@
       ]
     },
     {
+      "id": "air_cyborg",
+      "name": "Gunship Rotor-Duplo Valquíria-H",
+      "faction": "chromeCyborg",
+      "category": "aircraft",
+      "roleSummary": "Helicóptero gunship blindado de ataque de Legião Cromo-Valquíria (Requer 2+ Cristais). Rotores duplos contra-rotativos e casulos laterais de foguetes termobáricos.",
+      "maxHp": 720,
+      "maxShield": 210,
+      "armor": 3,
+      "moveSpeedMilliCellsPerSec": 5200,
+      "attackDamage": 62,
+      "attackRangeMilliCells": 6600,
+      "attackCooldownTicks": 14,
+      "splashRadiusMilliCells": 1350,
+      "sightRangeMilliCells": 8900,
+      "collisionRadiusMilliCells": 640,
+      "manaCost": 215,
+      "requiredCrystals": 2,
+      "isFlying": true,
+      "supplyCost": 3,
+      "supplyProvided": 0,
+      "buildTicks": 56,
+      "projectileId": "prj_std_cyborg",
+      "producesIds": [],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-007",
+        "RN-009"
+      ]
+    },
+    {
       "id": "wep_cyborg",
       "name": "Bateria Rotativa Vulcão-Cromo",
       "faction": "chromeCyborg",
@@ -1520,11 +1745,13 @@
         "mnt_alien",
         "mon_alien",
         "mac_alien",
+        "air_alien",
         "ult_alien"
       ],
       "buildsIds": [
         "str_crystal_alien",
         "bas_alien",
+        "rea_alien",
         "wep_alien"
       ],
       "abilityId": "alien_quasar_tempest",
@@ -1548,7 +1775,7 @@
       "name": "Pináculo Dimensional Zênite-Veyr",
       "faction": "astralAlien",
       "category": "structure",
-      "roleSummary": "Base Soberana de Conclave Astral de Veyr. Gera fluxo basal de Mana (+6/s), provê suprimento (+16) e cria Tecelão Astral Acólito-9, Leviatã do Vácuo Estelar e Trípode Gravitacional Arconte-Veyr.",
+      "roleSummary": "Base Soberana 3D de Conclave Astral de Veyr. Gera fluxo basal de Mana (+6/s), provê suprimento (+16) e cria Tecelão Astral Acólito-9, Leviatã do Vácuo Estelar, Trípode Gravitacional Arconte-Veyr e Cruzador de Dobra Áuriga-IX.",
       "maxHp": 1850,
       "maxShield": 420,
       "armor": 4,
@@ -1572,7 +1799,44 @@
         "bld_alien",
         "mon_alien",
         "mac_alien",
+        "air_alien",
         "hero_alien"
+      ],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-002",
+        "RN-004"
+      ]
+    },
+    {
+      "id": "rea_alien",
+      "name": "Matriz Anelar de Plasma-Veyr",
+      "faction": "astralAlien",
+      "category": "structure",
+      "roleSummary": "Reator dimensional 3D em cromo escuro com cilindros luminosos de plasma violeta e anéis de dobra (Requer 1+ Cristal). Gera +9 Mana/s, provê +10 de suprimento e materializa Cruzador de Dobra Áuriga-IX, Trípode Arconte-Veyr e Tecelão Acólito-9.",
+      "maxHp": 1320,
+      "maxShield": 320,
+      "armor": 3,
+      "moveSpeedMilliCellsPerSec": 0,
+      "attackDamage": 20,
+      "attackRangeMilliCells": 6000,
+      "attackCooldownTicks": 20,
+      "splashRadiusMilliCells": 0,
+      "sightRangeMilliCells": 8800,
+      "collisionRadiusMilliCells": 1320,
+      "manaCost": 195,
+      "requiredCrystals": 1,
+      "manaPerSec": 9,
+      "isMainBase": false,
+      "isResourceDropoff": true,
+      "supplyCost": 0,
+      "supplyProvided": 10,
+      "buildTicks": 70,
+      "projectileId": "prj_std_alien",
+      "producesIds": [
+        "bld_alien",
+        "mac_alien",
+        "air_alien"
       ],
       "buildsIds": [],
       "businessRuleRefs": [
@@ -1636,11 +1900,13 @@
       "projectileId": "prj_std_alien",
       "producesIds": [
         "mon_alien",
-        "mac_alien"
+        "mac_alien",
+        "air_alien"
       ],
       "buildsIds": [
         "str_crystal_alien",
         "bas_alien",
+        "rea_alien",
         "wep_alien"
       ],
       "businessRuleRefs": [
@@ -1736,6 +2002,36 @@
       ]
     },
     {
+      "id": "air_alien",
+      "name": "Cruzador de Dobra Áuriga-IX",
+      "faction": "astralAlien",
+      "category": "aircraft",
+      "roleSummary": "Nave Estelar em crescente cromo-violeta de Conclave Astral de Veyr (Requer 2+ Cristais). Escudo defletor esférico espesso e canhão proeiro de antimatéria.",
+      "maxHp": 590,
+      "maxShield": 430,
+      "armor": 2,
+      "moveSpeedMilliCellsPerSec": 5500,
+      "attackDamage": 60,
+      "attackRangeMilliCells": 7600,
+      "attackCooldownTicks": 15,
+      "splashRadiusMilliCells": 1250,
+      "sightRangeMilliCells": 9400,
+      "collisionRadiusMilliCells": 640,
+      "manaCost": 215,
+      "requiredCrystals": 2,
+      "isFlying": true,
+      "supplyCost": 3,
+      "supplyProvided": 0,
+      "buildTicks": 56,
+      "projectileId": "prj_std_alien",
+      "producesIds": [],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-007",
+        "RN-009"
+      ]
+    },
+    {
       "id": "wep_alien",
       "name": "Pilar de Dobra Prisma-Vazio",
       "faction": "astralAlien",
@@ -1817,11 +2113,13 @@
         "mnt_gaia",
         "mon_gaia",
         "mac_gaia",
+        "air_gaia",
         "ult_gaia"
       ],
       "buildsIds": [
         "str_crystal_gaia",
         "bas_gaia",
+        "rea_gaia",
         "wep_gaia"
       ],
       "abilityId": "gaia_bio_eruption",
@@ -1845,7 +2143,7 @@
       "name": "Catedral-Ninho Bio-Gênese",
       "faction": "gaiaMonster",
       "category": "structure",
-      "roleSummary": "Base Soberana de Prole Senciente Gaia-Feral. Gera fluxo basal de Mana (+6/s), provê suprimento (+16) e cria Simbionte Construtor Larva-Mestre, Carnifex Dracônico Esmeralda e Morteiro Vivo Carapaça-Titã.",
+      "roleSummary": "Base Soberana 3D de Prole Senciente Gaia-Feral. Gera fluxo basal de Mana (+6/s), provê suprimento (+16) e cria Simbionte Construtor Larva-Mestre, Carnifex Dracônico Esmeralda, Morteiro Vivo Carapaça-Titã e Wyvern Bio-Elétrico Trovão-Verde.",
       "maxHp": 1850,
       "maxShield": 420,
       "armor": 4,
@@ -1869,7 +2167,44 @@
         "bld_gaia",
         "mon_gaia",
         "mac_gaia",
+        "air_gaia",
         "hero_gaia"
+      ],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-002",
+        "RN-004"
+      ]
+    },
+    {
+      "id": "rea_gaia",
+      "name": "Abóbada Incubadora Trovão-Vivo",
+      "faction": "gaiaMonster",
+      "category": "structure",
+      "roleSummary": "Hangar bio-arquitetônico 3D de costelas quitinosas duplas abobadadas e espirais bioelétricas (Requer 1+ Cristal). Gera +9 Mana/s, provê +10 de suprimento e desperta Wyvern Bio-Elétrico Trovão-Verde, Morteiro Carapaça-Titã e Simbionte Larva-Mestre.",
+      "maxHp": 1320,
+      "maxShield": 320,
+      "armor": 3,
+      "moveSpeedMilliCellsPerSec": 0,
+      "attackDamage": 20,
+      "attackRangeMilliCells": 6000,
+      "attackCooldownTicks": 20,
+      "splashRadiusMilliCells": 0,
+      "sightRangeMilliCells": 8800,
+      "collisionRadiusMilliCells": 1320,
+      "manaCost": 195,
+      "requiredCrystals": 1,
+      "manaPerSec": 9,
+      "isMainBase": false,
+      "isResourceDropoff": true,
+      "supplyCost": 0,
+      "supplyProvided": 10,
+      "buildTicks": 70,
+      "projectileId": "prj_std_gaia",
+      "producesIds": [
+        "bld_gaia",
+        "mac_gaia",
+        "air_gaia"
       ],
       "buildsIds": [],
       "businessRuleRefs": [
@@ -1933,11 +2268,13 @@
       "projectileId": "prj_std_gaia",
       "producesIds": [
         "mon_gaia",
-        "mac_gaia"
+        "mac_gaia",
+        "air_gaia"
       ],
       "buildsIds": [
         "str_crystal_gaia",
         "bas_gaia",
+        "rea_gaia",
         "wep_gaia"
       ],
       "businessRuleRefs": [
@@ -2033,6 +2370,36 @@
       ]
     },
     {
+      "id": "air_gaia",
+      "name": "Wyvern Bio-Elétrico Trovão-Verde",
+      "faction": "gaiaMonster",
+      "category": "aircraft",
+      "roleSummary": "Criatura/Nave aérea alada senciente de Prole Senciente Gaia-Feral (Requer 2+ Cristais). Sobrevoa lagos e escarpas disparando relâmpagos bioelétricos.",
+      "maxHp": 860,
+      "maxShield": 140,
+      "armor": 3,
+      "moveSpeedMilliCellsPerSec": 5100,
+      "attackDamage": 64,
+      "attackRangeMilliCells": 6400,
+      "attackCooldownTicks": 15,
+      "splashRadiusMilliCells": 1300,
+      "sightRangeMilliCells": 8900,
+      "collisionRadiusMilliCells": 640,
+      "manaCost": 215,
+      "requiredCrystals": 2,
+      "isFlying": true,
+      "supplyCost": 3,
+      "supplyProvided": 0,
+      "buildTicks": 56,
+      "projectileId": "prj_std_gaia",
+      "producesIds": [],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-007",
+        "RN-009"
+      ]
+    },
+    {
       "id": "wep_gaia",
       "name": "Espinho Cuspidor Neuro-Ácido",
       "faction": "gaiaMonster",
@@ -2114,11 +2481,13 @@
         "mnt_virus",
         "mon_virus",
         "mac_virus",
+        "air_virus",
         "ult_virus"
       ],
       "buildsIds": [
         "str_crystal_virus",
         "bas_virus",
+        "rea_virus",
         "wep_virus"
       ],
       "abilityId": "virus_omega_outbreak",
@@ -2142,7 +2511,7 @@
       "name": "Núcleo Incubador Cápside-Suprema",
       "faction": "phageVirus",
       "category": "structure",
-      "roleSummary": "Base Soberana de Enxame Consciente Phage-Omega. Gera fluxo basal de Mana (+6/s), provê suprimento (+16) e cria Vetor Replicante Cápside-Alfa, Aberração Polimórfica Phage-X e Dispersor Aéreo Nuvem-Negra.",
+      "roleSummary": "Base Soberana 3D de Enxame Consciente Phage-Omega. Gera fluxo basal de Mana (+6/s), provê suprimento (+16) e cria Vetor Replicante Cápside-Alfa, Aberração Polimórfica Phage-X, Devastador Químico Cápside-Pesada e Dispersor Aéreo Nuvem-Negra.",
       "maxHp": 1850,
       "maxShield": 420,
       "armor": 4,
@@ -2166,7 +2535,44 @@
         "bld_virus",
         "mon_virus",
         "mac_virus",
+        "air_virus",
         "hero_virus"
+      ],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-002",
+        "RN-004"
+      ]
+    },
+    {
+      "id": "rea_virus",
+      "name": "Silo Pandêmico Nanoviral-Ω",
+      "faction": "phageVirus",
+      "category": "structure",
+      "roleSummary": "Silo subterrâneo blindado 3D com torre treliçada de lançamento e comportas bio-quânticas (Requer 1+ Cristal). Gera +9 Mana/s, provê +10 de suprimento e expele Dispersor Aéreo Nuvem-Negra, Devastador Químico Cápside-Pesada e Vetor Cápside-Alfa.",
+      "maxHp": 1320,
+      "maxShield": 320,
+      "armor": 3,
+      "moveSpeedMilliCellsPerSec": 0,
+      "attackDamage": 20,
+      "attackRangeMilliCells": 6000,
+      "attackCooldownTicks": 20,
+      "splashRadiusMilliCells": 0,
+      "sightRangeMilliCells": 8800,
+      "collisionRadiusMilliCells": 1320,
+      "manaCost": 195,
+      "requiredCrystals": 1,
+      "manaPerSec": 9,
+      "isMainBase": false,
+      "isResourceDropoff": true,
+      "supplyCost": 0,
+      "supplyProvided": 10,
+      "buildTicks": 70,
+      "projectileId": "prj_std_virus",
+      "producesIds": [
+        "bld_virus",
+        "mac_virus",
+        "air_virus"
       ],
       "buildsIds": [],
       "businessRuleRefs": [
@@ -2230,11 +2636,13 @@
       "projectileId": "prj_std_virus",
       "producesIds": [
         "mon_virus",
-        "mac_virus"
+        "mac_virus",
+        "air_virus"
       ],
       "buildsIds": [
         "str_crystal_virus",
         "bas_virus",
+        "rea_virus",
         "wep_virus"
       ],
       "businessRuleRefs": [
@@ -2301,26 +2709,56 @@
     },
     {
       "id": "mac_virus",
-      "name": "Dispersor Aéreo Nuvem-Negra",
+      "name": "Devastador Químico Cápside-Pesada",
       "faction": "phageVirus",
       "category": "machine",
-      "roleSummary": "Máquina Pesada Única de Enxame Consciente Phage-Omega (Requer 2+ Cristais). Engenharia suprema de cerco e impacto em área para quebrar linhas fortificadas.",
-      "maxHp": 820,
-      "maxShield": 340,
-      "armor": 3,
-      "moveSpeedMilliCellsPerSec": 3900,
-      "attackDamage": 72,
-      "attackRangeMilliCells": 7600,
+      "roleSummary": "Tank Pesado Químico-Viral de Enxame Consciente Phage-Omega (Requer 2+ Cristais). Chassi couraçado sobre esteiras infectadas com cilindros gêmeos que disparam obuses de dissolução molecular em área.",
+      "maxHp": 1020,
+      "maxShield": 280,
+      "armor": 4,
+      "moveSpeedMilliCellsPerSec": 2650,
+      "attackDamage": 80,
+      "attackRangeMilliCells": 8100,
       "attackCooldownTicks": 22,
-      "splashRadiusMilliCells": 2050,
+      "splashRadiusMilliCells": 2250,
       "sightRangeMilliCells": 8600,
       "collisionRadiusMilliCells": 760,
       "manaCost": 240,
       "requiredCrystals": 2,
-      "isFlying": true,
+      "isFlying": false,
       "supplyCost": 3,
       "supplyProvided": 0,
       "buildTicks": 64,
+      "projectileId": "prj_std_virus",
+      "producesIds": [],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-007",
+        "RN-009"
+      ]
+    },
+    {
+      "id": "air_virus",
+      "name": "Dispersor Aéreo Nuvem-Negra",
+      "faction": "phageVirus",
+      "category": "aircraft",
+      "roleSummary": "Nave-enxame aérea bio-sintética de Enxame Consciente Phage-Omega (Requer 2+ Cristais). Sobrevoa defesas terrestres despejando nuvens volumétricas de nanovírus corrosivos.",
+      "maxHp": 680,
+      "maxShield": 310,
+      "armor": 2,
+      "moveSpeedMilliCellsPerSec": 5600,
+      "attackDamage": 58,
+      "attackRangeMilliCells": 7100,
+      "attackCooldownTicks": 15,
+      "splashRadiusMilliCells": 1650,
+      "sightRangeMilliCells": 9100,
+      "collisionRadiusMilliCells": 640,
+      "manaCost": 215,
+      "requiredCrystals": 2,
+      "isFlying": true,
+      "supplyCost": 3,
+      "supplyProvided": 0,
+      "buildTicks": 56,
       "projectileId": "prj_std_virus",
       "producesIds": [],
       "buildsIds": [],
