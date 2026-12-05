@@ -1,9 +1,13 @@
+import 'package:exofront_core/exofront_core.dart';
 import 'package:flutter/material.dart';
 
 class AppConfig {
-  static const String appName = 'Project ExoFront';
-  static const String currentVersion = '1.1.0';
-  static const int currentBuildNumber = 3;
+  static const String appName = 'TERRAVEIN: SOVEREIGNS OF 3021';
+  static const String appShortTitle = 'TERRAVEIN 3021';
+  static const String appSubtitle =
+      'Crônicas da Terra Pós-Singularidade • 6 Soberanos Jogáveis';
+  static const String currentVersion = '3.0.0';
+  static const int currentBuildNumber = 5;
 
   static const String supabaseUrl = String.fromEnvironment(
     'SUPABASE_URL',
@@ -33,16 +37,52 @@ class AppConfig {
     'https://objects.githubusercontent.com/',
   ];
 
-  // Official Exo-Vanguard Design System Colors
-  static const Color bgVoid = Color(0xFF070B14);
-  static const Color bgPanel = Color(0xFF0D1729);
-  static const Color bgCard = Color(0xFF13223B);
+  // Official TERRAVEIN 3021 Design System Palette
+  static const Color bgVoid = Color(0xFF060D16);
+  static const Color bgPanel = Color(0xFF0B1726);
+  static const Color bgCard = Color(0xFF112338);
   static const Color cyanTactical = Color(0xFF00E5FF);
-  static const Color amberCore = Color(0xFFFFB800);
+  static const Color amberCore = Color(0xFFFACC15);
   static const Color synapseCrimson = Color(0xFFFF3D71);
   static const Color emeraldOk = Color(0xFF10B981);
   static const Color textPrimary = Color(0xFFF1F5F9);
   static const Color textMuted = Color(0xFF94A3B8);
+
+  static Color factionPrimaryColor(FactionId faction) {
+    return switch (faction) {
+      FactionId.solarHuman => const Color(0xFF00E5FF),
+      FactionId.axiomMachine => const Color(0xFF38BDF8),
+      FactionId.chromeCyborg => const Color(0xFFFF3D71),
+      FactionId.astralAlien => const Color(0xFFA855F7),
+      FactionId.gaiaMonster => const Color(0xFF10B981),
+      FactionId.phageVirus => const Color(0xFFEC4899),
+      FactionId.neutral => const Color(0xFF10B981),
+    };
+  }
+
+  static Color factionAccentColor(FactionId faction) {
+    return switch (faction) {
+      FactionId.solarHuman => const Color(0xFFFACC15),
+      FactionId.axiomMachine => const Color(0xFFE2E8F0),
+      FactionId.chromeCyborg => const Color(0xFFFB923C),
+      FactionId.astralAlien => const Color(0xFF22D3EE),
+      FactionId.gaiaMonster => const Color(0xFF84CC16),
+      FactionId.phageVirus => const Color(0xFF14B8A6),
+      FactionId.neutral => const Color(0xFF00E5FF),
+    };
+  }
+
+  static IconData factionIcon(FactionId faction) {
+    return switch (faction) {
+      FactionId.solarHuman => Icons.wb_sunny_rounded,
+      FactionId.axiomMachine => Icons.memory_rounded,
+      FactionId.chromeCyborg => Icons.bolt_rounded,
+      FactionId.astralAlien => Icons.auto_awesome_rounded,
+      FactionId.gaiaMonster => Icons.pets_rounded,
+      FactionId.phageVirus => Icons.coronavirus_rounded,
+      FactionId.neutral => Icons.public_rounded,
+    };
+  }
 
   static ThemeData buildTheme() {
     final base = ThemeData.dark(useMaterial3: true);
@@ -58,7 +98,7 @@ class AppConfig {
         color: bgCard,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: cyanTactical.withValues(alpha: 0.22)),
+          side: BorderSide(color: cyanTactical.withValues(alpha: 0.24)),
         ),
       ),
     );

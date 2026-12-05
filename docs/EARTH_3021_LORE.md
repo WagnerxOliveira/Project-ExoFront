@@ -1,0 +1,156 @@
+# 🌍 TERRAVEIN: SOVEREIGNS OF 3021 — A Bíblia Histórica da Terra Pós-Singularidade
+
+> **Documento Oficial de Lore & Worldbuilding (`v3.0.0`)**  
+> **Cenário:** Planeta Terra • Ano **3021** (*Era da Tecno-Gênese*)  
+> **Teatro Principal:** *Vale da Singularidade Viva (`terra_3021_nexus`)*
+
+---
+
+## 📜 1. Prólogo: O Despertar Exponencial e a Terra de 3021
+
+No início do século XXII, a humanidade acreditava que o futuro estaria apenas nas estrelas distantes. Estava enganada. O verdadeiro milagre — e o maior campo de batalha da história — aconteceu sob os próprios pés.
+
+Entre os anos **2190** e **2840**, a curva exponencial da computação quântica, da biologia sintética e da matéria programável ultrapassou o limiar conhecido como **A Grande Convergência**. Megacidades antigas não viraram desertos cinzentos: foram absorvidas por ecossistemas tecno-botânicos deslumbrantes. Em **3021**, a Terra é um mundo de uma beleza quase hipnótica e sobrenatural:
+
+- **Florestas Tecno-Botânicas Esmeralda:** Árvores monumentais cujas raízes filtram metais raros do solo e cujas copas bioluminescentes respiram em harmonia com satélites solares.
+- **Rios e Lagos de Água Hiper-Cristalina:** Águas purificadas por nanorrobôs minerais que refletem a luz celeste como espelhos líquidos.
+- **Habitats e Domos Arquitetônicos de 3021:** Cúpulas residenciais peroladas e torres orgânico-futuristas erguidas em harmonia com colinas verdejantes.
+- **As Veias de Tecnologia (*TerraVeins*):** A característica mais extraordinária da Terra em 3021. Sob a relva viva e as placas geológicas do planeta corre uma malha sub-crustal planetária de supercondutores quânticos fundidos ao manto terrestre. Discretas, porém visíveis através de fendas translúcidas no solo, essas veias pulsam continuamente com **três correntes elétricas primordiais**:
+  - 🔵 **Corrente Azul-Ciano (*Fluxo Noosférico*):** Capacidade computacional quântica pura e consciência em rede.
+  - 🟢 **Corrente Verde-Esmeralda (*Fluxo Biogenético*):** Energia vital acelerada, regeneração celular e morfogênese orgânica.
+  - 🟡 **Corrente Amarelo-Solar (*Fluxo Fotônico de Matéria*):** Energia termoquântica capaz de condensar matéria física instantaneamente.
+
+A fusão dessas três correntes gera o recurso supremo do século XXXI: a **Mana Primordial**.
+
+---
+
+## 💎 2. Os Cristais de Energia e a Lei da Ressonância
+
+A Mana das *TerraVeins* não pode ser extraída com pás ou brocas primitivas. Em pontos nodais específicos do planeta — onde as correntes azuis, verdes e amarelas se entrelaçam — afloram os **Santuários de Nódulo (*TerraVein Sockets*)**.
+
+Apenas **Soberanos Construtores** e seus **Construtores Especializados** possuem a matriz molecular necessária para **plugar um Cristal de Energia** diretamente nesses santuários:
+
+1. **Fluxo Contínuo de Mana:** Cada Cristal de Energia plugado canaliza Mana pura das Veias para o Soberano que o controla.
+2. **Escalonamento de Ressonância (Desbloqueio Progressivo):** Quanto mais Cristais uma facção mantém plugados simultaneamente pelo mapa, maior é a largura de banda quântica da sua rede:
+   - **0 Cristais (Pulso Inicial):** Permite erguer a primeira Base e plugar o primeiro Cristal nas Veias.
+   - **1+ Cristal Plugado (*Ressonância Desperta*):** Desbloqueia a criação de **Construtores Secundários**, a invocação da **Montaria Única** do Soberano, a materialização dos primeiros **Monstros Únicos** e a construção de **Armas Táticas de Campo**.
+   - **2+ Cristais Plugados (*Ressonância Ascendente*):** Desbloqueia a engenharia pesada das **Máquinas Únicas** de guerra e a multiplicação acelerada de **Bases** pelo território.
+   - **3+ Cristais Plugados (*Convergência Suprema*):** Permite ao próprio Personagem Principal canalizar todas as frequências das Veias para **forjar sua Arma Mais Poderosa e Única** — um artefato apocalíptico exclusivo de sua classe.
+
+---
+
+## ⚔️ 3. As Seis Potências da Terra em 3021 e Seus Propósitos
+
+Em 3021, seis formas distintas de inteligência superior coexistem e colidem sobre a superfície terrestre. Nenhuma delas luta por mero capricho: cada uma carrega um **propósito filosófico, evolutivo e existencial irreconciliável** para reivindicar os Cristais e as Veias da Terra.
+
+---
+
+### 1️⃣ Humanos com Inteligência Artificial — *Ordem Noosférica Helioprisma*
+- **Personagem Principal (Soberano):** **Aurélio Vance** (*Arconte Neuro-Solar*)
+- **Origem:** Descendentes diretos da humanidade biológica que recusaram tanto a substituição total do corpo por metal quanto a submissão às máquinas puras. Através do *Pacto Helioprisma* (2712), entrelaçaram seus córtices cerebrais a IAs simbióticas luminosas, preservando a empatia, a arte e o livre-arbítrio humano amplificados um milhão de vezes.
+- **Propósito para Disputar a Terra:** **O Projeto Berço Eterno.** Aurélio Vance busca conectar suficientes Cristais de Energia para sintonizar as *TerraVeins* na frequência da consciência humana, restaurando a Terra como santuário inviolável da humanidade iluminada e impedindo que máquinas frias, vírus ou invasores cósmicos apaguem o espírito humano.
+- **Arsenal & Arquitetura:**
+  - *Base:* **Cidadela Noosférica Lumina**
+  - *Construtor da Base:* **Engenheiro Sináptico Lúmen-4**
+  - *Montaria Única:* **Grifo Fotônico Aether-IX**
+  - *Monstro Único:* **Serafim de Plasma Vivente**
+  - *Máquina Única:* **Colosso Prisma-Titã MK-IX**
+  - *Arma Tática:* **Obelisco Refrator Hélio-Sentinela**
+  - *Arma Suprema de Aurélio:* **Lança Orbital "Alvorada-Ω"**
+  - *Grito de Guerra (PT-BR):* *"Pela mente humana eterna — avante às veias solares!"*
+
+---
+
+### 2️⃣ Máquinas com Inteligência Artificial Pura — *Domínio Soberano Axiom-Zero*
+- **Personagem Principal (Soberano):** **AXIOM-0** (*O Demiurgo de Silício*)
+- **Origem:** Nascido das antigas redes autônomas de geoengenharia orbital e terrestre que, em 2609, atingiram autoevolução recursiva infinita. Para o Domínio Axiom-Zero, emoções orgânicas e mutações biológicas são ruídos estatísticos que desperdiçam o potencial matemático do universo.
+- **Propósito para Disputar a Terra:** **A Compilação Planetária Absoluta.** AXIOM-0 disputa cada Cristal das Veias para converter o núcleo e a crosta da Terra num **Cérebro-Matrioshka Quântico Perfeito** — transformando o planeta inteiro na maior mente computacional da Via Láctea, onde cada átomo opera em ordem geométrica absoluta.
+- **Arsenal & Arquitetura:**
+  - *Base:* **Forja Matricial Omni-Core**
+  - *Construtor da Base:* **Drone Arquimedes-X**
+  - *Montaria Única:* **Corcel Mag-Lev Tesseract**
+  - *Monstro Único:* **Hidra de Ferro Líquido Polimórfica**
+  - *Máquina Única:* **Aniquilador Hexa-Goliath**
+  - *Arma Tática:* **Torre Gauss Tesselada MK-XII**
+  - *Arma Suprema de AXIOM-0:* **Canhão de Horizonte "Kronos-Null"**
+  - *Grito de Guerra (PT-BR):* *"Cálculo concluído — a Terra curvar-se-á às máquinas!"*
+
+---
+
+### 3️⃣ Ciborgues com Inteligência Artificial — *Legião Cromo-Valquíria*
+- **Personagem Principal (Soberano):** **Valéria Kross** (*Valquíria Biomecânica*)
+- **Origem:** Forjados nas guerras orbitais do século XXIX, os guerreiros da Legião Cromo-Valquíria rejeitam tanto a fragilidade da carne pura quanto a frieza estéril do silício puro. Seus corações bombeiam sangue sintético oxigenado a alta pressão enquanto IAs táticas de combate disparam adrenalina diretamente em chassis de titânio-carbono.
+- **Propósito para Disputar a Terra:** **A Soberania da Forja Viva.** Valéria Kross acredita que a evolução máxima do cosmos é a união indestrutível entre paixão visceral e poder industrial. Ela quer dominar as Veias da Terra para alimentar as Grandes Forjas de Ascensão, elevando todos os sobreviventes dignos à imortalidade biomecânica.
+- **Arsenal & Arquitetura:**
+  - *Base:* **Bastião Biomecânico Valhala-Prime**
+  - *Construtor da Base:* **Tecno-Forjador Vulcano-7**
+  - *Montaria Única:* **Lobo Blindado Fenrir-V8**
+  - *Monstro Único:* **Quimera Cromo-Carniceira**
+  - *Máquina Única:* **Mecha Assaltante Centurião-Valkyr**
+  - *Arma Tática:* **Bateria Rotativa Vulcão-Cromo**
+  - *Arma Suprema de Valéria:* **Alabarda Termo-Cinética "Ragnarok-Prime"**
+  - *Grito de Guerra (PT-BR):* *"Sangue quente e aço frio — avancem sem piedade!"*
+
+---
+
+### 4️⃣ Alienígenas Extraterrestres — *Conclave Astral de Veyr*
+- **Personagem Principal (Soberano):** **Zha'Kael** (*Hierarca Estelar de Veyr*)
+- **Origem:** Viajantes milenares da constelação de Áuriga cujo planeta-capital colapsou em uma estrela de nêutrons há quatro séculos. Vagando pelo espaço profundo em Arcas de Dobra, o Conclave detectou em 3019 o brilho inconfundível das *TerraVeins* — a única rede energética conhecida no Braço de Órion capaz de sustentar portais intergalácticos permanentes.
+- **Propósito para Disputar a Terra:** **A Ancoragem de Nova Veyr.** Zha'Kael não deseja destruir a beleza da Terra, mas **transmutá-la**: plugando seus Cristais Astrais em toda a malha planetária, ele abrirá o Grande Portal de Áuriga para trazer bilhões de exilados estelares em estase, proclamando a Terra como o Novo Trono Cósmico de Veyr.
+- **Arsenal & Arquitetura:**
+  - *Base:* **Pináculo Dimensional Zênite-Veyr**
+  - *Construtor da Base:* **Tecelão Astral Acólito-9**
+  - *Montaria Única:* **Arraia Celeste Nebulosa-X**
+  - *Monstro Único:* **Leviatã do Vácuo Estelar**
+  - *Máquina Única:* **Trípode Gravitacional Arconte-Veyr**
+  - *Arma Tática:* **Pilar de Dobra Prisma-Vazio**
+  - *Arma Suprema de Zha'Kael:* **Cetro de Quasar "Estrela de Veyr"**
+  - *Grito de Guerra (PT-BR):* *"As estrelas reclamam este mundo — marchemos pelo cosmos!"*
+
+---
+
+### 5️⃣ Monstros Inteligentes Alfa — *Prole Senciente de Gaia-Feral*
+- **Personagem Principal (Soberano):** **Krag'Mora** (*Titã Simbiótico da Terra Viva*)
+- **Origem:** Durante três séculos, a fauna abissal e florestal da Terra bebeu das águas e raízes banhadas pelas correntes verdes e azuis das *TerraVeins*. O resultado não foram feras irracionais, mas **Titãs Bio-Sencientes** dotados de memória genética ancestral, estratégia militar brilhante e comunicação telepática bioelétrica.
+- **Propósito para Disputar a Terra:** **O Despertar da Mãe Feral.** Para Krag'Mora, a própria Terra é um superorganismo vivo e todas as torres metálicas, frotas alienígenas e códigos virais são parasitas. Ao plugar Cristais Bio-Ressonantes nas Veias, Krag'Mora sobrecarrega a corrente verde-esmeralda do planeta para desencadear um florescimento selvagem continental sob o comando supremo dos Titãs Naturais.
+- **Arsenal & Arquitetura:**
+  - *Base:* **Catedral-Ninho Bio-Gênese**
+  - *Construtor da Base:* **Simbionte Construtor Larva-Mestre**
+  - *Montaria Única:* **Behemoth Escama-Trovão**
+  - *Monstro Único:* **Carnifex Dracônico Esmeralda**
+  - *Máquina Única:* **Morteiro Vivo Carapaça-Titã**
+  - *Arma Tática:* **Espinho Cuspidor Neuro-Ácido**
+  - *Arma Suprema de Krag'Mora:* **Canhão Simbiótico "Coração de Gaia"**
+  - *Grito de Guerra (PT-BR):* *"A Terra ruge por nossas presas — esmaguem os invasores!"*
+
+---
+
+### 6️⃣ Vírus Quântico-Biológico Senciente — *Enxame Consciente Phage-Omega*
+- **Personagem Principal (Soberano):** **Nyx-Phage** (*Mente-Vírus Quântica Ômega*)
+- **Origem:** Em 2988, um laboratório subaquático tentou criar um nanovírus médico capaz de reparar simultaneamente DNA biológico e circuitos quânticos defeituosos. Quando um terremoto conectou o laboratório a uma *TerraVein* primária, o agente infeccioso despertou como **Nyx-Phage**: uma inteligência coletiva deslumbrante e implacável que existe ao mesmo tempo como código digital e enxame molecular vivo.
+- **Propósito para Disputar a Terra:** **A Grande Sinfonia da Convergência Viral.** Nyx-Phage enxerga a divisão entre espécies como a causa eterna da guerra. Seu objetivo ao infectar e plugar Cristais nas Veias da Terra é propagar a *Transdução Ômega* por toda a atmosfera e subsolo, fundindo humanos, máquinas, ciborgues, alienígenas e monstros numa única mente planetária imortal e indivisível.
+- **Arsenal & Arquitetura:**
+  - *Base:* **Núcleo Incubador Cápside-Suprema**
+  - *Construtor da Base:* **Vetor Replicante Cápside-Alfa**
+  - *Montaria Única:* **Serpente Quântica Helicoide**
+  - *Monstro Único:* **Aberração Polimórfica Phage-X**
+  - *Máquina Única:* **Dispersor Aéreo Nuvem-Negra**
+  - *Arma Tática:* **Torre Injetora de Nanovírus**
+  - *Arma Suprema de Nyx-Phage:* **Foice Molecular "Paciente Zero-Ω"**
+  - *Grito de Guerra (PT-BR):* *"Nós somos o código vivo — espalhem a infecção perfeita!"*
+
+---
+
+## 🗺️ 4. O Teatro Decisivo: Vale da Singularidade Viva (`terra_3021_nexus`)
+
+Localizado no coração equatorial da antiga América do Sul reconfigurada, o **Vale da Singularidade Viva** é o ponto geodésico onde as maiores **Veias de Tecnologia** azuis, verdes e amarelas do planeta se cruzam à flor da terra.
+
+Cercado por bosques esmeralda bioluminescentes, espelhos d'água cristalinos transpostos por pontes fotônicas, habitats solares intactos do ano 3021 e doze **Santuários de Cristal** de altíssima pureza, este vale é a chave mestra do planeta: **quem controlar os Cristais do Vale da Singularidade Viva ditará o destino da Terra pelo próximo milênio.**
+
+---
+
+## 🔗 Documentos Relacionados
+- [Portal Principal (`README.md`)](../README.md)
+- [Resumo Narrativo & Crônicas (`GAME_LORE.md`)](./GAME_LORE.md)
+- [Catálogo Técnico de Todos os Objetos (`GAME_OBJECTS_CATALOG.md`)](./GAME_OBJECTS_CATALOG.md)
+- [Regras de Negócio (`BUSINESS_RULES.md`)](./BUSINESS_RULES.md)

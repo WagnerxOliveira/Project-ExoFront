@@ -1,18 +1,125 @@
 import 'dart:js_interop';
+import 'dart:typed_data';
 
 @JS('Audio')
 extension type _JsAudio._(JSObject _) implements JSObject {
   external factory _JsAudio(JSString src);
   external set volume(JSNumber value);
+  external set loop(JSBoolean value);
+  external set currentTime(JSNumber value);
   external JSPromise<JSAny?> play();
+  external void pause();
 }
 
-void playPlatformTone(String wavDataUri, {required bool heavy}) {
+@JS('SpeechSynthesisUtterance')
+extension type _JsUtterance._(JSObject _) implements JSObject {
+  external factory _JsUtterance(JSString text);
+  external set lang(JSString value);
+  external set pitch(JSNumber value);
+  external set rate(JSNumber value);
+  external set volume(JSNumber value);
+  external set voice(JSObject? value);
+}
+
+@JS('speechSynthesis')
+external _JsSpeechSynthesis? get _speechSynthesis;
+
+extension type _JsSpeechSynthesis._(JSObject _) implements JSObject {
+  external void cancel();
+  external void speak(_JsUtterance utterance);
+  external JSArray<_JsVoice> getVoices();
+}
+
+extension type _JsVoice._(JSObject _) implements JSObject {
+  external String get lang;
+  external String get name;
+}
+
+_JsAudio? _bgmAudio;
+String? _pendingBgmUri;
+bool _bgmShouldBePlaying = false;
+
+void playPlatformTone({
+  required String wavDataUri,
+  required Uint8List wavBytes,
+  required bool heavy,
+}) {
+  // Opportunistically resume background music if browser blocked initial autoplay before gesture
+  if (_bgmShouldBePlaying && _bgmAudio == null && _pendingBgmUri != null) {
+    startPlatformLoopMusic(wavDataUri: _pendingBgmUri!, wavBytes: wavBytes);
+  }
   try {
     final audio = _JsAudio(wavDataUri.toJS);
-    audio.volume = (heavy ? 0.34 : 0.20).toJS;
+    audio.volume = (heavy ? 0.36 : 0.22).toJS;
     audio.play();
   } on Object {
     // Ignore browser autoplay restrictions before first gesture
+  }
+}
+
+void speakPlatformPtBr({
+  required String text,
+  required double pitch,
+  required double rate,
+}) {
+  try {
+    final synth = _speechSynthesis;
+    if (synth == null) return;
+    synth.cancel();
+    final u = _JsUtterance(text.toJS);
+    u.lang = 'pt-BR'.toJS;
+    u.pitch = pitch.clamp(0.5, 1.8).toJS;
+    u.rate = rate.clamp(0.75, 1.35).toJS;
+    u.volume = 0.95.toJS;
+
+    final voices = synth.getVoices().toDart;
+    _JsVoice? chosen;
+    for (final v in voices) {
+      final l = v.lang.toLowerCase();
+      if (l.startsWith('pt-br')) {
+        chosen = v;
+        break;
+      }
+      if (chosen == null && l.startsWith('pt')) {
+        chosen = v;
+      }
+    }
+    if (chosen != null) {
+      u.voice = chosen;
+    }
+    synth.speak(u);
+  } on Object {
+    // Ignore if browser SpeechSynthesis is unavailable
+  }
+}
+
+void startPlatformLoopMusic({
+  required String wavDataUri,
+  required Uint8List wavBytes,
+}) {
+  _bgmShouldBePlaying = true;
+  _pendingBgmUri = wavDataUri;
+  try {
+    _bgmAudio?.pause();
+    final audio = _JsAudio(wavDataUri.toJS);
+    audio.loop = true.toJS;
+    audio.volume = 0.24.toJS;
+    _bgmAudio = audio;
+    audio.play();
+  } on Object {
+    // Will retry automatically on next user gesture
+  }
+}
+
+void stopPlatformLoopMusic() {
+  _bgmShouldBePlaying = false;
+  try {
+    _bgmAudio?.pause();
+    if (_bgmAudio != null) {
+      _bgmAudio!.currentTime = 0.0.toJS;
+    }
+    _bgmAudio = null;
+  } on Object {
+    _bgmAudio = null;
   }
 }

@@ -1,223 +1,112 @@
-# Catálogo Técnico Completo de Objetos do Jogo — Project ExoFront
+# 🧬 Catálogo Técnico Completo — TERRAVEIN: SOVEREIGNS OF 3021 (`v3.0.0`)
 
-> Este documento apresenta a **descrição técnica exaustiva de todos os 30 objetos oficiais** presentes no **Project ExoFront** (personagens/comandantes, estruturas Tier 1 e Tier 2, coletores/engenheiros, infantaria, veículos blindados/artilharia, aeronaves, recursos, obstáculos físicos e projéteis), com **links rápidos de acesso** e referências diretas ao código.
-
-**Navegação rápida:** [Voltar ao README](../README.md) • [Arquivo Fonte JSON (`assets/data/game_objects.json`)](../assets/data/game_objects.json) • [Motor de Simulação (`simulation_world.dart`)](../packages/exofront_core/lib/src/ecs/simulation_world.dart) • [Regras de Negócio](./BUSINESS_RULES.md)
-
-**Integridade do Catálogo Atual (`v2.0.0`):** `checksumHex = ade2609a` • **Total de Objetos:** `30` (`13 Vanguarda Helion`, `13 Coletivo Synapse`, `4 Ecossistema Kepler-442c`)
+> Catálogo determinístico oficial (`assets/data/game_objects.json`) contendo **71 entidades** distribuídas entre as **6 Classes Jogáveis de Soberano** e o **Ecossistema da Terra 3021**.
 
 ---
 
-## Índice de Acesso Rápido por Categoria
+## 👑 Matriz das 6 Classes Jogáveis (Soberanos da Terra 3021)
 
-### 1. Personagens / Comandantes Heróis (`commander`)
-- [`hero_commander_kael` — Comandante Kael Voss (Égide-01)](#hero_commander_kael) *(Vanguarda Helion)*
-- [`hero_matriarch_nyx` — Arconte-Matriz Nyx-09](#hero_matriarch_nyx) *(Coletivo Synapse)*
-
-### 2. Estruturas Físicas, Sedes e Defesas (`structure`)
-- [`cmd_bastion_vanguard` — Bastião Orbital MK-IV](#cmd_bastion_vanguard) *(Vanguarda Helion)*
-- [`str_refinery_vanguard` — Refinaria Termo-Plasma](#str_refinery_vanguard) *(Vanguarda Helion)*
-- [`str_barracks_vanguard` — Quartel de Exotrajados](#str_barracks_vanguard) *(Vanguarda Helion)*
-- [`str_hangar_vanguard` — Hangar Aeroespacial Atlas](#str_hangar_vanguard) *(Vanguarda Helion — Tier 2)*
-- [`str_turret_aegis` — Torreta Sentinela Aegis](#str_turret_aegis) *(Vanguarda Helion)*
-- [`cmd_nexus_synapse` — Núcleo Sináptico Primordial](#cmd_nexus_synapse) *(Coletivo Synapse)*
-- [`str_conduit_synapse` — Pilar de Convergência](#str_conduit_synapse) *(Coletivo Synapse)*
-- [`str_spawner_synapse` — Câmara de Matriz Neural](#str_spawner_synapse) *(Coletivo Synapse)*
-- [`str_spire_synapse` — Pináculo de Mutação Aérea](#str_spire_synapse) *(Coletivo Synapse — Tier 2)*
-- [`str_spine_turret_synapse` — Torre Bio-Espinho](#str_spine_turret_synapse) *(Coletivo Synapse)*
-
-### 3. Unidades Coletoras e Construtoras (`harvester`)
-- [`unt_harvester_mule` — Sonda Extratora M.U.L.E.-7](#unt_harvester_mule) *(Vanguarda Helion)*
-- [`unt_drone_worker` — Operário Quitinizado](#unt_drone_worker) *(Coletivo Synapse)*
-
-### 4. Infantaria Tática (`infantry`)
-- [`unt_exo_trooper` — Fuzileiro Exo-Vanguarda](#unt_exo_trooper) *(Vanguarda Helion)*
-- [`unt_blade_stalker` — Espreitador Lâmina](#unt_blade_stalker) *(Coletivo Synapse)*
-
-### 5. Blindados e Artilharias de Cerco (`armoredVehicle`)
-- [`unt_sabre_tank` — Blindado Sabre-X2](#unt_sabre_tank) *(Vanguarda Helion)*
-- [`unt_colossus_artillery` — Artilharia Gauss Colossus](#unt_colossus_artillery) *(Vanguarda Helion — Splash Tier 2)*
-- [`unt_pulse_weaver` — Tecelão de Pulso Iônico](#unt_pulse_weaver) *(Coletivo Synapse)*
-- [`unt_abyssal_ravager` — Devastador Abissal](#unt_abyssal_ravager) *(Coletivo Synapse — Splash Tier 2)*
-
-### 6. Esquadrilhas Aéreas (`airUnit`)
-- [`unt_valkyrie_air` — Interceptador Valkyrie MK-V](#unt_valkyrie_air) *(Vanguarda Helion — Tier 2)*
-- [`unt_specter_ray_air` — Manta Espectral](#unt_specter_ray_air) *(Coletivo Synapse — Tier 2)*
-
-### 7. Recursos e Obstáculos Físicos de Terreno (`resourceNode` / `obstacle`)
-- [`res_exocrystal_node` — Veio de Exocristal Bruto](#res_exocrystal_node) *(Recurso Primário)*
-- [`res_plasma_geyser` — Fissura de Gás Íon-Plasma](#res_plasma_geyser) *(Recurso Secundário)*
-- [`obs_basalt_monolith` — Monólito Basáltico Fraturado](#obs_basalt_monolith) *(Obstáculo Rochoso)*
-- [`obs_lava_fissure` — Fenda Magmática Instável](#obs_lava_fissure) *(Obstáculo Vulcânico)*
-
-### 8. Projéteis Físicos e Ogivas (`projectile`)
-- [`prj_kinetic_lance` — Projétil Cinético Gauss](#prj_kinetic_lance) *(Vanguarda Helion)*
-- [`prj_gauss_shell` — Ogiva Hiper-Gauss de Cerco](#prj_gauss_shell) *(Vanguarda Helion)*
-- [`prj_ion_orb` — Orbe Iônico Sináptico](#prj_ion_orb) *(Coletivo Synapse)*
-- [`prj_plasma_nova` — Supernova Bio-Plasmática](#prj_plasma_nova) *(Coletivo Synapse)*
+| Classe / Facção | Personagem Principal | Base Única | Construtor da Base | Montaria Única | Monstro Único | Máquina Única | Arma Suprema (3+ Cristais) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Arconte Neuro-Solar (Humano com IA)** | **Aurélio Vance** | Cidadela Noosférica Lumina | Engenheiro Sináptico Lúmen-4 | Grifo Fotônico Aether-IX | Serafim de Plasma Vivente | Colosso Prisma-Titã MK-IX | **Lança Orbital "Alvorada-Ω"** |
+| **Demiurgo Sintético (Máquina com IA)** | **AXIOM-0** | Forja Matricial Omni-Core | Drone Arquimedes-X | Corcel Mag-Lev Tesseract | Hidra de Ferro Líquido Polimórfica | Aniquilador Hexa-Goliath | **Canhão de Horizonte "Kronos-Null"** |
+| **Valquíria Biomecânica (Ciborgue com IA)** | **Valéria Kross** | Bastião Biomecânico Valhala-Prime | Tecno-Forjador Vulcano-7 | Lobo Blindado Fenrir-V8 | Quimera Cromo-Carniceira | Mecha Assaltante Centurião-Valkyr | **Alabarda Termo-Cinética "Ragnarok-Prime"** |
+| **Soberano Dimensional (Alienígena)** | **Zha'Kael** | Pináculo Dimensional Zênite-Veyr | Tecelão Astral Acólito-9 | Arraia Celeste Nebulosa-X | Leviatã do Vácuo Estelar | Trípode Gravitacional Arconte-Veyr | **Cetro de Quasar "Estrela de Veyr"** |
+| **Titã Bio-Senciente (Monstro Inteligente)** | **Krag'Mora** | Catedral-Ninho Bio-Gênese | Simbionte Construtor Larva-Mestre | Behemoth Escama-Trovão | Carnifex Dracônico Esmeralda | Morteiro Vivo Carapaça-Titã | **Canhão Simbiótico "Coração de Gaia"** |
+| **Consciência Pandêmica (Vírus Quântico)** | **Nyx-Phage** | Núcleo Incubador Cápside-Suprema | Vetor Replicante Cápside-Alfa | Serpente Quântica Helicoide | Aberração Polimórfica Phage-X | Dispersor Aéreo Nuvem-Negra | **Foice Molecular "Paciente Zero-Ω"** |
 
 ---
 
-## 1. Personagens / Comandantes Heróis
+## 🎙️ Gritos de Guerra em Português (`pt-BR`)
 
-<a id="hero_commander_kael"></a>
-### `hero_commander_kael` — Comandante Kael Voss (Égide-01)
-- **Facção:** Vanguarda Helion | **Categoria:** `commander`
-- **Habilidade Ativa (`egis_overcharge` — Sobrecarga Égide):** Restaura `+110` de escudo nos aliados até `4,6 células` e aplica `85` de dano cinético aos inimigos no raio (`recarga: 300 ticks / 15s`).
-- **Atributos:** `HP 520` | `Escudo 240` | `Blindagem 3` | `Dano 36` | `Alcance 6,4` | `Velocidade 3,65 cél/s` | `Custo 300/150` | `Suprimento 3` | `Regras`: `RN-004`, `RN-005`, `RN-021`.
-
-<a id="hero_matriarch_nyx"></a>
-### `hero_matriarch_nyx` — Arconte-Matriz Nyx-09
-- **Facção:** Coletivo Synapse | **Categoria:** `commander`
-- **Habilidade Ativa (`synaptic_storm` — Tempestade Sináptica):** Aplica `95` de dano iônico aos inimigos até `4,8 células` e restaura `+90` de escudo nos aliados Synapse (`recarga: 300 ticks / 15s`).
-- **Atributos:** `HP 450` | `Escudo 310` | `Blindagem 2` | `Dano 35` | `Alcance 6,5` | `Velocidade 3,95 cél/s` | `Custo 300/150` | `Suprimento 3` | `Regras`: `RN-004`, `RN-005`, `RN-021`.
+- **Aurélio Vance** (*Ordem Noosférica Helioprisma*): *"Pela mente humana eterna, avante às veias solares!"*
+- **AXIOM-0** (*Domínio Soberano Axiom-Zero*): *"Cálculo concluído, a Terra curvar-se-á às máquinas!"*
+- **Valéria Kross** (*Legião Cromo-Valquíria*): *"Sangue quente e aço frio, avancem sem piedade!"*
+- **Zha'Kael** (*Conclave Astral de Veyr*): *"As estrelas reclamam este mundo, marchemos pelo cosmos!"*
+- **Krag'Mora** (*Prole Senciente Gaia-Feral*): *"A Terra ruge por nossas presas, esmaguem os invasores!"*
+- **Nyx-Phage** (*Enxame Consciente Phage-Omega*): *"Nós somos o código vivo, espalhem a infecção perfeita!"*
 
 ---
 
-## 2. Estruturas Físicas, Sedes e Defesas
+## 📋 Lista Técnica Completa (71 Objetos)
 
-<a id="cmd_bastion_vanguard"></a>
-### `cmd_bastion_vanguard` — Bastião Orbital MK-IV
-- **Facção:** Vanguarda Helion | **Ponto de Coleta:** Sim | **Suprimento:** `+15`
-- **Atributos:** `HP 1600` | `Escudo 350` | `Blindagem 3` | `Custo 400 Exocristal` | `Tempo 180 ticks`
-- **Produz:** [`unt_harvester_mule`](#unt_harvester_mule), [`hero_commander_kael`](#hero_commander_kael).
-
-<a id="str_refinery_vanguard"></a>
-### `str_refinery_vanguard` — Refinaria Termo-Plasma
-- **Facção:** Vanguarda Helion | **Ponto de Coleta:** Sim | **Suprimento:** `+10`
-- **Atributos:** `HP 780` | `Escudo 160` | `Blindagem 2` | `Custo 150 Exocristal` | `Tempo 90 ticks`.
-
-<a id="str_barracks_vanguard"></a>
-### `str_barracks_vanguard` — Quartel de Exotrajados
-- **Facção:** Vanguarda Helion | **Suprimento:** `+4` | **Habilita:** [`str_hangar_vanguard`](#str_hangar_vanguard)
-- **Atributos:** `HP 1050` | `Escudo 220` | `Blindagem 2` | `Custo 200 Exocristal` | `Tempo 110 ticks`
-- **Produz:** [`unt_exo_trooper`](#unt_exo_trooper), [`unt_sabre_tank`](#unt_sabre_tank).
-
-<a id="str_hangar_vanguard"></a>
-### `str_hangar_vanguard` — Hangar Aeroespacial Atlas
-- **Facção:** Vanguarda Helion | **Pré-requisito:** [`str_barracks_vanguard`](#str_barracks_vanguard) | **Suprimento:** `+6`
-- **Atributos:** `HP 1150` | `Escudo 280` | `Blindagem 3` | `Custo 250 Exocristal + 100 Plasma` | `Tempo 130 ticks`
-- **Produz:** [`unt_valkyrie_air`](#unt_valkyrie_air), [`unt_colossus_artillery`](#unt_colossus_artillery).
-
-<a id="str_turret_aegis"></a>
-### `str_turret_aegis` — Torreta Sentinela Aegis
-- **Facção:** Vanguarda Helion | **Defesa Antiaérea e Terrestre**
-- **Atributos:** `HP 580` | `Escudo 260` | `Blindagem 3` | `Dano 25` | `Alcance 7,8` | `Custo 125/25` | `Tempo 75 ticks`.
-
-<a id="cmd_nexus_synapse"></a>
-### `cmd_nexus_synapse` — Núcleo Sináptico Primordial
-- **Facção:** Coletivo Synapse | **Ponto de Coleta:** Sim | **Suprimento:** `+18`
-- **Atributos:** `HP 1480` | `Escudo 480` | `Blindagem 2` | `Custo 400 Exocristal` | `Tempo 180 ticks`
-- **Produz:** [`unt_drone_worker`](#unt_drone_worker), [`hero_matriarch_nyx`](#hero_matriarch_nyx).
-
-<a id="str_conduit_synapse"></a>
-### `str_conduit_synapse` — Pilar de Convergência
-- **Facção:** Coletivo Synapse | **Ponto de Coleta:** Sim | **Suprimento:** `+10`
-- **Atributos:** `HP 700` | `Escudo 240` | `Blindagem 2` | `Custo 150 Exocristal` | `Tempo 88 ticks`.
-
-<a id="str_spawner_synapse"></a>
-### `str_spawner_synapse` — Câmara de Matriz Neural
-- **Facção:** Coletivo Synapse | **Suprimento:** `+6` | **Habilita:** [`str_spire_synapse`](#str_spire_synapse)
-- **Atributos:** `HP 950` | `Escudo 360` | `Blindagem 2` | `Custo 200 Exocristal` | `Tempo 105 ticks`
-- **Produz:** [`unt_blade_stalker`](#unt_blade_stalker), [`unt_pulse_weaver`](#unt_pulse_weaver).
-
-<a id="str_spire_synapse"></a>
-### `str_spire_synapse` — Pináculo de Mutação Aérea
-- **Facção:** Coletivo Synapse | **Pré-requisito:** [`str_spawner_synapse`](#str_spawner_synapse) | **Suprimento:** `+6`
-- **Atributos:** `HP 1020` | `Escudo 400` | `Blindagem 2` | `Custo 240 Exocristal + 100 Plasma` | `Tempo 125 ticks`
-- **Produz:** [`unt_specter_ray_air`](#unt_specter_ray_air), [`unt_abyssal_ravager`](#unt_abyssal_ravager).
-
-<a id="str_spine_turret_synapse"></a>
-### `str_spine_turret_synapse` — Torre Bio-Espinho
-- **Facção:** Coletivo Synapse | **Defesa Antiaérea e Terrestre**
-- **Atributos:** `HP 490` | `Escudo 340` | `Blindagem 2` | `Dano 24` | `Alcance 7,8` | `Custo 120/25` | `Tempo 72 ticks`.
-
----
-
-## 3. Unidades Coletoras, Infantaria, Blindados e Aviação
-
-<a id="unt_harvester_mule"></a>
-### `unt_harvester_mule` — Sonda Extratora M.U.L.E.-7
-- **Facção:** Vanguarda Helion | **Categoria:** `harvester` | **Carga:** `12` | **Constrói:** todas as 5 estruturas da Vanguarda
-- **Atributos:** `HP 95` | `Escudo 35` | `Velocidade 3,5 cél/s` | `Custo 50` | `Suprimento 1` | `Tempo 42 ticks`.
-
-<a id="unt_drone_worker"></a>
-### `unt_drone_worker` — Operário Quitinizado
-- **Facção:** Coletivo Synapse | **Categoria:** `harvester` | **Carga:** `11` | **Constrói:** todas as 5 estruturas do Synapse
-- **Atributos:** `HP 80` | `Escudo 50` | `Velocidade 3,75 cél/s` | `Custo 50` | `Suprimento 1` | `Tempo 40 ticks`.
-
-<a id="unt_exo_trooper"></a>
-### `unt_exo_trooper` — Fuzileiro Exo-Vanguarda
-- **Facção:** Vanguarda Helion | **Categoria:** `infantry`
-- **Atributos:** `HP 135` | `Escudo 45` | `Blindagem 1` | `Dano 16` | `Alcance 5,4` | `Velocidade 3,8 cél/s` | `Custo 75` | `Suprimento 1`.
-
-<a id="unt_blade_stalker"></a>
-### `unt_blade_stalker` — Espreitador Lâmina
-- **Facção:** Coletivo Synapse | **Categoria:** `infantry`
-- **Atributos:** `HP 115` | `Escudo 65` | `Blindagem 1` | `Dano 15` | `Alcance 4,6` | `Velocidade 4,35 cél/s` | `Custo 70` | `Suprimento 1`.
-
-<a id="unt_sabre_tank"></a>
-### `unt_sabre_tank` — Blindado Sabre-X2
-- **Facção:** Vanguarda Helion | **Categoria:** `armoredVehicle`
-- **Atributos:** `HP 330` | `Escudo 100` | `Blindagem 3` | `Dano 38` | `Alcance 6,8` | `Velocidade 2,95 cél/s` | `Custo 150/50` | `Suprimento 2`.
-
-<a id="unt_colossus_artillery"></a>
-### `unt_colossus_artillery` — Artilharia Gauss Colossus
-- **Facção:** Vanguarda Helion | **Categoria:** `armoredVehicle` | **Requer:** [`str_hangar_vanguard`](#str_hangar_vanguard)
-- **Atributos:** `HP 390` | `Escudo 130` | `Blindagem 3` | `Dano 56` (`Splash 1,6 célula`) | `Alcance 9,2` | `Velocidade 2,3 cél/s` | `Custo 225/125` | `Suprimento 3`.
-
-<a id="unt_pulse_weaver"></a>
-### `unt_pulse_weaver` — Tecelão de Pulso Iônico
-- **Facção:** Coletivo Synapse | **Categoria:** `armoredVehicle`
-- **Atributos:** `HP 255` | `Escudo 165` | `Blindagem 2` | `Dano 36` | `Alcance 7,0` | `Velocidade 3,15 cél/s` | `Custo 140/50` | `Suprimento 2`.
-
-<a id="unt_abyssal_ravager"></a>
-### `unt_abyssal_ravager` — Devastador Abissal
-- **Facção:** Coletivo Synapse | **Categoria:** `armoredVehicle` | **Requer:** [`str_spire_synapse`](#str_spire_synapse)
-- **Atributos:** `HP 340` | `Escudo 200` | `Blindagem 2` | `Dano 54` (`Splash 1,7 célula`) | `Alcance 9,0` | `Velocidade 2,45 cél/s` | `Custo 220/125` | `Suprimento 3`.
-
-<a id="unt_valkyrie_air"></a>
-### `unt_valkyrie_air` — Interceptador Valkyrie MK-V
-- **Facção:** Vanguarda Helion | **Categoria:** `airUnit` (sobrevoa obstáculos e lava) | **Requer:** [`str_hangar_vanguard`](#str_hangar_vanguard)
-- **Atributos:** `HP 210` | `Escudo 90` | `Blindagem 1` | `Dano 26` | `Alcance 6,2` | `Velocidade 5,2 cél/s` | `Custo 175/75` | `Suprimento 2`.
-
-<a id="unt_specter_ray_air"></a>
-### `unt_specter_ray_air` — Manta Espectral
-- **Facção:** Coletivo Synapse | **Categoria:** `airUnit` (sobrevoa obstáculos e lava) | **Requer:** [`str_spire_synapse`](#str_spire_synapse)
-- **Atributos:** `HP 180` | `Escudo 125` | `Blindagem 1` | `Dano 25` | `Alcance 6,0` | `Velocidade 5,5 cél/s` | `Custo 170/75` | `Suprimento 2`.
+| ID | Nome | Facção | Categoria | Mana | Cristais Req. | HP / Escudo | Dano |
+| :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
+| `prj_std_solar` | **Pulso Energético (Aurélio Vance)** | `solarHuman` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_ult_solar` | **Disparo Supremo — Lança Orbital "Alvorada-Ω"** | `solarHuman` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_std_axiom` | **Pulso Energético (AXIOM-0)** | `axiomMachine` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_ult_axiom` | **Disparo Supremo — Canhão de Horizonte "Kronos-Null"** | `axiomMachine` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_std_cyborg` | **Pulso Energético (Valéria Kross)** | `chromeCyborg` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_ult_cyborg` | **Disparo Supremo — Alabarda Termo-Cinética "Ragnarok-Prime"** | `chromeCyborg` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_std_alien` | **Pulso Energético (Zha'Kael)** | `astralAlien` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_ult_alien` | **Disparo Supremo — Cetro de Quasar "Estrela de Veyr"** | `astralAlien` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_std_gaia` | **Pulso Energético (Krag'Mora)** | `gaiaMonster` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_ult_gaia` | **Disparo Supremo — Canhão Simbiótico "Coração de Gaia"** | `gaiaMonster` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_std_virus` | **Pulso Energético (Nyx-Phage)** | `phageVirus` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_ult_virus` | **Disparo Supremo — Foice Molecular "Paciente Zero-Ω"** | `phageVirus` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `res_terravein_node` | **Santuário de Cristal da Veia (TerraVein Socket)** | `neutral` | `resourceNode` | 0 | 0 | 9999 / 0 | 0 |
+| `obs_techno_tree` | **Árvore Tecno-Botânica Bioluminescente** | `neutral` | `obstacle` | 0 | 0 | 4000 / 0 | 0 |
+| `obs_crystal_water` | **Espelho d'Água Hiper-Cristalino** | `neutral` | `obstacle` | 0 | 0 | 9999 / 0 | 0 |
+| `obs_habitat_dome_3021` | **Domo Residencial Solar-3021** | `neutral` | `obstacle` | 0 | 0 | 6000 / 0 | 0 |
+| `obs_tech_arch_3021` | **Arco Relíquia de Ressonância Quântica** | `neutral` | `obstacle` | 0 | 0 | 8000 / 0 | 0 |
+| `hero_solar` | **Aurélio Vance** | `solarHuman` | `commander` | 300 | 0 | 1050 / 480 | 44 |
+| `bas_solar` | **Cidadela Noosférica Lumina** | `solarHuman` | `structure` | 320 | 0 | 1850 / 420 | 26 |
+| `str_crystal_solar` | **Cristal Solar Helioprisma** | `solarHuman` | `structure` | 110 | 0 | 820 / 260 | 0 |
+| `bld_solar` | **Engenheiro Sináptico Lúmen-4** | `solarHuman` | `harvester` | 100 | 1 | 420 / 120 | 14 |
+| `mnt_solar` | **Grifo Fotônico Aether-IX** | `solarHuman` | `mount` | 155 | 1 | 560 / 260 | 32 |
+| `mon_solar` | **Serafim de Plasma Vivente** | `solarHuman` | `monster` | 145 | 1 | 460 / 240 | 34 |
+| `mac_solar` | **Colosso Prisma-Titã MK-IX** | `solarHuman` | `machine` | 240 | 2 | 980 / 340 | 78 |
+| `wep_solar` | **Obelisco Refrator Hélio-Sentinela** | `solarHuman` | `structure` | 135 | 1 | 780 / 240 | 42 |
+| `ult_solar` | **Lança Orbital "Alvorada-Ω"** | `solarHuman` | `ultimateWeapon` | 380 | 3 | 450 / 350 | 128 |
+| `hero_axiom` | **AXIOM-0** | `axiomMachine` | `commander` | 300 | 0 | 1380 / 320 | 52 |
+| `bas_axiom` | **Forja Matricial Omni-Core** | `axiomMachine` | `structure` | 320 | 0 | 1850 / 420 | 26 |
+| `str_crystal_axiom` | **Cristal Quântico Tesseract** | `axiomMachine` | `structure` | 110 | 0 | 820 / 260 | 0 |
+| `bld_axiom` | **Drone Arquimedes-X** | `axiomMachine` | `harvester` | 100 | 1 | 420 / 120 | 14 |
+| `mnt_axiom` | **Corcel Mag-Lev Tesseract** | `axiomMachine` | `mount` | 155 | 1 | 640 / 220 | 36 |
+| `mon_axiom` | **Hidra de Ferro Líquido Polimórfica** | `axiomMachine` | `monster` | 145 | 1 | 580 / 120 | 38 |
+| `mac_axiom` | **Aniquilador Hexa-Goliath** | `axiomMachine` | `machine` | 240 | 2 | 1180 / 260 | 86 |
+| `wep_axiom` | **Torre Gauss Tesselada MK-XII** | `axiomMachine` | `structure` | 135 | 1 | 780 / 240 | 42 |
+| `ult_axiom` | **Canhão de Horizonte "Kronos-Null"** | `axiomMachine` | `ultimateWeapon` | 380 | 3 | 450 / 350 | 142 |
+| `hero_cyborg` | **Valéria Kross** | `chromeCyborg` | `commander` | 300 | 0 | 1220 / 290 | 56 |
+| `bas_cyborg` | **Bastião Biomecânico Valhala-Prime** | `chromeCyborg` | `structure` | 320 | 0 | 1850 / 420 | 26 |
+| `str_crystal_cyborg` | **Cristal Termo-Cromo Rubro** | `chromeCyborg` | `structure` | 110 | 0 | 820 / 260 | 0 |
+| `bld_cyborg` | **Tecno-Forjador Vulcano-7** | `chromeCyborg` | `harvester` | 100 | 1 | 420 / 120 | 14 |
+| `mnt_cyborg` | **Lobo Blindado Fenrir-V8** | `chromeCyborg` | `mount` | 155 | 1 | 680 / 180 | 42 |
+| `mon_cyborg` | **Quimera Cromo-Carniceira** | `chromeCyborg` | `monster` | 145 | 1 | 540 / 140 | 41 |
+| `mac_cyborg` | **Mecha Assaltante Centurião-Valkyr** | `chromeCyborg` | `machine` | 240 | 2 | 960 / 260 | 74 |
+| `wep_cyborg` | **Bateria Rotativa Vulcão-Cromo** | `chromeCyborg` | `structure` | 135 | 1 | 780 / 240 | 42 |
+| `ult_cyborg` | **Alabarda Termo-Cinética "Ragnarok-Prime"** | `chromeCyborg` | `ultimateWeapon` | 380 | 3 | 450 / 350 | 138 |
+| `hero_alien` | **Zha'Kael** | `astralAlien` | `commander` | 300 | 0 | 920 / 640 | 48 |
+| `bas_alien` | **Pináculo Dimensional Zênite-Veyr** | `astralAlien` | `structure` | 320 | 0 | 1850 / 420 | 26 |
+| `str_crystal_alien` | **Cristal Astral de Quasar** | `astralAlien` | `structure` | 110 | 0 | 820 / 260 | 0 |
+| `bld_alien` | **Tecelão Astral Acólito-9** | `astralAlien` | `harvester` | 100 | 1 | 420 / 120 | 14 |
+| `mnt_alien` | **Arraia Celeste Nebulosa-X** | `astralAlien` | `mount` | 155 | 1 | 510 / 350 | 35 |
+| `mon_alien` | **Leviatã do Vácuo Estelar** | `astralAlien` | `monster` | 145 | 1 | 480 / 310 | 37 |
+| `mac_alien` | **Trípode Gravitacional Arconte-Veyr** | `astralAlien` | `machine` | 240 | 2 | 860 / 460 | 82 |
+| `wep_alien` | **Pilar de Dobra Prisma-Vazio** | `astralAlien` | `structure` | 135 | 1 | 780 / 240 | 42 |
+| `ult_alien` | **Cetro de Quasar "Estrela de Veyr"** | `astralAlien` | `ultimateWeapon` | 380 | 3 | 450 / 350 | 134 |
+| `hero_gaia` | **Krag'Mora** | `gaiaMonster` | `commander` | 300 | 0 | 1580 / 180 | 58 |
+| `bas_gaia` | **Catedral-Ninho Bio-Gênese** | `gaiaMonster` | `structure` | 320 | 0 | 1850 / 420 | 26 |
+| `str_crystal_gaia` | **Cristal Bio-Esmeralda Vivo** | `gaiaMonster` | `structure` | 110 | 0 | 820 / 260 | 0 |
+| `bld_gaia` | **Simbionte Construtor Larva-Mestre** | `gaiaMonster` | `harvester` | 100 | 1 | 420 / 120 | 14 |
+| `mnt_gaia` | **Behemoth Escama-Trovão** | `gaiaMonster` | `mount` | 155 | 1 | 820 / 120 | 46 |
+| `mon_gaia` | **Carnifex Dracônico Esmeralda** | `gaiaMonster` | `monster` | 145 | 1 | 690 / 90 | 44 |
+| `mac_gaia` | **Morteiro Vivo Carapaça-Titã** | `gaiaMonster` | `machine` | 240 | 2 | 1120 / 150 | 84 |
+| `wep_gaia` | **Espinho Cuspidor Neuro-Ácido** | `gaiaMonster` | `structure` | 135 | 1 | 780 / 240 | 42 |
+| `ult_gaia` | **Canhão Simbiótico "Coração de Gaia"** | `gaiaMonster` | `ultimateWeapon` | 380 | 3 | 450 / 350 | 145 |
+| `hero_virus` | **Nyx-Phage** | `phageVirus` | `commander` | 300 | 0 | 980 / 460 | 46 |
+| `bas_virus` | **Núcleo Incubador Cápside-Suprema** | `phageVirus` | `structure` | 320 | 0 | 1850 / 420 | 26 |
+| `str_crystal_virus` | **Cristal Nanoviral Cápside-Ω** | `phageVirus` | `structure` | 110 | 0 | 820 / 260 | 0 |
+| `bld_virus` | **Vetor Replicante Cápside-Alfa** | `phageVirus` | `harvester` | 100 | 1 | 420 / 120 | 14 |
+| `mnt_virus` | **Serpente Quântica Helicoide** | `phageVirus` | `mount` | 155 | 1 | 540 / 290 | 38 |
+| `mon_virus` | **Aberração Polimórfica Phage-X** | `phageVirus` | `monster` | 145 | 1 | 510 / 190 | 39 |
+| `mac_virus` | **Dispersor Aéreo Nuvem-Negra** | `phageVirus` | `machine` | 240 | 2 | 820 / 340 | 72 |
+| `wep_virus` | **Torre Injetora de Nanovírus** | `phageVirus` | `structure` | 135 | 1 | 780 / 240 | 42 |
+| `ult_virus` | **Foice Molecular "Paciente Zero-Ω"** | `phageVirus` | `ultimateWeapon` | 380 | 3 | 450 / 350 | 132 |
 
 ---
 
-## 4. Recursos, Obstáculos de Terreno e Projéteis
-
-<a id="res_exocrystal_node"></a>
-### `res_exocrystal_node` — Veio de Exocristal Bruto
-- **Categoria:** `resourceNode` | **Reserva Inicial:** `2600` Exocristais | `Raio 0,85 célula`.
-
-<a id="res_plasma_geyser"></a>
-### `res_plasma_geyser` — Fissura de Gás Íon-Plasma
-- **Categoria:** `resourceNode` | **Reserva Inicial:** `2000` Íon-Plasma | `Raio 0,90 célula`.
-
-<a id="obs_basalt_monolith"></a>
-### `obs_basalt_monolith` — Monólito Basáltico Fraturado
-- **Categoria:** `obstacle` | Bloqueia unidades terrestres (`FlowFieldGrid cost = 255`); transponível por unidades `airUnit`.
-
-<a id="obs_lava_fissure"></a>
-### `obs_lava_fissure` — Fenda Magmática Instável
-- **Categoria:** `obstacle` | Ruptura vulcânica intransponível por terra na *Fissura Nove* e *Cratera Helion*; sobrevoada livremente por `unt_valkyrie_air` e `unt_specter_ray_air`.
-
-<a id="prj_kinetic_lance"></a>
-### `prj_kinetic_lance` — Projétil Cinético Gauss
-- **Categoria:** `projectile` | Disparo cinético rápido (`18,0 cél/s`, `5 ticks` de voo) da Vanguarda Helion.
-
-<a id="prj_gauss_shell"></a>
-### `prj_gauss_shell` — Ogiva Hiper-Gauss de Cerco
-- **Categoria:** `projectile` | Cápsula explosiva do `unt_colossus_artillery` (`7 ticks` de voo, `Splash 1,6 célula`).
-
-<a id="prj_ion_orb"></a>
-### `prj_ion_orb` — Orbe Iônico Sináptico
-- **Categoria:** `projectile` | Esfera bioelétrica padrão (`16,0 cél/s`, `5 ticks` de voo) do Coletivo Synapse.
-
-<a id="prj_plasma_nova"></a>
-### `prj_plasma_nova` — Supernova Bio-Plasmática
-- **Categoria:** `projectile` | Massa de plasma de cerco do `unt_abyssal_ravager` (`7 ticks` de voo, `Splash 1,7 célula`).
+## 🔗 Navegação
+- [Portal Principal (`README.md`)](../README.md)
+- [Bíblia da Terra 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md)
+- [Regras de Negócio (`BUSINESS_RULES.md`)](./BUSINESS_RULES.md)

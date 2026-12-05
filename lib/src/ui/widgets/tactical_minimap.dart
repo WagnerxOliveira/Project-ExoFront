@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import '../../config/app_config.dart';
 import '../../game/exofront_flame_game.dart';
 
-/// Interactive Tactical Minimap Radar.
-/// Renders live Fog of War, mineral/plasma nodes, structures/squads, and camera viewport.
-/// Tap/drag pans camera; right-click on Web dispatches direct squad movement to that sector.
+/// Interactive Tactical Minimap Radar for TERRAVEIN: SOVEREIGNS OF 3021.
+/// Renders Earth 3021 Fog of War, TerraVein Crystal Sockets, faction structures/squads,
+/// camera viewport, and flashing Lightning Bolt (`⚡`) alerts wherever forces/bases are attacked.
 class TacticalMinimap extends StatelessWidget {
   final ExoFrontFlameGame game;
   final double width;
@@ -16,8 +16,8 @@ class TacticalMinimap extends StatelessWidget {
   const TacticalMinimap({
     super.key,
     required this.game,
-    this.width = 162,
-    this.height = 108,
+    this.width = 164,
+    this.height = 110,
   });
 
   Offset _localToWorldCell(Offset local) {
@@ -32,7 +32,7 @@ class TacticalMinimap extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: const Color(0xEE040914),
+        color: const Color(0xEE061414),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: AppConfig.cyanTactical.withValues(alpha: 0.45),
@@ -83,9 +83,9 @@ class _MinimapPainter extends CustomPainter {
     final sx = size.width / sim.mapWidth;
     final sy = size.height / sim.mapHeight;
 
-    // 1. Fog of war background cells (sampled at 2x2 step for ultra-low CPU cost)
-    final exploredPaint = Paint()..color = const Color(0xFF0F1B2E);
-    final visiblePaint = Paint()..color = const Color(0xFF172B46);
+    // 1. Earth 3021 explored & visible emerald terrain cells
+    final exploredPaint = Paint()..color = const Color(0xFF0E2922);
+    final visiblePaint = Paint()..color = const Color(0xFF184235);
 
     for (var cy = 0; cy < sim.mapHeight; cy += 2) {
       for (var cx = 0; cx < sim.mapWidth; cx += 2) {
@@ -100,12 +100,36 @@ class _MinimapPainter extends CustomPainter {
       }
     }
 
-    // 2. Blips for resources, obstacles, structures & visible units
-    final vanguardPaint = Paint()..color = AppConfig.cyanTactical;
-    final synapsePaint = Paint()..color = AppConfig.synapseCrimson;
-    final crystalPaint = Paint()..color = const Color(0xFF38BDF8);
-    final plasmaPaint = Paint()..color = AppConfig.emeraldOk;
-    final rockPaint = Paint()..color = const Color(0xFF475569);
+    // 2. Subtle TerraVein traces on radar
+    for (final seg in Earth3021MapLayout.veinSegments) {
+      if (seg.waypoints.length < 2) continue;
+      final c = switch (seg.channel) {
+        VeinCurrentChannel.cyanNoosphere => const Color(0x3800E5FF),
+        VeinCurrentChannel.emeraldBiogenesis => const Color(0x3810B981),
+        VeinCurrentChannel.solarMatter => const Color(0x38FACC15),
+      };
+      final p = Path()
+        ..moveTo(seg.waypoints.first.$1 * sx, seg.waypoints.first.$2 * sy);
+      for (var i = 1; i < seg.waypoints.length; i++) {
+        p.lineTo(seg.waypoints[i].$1 * sx, seg.waypoints[i].$2 * sy);
+      }
+      canvas.drawPath(
+        p,
+        Paint()
+          ..color = c
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.9,
+      );
+    }
+
+    // 3. Blips for sockets, terrain features, structures & Sovereign squads
+    final team0Paint = Paint()
+      ..color = AppConfig.factionPrimaryColor(sim.team0Faction);
+    final team1Paint = Paint()
+      ..color = AppConfig.factionPrimaryColor(sim.team1Faction);
+    final socketPaint = Paint()..color = const Color(0xFFFACC15);
+    final waterPaint = Paint()..color = const Color(0xFF0EA5E9);
+    final obstaclePaint = Paint()..color = const Color(0xFF059669);
 
     for (var i = 0; i < SimulationWorld.maxEntities; i++) {
       if (sim.active[i] == 0) continue;
@@ -118,20 +142,14 @@ class _MinimapPainter extends CustomPainter {
 
       if (spec.isObstacle) {
         canvas.drawRect(
-          Rect.fromCenter(center: Offset(px, py), width: 3.0, height: 3.0),
-          rockPaint,
+          Rect.fromCenter(center: Offset(px, py), width: 2.6, height: 2.6),
+          spec.id == 'obs_crystal_water' ? waterPaint : obstaclePaint,
         );
       } else if (spec.isResource) {
-        canvas.drawCircle(
-          Offset(px, py),
-          2.0,
-          spec.id == 'res_plasma_geyser' ? plasmaPaint : crystalPaint,
-        );
+        canvas.drawCircle(Offset(px, py), 2.1, socketPaint);
       } else {
-        final p = sim.teamIds[i] == SimulationWorld.teamVanguard
-            ? vanguardPaint
-            : synapsePaint;
-        final sz = spec.isStructure ? 4.4 : 2.4;
+        final p = sim.teamIds[i] == SimulationWorld.team0 ? team0Paint : team1Paint;
+        final sz = spec.isStructure ? 4.6 : (spec.isCommander ? 3.8 : 2.5);
         canvas.drawRect(
           Rect.fromCenter(center: Offset(px, py), width: sz, height: sz),
           p,
@@ -139,7 +157,39 @@ class _MinimapPainter extends CustomPainter {
       }
     }
 
-    // 3. Camera viewport indicator box
+    // 4. Flashing Lightning Bolt (`⚡`) Combat Alerts on Minimap Radar!
+    final flashOn = ((game.visualTime * 10.0).floor()).isEven;
+    for (final alert in game.combatAlerts) {
+      final ax = alert.worldCell.dx * sx;
+      final ay = alert.worldCell.dy * sy;
+      canvas.drawCircle(
+        Offset(ax, ay),
+        alert.isBase ? 7.5 : 5.5,
+        Paint()
+          ..color = (alert.isBase
+                  ? const Color(0xFFFF3D71)
+                  : const Color(0xFFFACC15))
+              .withValues(alpha: flashOn ? 0.90 : 0.25)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6,
+      );
+      if (flashOn) {
+        final miniBolt = Path()
+          ..moveTo(ax + 1.4, ay - 4.5)
+          ..lineTo(ax - 2.4, ay + 0.3)
+          ..lineTo(ax + 0.3, ay + 0.3)
+          ..lineTo(ax - 1.4, ay + 4.5)
+          ..lineTo(ax + 2.6, ay - 0.5)
+          ..lineTo(ax + 0.1, ay - 0.5)
+          ..close();
+        canvas.drawPath(
+          miniBolt,
+          Paint()..color = const Color(0xFFFEF08A),
+        );
+      }
+    }
+
+    // 5. Camera viewport indicator box
     final vp = game.viewportWorldCells;
     final vpRect = Rect.fromLTRB(
       (vp.left * sx).clamp(0.0, size.width),

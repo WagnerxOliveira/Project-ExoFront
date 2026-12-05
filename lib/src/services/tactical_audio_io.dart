@@ -1,9 +1,109 @@
-import 'package:flutter/services.dart';
+import 'dart:io';
 
-void playPlatformTone(String wavDataUri, {required bool heavy}) {
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_tts/flutter_tts.dart';
+
+bool get _isHeadlessTest => Platform.environment.containsKey('FLUTTER_TEST');
+
+FlutterTts? _tts;
+bool _ttsInitialized = false;
+AudioPlayer? _bgmPlayer;
+final List<AudioPlayer> _sfxPool = <AudioPlayer>[];
+int _sfxCursor = 0;
+
+Future<void> _ensureTts() async {
+  if (_isHeadlessTest || _ttsInitialized) return;
+  _ttsInitialized = true;
+  final instance = FlutterTts();
+  _tts = instance;
+  try {
+    await instance.setLanguage('pt-BR');
+    await instance.setVolume(0.95);
+  } on Object {
+    // Ignore on platforms without TTS voice engine installed
+  }
+}
+
+void playPlatformTone({
+  required String wavDataUri,
+  required Uint8List wavBytes,
+  required bool heavy,
+}) {
   if (heavy) {
     HapticFeedback.mediumImpact();
   } else {
     HapticFeedback.selectionClick();
+  }
+  if (_isHeadlessTest) return;
+
+  try {
+    if (_sfxPool.length < 4) {
+      final p = AudioPlayer();
+      _sfxPool.add(p);
+      p.play(
+        BytesSource(wavBytes),
+        volume: heavy ? 0.36 : 0.22,
+      );
+    } else {
+      final p = _sfxPool[_sfxCursor % _sfxPool.length];
+      _sfxCursor++;
+      p.stop().then((_) {
+        p.play(
+          BytesSource(wavBytes),
+          volume: heavy ? 0.36 : 0.22,
+        );
+      });
+    }
+  } on Object {
+    // Ignore native audio device errors
+  }
+}
+
+void speakPlatformPtBr({
+  required String text,
+  required double pitch,
+  required double rate,
+}) {
+  if (_isHeadlessTest) return;
+  () async {
+    try {
+      await _ensureTts();
+      final t = _tts;
+      if (t == null) return;
+      await t.stop();
+      await t.setLanguage('pt-BR');
+      await t.setPitch(pitch.clamp(0.55, 1.75));
+      await t.setSpeechRate((rate * 0.52).clamp(0.35, 0.75));
+      await t.speak(text);
+    } on Object {
+      // Ignore TTS runtime errors
+    }
+  }();
+}
+
+void startPlatformLoopMusic({
+  required String wavDataUri,
+  required Uint8List wavBytes,
+}) {
+  if (_isHeadlessTest) return;
+  () async {
+    try {
+      _bgmPlayer ??= AudioPlayer();
+      await _bgmPlayer!.setReleaseMode(ReleaseMode.loop);
+      await _bgmPlayer!.setVolume(0.24);
+      await _bgmPlayer!.play(BytesSource(wavBytes));
+    } on Object {
+      // Ignore audio backend initialization errors
+    }
+  }();
+}
+
+void stopPlatformLoopMusic() {
+  if (_isHeadlessTest) return;
+  try {
+    _bgmPlayer?.stop();
+  } on Object {
+    // Ignore
   }
 }

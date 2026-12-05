@@ -1,11 +1,32 @@
 import 'dart:convert';
 
 enum FactionId {
-  vanguard,
-  synapse,
+  solarHuman,
+  axiomMachine,
+  chromeCyborg,
+  astralAlien,
+  gaiaMonster,
+  phageVirus,
   neutral;
 
+  static const List<FactionId> playable = <FactionId>[
+    FactionId.solarHuman,
+    FactionId.axiomMachine,
+    FactionId.chromeCyborg,
+    FactionId.astralAlien,
+    FactionId.gaiaMonster,
+    FactionId.phageVirus,
+  ];
+
+  bool get isPlayable => this != FactionId.neutral;
+
   static FactionId fromString(String value) {
+    switch (value) {
+      case 'vanguard':
+        return FactionId.solarHuman;
+      case 'synapse':
+        return FactionId.phageVirus;
+    }
     return FactionId.values.firstWhere(
       (e) => e.name == value,
       orElse: () => throw FormatException('Invalid FactionId: $value'),
@@ -16,15 +37,23 @@ enum FactionId {
 enum ObjectCategory {
   commander,
   harvester,
-  infantry,
-  armoredVehicle,
-  airUnit,
+  mount,
+  monster,
+  machine,
+  ultimateWeapon,
   structure,
   resourceNode,
   projectile,
   obstacle;
 
   static ObjectCategory fromString(String value) {
+    switch (value) {
+      case 'infantry':
+        return ObjectCategory.monster;
+      case 'armoredVehicle':
+      case 'airUnit':
+        return ObjectCategory.machine;
+    }
     return ObjectCategory.values.firstWhere(
       (e) => e.name == value,
       orElse: () => throw FormatException('Invalid ObjectCategory: $value'),
@@ -35,28 +64,74 @@ enum ObjectCategory {
 class FactionSpec {
   final FactionId id;
   final String name;
+  final String classTitle;
+  final String speciesArchetype;
   final String motto;
   final String primaryColorHex;
   final String accentColorHex;
   final String summary;
+  final String purposeSummary;
+  final String battleCryPtBr;
+  final double voicePitch;
+  final double voiceRate;
+  final String heroSpecId;
+  final String baseSpecId;
+  final String crystalSpecId;
+  final String builderSpecId;
+  final String mountSpecId;
+  final String monsterSpecId;
+  final String machineSpecId;
+  final String tacticalWeaponSpecId;
+  final String ultimateWeaponSpecId;
 
   const FactionSpec({
     required this.id,
     required this.name,
+    required this.classTitle,
+    required this.speciesArchetype,
     required this.motto,
     required this.primaryColorHex,
     required this.accentColorHex,
     required this.summary,
+    required this.purposeSummary,
+    this.battleCryPtBr = '',
+    this.voicePitch = 1.0,
+    this.voiceRate = 1.0,
+    this.heroSpecId = '',
+    this.baseSpecId = '',
+    this.crystalSpecId = '',
+    this.builderSpecId = '',
+    this.mountSpecId = '',
+    this.monsterSpecId = '',
+    this.machineSpecId = '',
+    this.tacticalWeaponSpecId = '',
+    this.ultimateWeaponSpecId = '',
   });
 
   factory FactionSpec.fromJson(Map<String, dynamic> json) {
     return FactionSpec(
       id: FactionId.fromString(json['id'] as String),
       name: json['name'] as String,
+      classTitle: (json['classTitle'] as String?) ?? (json['name'] as String),
+      speciesArchetype: (json['speciesArchetype'] as String?) ?? '',
       motto: json['motto'] as String,
       primaryColorHex: json['primaryColorHex'] as String,
       accentColorHex: json['accentColorHex'] as String,
       summary: json['summary'] as String,
+      purposeSummary:
+          (json['purposeSummary'] as String?) ?? (json['summary'] as String),
+      battleCryPtBr: (json['battleCryPtBr'] as String?) ?? '',
+      voicePitch: (json['voicePitch'] as num?)?.toDouble() ?? 1.0,
+      voiceRate: (json['voiceRate'] as num?)?.toDouble() ?? 1.0,
+      heroSpecId: (json['heroSpecId'] as String?) ?? '',
+      baseSpecId: (json['baseSpecId'] as String?) ?? '',
+      crystalSpecId: (json['crystalSpecId'] as String?) ?? '',
+      builderSpecId: (json['builderSpecId'] as String?) ?? '',
+      mountSpecId: (json['mountSpecId'] as String?) ?? '',
+      monsterSpecId: (json['monsterSpecId'] as String?) ?? '',
+      machineSpecId: (json['machineSpecId'] as String?) ?? '',
+      tacticalWeaponSpecId: (json['tacticalWeaponSpecId'] as String?) ?? '',
+      ultimateWeaponSpecId: (json['ultimateWeaponSpecId'] as String?) ?? '',
     );
   }
 }
@@ -77,8 +152,12 @@ class GameObjectSpec {
   final int splashRadiusMilliCells;
   final int sightRangeMilliCells;
   final int collisionRadiusMilliCells;
-  final int mineralCost;
-  final int plasmaCost;
+  final int manaCost;
+  final int requiredCrystals;
+  final int manaPerSec;
+  final bool isEnergyCrystal;
+  final bool isMainBase;
+  final bool isFlyingUnit;
   final int supplyCost;
   final int supplyProvided;
   final int buildTicks;
@@ -95,6 +174,9 @@ class GameObjectSpec {
   final int abilityCooldownTicks;
   final int abilityRadiusMilliCells;
   final int abilityPower;
+  final String? passiveName;
+  final String? passiveSummary;
+  final String? battleCryPtBr;
   final List<String> businessRuleRefs;
 
   const GameObjectSpec({
@@ -113,13 +195,17 @@ class GameObjectSpec {
     this.splashRadiusMilliCells = 0,
     required this.sightRangeMilliCells,
     required this.collisionRadiusMilliCells,
-    required this.mineralCost,
-    required this.plasmaCost,
+    required this.manaCost,
+    this.requiredCrystals = 0,
+    this.manaPerSec = 0,
+    this.isEnergyCrystal = false,
+    this.isMainBase = false,
+    this.isFlyingUnit = false,
     required this.supplyCost,
     required this.supplyProvided,
     required this.buildTicks,
-    required this.harvestCapacity,
-    required this.resourceYield,
+    this.harvestCapacity = 0,
+    this.resourceYield = 0,
     this.isResourceDropoff = false,
     this.requiresTechId,
     required this.projectileId,
@@ -131,14 +217,27 @@ class GameObjectSpec {
     this.abilityCooldownTicks = 0,
     this.abilityRadiusMilliCells = 0,
     this.abilityPower = 0,
+    this.passiveName,
+    this.passiveSummary,
+    this.battleCryPtBr,
     required this.businessRuleRefs,
   });
 
+  /// Legacy compatibility getters mapped cleanly to Mana economy.
+  int get mineralCost => manaCost;
+  int get plasmaCost => 0;
+
   bool get isMobile => moveSpeedMilliCellsPerSec > 0;
-  bool get isFlying => category == ObjectCategory.airUnit;
+  bool get isFlying => isFlyingUnit;
   bool get canAttack => attackDamage > 0 && attackCooldownTicks > 0;
   bool get isStructure => category == ObjectCategory.structure;
+  bool get isCommander => category == ObjectCategory.commander;
   bool get isHarvester => category == ObjectCategory.harvester;
+  bool get isBuilder => buildsIds.isNotEmpty;
+  bool get isMount => category == ObjectCategory.mount;
+  bool get isMonster => category == ObjectCategory.monster;
+  bool get isMachine => category == ObjectCategory.machine;
+  bool get isUltimateWeapon => category == ObjectCategory.ultimateWeapon;
   bool get isResource => category == ObjectCategory.resourceNode;
   bool get isObstacle => category == ObjectCategory.obstacle;
   bool get hasActiveAbility =>
@@ -164,11 +263,16 @@ class GameObjectSpec {
       attackRangeMilliCells: (json['attackRangeMilliCells'] as int?) ?? 0,
       attackCooldownTicks: (json['attackCooldownTicks'] as int?) ?? 0,
       splashRadiusMilliCells: (json['splashRadiusMilliCells'] as int?) ?? 0,
-      sightRangeMilliCells: (json['sightRangeMilliCells'] as int?) ?? 4000,
+      sightRangeMilliCells: (json['sightRangeMilliCells'] as int?) ?? 4500,
       collisionRadiusMilliCells:
-          (json['collisionRadiusMilliCells'] as int?) ?? 400,
-      mineralCost: (json['mineralCost'] as int?) ?? 0,
-      plasmaCost: (json['plasmaCost'] as int?) ?? 0,
+          (json['collisionRadiusMilliCells'] as int?) ?? 450,
+      manaCost:
+          (json['manaCost'] as int?) ?? (json['mineralCost'] as int?) ?? 0,
+      requiredCrystals: (json['requiredCrystals'] as int?) ?? 0,
+      manaPerSec: (json['manaPerSec'] as int?) ?? 0,
+      isEnergyCrystal: (json['isEnergyCrystal'] as bool?) ?? false,
+      isMainBase: (json['isMainBase'] as bool?) ?? false,
+      isFlyingUnit: (json['isFlying'] as bool?) ?? false,
       supplyCost: (json['supplyCost'] as int?) ?? 0,
       supplyProvided: (json['supplyProvided'] as int?) ?? 0,
       buildTicks: (json['buildTicks'] as int?) ?? 0,
@@ -189,6 +293,9 @@ class GameObjectSpec {
       abilityCooldownTicks: (json['abilityCooldownTicks'] as int?) ?? 0,
       abilityRadiusMilliCells: (json['abilityRadiusMilliCells'] as int?) ?? 0,
       abilityPower: (json['abilityPower'] as int?) ?? 0,
+      passiveName: json['passiveName'] as String?,
+      passiveSummary: json['passiveSummary'] as String?,
+      battleCryPtBr: json['battleCryPtBr'] as String?,
       businessRuleRefs:
           ((json['businessRuleRefs'] as List<dynamic>?) ?? const [])
               .map((e) => e as String)
@@ -202,6 +309,7 @@ class GameCatalog {
   final List<FactionSpec> factions;
   final List<GameObjectSpec> objects;
   final Map<String, int> _indexById;
+  final Map<FactionId, FactionSpec> _factionById;
   final int checksum;
 
   GameCatalog._({
@@ -209,11 +317,23 @@ class GameCatalog {
     required this.factions,
     required this.objects,
     required this._indexById,
+    required this._factionById,
     required this.checksum,
   });
 
   String get checksumHex =>
       checksum.toUnsigned(32).toRadixString(16).padLeft(8, '0');
+
+  List<FactionSpec> get playableFactions =>
+      factions.where((f) => f.id.isPlayable).toList(growable: false);
+
+  FactionSpec factionById(FactionId id) {
+    final f = _factionById[id];
+    if (f == null) {
+      throw ArgumentError('Unknown FactionSpec for: $id');
+    }
+    return f;
+  }
 
   int indexOfId(String id) {
     final idx = _indexById[id];
@@ -223,19 +343,24 @@ class GameCatalog {
     return idx;
   }
 
+  bool containsId(String id) => _indexById.containsKey(id);
+
   GameObjectSpec byId(String id) => objects[indexOfId(id)];
 
   GameObjectSpec byIndex(int index) => objects[index];
 
   factory GameCatalog.fromJsonString(String rawJson) {
     final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
-    final schemaVersion = decoded['schemaVersion'] as String? ?? '1.0.0';
+    final schemaVersion = decoded['schemaVersion'] as String? ?? '3.0.0';
     final factionsRaw = decoded['factions'] as List<dynamic>? ?? const [];
     final objectsRaw = decoded['objects'] as List<dynamic>? ?? const [];
 
     final factions = factionsRaw
         .map((e) => FactionSpec.fromJson(e as Map<String, dynamic>))
         .toList(growable: false);
+    final factionById = <FactionId, FactionSpec>{
+      for (final f in factions) f.id: f,
+    };
 
     final objects = <GameObjectSpec>[];
     final indexById = <String, int>{};
@@ -250,7 +375,7 @@ class GameCatalog {
       objects.add(spec);
     }
 
-    // Validate cross-references (projectiles, production lists, tech deps, buildable structures)
+    // Validate all cross-references across objects & factions
     for (final spec in objects) {
       if (spec.projectileId != null &&
           !indexById.containsKey(spec.projectileId)) {
@@ -275,6 +400,27 @@ class GameCatalog {
         if (!indexById.containsKey(buildId)) {
           throw FormatException(
             'Spec ${spec.id} references missing buildable structure $buildId',
+          );
+        }
+      }
+    }
+
+    for (final f in factions) {
+      if (!f.id.isPlayable) continue;
+      for (final ref in <String>[
+        f.heroSpecId,
+        f.baseSpecId,
+        f.crystalSpecId,
+        f.builderSpecId,
+        f.mountSpecId,
+        f.monsterSpecId,
+        f.machineSpecId,
+        f.tacticalWeaponSpecId,
+        f.ultimateWeaponSpecId,
+      ]) {
+        if (ref.isEmpty || !indexById.containsKey(ref)) {
+          throw FormatException(
+            'Faction ${f.id.name} references missing entity id: "$ref"',
           );
         }
       }
@@ -306,8 +452,9 @@ class GameCatalog {
       mixInt(o.attackRangeMilliCells);
       mixInt(o.attackCooldownTicks);
       mixInt(o.splashRadiusMilliCells);
-      mixInt(o.mineralCost);
-      mixInt(o.plasmaCost);
+      mixInt(o.manaCost);
+      mixInt(o.requiredCrystals);
+      mixInt(o.manaPerSec);
       mixInt(o.buildTicks);
       mixInt(o.abilityCooldownTicks);
       mixInt(o.abilityPower);
@@ -315,9 +462,10 @@ class GameCatalog {
 
     return GameCatalog._(
       schemaVersion: schemaVersion,
-      factions: factions,
+      factions: List.unmodifiable(factions),
       objects: List.unmodifiable(objects),
       indexById: Map.unmodifiable(indexById),
+      factionById: Map.unmodifiable(factionById),
       checksum: hash,
     );
   }

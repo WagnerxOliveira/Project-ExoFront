@@ -12,299 +12,382 @@ void main() {
     catalog = GameCatalog.fromJsonString(jsonText);
   });
 
-  test('Catalog v2.0.0 validates 30 objects and deterministic checksum', () {
-    expect(catalog.schemaVersion, equals('2.0.0'));
-    expect(catalog.objects.length, equals(30));
-    expect(catalog.checksumHex, equals('ade2609a'));
+  test('Catalog v3.0.0 validates all 6 Playable Sovereign Classes and 71 entities', () {
+    expect(catalog.schemaVersion, equals('3.0.0'));
+    expect(catalog.playableFactions.length, equals(6));
+    expect(catalog.objects.length, equals(71));
+
+    for (final f in catalog.playableFactions) {
+      expect(f.battleCryPtBr.trim(), isNotEmpty);
+      expect(catalog.byId(f.heroSpecId).isCommander, isTrue);
+      expect(catalog.byId(f.baseSpecId).isMainBase, isTrue);
+      expect(catalog.byId(f.crystalSpecId).isEnergyCrystal, isTrue);
+      expect(catalog.byId(f.builderSpecId).isHarvester, isTrue);
+      expect(catalog.byId(f.mountSpecId).isMount, isTrue);
+      expect(catalog.byId(f.monsterSpecId).isMonster, isTrue);
+      expect(catalog.byId(f.machineSpecId).isMachine, isTrue);
+      expect(catalog.byId(f.ultimateWeaponSpecId).isUltimateWeapon, isTrue);
+    }
   });
 
-  test('Fix32 arithmetic and integer square root are bit-exact', () {
+  test('Fix32 arithmetic and FlowFieldGrid pathfinding remain bit-exact', () {
     final a = Fix32.fromInt(9);
     final b = Fix32.fromInt(16);
-    final sum = a + b;
-    expect(sum, equals(Fix32.fromInt(25)));
-    expect(Fix32.sqrt(sum), equals(Fix32.fromInt(5)));
+    expect(Fix32.sqrt(a + b), equals(Fix32.fromInt(5)));
 
-    final vec = FixVec2.fromInts(3, 4);
-    expect(vec.length().toIntRound(), equals(5));
+    final grid = FlowFieldGrid(width: 16, height: 16);
+    grid.setBlockedRect(7, 2, 7, 12, blocked: true);
+    grid.compute(12, 7);
+    final dir = grid.lookupDirection(Fix32.fromInt(3), Fix32.fromInt(7));
+    expect(dir, isNot(equals(FixVec2.zero)));
   });
 
-  test('FlowFieldGrid routes cleanly around blocked obstacles without corner cutting', () {
-    final grid = FlowFieldGrid(width: 12, height: 12);
-    grid.setBlockedRect(5, 2, 5, 9, blocked: true);
-    grid.compute(9, 5);
+  test('Single Earth 3021 Map (terra_3021_nexus) spawns sockets, water, trees, domes, and Fog of War', () {
+    expect(TheaterMaps.all.length, equals(1));
+    expect(TheaterMaps.all.first.id, equals('terra_3021_nexus'));
 
-    final startDir = grid.lookupDirection(Fix32.fromInt(2), Fix32.fromInt(5));
-    expect(startDir, isNot(equals(FixVec2.zero)));
-    expect(
-      grid.integration[grid.index(2, 5)],
-      lessThan(FlowFieldGrid.unreachableIntegration),
-    );
-  });
-
-  test('Fog of War reveals base cells and keeps far corner unexplored initially', () {
     final world = SimulationWorld.forMap(
       catalog: catalog,
-      mapId: 'sector_cinza_01',
-      seed: 1001,
+      mapId: 'terra_3021_nexus',
+      team0Faction: FactionId.solarHuman,
+      team1Faction: FactionId.astralAlien,
+      seed: 3021,
     );
     expect(
-      world.cellFogState(SimulationWorld.teamVanguard, 8, 8),
+      world.cellFogState(SimulationWorld.team0, 9, 21),
       equals(SimulationWorld.fogVisible),
     );
     expect(
-      world.cellFogState(SimulationWorld.teamVanguard, 46, 30),
+      world.cellFogState(SimulationWorld.team0, 62, 40),
       equals(SimulationWorld.fogUnexplored),
     );
   });
 
-  test('Worker builds Hangar Atlas, unlocking Tier 2 Valkyrie Air unit that flies over lava', () {
-    final world = SimulationWorld(
-      catalog: catalog,
-      mapWidth: 40,
-      mapHeight: 30,
-      seed: 2026,
-      enableEnemyAi: false,
-    );
-    world.teamMinerals[SimulationWorld.teamVanguard] = 1200;
-    world.teamPlasma[SimulationWorld.teamVanguard] = 600;
-
-    world.spawnEntity(
-      specId: 'cmd_bastion_vanguard',
-      teamId: SimulationWorld.teamVanguard,
-      x: Fix32.fromInt(6),
-      y: Fix32.fromInt(10),
-    );
-    world.spawnEntity(
-      specId: 'str_barracks_vanguard',
-      teamId: SimulationWorld.teamVanguard,
-      x: Fix32.fromInt(10),
-      y: Fix32.fromInt(10),
-    );
-    final workerId = world.spawnEntity(
-      specId: 'unt_harvester_mule',
-      teamId: SimulationWorld.teamVanguard,
-      x: Fix32.fromInt(13),
-      y: Fix32.fromInt(14),
-    );
-
-    // Block vertical wall of lava at x=20
-    for (var y = 6; y <= 22; y += 2) {
-      world.spawnEntity(
-        specId: 'obs_lava_fissure',
-        teamId: SimulationWorld.teamNeutral,
-        x: Fix32.fromInt(20),
-        y: Fix32.fromInt(y),
+  for (final faction in FactionId.playable) {
+    test(
+        'Full Sovereign Lifecycle [${faction.name}]: Crystal Plugging -> Mana Stream -> Mount -> Base & Recursive Builder -> Monsters & Machines -> Ultimate Weapon -> Active Power',
+        () {
+      final fSpec = catalog.factionById(faction);
+      final world = SimulationWorld(
+        catalog: catalog,
+        mapWidth: 64,
+        mapHeight: 42,
+        seed: 5000 + faction.index,
+        team0Faction: faction,
+        team1Faction: FactionId.phageVirus,
+        enableEnemyAi: false,
       );
-    }
+      world.setupScenario();
+      // Give generous Mana to test every unlock tier and construction step rapidly
+      world.teamMinerals[SimulationWorld.team0] = 5000;
 
-    expect(
-      world.canPlaceStructure(
-        'str_hangar_vanguard',
-        SimulationWorld.teamVanguard,
-        14,
-        14,
-      ),
-      isTrue,
-    );
-
-    world.enqueueCommand(
-      BuildStructureCommand(
-        scheduledTick: 1,
-        teamId: SimulationWorld.teamVanguard,
-        sequence: 1,
-        workerEntityId: workerId,
-        structureSpecId: 'str_hangar_vanguard',
-        cellX: 14,
-        cellY: 14,
-      ),
-    );
-
-    for (var t = 0; t < 90; t++) {
-      world.stepTick();
-    }
-    expect(
-      world.hasCompletedStructure(
-        SimulationWorld.teamVanguard,
-        'str_hangar_vanguard',
-      ),
-      isTrue,
-    );
-
-    // Find completed hangar ID and queue a Valkyrie air fighter
-    int hangarId = -1;
-    for (var i = 0; i < SimulationWorld.maxEntities; i++) {
-      if (world.active[i] != 0 &&
-          catalog.byIndex(world.specIndices[i]).id == 'str_hangar_vanguard') {
-        hangarId = world.entityIds[i];
-        break;
+      // Locate initial Hero & Base
+      int heroId = -1;
+      int baseId = -1;
+      for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+        if (world.active[i] == 0 || world.teamIds[i] != SimulationWorld.team0) {
+          continue;
+        }
+        final s = catalog.byIndex(world.specIndices[i]);
+        if (s.id == fSpec.heroSpecId) heroId = world.entityIds[i];
+        if (s.id == fSpec.baseSpecId) baseId = world.entityIds[i];
       }
-    }
-    expect(hangarId, greaterThan(0));
+      expect(heroId, greaterThan(0));
+      expect(baseId, greaterThan(0));
 
-    world.enqueueCommand(
-      ProduceUnitCommand(
-        scheduledTick: world.currentTick + 1,
-        teamId: SimulationWorld.teamVanguard,
-        sequence: 2,
-        structureEntityId: hangarId,
-        unitSpecId: 'unt_valkyrie_air',
-      ),
-    );
+      // Tier 0 check: 0 crystals plugged -> Mount (1), Machine (2), Ultimate Weapon (3) locked!
+      expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(0));
+      expect(
+        world.isSpecUnlockedForTeam(
+          SimulationWorld.team0,
+          catalog.byId(fSpec.mountSpecId),
+        ),
+        isFalse,
+      );
+      expect(
+        world.isSpecUnlockedForTeam(
+          SimulationWorld.team0,
+          catalog.byId(fSpec.machineSpecId),
+        ),
+        isFalse,
+      );
+      expect(
+        world.isSpecUnlockedForTeam(
+          SimulationWorld.team0,
+          catalog.byId(fSpec.ultimateWeaponSpecId),
+        ),
+        isFalse,
+      );
 
-    for (var t = 0; t < 95; t++) {
-      world.stepTick();
-    }
+      final initialManaRate = world.teamManaPerSec[SimulationWorld.team0];
 
-    int valkyrieId = -1;
-    for (var i = 0; i < SimulationWorld.maxEntities; i++) {
-      if (world.active[i] != 0 &&
-          catalog.byIndex(world.specIndices[i]).id == 'unt_valkyrie_air') {
-        valkyrieId = world.entityIds[i];
-        break;
+      // 1. Hero plugs 1st Energy Crystal at West Socket (6, 13)
+      world.enqueueCommand(
+        BuildStructureCommand(
+          scheduledTick: world.currentTick + 1,
+          teamId: SimulationWorld.team0,
+          sequence: 1,
+          workerEntityId: heroId,
+          structureSpecId: fSpec.crystalSpecId,
+          cellX: 6,
+          cellY: 13,
+        ),
+      );
+      for (var t = 0; t < 60; t++) {
+        world.stepTick();
       }
-    }
-    expect(valkyrieId, greaterThan(0));
+      expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(1));
+      expect(
+        world.teamManaPerSec[SimulationWorld.team0],
+        greaterThan(initialManaRate),
+      );
 
-    // Order Valkyrie directly across the lava fissure line (x=20 -> x=28)
-    world.enqueueCommand(
-      MoveUnitsCommand(
-        scheduledTick: world.currentTick + 1,
-        teamId: SimulationWorld.teamVanguard,
-        sequence: 3,
-        entityIds: <int>[valkyrieId],
-        targetX: Fix32.fromInt(28),
-        targetY: Fix32.fromInt(14),
-      ),
-    );
+      // Tier 1 unlocked: Hero crafts Unique Mount!
+      expect(
+        world.isSpecUnlockedForTeam(
+          SimulationWorld.team0,
+          catalog.byId(fSpec.mountSpecId),
+        ),
+        isTrue,
+      );
+      world.enqueueCommand(
+        ProduceUnitCommand(
+          scheduledTick: world.currentTick + 1,
+          teamId: SimulationWorld.team0,
+          sequence: 2,
+          structureEntityId: heroId,
+          unitSpecId: fSpec.mountSpecId,
+        ),
+      );
+      // Base trains Secondary Constructor!
+      world.enqueueCommand(
+        ProduceUnitCommand(
+          scheduledTick: world.currentTick + 1,
+          teamId: SimulationWorld.team0,
+          sequence: 3,
+          structureEntityId: baseId,
+          unitSpecId: fSpec.builderSpecId,
+        ),
+      );
+      for (var t = 0; t < 65; t++) {
+        world.stepTick();
+      }
 
-    for (var t = 0; t < 75; t++) {
-      world.stepTick();
-    }
-    final vSlot = world.findSlotByEntityId(valkyrieId);
-    expect(Fix32.fromRaw(world.posXRaw[vSlot]).toDouble(), greaterThan(25.0));
-  });
+      final heroSlot = world.findSlotByEntityId(heroId);
+      expect(world.heroMounted[heroSlot], equals(1));
 
-  test('Commander active ability damages enemies, boosts shields, and sets cooldown', () {
-    final world = SimulationWorld(
-      catalog: catalog,
-      seed: 99,
-      enableEnemyAi: false,
-    );
-    final kaelId = world.spawnEntity(
-      specId: 'hero_commander_kael',
-      teamId: SimulationWorld.teamVanguard,
-      x: Fix32.fromInt(15),
-      y: Fix32.fromInt(15),
-    );
-    final allyId = world.spawnEntity(
-      specId: 'unt_exo_trooper',
-      teamId: SimulationWorld.teamVanguard,
-      x: Fix32.fromInt(16),
-      y: Fix32.fromInt(15),
-    );
-    final enemyId = world.spawnEntity(
-      specId: 'unt_pulse_weaver',
-      teamId: SimulationWorld.teamSynapse,
-      x: Fix32.fromInt(17),
-      y: Fix32.fromInt(15),
-    );
+      // Verify Secondary Constructor was produced by Base and find all builders
+      final builderIds = <int>[];
+      for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+        if (world.active[i] != 0 &&
+            world.teamIds[i] == SimulationWorld.team0 &&
+            catalog.byIndex(world.specIndices[i]).id == fSpec.builderSpecId) {
+          builderIds.add(world.entityIds[i]);
+        }
+      }
+      expect(builderIds.length, greaterThanOrEqualTo(2));
+      final secBuilderId = builderIds.last;
 
-    final allySlot = world.findSlotByEntityId(allyId);
-    final enemySlot = world.findSlotByEntityId(enemyId);
-    world.shield[allySlot] = 5;
-    final enemyInitialTotal = world.hp[enemySlot] + world.shield[enemySlot];
+      // 2. Plug 2nd & 3rd Energy Crystals using Secondary Constructor at (6, 29) & (16, 9)
+      world.enqueueCommand(
+        BuildStructureCommand(
+          scheduledTick: world.currentTick + 1,
+          teamId: SimulationWorld.team0,
+          sequence: 4,
+          workerEntityId: secBuilderId,
+          structureSpecId: fSpec.crystalSpecId,
+          cellX: 6,
+          cellY: 29,
+        ),
+      );
+      world.enqueueCommand(
+        BuildStructureCommand(
+          scheduledTick: world.currentTick + 2,
+          teamId: SimulationWorld.team0,
+          sequence: 5,
+          workerEntityId: heroId,
+          structureSpecId: fSpec.crystalSpecId,
+          cellX: 16,
+          cellY: 9,
+        ),
+      );
+      for (var t = 0; t < 70; t++) {
+        world.stepTick();
+      }
+      expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(3));
 
-    world.enqueueCommand(
-      CastAbilityCommand(
-        scheduledTick: 1,
-        teamId: SimulationWorld.teamVanguard,
-        sequence: 1,
-        casterEntityId: kaelId,
-      ),
-    );
-    world.stepTick();
-    world.stepTick();
+      // 3. Secondary Constructor builds another Base, a Tactical Weapon, AND fabricates a Machine!
+      world.enqueueCommand(
+        BuildStructureCommand(
+          scheduledTick: world.currentTick + 1,
+          teamId: SimulationWorld.team0,
+          sequence: 6,
+          workerEntityId: secBuilderId,
+          structureSpecId: fSpec.tacticalWeaponSpecId,
+          cellX: 14,
+          cellY: 21,
+        ),
+      );
+      world.enqueueCommand(
+        ProduceUnitCommand(
+          scheduledTick: world.currentTick + 1,
+          teamId: SimulationWorld.team0,
+          sequence: 7,
+          structureEntityId: secBuilderId,
+          unitSpecId: fSpec.machineSpecId,
+        ),
+      );
+      // Base produces Unique Monster!
+      world.enqueueCommand(
+        ProduceUnitCommand(
+          scheduledTick: world.currentTick + 1,
+          teamId: SimulationWorld.team0,
+          sequence: 8,
+          structureEntityId: baseId,
+          unitSpecId: fSpec.monsterSpecId,
+        ),
+      );
 
-    expect(world.shield[allySlot], equals(world.maxShield[allySlot]));
-    expect(
-      world.hp[enemySlot] + world.shield[enemySlot],
-      lessThan(enemyInitialTotal),
-    );
-    final kaelSlot = world.findSlotByEntityId(kaelId);
-    expect(world.abilityCooldownLeft[kaelSlot], greaterThan(250));
-  });
+      // 4. With 3 Crystals plugged, Hero forges their Unique Most Powerful Weapon!
+      expect(
+        world.isSpecUnlockedForTeam(
+          SimulationWorld.team0,
+          catalog.byId(fSpec.ultimateWeaponSpecId),
+        ),
+        isTrue,
+      );
+      world.enqueueCommand(
+        ProduceUnitCommand(
+          scheduledTick: world.currentTick + 1,
+          teamId: SimulationWorld.team0,
+          sequence: 9,
+          structureEntityId: heroId,
+          unitSpecId: fSpec.ultimateWeaponSpecId,
+        ),
+      );
 
-  test('MatchReplay round-trip reproduces identical stateHashHex after 300 ticks', () {
+      var sawUltEvent = false;
+      for (var t = 0; t < 95; t++) {
+        world.stepTick();
+        if (world.recentEvents
+            .any((e) => e.type == SimEventType.ultimateForged)) {
+          sawUltEvent = true;
+        }
+      }
+      expect(sawUltEvent, isTrue);
+      expect(world.heroUltimateEquipped[heroSlot], equals(1));
+      expect(
+        world.hasCompletedStructure(
+          SimulationWorld.team0,
+          fSpec.tacticalWeaponSpecId,
+        ),
+        isTrue,
+      );
+
+      // Verify Machine was fabricated
+      var machineCount = 0;
+      for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+        if (world.active[i] != 0 &&
+            world.teamIds[i] == SimulationWorld.team0 &&
+            catalog.byIndex(world.specIndices[i]).id == fSpec.machineSpecId) {
+          machineCount++;
+        }
+      }
+      expect(machineCount, greaterThanOrEqualTo(1));
+
+      // 5. Test Active Power + Under-Attack Events (Unit & Base)
+      final enemyUnitId = world.spawnEntity(
+        specId: 'mon_virus',
+        teamId: SimulationWorld.team1,
+        x: Fix32.fromRaw(world.posXRaw[heroSlot]) + Fix32.one,
+        y: Fix32.fromRaw(world.posYRaw[heroSlot]),
+      );
+      final enemyStructId = world.spawnEntity(
+        specId: 'wep_virus',
+        teamId: SimulationWorld.team1,
+        x: Fix32.fromRaw(world.posXRaw[heroSlot]) + Fix32.two,
+        y: Fix32.fromRaw(world.posYRaw[heroSlot]),
+      );
+      expect(enemyUnitId, greaterThan(0));
+      expect(enemyStructId, greaterThan(0));
+
+      world.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: world.currentTick + 1,
+          teamId: SimulationWorld.team0,
+          sequence: 10,
+          casterEntityId: heroId,
+        ),
+      );
+
+      var sawUnitUnderAttack = false;
+      var sawBaseUnderAttack = false;
+      for (var t = 0; t < 12; t++) {
+        world.stepTick();
+        for (final ev in world.recentEvents) {
+          if (ev.type == SimEventType.unitUnderAttack) sawUnitUnderAttack = true;
+          if (ev.type == SimEventType.baseUnderAttack) sawBaseUnderAttack = true;
+        }
+      }
+      expect(sawUnitUnderAttack, isTrue);
+      expect(sawBaseUnderAttack, isTrue);
+      expect(world.abilityCooldownLeft[heroSlot], greaterThan(100));
+    });
+  }
+
+  test('MatchReplay deterministic round-trip across custom 6-faction matchup reproduces identical stateHashHex', () {
     final worldA = SimulationWorld.forMap(
       catalog: catalog,
-      mapId: 'fissura_nove_02',
-      seed: 777123,
+      mapId: 'terra_3021_nexus',
+      seed: 3021777,
+      team0Faction: FactionId.chromeCyborg,
+      team1Faction: FactionId.gaiaMonster,
       enableEnemyAi: true,
-      aiTeam: SimulationWorld.teamSynapse,
+      aiTeam: SimulationWorld.team1,
       aiDifficulty: AiDifficulty.archon,
     );
 
-    // Find a barracks and combat unit to issue player commands
-    int barracksId = -1;
-    final squad = <int>[];
+    int heroId = -1;
     for (var i = 0; i < SimulationWorld.maxEntities; i++) {
-      if (worldA.active[i] == 0 ||
-          worldA.teamIds[i] != SimulationWorld.teamVanguard) {
-        continue;
+      if (worldA.active[i] != 0 &&
+          worldA.teamIds[i] == SimulationWorld.team0 &&
+          catalog.byIndex(worldA.specIndices[i]).isCommander) {
+        heroId = worldA.entityIds[i];
+        break;
       }
-      final spec = catalog.byIndex(worldA.specIndices[i]);
-      if (spec.id == 'str_barracks_vanguard') barracksId = worldA.entityIds[i];
-      if (spec.isMobile && !spec.isHarvester) squad.add(worldA.entityIds[i]);
     }
 
     worldA.enqueueCommand(
-      MoveUnitsCommand(
-        scheduledTick: 6,
-        teamId: SimulationWorld.teamVanguard,
+      BuildStructureCommand(
+        scheduledTick: 5,
+        teamId: SimulationWorld.team0,
         sequence: 1,
-        entityIds: squad,
-        targetX: Fix32.fromInt(22),
-        targetY: Fix32.fromInt(18),
-        attackMove: true,
-      ),
-    );
-    worldA.enqueueCommand(
-      ProduceUnitCommand(
-        scheduledTick: 12,
-        teamId: SimulationWorld.teamVanguard,
-        sequence: 2,
-        structureEntityId: barracksId,
-        unitSpecId: 'unt_exo_trooper',
-      ),
-    );
-    worldA.enqueueCommand(
-      ProduceUnitCommand(
-        scheduledTick: 13,
-        teamId: SimulationWorld.teamVanguard,
-        sequence: 3,
-        structureEntityId: barracksId,
-        unitSpecId: 'unt_sabre_tank',
+        workerEntityId: heroId,
+        structureSpecId: 'str_crystal_cyborg',
+        cellX: 6,
+        cellY: 13,
       ),
     );
 
-    for (var t = 0; t < 300; t++) {
+    for (var t = 0; t < 240; t++) {
       worldA.stepTick();
     }
 
     final replayJson = MatchReplay(
-      title: 'Teste Deterministico Fissura Nove',
-      mapId: 'fissura_nove_02',
+      title: 'Duelo Cromo vs Gaia',
+      mapId: 'terra_3021_nexus',
       mode: 'skirmish_ai',
-      playerFaction: 'vanguard',
-      aiTeam: SimulationWorld.teamSynapse,
+      playerFaction: FactionId.chromeCyborg.name,
+      enemyFaction: FactionId.gaiaMonster.name,
+      localTeam: SimulationWorld.team0,
+      aiTeam: SimulationWorld.team1,
       aiDifficulty: AiDifficulty.archon.id,
       enableEnemyAi: true,
-      rngSeed: 777123,
+      rngSeed: 3021777,
       catalogChecksum: catalog.checksumHex,
       finalTick: worldA.currentTick,
       finalStateHash: worldA.stateHashHex,
-      recordedAtIso: '2026-11-29T15:00:00Z',
+      recordedAtIso: '2026-12-05T10:00:00Z',
       commands: worldA.recordedCommands,
     ).toJsonString();
 
@@ -313,6 +396,8 @@ void main() {
       catalog: catalog,
       mapId: parsed.mapId,
       seed: parsed.rngSeed,
+      team0Faction: FactionId.fromString(parsed.playerFaction),
+      team1Faction: FactionId.fromString(parsed.enemyFaction),
       enableEnemyAi: parsed.enableEnemyAi,
       aiTeam: parsed.aiTeam,
       aiDifficulty: AiDifficulty.fromId(parsed.aiDifficulty),

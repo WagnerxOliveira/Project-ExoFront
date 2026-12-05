@@ -55,6 +55,11 @@ Para garantir experiência nativa de RTS panorâmico nos celulares desde o prime
 1. **Rotação Horizontal Automática (`sensorLandscape` + `immersiveSticky`):** Configuração nativa no `AndroidManifest.xml`, `Info.plist` e `web/manifest.json`, somada ao novo [`ScreenOrientationService`](../lib/src/services/screen_orientation_service.dart) com suporte a `Fullscreen + Screen Orientation Lock API` em navegadores mobile e guarda tática automática para Safari iOS.
 2. **Redesign Panorâmico sem Cortes (`360px–430px`):** Menu Principal em deck horizontal de 2 colunas, barras táticas compactas, auto-enquadramento da câmera após rotação e modais roláveis validados por testes automatizados em viewport Paisagem.
 
+### Etapa 5 — Abertura Cinemática Contínua, Attract Mode ao Vivo e Tela `START` `v1.2.0+4` (29/11/2026)
+
+1. **Handoff Sem Flash Branco (`0ms` ao `START`):** Unificação visual entre o splash nativo Android 12+/legado, iOS `LaunchScreen`, pré-carregador vetorial WebAssembly (`web/index.html` + `web/flutter_bootstrap.js`) e a cena procedural em Flutter.
+2. **Cinemática Orbital 120 FPS + Attract Mode RTS ([`opening_intro_screen.dart`](../lib/src/ui/opening_intro_screen.dart)):** Aproximação orbital de *Kepler-442c* com estrelas em lote GPU (`drawPoints`), transição para duelo autônomo IA vs. IA em tempo real ao fundo, opção imediata de `PULAR INTRO`, suporte a acessibilidade (`disableAnimations`) e botão **`START`** conectado ao desbloqueio de áudio e tela cheia mobile.
+
 ---
 
 ## 3. Registro de Decisões Arquiteturais (ADRs)
@@ -68,3 +73,4 @@ Para garantir experiência nativa de RTS panorâmico nos celulares desde o prime
 | **ADR-005** | Síntese de Áudio PCM 16-bit em Memória + Renderização Vetorial Direcional | Eliminar megabytes de arquivos de áudio externos e garantir carregamento instantâneo na Web e no celular. | Implementada |
 | **ADR-006** | Provisionamento de Salas 1v1 via Edge Function `matchmaking-lobby` | Manter `INSERT` direto bloqueado nas tabelas `matches` e `match_players`, preservando 100% do modelo Zero-Trust. | Implementada |
 | **ADR-007** | Orientação Paisagem (`sensorLandscape`) em 3 Camadas (Nativo + Web Lock + Guarda) | Garantir que a tela vire automaticamente assim que o jogo começa no celular, mantendo visão panorâmica em APKs, PWAs e navegadores móveis. | Implementada |
+| **ADR-008** | Abertura Procedural 120 FPS (`CustomPainter` Zero-GC) + Attract Mode RTS ao Vivo | Entregar abertura épica do boot ao botão `START` com 0 KB de vídeos pesados, carregamento instantâneo e demonstração real do motor determinístico. | Implementada |

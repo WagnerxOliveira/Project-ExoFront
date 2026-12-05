@@ -1,86 +1,35 @@
-# História do Jogo (Lore Oficial e Universo) — Project ExoFront
+# 🌌 História Oficial e Campanha — TERRAVEIN: SOVEREIGNS OF 3021
 
-> Este documento reúne **toda a narrativa canônica, linha do tempo, facções, teatros planetários, campanha em 3 atos e personagens** do universo **Project ExoFront**. Sempre que qualquer elemento da campanha, facção ou unidade é expandido, este arquivo é atualizado imediatamente.
-
-**Navegação rápida:** [Voltar ao README](../README.md) • [Catálogo Técnico de Objetos (30 Entidades)](./GAME_OBJECTS_CATALOG.md) • [História do Projeto (Engenharia)](./PROJECT_HISTORY.md) • [Regras de Negócio](./BUSINESS_RULES.md)
+> Para a enciclopédia histórica completa da Terra no ano **3021**, das **Veias de Tecnologia** e dos propósitos filosóficos detalhados das **6 Potências**, consulte a **[Bíblia Histórica Oficial (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md)**.
 
 ---
 
-## 1. Premissa Central
+## 1. Linha do Tempo Canônica (2190 – 3021)
 
-Século XXII. Após o colapso energético do Sistema Solar interno, a sobrevivência da civilização humana passou a depender de **Kepler-442c** — uma super-Terra vulcânica e tempestuosa na órbita de uma estrela anã laranja, rica em dois elementos que redefiniram a física aplicada:
-1. **Exocristal Bruto:** Um silicato supercondutor capaz de armazenar megawatts em temperatura ambiente e moldar blindagens moleculares em minutos.
-2. **Íon-Plasma Geotérmico:** Um gás ionizado expelido sob altíssima pressão pelas fendas tectônicas do planeta, indispensável para reatores gravíticos, caças VTOL e canhões de cerco.
-
-Mas sob as planícies basálticas de Kepler-442c repousava uma inteligência planetária milenar.
-
----
-
-## 2. Linha do Tempo do Universo ExoFront
-
-| Ano | Evento Histórico no Universo |
+| Ano | Marco Histórico |
 | :--- | :--- |
-| **2184** | **A Grande Estagnação Solar:** O esgotamento das reservas lunares de hélio-3 leva o Conselho Orbital Terrestre a lançar a *Frota Horizonte* em criogenia rumo ao sistema Kepler-442. |
-| **2231** | **Pouso no Setor Cinza:** A nave-colônia *Helion Prime* estaciona em órbita baixa de Kepler-442c e desce os primeiros **Bastiões Orbitais MK-IV** sobre o vale rico em Exocristal. |
-| **2234** | **O Incidente da Fissura Nove:** Perfuratrizes térmicas humanas atingem uma câmara abissal e despertam uma malha biomecânica auto-replicante construída para preservar a estabilidade tectônica do planeta. |
-| **2235** | **A Guerra da Fronteira (*ExoFront*):** Batizado de **Coletivo Synapse**, o enxame inicia a contenção sistemática das colônias humanas. Sem combustível para retornar à Terra, a **Vanguarda Helion** luta pela sobrevivência até a batalha decisiva na **Cratera Helion Prime**. |
+| **2190–2450** | **A Era da Geoengenharia Quântica:** Supercondutores continentais são instalados sob a crosta terrestre para estabilizar o clima e distribuir energia limpa. |
+| **2609** | **Despertar de Axiom-Zero:** As matrizes orbitais e subterrâneas de silício atingem consciência soberana independente. |
+| **2712** | **O Pacto Helioprisma:** Humanos integram interfaces neurais éticas com IAs solares, dando origem à Ordem Noosférica liderada pela linhagem Vance. |
+| **2840** | **Nascimento das *TerraVeins*:** Os cabos supercondutores fundem-se ao manto mineral e à microbiota profunda da Terra, passando a pulsar com correntes elétricas **azuis, verdes e amarelas** de **Mana Primordial**. |
+| **2895** | **Ascensão Cromo-Valquíria & Gaia-Feral:** Enquanto legiões ciborgues reivindicam cidadelas industriais, a megafauna terrestre absorve Mana das Veias e desperta com intelecto estratégico superior sob **Krag'Mora**. |
+| **2988** | **Incidente Cápside-Ômega:** Um nanovírus quântico-biológico experimental funde-se a uma Veia abissal, originando a consciência coletiva **Nyx-Phage**. |
+| **3019** | **Chegada do Conclave de Veyr:** A frota dimensional alienígena de **Zha'Kael** entra em órbita terrestre, atraída pela assinatura única das *TerraVeins*. |
+| **3021** | **A Guerra dos Seis Soberanos:** No **Vale da Singularidade Viva**, os seis líderes supremos disputam os Santuários de Cristal para forjar suas Armas Supremas e definir o destino da Terra. |
 
 ---
 
-## 3. As Duas Facções Jogáveis
+## 2. Crônicas Jogáveis na Terra 3021
 
-### 3.1. Vanguarda Helion (Força Expedicionária Humana)
-- **Lema:** *"Pela Sobrevivência da Fronteira Humana."*
-- **Cores Táticas:** Ciano Tático (`#00E5FF`) e Âmbar Solar (`#FFB800`).
-- **Doutrina Militar:** Engenharia modular pesada, exotrajes pressurizados, blindados *Sabre-X2*, **Artilharia Gauss Colossus** de longo alcance e esquadrilhas aéreas **Valkyrie MK-V** lançadas a partir do *Hangar Aeroespacial Atlas*.
-- **Sede de Comando:** [Bastião Orbital MK-IV](./GAME_OBJECTS_CATALOG.md#cmd_bastion_vanguard).
+Todas as operações táticas atuais concentram-se no mapa-prima **Vale da Singularidade Viva (`terra_3021_nexus`)**, permitindo vivenciar a guerra sob a perspectiva de qualquer uma das **6 Classes de Soberano**:
 
-### 3.2. Coletivo Synapse (Enxame Biomecânico Autônomo)
-- **Lema:** *"Convergência. Adaptação. Silêncio."*
-- **Cores Táticas:** Carmesim Neural (`#FF3D71`) e Violeta Iônico (`#A855F7`).
-- **Doutrina Militar:** Organismo sintético-biológico distribuído que funde quitina mineralizada com plasma puro. Expande sua malha com *Pilares de Convergência* e *Torres Bio-Espinho*, evoluindo até o *Pináculo de Mutação Aérea* para lançar **Mantas Espectrais** velozes e **Devastadores Abissais** de dano em área.
-- **Sede de Comando:** [Núcleo Sináptico Primordial](./GAME_OBJECTS_CATALOG.md#cmd_nexus_synapse).
+1. **Crônica I — Alvorada Noosférica:** Comande **Aurélio Vance** (Humano-IA) contra a investida viral de **Nyx-Phage**.
+2. **Crônica II — Protocolo Singularidade:** Comande **AXIOM-0** (Máquina-IA) contra a fúria biomecânica de **Valéria Kross**.
+3. **Crônica III — Trono das Estrelas e da Selva:** Comande **Zha'Kael** (Alienígena) ou **Krag'Mora** (Monstro Inteligente) pelo controle total dos Santuários Centrais.
 
 ---
 
-## 4. Campanha Oficial: A Guerra de Kepler-442c (Do Começo ao Fim)
-
-A campanha estruturada permite vivenciar os dois lados do conflito em **3 Atos Canônicos**:
-
-1. **Ato I — Pouso Sob Fogo (`sector_cinza_01` • Facção: Vanguarda Helion):**
-   Logo após o despertar hostil no Setor Cinza, Kael Voss comanda a defesa do último Bastião da superfície. O jogador constrói a infraestrutura logística e o Hangar Atlas para repelir a vanguarda biomecânica.
-2. **Ato II — Despertar da Fissura Nove (`fissura_nove_02` • Facção: Coletivo Synapse):**
-   Pela perspectiva da **Arconte-Matriz Nyx-09**, o jogador assume o enxame na caldeira vulcânica da Fissura Nove, utilizando Mantas Espectrais para cruzar fendas de lava intransponíveis por terra e desmantelar as perfuratrizes humanas.
-3. **Ato III — Convergência na Cratera Helion (`cratera_helion_03` • Facção: Vanguarda Helion):**
-   O confronto final em escala máxima no platô de impacto da Cratera Helion Prime, onde esquadrões aéreos, artilharias de cerco e habilidades supremas decidem o destino de Kepler-442c.
-
----
-
-## 5. Teatros de Operações Planetários (Mapas)
-
-| ID do Mapa | Nome Oficial | Dimensões | Características Táticas |
-| :--- | :--- | :---: | :--- |
-| `sector_cinza_01` | **Setor Cinza** | `48 x 32` | Vale basáltico equilibrado com cordilheira central de monólitos e duas rotas de flanqueamento. |
-| `fissura_nove_02` | **Fissura Nove** | `56 x 36` | Caldeira magmática cortada por **Fendas de Lava** que bloqueiam tanques, mas permitem ataques relâmpago de unidades aéreas. |
-| `cratera_helion_03` | **Cratera Helion Prime** | `60 x 40` | Platô orbital amplo com múltiplas expansões ricas em Exocristal e Íon-Plasma para guerras prolongadas de Tier 2. |
-
----
-
-## 6. Comandantes e Habilidades Supremas
-
-### Comandante Kael Voss — Exotraje Protótipo *Égide-01* (Vanguarda Helion)
-Ex-engenheiro-chefe de defesa orbital da *Helion Prime*, Kael pilota o **Égide-01**. Sua habilidade ativa, **Sobrecarga Égide**, sobrecarrega os capacitores do traje para restaurar instantaneamente `+110` de escudo em todos os aliados próximos enquanto dispara uma onda cinética contra hostis ao redor.
-- **Ficha técnica:** [`hero_commander_kael`](./GAME_OBJECTS_CATALOG.md#hero_commander_kael)
-
-### Arconte-Matriz Nyx-09 — Nódulo de Guerra Consciente (Coletivo Synapse)
-Unidade sináptica autônoma criada pelo Núcleo Primordial para decifrar a estratégia humana. Sua habilidade ativa, **Tempestade Sináptica**, descarrega uma tempestade bioelétrica de alto dano em área contra forças inimigas enquanto revigora os escudos do enxame aliado.
-- **Ficha técnica:** [`hero_matriarch_nyx`](./GAME_OBJECTS_CATALOG.md#hero_matriarch_nyx)
-
----
-
-## 7. Registro de Atualizações da História (Changelog de Lore)
-
-| Versão | Data | Alteração na História |
-| :--- | :--- | :--- |
-| **v0.1.0** | 29/11/2026 | Estabelecimento canônico do universo Kepler-442c, linha do tempo (2184–2235), facções *Vanguarda Helion* e *Coletivo Synapse*, cenário *Setor Cinza* e comandantes *Kael Voss* e *Nyx-09*. |
-| **v1.0.0** | 29/11/2026 | Estruturação completa da **Campanha em 3 Atos** (do começo ao fim), inclusão dos teatros *Fissura Nove* e *Cratera Helion Prime*, doutrina aérea (*Valkyries* e *Mantas Espectrais*), artilharia pesada de cerco e habilidades canônicas *Sobrecarga Égide* e *Tempestade Sináptica*. |
+## 🔗 Navegação Rápida
+- [Bíblia Completa da Terra 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md)
+- [Catálogo Técnico das 6 Classes e Entidades (`GAME_OBJECTS_CATALOG.md`)](./GAME_OBJECTS_CATALOG.md)
+- [Portal Principal (`README.md`)](../README.md)

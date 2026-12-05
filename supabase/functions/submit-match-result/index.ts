@@ -15,16 +15,26 @@ const VALID_MODES = new Set([
   "custom_lobby",
 ]);
 const VALID_MAPS = new Set([
+  "terra_3021_nexus",
   "sector_cinza_01",
   "fissura_nove_02",
   "cratera_helion_03",
 ]);
-const VALID_FACTIONS = new Set(["vanguard", "synapse"]);
+const VALID_FACTIONS = new Set([
+  "solarHuman",
+  "axiomMachine",
+  "chromeCyborg",
+  "astralAlien",
+  "gaiaMonster",
+  "phageVirus",
+  "vanguard",
+  "synapse",
+]);
 
 interface SubmitMatchPayload {
   mode: "campaign" | "skirmish_ai" | "ranked_1v1" | "custom_lobby";
   map_id?: string;
-  faction: "vanguard" | "synapse";
+  faction: string;
   won: boolean;
   rng_seed: number;
   catalog_checksum: string;

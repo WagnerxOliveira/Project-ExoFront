@@ -10,6 +10,7 @@ import '../services/commander_service.dart';
 import '../services/lockstep_room_service.dart';
 import '../services/progression_and_replay_service.dart';
 import '../services/screen_orientation_service.dart';
+import '../services/tactical_audio_service.dart';
 import 'codex_dialog.dart';
 import 'widgets/tactical_minimap.dart';
 
@@ -17,6 +18,7 @@ class BattleLaunchConfig {
   final String mode;
   final String mapId;
   final FactionId playerFaction;
+  final FactionId enemyFaction;
   final AiDifficulty difficulty;
   final int rngSeed;
   final CampaignActSpec? campaignAct;
@@ -26,10 +28,11 @@ class BattleLaunchConfig {
 
   const BattleLaunchConfig({
     this.mode = 'skirmish_ai',
-    this.mapId = 'sector_cinza_01',
-    this.playerFaction = FactionId.vanguard,
+    this.mapId = 'terra_3021_nexus',
+    this.playerFaction = FactionId.solarHuman,
+    this.enemyFaction = FactionId.phageVirus,
     this.difficulty = AiDifficulty.veteran,
-    this.rngSeed = 44201,
+    this.rngSeed = 302101,
     this.campaignAct,
     this.replay,
     this.lockstepService,
@@ -94,16 +97,17 @@ class _BattleScreenState extends State<BattleScreen>
     final cfg = _activeConfig;
     final isLockstep =
         cfg.lockstepService != null && cfg.lockstepTicket != null;
-    final localTeam = isLockstep
-        ? cfg.lockstepTicket!.assignedTeam
-        : (cfg.playerFaction == FactionId.synapse
-            ? SimulationWorld.teamSynapse
-            : SimulationWorld.teamVanguard);
+    final localTeam =
+        isLockstep ? cfg.lockstepTicket!.assignedTeam : SimulationWorld.team0;
+    final pFac = cfg.campaignAct?.playerFaction ?? cfg.playerFaction;
+    final eFac = cfg.campaignAct?.enemyFaction ?? cfg.enemyFaction;
 
     _game = ExoFrontFlameGame(
       catalog: widget.catalog,
       mapId: isLockstep ? cfg.lockstepTicket!.mapId : cfg.mapId,
       localTeam: localTeam,
+      playerFaction: pFac,
+      enemyFaction: eFac,
       rngSeed: isLockstep ? cfg.lockstepTicket!.rngSeed : cfg.rngSeed,
       aiDifficulty: cfg.difficulty,
       enableEnemyAi: !isLockstep && cfg.replay == null,
@@ -151,14 +155,12 @@ class _BattleScreenState extends State<BattleScreen>
       _submittedResult = true;
       if (!_game.isReplayMode) {
         final won = hud.didLocalTeamWin;
-        final factionStr = _game.localTeam == SimulationWorld.teamSynapse
-            ? 'synapse'
-            : 'vanguard';
+        final factionStr = hud.localFaction.name;
         final mapSpec = TheaterMaps.byId(_game.mapId);
         final replay = _game.exportReplay(
           title: _activeConfig.campaignAct != null
               ? _activeConfig.campaignAct!.title
-              : 'Escaramuca: ${mapSpec.name}',
+              : 'Terra 3021: ${mapSpec.name}',
           mode: _activeConfig.mode,
         );
         _lastSavedReplay = replay;
@@ -189,49 +191,33 @@ class _BattleScreenState extends State<BattleScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _game.audio.stopBattleMusic();
     _game.hudNotifier.removeListener(_onHudTick);
     _activeConfig.lockstepService?.disconnect();
     _focusNode.dispose();
     super.dispose();
   }
 
-  List<String> get _factionFastTrainUnits {
-    if (_game.localTeam == SimulationWorld.teamSynapse) {
-      return const <String>[
-        'unt_drone_worker',
-        'unt_blade_stalker',
-        'unt_pulse_weaver',
-        'unt_specter_ray_air',
-        'unt_abyssal_ravager',
-        'hero_matriarch_nyx',
-      ];
-    }
-    return const <String>[
-      'unt_harvester_mule',
-      'unt_exo_trooper',
-      'unt_sabre_tank',
-      'unt_valkyrie_air',
-      'unt_colossus_artillery',
-      'hero_commander_kael',
+  FactionSpec get _localFactionSpec =>
+      widget.catalog.factionById(_game.simWorld.factionOfTeam(_game.localTeam));
+
+  List<String> get _factionBuildStructures {
+    final f = _localFactionSpec;
+    return <String>[
+      f.crystalSpecId,
+      f.baseSpecId,
+      f.tacticalWeaponSpecId,
     ];
   }
 
-  List<String> get _factionBuildStructures {
-    if (_game.localTeam == SimulationWorld.teamSynapse) {
-      return const <String>[
-        'str_conduit_synapse',
-        'str_spawner_synapse',
-        'str_spine_turret_synapse',
-        'str_spire_synapse',
-        'cmd_nexus_synapse',
-      ];
-    }
-    return const <String>[
-      'str_refinery_vanguard',
-      'str_barracks_vanguard',
-      'str_turret_aegis',
-      'str_hangar_vanguard',
-      'cmd_bastion_vanguard',
+  List<String> get _factionCraftAndTrainIds {
+    final f = _localFactionSpec;
+    return <String>[
+      f.mountSpecId,
+      f.builderSpecId,
+      f.monsterSpecId,
+      f.machineSpecId,
+      f.ultimateWeaponSpecId,
     ];
   }
 
@@ -263,6 +249,8 @@ class _BattleScreenState extends State<BattleScreen>
         setState(() => _showBuildMenu = !_showBuildMenu);
       } else if (event.logicalKey == LogicalKeyboardKey.keyQ) {
         _game.triggerCommanderAbility();
+      } else if (event.logicalKey == LogicalKeyboardKey.keyH) {
+        _game.selectSovereignHero();
       } else if (event.logicalKey == LogicalKeyboardKey.keyW) {
         _game.selectIdleOrAnyWorker();
       } else if (event.logicalKey == LogicalKeyboardKey.keyM) {
@@ -284,7 +272,7 @@ class _BattleScreenState extends State<BattleScreen>
           } else if ((_game.controlGroups[groupNum]?.isNotEmpty ?? false)) {
             _game.selectControlGroup(groupNum);
           } else {
-            final units = _factionFastTrainUnits;
+            final units = _factionCraftAndTrainIds;
             if (groupNum - 1 < units.length) {
               _game.queueUnitProduction(units[groupNum - 1]);
             }
@@ -298,6 +286,7 @@ class _BattleScreenState extends State<BattleScreen>
   void _relaunchWithConfig(BattleLaunchConfig nextConfig) {
     ScreenOrientationService.instance.enterBattleLandscapeFromGesture();
     setState(() {
+      _game.audio.stopBattleMusic();
       _game.hudNotifier.removeListener(_onHudTick);
       _submittedResult = false;
       _lastSavedReplay = null;
@@ -318,6 +307,13 @@ class _BattleScreenState extends State<BattleScreen>
       return CampaignActs.all[idx + 1];
     }
     return null;
+  }
+
+  String _tierLabelForCrystals(int count) {
+    if (count >= 3) return 'Tier III • Arma Suprema!';
+    if (count == 2) return 'Tier II • Máquinas';
+    if (count == 1) return 'Tier I • Montaria & Monstros';
+    return 'Tier 0 • Plugue Cristais!';
   }
 
   @override
@@ -343,7 +339,7 @@ class _BattleScreenState extends State<BattleScreen>
         onKeyEvent: _handleKeyEvent,
         child: Stack(
           children: [
-            // 1. Interactive Dual-Input RTS Viewport (Mouse/Keyboard + Mobile Touch/Pinch)
+            // 1. Interactive Dual-Input RTS Viewport
             Positioned.fill(
               child: MouseRegion(
                 onHover: (hover) {
@@ -454,7 +450,7 @@ class _BattleScreenState extends State<BattleScreen>
               ),
             ),
 
-            // 2. Top Tactical Resource, Determinism & Controls Bar
+            // 2. Top Tactical Mana, Plugged Crystals Tier & Voice Transmission Bar
             SafeArea(
               bottom: false,
               child: Align(
@@ -513,23 +509,24 @@ class _BattleScreenState extends State<BattleScreen>
                                   const SizedBox(width: 12),
                                   if (!hud.isReplay) ...[
                                     _ResourceBadge(
-                                      icon: Icons.diamond_rounded,
-                                      color: const Color(0xFF38BDF8),
-                                      label: 'Exocristal',
-                                      value: '${hud.minerals}',
+                                      icon: Icons.bolt_rounded,
+                                      color: AppConfig.cyanTactical,
+                                      label: 'Mana',
+                                      value: '${hud.mana} (+${hud.manaPerSec}/s)',
                                     ),
                                     const SizedBox(width: 12),
                                     _ResourceBadge(
-                                      icon: Icons.bolt_rounded,
-                                      color: AppConfig.emeraldOk,
-                                      label: 'Plasma',
-                                      value: '${hud.plasma}',
+                                      icon: Icons.diamond_rounded,
+                                      color: AppConfig.amberCore,
+                                      label: 'Cristais',
+                                      value:
+                                          '${hud.pluggedCrystals} (${_tierLabelForCrystals(hud.pluggedCrystals)})',
                                     ),
                                     const SizedBox(width: 12),
                                     _ResourceBadge(
                                       icon: Icons.groups_rounded,
-                                      color: AppConfig.amberCore,
-                                      label: 'Suprimento',
+                                      color: AppConfig.emeraldOk,
+                                      label: 'Tropas',
                                       value:
                                           '${hud.supplyUsed}/${hud.supplyCap}',
                                     ),
@@ -593,7 +590,7 @@ class _BattleScreenState extends State<BattleScreen>
                                     child: Icon(
                                       _game.audio.muted
                                           ? Icons.volume_off_rounded
-                                          : Icons.volume_up_rounded,
+                                          : Icons.music_note_rounded,
                                       size: 18,
                                       color: _game.audio.muted
                                           ? AppConfig.textMuted
@@ -635,6 +632,8 @@ class _BattleScreenState extends State<BattleScreen>
                               ),
                             ),
                           ),
+
+                          // Placement Helper Pill
                           if (hud.pendingBuildSpecId != null)
                             Container(
                               margin: const EdgeInsets.only(top: 4),
@@ -644,7 +643,7 @@ class _BattleScreenState extends State<BattleScreen>
                               ),
                               decoration: BoxDecoration(
                                 color: AppConfig.emeraldOk
-                                    .withValues(alpha: 0.20),
+                                    .withValues(alpha: 0.22),
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(color: AppConfig.emeraldOk),
                               ),
@@ -652,14 +651,18 @@ class _BattleScreenState extends State<BattleScreen>
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   const Icon(
-                                    Icons.grid_on_rounded,
+                                    Icons.diamond_outlined,
                                     size: 14,
-                                    color: AppConfig.emeraldOk,
+                                    color: AppConfig.amberCore,
                                   ),
                                   const SizedBox(width: 6),
                                   Flexible(
                                     child: Text(
-                                      'Posicionando ${widget.catalog.byId(hud.pendingBuildSpecId!).name}: toque em area livre',
+                                      widget.catalog
+                                              .byId(hud.pendingBuildSpecId!)
+                                              .isEnergyCrystal
+                                          ? 'Plugando ${widget.catalog.byId(hud.pendingBuildSpecId!).name}: toque num Santuário brilhante nas Veias!'
+                                          : 'Construindo ${widget.catalog.byId(hud.pendingBuildSpecId!).name}: toque em terreno livre',
                                       style: const TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w600,
@@ -683,6 +686,42 @@ class _BattleScreenState extends State<BattleScreen>
                                 ],
                               ),
                             ),
+
+                          // Portuguese Voice Subtitle Banner (visible for ~3s after Hero speaks!)
+                          ValueListenableBuilder<HeroVoiceTransmission?>(
+                            valueListenable: _game.audio.voiceNotifier,
+                            builder: (_, tx, _) {
+                              if (tx == null) return const SizedBox.shrink();
+                              final ageMs =
+                                  DateTime.now().millisecondsSinceEpoch -
+                                      tx.timestampMs;
+                              if (ageMs > 3400) return const SizedBox.shrink();
+                              final col =
+                                  AppConfig.factionPrimaryColor(tx.faction);
+                              return Container(
+                                margin: const EdgeInsets.only(top: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppConfig.bgVoid.withValues(alpha: 0.88),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: col.withValues(alpha: 0.65),
+                                  ),
+                                ),
+                                child: Text(
+                                  '🎙️ ${tx.heroName}: "${tx.phrasePtBr}"',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: col,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
                         ],
                       );
                     },
@@ -691,7 +730,7 @@ class _BattleScreenState extends State<BattleScreen>
               ),
             ),
 
-            // 3. Left Tactical Minimap + Squad Control Groups (1..4)
+            // 3. Left Tactical Minimap (with Flashing Combat Lightning) + Control Groups
             SafeArea(
               bottom: false,
               child: Align(
@@ -707,8 +746,8 @@ class _BattleScreenState extends State<BattleScreen>
                     children: [
                       TacticalMinimap(
                         game: _game,
-                        width: isCompactLandscape ? 118 : 164,
-                        height: isCompactLandscape ? 78 : 110,
+                        width: isCompactLandscape ? 120 : 168,
+                        height: isCompactLandscape ? 80 : 112,
                       ),
                       if (!_game.isReplayMode) ...[
                         const SizedBox(height: 5),
@@ -772,7 +811,7 @@ class _BattleScreenState extends State<BattleScreen>
               ),
             ),
 
-            // 4. Bottom Ergonomic Landscape Command & Construction Bar
+            // 4. Bottom Sovereign Command, Crystal Construction & Ultimate Weapon Forge Bar
             if (!_game.isReplayMode)
               SafeArea(
                 top: false,
@@ -818,29 +857,34 @@ class _BattleScreenState extends State<BattleScreen>
                                           builder: (_) {
                                             final sSpec =
                                                 widget.catalog.byId(sId);
-                                            final techOk = _game.simWorld
-                                                .hasCompletedStructure(
+                                            final unlocked = _game.simWorld
+                                                .isSpecUnlockedForTeam(
                                               _game.localTeam,
-                                              sSpec.requiresTechId,
+                                              sSpec,
                                             );
-                                            final canAfford = hud.minerals >=
-                                                    sSpec.mineralCost &&
-                                                hud.plasma >= sSpec.plasmaCost;
-                                            final costStr = sSpec.plasmaCost > 0
-                                                ? '${sSpec.mineralCost}/${sSpec.plasmaCost}'
-                                                : '${sSpec.mineralCost}';
+                                            final canAfford =
+                                                hud.mana >= sSpec.manaCost;
+                                            final reqTag = sSpec
+                                                        .requiredCrystals >
+                                                    0
+                                                ? ' [${sSpec.requiredCrystals}💎]'
+                                                : '';
                                             return Padding(
                                               padding: const EdgeInsets.only(
                                                 right: 6,
                                               ),
                                               child: _ActionSmallButton(
-                                                icon: Icons.domain_add_rounded,
-                                                label: techOk
-                                                    ? '${sSpec.name} ($costStr)'
-                                                    : '🔒 ${sSpec.name}',
-                                                enabled: techOk && canAfford,
+                                                icon: sSpec.isEnergyCrystal
+                                                    ? Icons.diamond_rounded
+                                                    : Icons.domain_add_rounded,
+                                                label: unlocked
+                                                    ? '${sSpec.name} (${sSpec.manaCost} Mana)'
+                                                    : '🔒 ${sSpec.name}$reqTag',
+                                                enabled: unlocked && canAfford,
                                                 borderColor:
-                                                    AppConfig.emeraldOk,
+                                                    sSpec.isEnergyCrystal
+                                                        ? AppConfig.amberCore
+                                                        : AppConfig.emeraldOk,
                                                 compact: isCompactLandscape,
                                                 onTap: () {
                                                   setState(() {
@@ -929,9 +973,20 @@ class _BattleScreenState extends State<BattleScreen>
                                       ),
                                     ),
                                     const SizedBox(width: 6),
+                                    if (hud.commanderName != null) ...[
+                                      _ActionSmallButton(
+                                        icon: Icons.workspace_premium_rounded,
+                                        label:
+                                            '👑 ${hud.commanderName}${hud.heroMounted ? " 🐎" : ""}${hud.heroHasUltimateWeapon ? " ⚔️" : ""}',
+                                        borderColor: AppConfig.amberCore,
+                                        compact: isCompactLandscape,
+                                        onTap: _game.selectSovereignHero,
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
                                     _ActionSmallButton(
                                       icon: Icons.military_tech_rounded,
-                                      label: 'Tropas',
+                                      label: 'Exército',
                                       compact: isCompactLandscape,
                                       onTap: _game.selectAllCombatUnits,
                                     ),
@@ -942,7 +997,7 @@ class _BattleScreenState extends State<BattleScreen>
                                         icon: Icons.auto_awesome_rounded,
                                         label: hud.commanderCooldownTicks == 0
                                             ? '⚡ ${hud.commanderAbilityName} (Q)'
-                                            : 'Recarga ${(hud.commanderCooldownTicks / 20).ceil()}s',
+                                            : 'Poder ${(hud.commanderCooldownTicks / 20).ceil()}s',
                                         enabled:
                                             hud.commanderCooldownTicks == 0,
                                         borderColor: AppConfig.cyanTactical,
@@ -969,36 +1024,52 @@ class _BattleScreenState extends State<BattleScreen>
                                     ),
                                     const SizedBox(width: 8),
                                     for (final uId
-                                        in _factionFastTrainUnits) ...[
+                                        in _factionCraftAndTrainIds) ...[
                                       Builder(
                                         builder: (_) {
                                           final uSpec =
                                               widget.catalog.byId(uId);
-                                          final techOk = _game.simWorld
-                                              .hasCompletedStructure(
+                                          final isUlt = uSpec.isUltimateWeapon;
+                                          final alreadyHasUlt = isUlt &&
+                                              _game.simWorld
+                                                  .teamHasUltimateWeaponOrQueued(
+                                                _game.localTeam,
+                                              );
+                                          final unlocked = _game.simWorld
+                                              .isSpecUnlockedForTeam(
                                             _game.localTeam,
-                                            uSpec.requiresTechId,
+                                            uSpec,
                                           );
-                                          final costStr = uSpec.plasmaCost > 0
-                                              ? '${uSpec.mineralCost}/${uSpec.plasmaCost}'
-                                              : '${uSpec.mineralCost}';
+                                          final canAfford =
+                                              hud.mana >= uSpec.manaCost;
                                           final shortName =
-                                              uSpec.name.split(' ').first;
+                                              uSpec.name.split(' ').take(2).join(' ');
+                                          final label = alreadyHasUlt
+                                              ? '✅ $shortName'
+                                              : (unlocked
+                                                  ? '+$shortName (${uSpec.manaCost})'
+                                                  : '🔒 $shortName [${uSpec.requiredCrystals}💎]');
                                           return Padding(
                                             padding: const EdgeInsets.only(
                                               right: 6,
                                             ),
                                             child: _ActionSmallButton(
-                                              icon: uSpec.isFlying
-                                                  ? Icons.flight_rounded
-                                                  : (uSpec.isHarvester
-                                                      ? Icons
-                                                          .precision_manufacturing_rounded
-                                                      : Icons.shield_rounded),
-                                              label: techOk
-                                                  ? '+$shortName ($costStr)'
-                                                  : '🔒 $shortName',
-                                              enabled: techOk,
+                                              icon: isUlt
+                                                  ? Icons.bolt_rounded
+                                                  : (uSpec.isMount
+                                                      ? Icons.pets_rounded
+                                                      : (uSpec.isHarvester
+                                                          ? Icons
+                                                              .engineering_rounded
+                                                          : Icons
+                                                              .shield_rounded)),
+                                              label: label,
+                                              enabled: unlocked &&
+                                                  canAfford &&
+                                                  !alreadyHasUlt,
+                                              borderColor: isUlt
+                                                  ? AppConfig.amberCore
+                                                  : Colors.white24,
                                               compact: isCompactLandscape,
                                               onTap: () => _game
                                                   .queueUnitProduction(uId),
@@ -1019,7 +1090,7 @@ class _BattleScreenState extends State<BattleScreen>
                 ),
               ),
 
-            // 5. Campaign Narrative Briefing Modal Overlay (Landscape-Scrollable)
+            // 5. Campaign Narrative Briefing Modal Overlay
             if (_showCampaignBriefing &&
                 _activeConfig.campaignAct != null &&
                 !showPortraitGuard)
@@ -1062,7 +1133,7 @@ class _BattleScreenState extends State<BattleScreen>
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Transmissao Tatica — ${_activeConfig.campaignAct!.commanderSpeaker}:',
+                          'Transmissão Soberana — ${_activeConfig.campaignAct!.commanderSpeaker}:',
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -1125,7 +1196,7 @@ class _BattleScreenState extends State<BattleScreen>
                 ),
               ),
 
-            // 6. Match Victory / Defeat Overlay (Landscape-Scrollable)
+            // 6. Match Victory / Defeat Overlay
             ValueListenableBuilder<HudTelemetry>(
               valueListenable: _game.hudNotifier,
               builder: (context, hud, _) {
@@ -1167,8 +1238,8 @@ class _BattleScreenState extends State<BattleScreen>
                           const SizedBox(height: 10),
                           Text(
                             won
-                                ? 'VITORIA TATICA CONFIRMADA!'
-                                : 'BASE COMPROMETIDA — DERROTA TATICA',
+                                ? 'SOBERANIA DA TERRA 3021 CONQUISTADA!'
+                                : 'SANTUÁRIOS PERDIDOS — DERROTA TÁTICA',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: isCompactLandscape ? 17 : 19,
@@ -1198,13 +1269,14 @@ class _BattleScreenState extends State<BattleScreen>
                                       mode: 'campaign',
                                       mapId: nextAct.mapId,
                                       playerFaction: nextAct.playerFaction,
+                                      enemyFaction: nextAct.enemyFaction,
                                       difficulty: nextAct.difficulty,
                                       rngSeed: nextAct.defaultSeed,
                                       campaignAct: nextAct,
                                     ),
                                   ),
                                   icon: const Icon(Icons.skip_next_rounded),
-                                  label: Text('Avancar: ${nextAct.title}'),
+                                  label: Text('Avançar: ${nextAct.title}'),
                                 ),
                               FilledButton.tonalIcon(
                                 onPressed: () => _relaunchWithConfig(
@@ -1212,6 +1284,7 @@ class _BattleScreenState extends State<BattleScreen>
                                     mode: _activeConfig.mode,
                                     mapId: _activeConfig.mapId,
                                     playerFaction: _activeConfig.playerFaction,
+                                    enemyFaction: _activeConfig.enemyFaction,
                                     difficulty: _activeConfig.difficulty,
                                     rngSeed:
                                         DateTime.now().millisecondsSinceEpoch &
@@ -1220,7 +1293,7 @@ class _BattleScreenState extends State<BattleScreen>
                                   ),
                                 ),
                                 icon: const Icon(Icons.replay_rounded),
-                                label: const Text('Nova Operacao'),
+                                label: const Text('Nova Batalha'),
                               ),
                               if (_lastSavedReplay != null)
                                 OutlinedButton.icon(
@@ -1248,7 +1321,7 @@ class _BattleScreenState extends State<BattleScreen>
               },
             ),
 
-            // 7. Mobile Browser Landscape Guard (for browsers like iOS Safari that block JS orientation lock)
+            // 7. Mobile Browser Landscape Guard
             if (showPortraitGuard)
               Container(
                 color: const Color(0xF0050A14),
@@ -1287,7 +1360,7 @@ class _BattleScreenState extends State<BattleScreen>
                         ),
                         const SizedBox(height: 8),
                         const Text(
-                          'O campo de batalha do Project ExoFront opera em modo Paisagem (tela deitada) para visao panoramica total. A partida continuara automaticamente assim que o aparelho virar.',
+                          'O campo de batalha de TERRAVEIN: SOVEREIGNS OF 3021 opera em modo Paisagem (tela deitada) para visão panorâmica total das Veias de Tecnologia.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 13,
@@ -1398,12 +1471,11 @@ class _ModeButton extends StatelessWidget {
           vertical: compact ? 5 : 7,
         ),
         decoration: BoxDecoration(
-          color: active
-              ? activeColor.withValues(alpha: 0.22)
-              : AppConfig.bgVoid,
+          color: active ? activeColor.withValues(alpha: 0.24) : Colors.white10,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: active ? activeColor : Colors.white12,
+            color: active ? activeColor : Colors.white24,
+            width: active ? 1.5 : 1.0,
           ),
         ),
         child: Row(
@@ -1412,14 +1484,14 @@ class _ModeButton extends StatelessWidget {
             Icon(
               icon ?? fallbackIcon,
               size: compact ? 14 : 16,
-              color: active ? activeColor : AppConfig.textMuted,
+              color: active ? activeColor : AppConfig.textPrimary,
             ),
             const SizedBox(width: 5),
             Text(
               label,
               style: TextStyle(
-                fontSize: compact ? 11.5 : 12,
-                fontWeight: active ? FontWeight.bold : FontWeight.w500,
+                fontSize: compact ? 11 : 12,
+                fontWeight: FontWeight.w700,
                 color: active ? activeColor : AppConfig.textPrimary,
               ),
             ),
@@ -1443,14 +1515,15 @@ class _ActionSmallButton extends StatelessWidget {
     required this.label,
     this.enabled = true,
     this.compact = false,
-    this.borderColor = AppConfig.amberCore,
+    this.borderColor = Colors.white24,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final fg = enabled ? AppConfig.textPrimary : AppConfig.textMuted;
     return Opacity(
-      opacity: enabled ? 1.0 : 0.48,
+      opacity: enabled ? 1.0 : 0.45,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
         onTap: enabled ? onTap : null,
@@ -1460,23 +1533,21 @@ class _ActionSmallButton extends StatelessWidget {
             vertical: compact ? 5 : 7,
           ),
           decoration: BoxDecoration(
-            color: AppConfig.bgCard,
+            color: Colors.white10,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: borderColor.withValues(alpha: 0.45),
-            ),
+            border: Border.all(color: borderColor),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: compact ? 14 : 15, color: borderColor),
-              const SizedBox(width: 5),
+              Icon(icon, size: compact ? 13 : 15, color: fg),
+              const SizedBox(width: 4),
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: compact ? 11.5 : 12,
+                  fontSize: compact ? 11 : 11.5,
                   fontWeight: FontWeight.w600,
-                  color: AppConfig.textPrimary,
+                  color: fg,
                 ),
               ),
             ],

@@ -69,7 +69,7 @@ flowchart TD
 | [`assets/branding/`](../assets/branding) | Vetor SVG mestre e camadas `1024x1024` do logo oficial **Exo-Vanguard Crest**. |
 | [`lib/src/game/exofront_flame_game.dart`](../lib/src/game/exofront_flame_game.dart) | Renderizador vetorial direcional Flame, Névoa de Guerra, fantasma de construção e grupos de controle. |
 | [`lib/src/services/`](../lib/src/services) | Rotação horizontal e tela cheia (`screen_orientation_service.dart`), áudio procedural (`tactical_audio_service.dart`), progressão/replays (`progression_and_replay_service.dart`), salas Lockstep (`lockstep_room_service.dart`), conta/ELO (`commander_service.dart`) e atualizador `SHA-256` (`update_service.dart`). |
-| [`lib/src/ui/`](../lib/src/ui) | Menu Principal completo, Tela de Batalha Dual-Input, Minimapa Tático (`widgets/tactical_minimap.dart`), Códice Técnico e Botão Discreto de Atualização. |
+| [`lib/src/ui/`](../lib/src/ui) | Abertura Cinemática & Attract Mode (`opening_intro_screen.dart`), Menu Principal em 2 colunas, Tela de Batalha Dual-Input, Minimapa Tático (`widgets/tactical_minimap.dart`), Códice Técnico e Botão Discreto de Atualização. |
 | [`supabase/`](../supabase) | Migrações SQL Zero-Trust e Edge Functions [`submit-match-result`](../supabase/functions/submit-match-result/index.ts) e [`matchmaking-lobby`](../supabase/functions/matchmaking-lobby/index.ts). |
 | [`.github/workflows/`](../.github/workflows) | Pipelines automatizados de CI/Deploy Web (Vercel) e Release Mobile (GitHub Releases). |
 | [`docs/`](./) | Suíte completa de documentação viva verificada automaticamente por [`verify_markdown_links.dart`](../tool/verify_markdown_links.dart). |

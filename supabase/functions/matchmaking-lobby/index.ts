@@ -9,17 +9,27 @@ const corsHeaders = {
 };
 
 const VALID_MAPS = new Set([
+  "terra_3021_nexus",
   "sector_cinza_01",
   "fissura_nove_02",
   "cratera_helion_03",
 ]);
-const VALID_FACTIONS = new Set(["vanguard", "synapse"]);
+const VALID_FACTIONS = new Set([
+  "solarHuman",
+  "axiomMachine",
+  "chromeCyborg",
+  "astralAlien",
+  "gaiaMonster",
+  "phageVirus",
+  "vanguard",
+  "synapse",
+]);
 
 interface LobbyRequest {
   action: "create" | "join";
   map_id?: string;
   room_code?: string;
-  faction: "vanguard" | "synapse";
+  faction: string;
   catalog_checksum: string;
 }
 

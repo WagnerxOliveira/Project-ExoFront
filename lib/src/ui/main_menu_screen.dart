@@ -7,9 +7,11 @@ import '../services/commander_service.dart';
 import '../services/lockstep_room_service.dart';
 import '../services/progression_and_replay_service.dart';
 import '../services/screen_orientation_service.dart';
+import '../services/tactical_audio_service.dart';
 import '../services/update_service.dart';
 import 'battle_screen.dart';
 import 'codex_dialog.dart';
+import 'opening_intro_screen.dart';
 import 'widgets/discrete_update_badge.dart';
 
 class MainMenuScreen extends StatefulWidget {
@@ -31,6 +33,10 @@ class MainMenuScreen extends StatefulWidget {
 class _MainMenuScreenState extends State<MainMenuScreen> {
   final ProgressionAndReplayService _progressionService =
       ProgressionAndReplayService();
+  final TacticalAudioService _menuAudio = TacticalAudioService();
+
+  FactionId _selectedFaction = FactionId.solarHuman;
+  FactionId _selectedEnemyFaction = FactionId.phageVirus;
 
   CommanderProfile? _profile;
   List<CommanderProfile> _leaderboard = const <CommanderProfile>[];
@@ -41,7 +47,11 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   void initState() {
     super.initState();
     ScreenOrientationService.instance.enforceLandscapeGameMode();
-    widget.updateController.checkForUpdates();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.updateController.value.phase == UpdatePhase.idle) {
+        widget.updateController.checkForUpdates();
+      }
+    });
     _refreshAllState();
   }
 
@@ -59,8 +69,19 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     });
   }
 
+  FactionId _defaultRivalFor(FactionId player) {
+    return switch (player) {
+      FactionId.solarHuman => FactionId.phageVirus,
+      FactionId.axiomMachine => FactionId.chromeCyborg,
+      FactionId.chromeCyborg => FactionId.axiomMachine,
+      FactionId.astralAlien => FactionId.gaiaMonster,
+      FactionId.gaiaMonster => FactionId.astralAlien,
+      FactionId.phageVirus => FactionId.solarHuman,
+      FactionId.neutral => FactionId.phageVirus,
+    };
+  }
+
   Future<void> _launchBattle(BattleLaunchConfig config) async {
-    // Must execute synchronously inside user tap gesture for Web Fullscreen + Landscape Lock
     ScreenOrientationService.instance.enterBattleLandscapeFromGesture();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -94,8 +115,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           ),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: 660,
-              maxHeight: (vh - 20).clamp(240.0, 560.0),
+              maxWidth: 680,
+              maxHeight: (vh - 20).clamp(240.0, 580.0),
             ),
             child: Padding(
               padding: EdgeInsets.all(compact ? 12 : 20),
@@ -111,7 +132,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                       const SizedBox(width: 10),
                       const Expanded(
                         child: Text(
-                          'Campanha Oficial: A Guerra de Kepler-442c',
+                          'Crônicas Oficiais: A Guerra da Terra em 3021',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -133,11 +154,10 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                       itemBuilder: (_, index) {
                         final act = CampaignActs.all[index];
                         final done = _completedActs.contains(act.id);
-                        final isSynapse =
-                            act.playerFaction == FactionId.synapse;
-                        final accent = isSynapse
-                            ? AppConfig.synapseCrimson
-                            : AppConfig.cyanTactical;
+                        final accent =
+                            AppConfig.factionPrimaryColor(act.playerFaction);
+                        final fSpec =
+                            widget.catalog.factionById(act.playerFaction);
                         return Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
@@ -163,7 +183,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                                   ),
                                   if (done)
                                     const Chip(
-                                      label: Text('Concluido'),
+                                      label: Text('Concluído'),
                                       visualDensity: VisualDensity.compact,
                                       backgroundColor: Color(0x3310B981),
                                     ),
@@ -171,7 +191,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '${act.yearLabel} • Faccao: ${isSynapse ? "Coletivo Synapse" : "Vanguarda Helion"} • IA: ${act.difficulty.label}',
+                                '${act.yearLabel} • Soberano: ${fSpec.classTitle} • IA: ${act.difficulty.label}',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
@@ -197,6 +217,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                                         mode: 'campaign',
                                         mapId: act.mapId,
                                         playerFaction: act.playerFaction,
+                                        enemyFaction: act.enemyFaction,
                                         difficulty: act.difficulty,
                                         rngSeed: act.defaultSeed,
                                         campaignAct: act,
@@ -208,7 +229,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                                     size: 18,
                                   ),
                                   label: Text(
-                                    done ? 'Jogar Novamente' : 'Iniciar Ato',
+                                    done ? 'Jogar Novamente' : 'Iniciar Crônica',
                                   ),
                                 ),
                               ),
@@ -228,8 +249,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   }
 
   Future<void> _openSkirmishConfiguratorModal() async {
-    var faction = FactionId.vanguard;
-    var mapId = TheaterMaps.sectorCinza.id;
+    var playerFac = _selectedFaction;
+    var enemyFac = _selectedEnemyFaction;
     var difficulty = AiDifficulty.veteran;
 
     await showDialog<void>(
@@ -237,71 +258,100 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
-            final selectedMap = TheaterMaps.byId(mapId);
+            final pSpec = widget.catalog.factionById(playerFac);
+            final hero = widget.catalog.byId(pSpec.heroSpecId);
+            final ult = widget.catalog.byId(pSpec.ultimateWeaponSpecId);
             return AlertDialog(
               backgroundColor: AppConfig.bgPanel,
               scrollable: true,
-              title: const Text('Operacao Customizada (Escaramuca)'),
+              title: const Text('Batalha Customizada — Terra 3021'),
               content: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
+                constraints: const BoxConstraints(maxWidth: 540),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Text(
-                      '1. Escolha sua Faccao:',
+                      '1. Escolha seu Personagem Principal (6 Classes Jogáveis):',
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 6),
                     Wrap(
-                      spacing: 8,
-                      children: [
-                        ChoiceChip(
-                          label: const Text('Vanguarda Helion'),
-                          selected: faction == FactionId.vanguard,
-                          onSelected: (_) => setModalState(
-                            () => faction = FactionId.vanguard,
-                          ),
-                        ),
-                        ChoiceChip(
-                          label: const Text('Coletivo Synapse'),
-                          selected: faction == FactionId.synapse,
-                          onSelected: (_) => setModalState(
-                            () => faction = FactionId.synapse,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      '2. Teatro Planetario (Mapa):',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
+                      spacing: 6,
                       runSpacing: 6,
                       children: [
-                        for (final m in TheaterMaps.all)
+                        for (final f in widget.catalog.playableFactions)
                           ChoiceChip(
-                            label: Text(m.name),
-                            selected: mapId == m.id,
-                            onSelected: (_) =>
-                                setModalState(() => mapId = m.id),
+                            label: Text(
+                              '${widget.catalog.byId(f.heroSpecId).name} (${f.classTitle.split('(').first.trim()})',
+                            ),
+                            selected: playerFac == f.id,
+                            onSelected: (_) => setModalState(() {
+                              playerFac = f.id;
+                              if (enemyFac == playerFac) {
+                                enemyFac = _defaultRivalFor(playerFac);
+                              }
+                            }),
                           ),
                       ],
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${selectedMap.subtitle} — ${selectedMap.summary}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppConfig.textMuted,
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppConfig.bgCard,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: AppConfig.factionPrimaryColor(playerFac)
+                              .withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '👑 ${hero.name} — ${pSpec.name}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: AppConfig.factionPrimaryColor(playerFac),
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '• Propósito: ${pSpec.purposeSummary}\n'
+                            '• Poder Único: ${hero.abilityName}  |  Arma Suprema: ${ult.name}\n'
+                            '• Voz (PT-BR): "${pSpec.battleCryPtBr}"',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              height: 1.35,
+                              color: AppConfig.textMuted,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 12),
                     const Text(
-                      '3. Nivel Tatico da IA:',
+                      '2. Soberano Oponente na Terra 3021:',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final f in widget.catalog.playableFactions)
+                          ChoiceChip(
+                            label: Text(widget.catalog.byId(f.heroSpecId).name),
+                            selected: enemyFac == f.id,
+                            onSelected: (_) =>
+                                setModalState(() => enemyFac = f.id),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      '3. Nível Estratégico da IA:',
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 6),
@@ -327,12 +377,17 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 ),
                 FilledButton.icon(
                   onPressed: () {
+                    setState(() {
+                      _selectedFaction = playerFac;
+                      _selectedEnemyFaction = enemyFac;
+                    });
                     Navigator.of(ctx).pop();
                     _launchBattle(
                       BattleLaunchConfig(
                         mode: 'skirmish_ai',
-                        mapId: mapId,
-                        playerFaction: faction,
+                        mapId: TheaterMaps.terra3021Nexus.id,
+                        playerFaction: playerFac,
+                        enemyFaction: enemyFac,
                         difficulty: difficulty,
                         rngSeed: DateTime.now().millisecondsSinceEpoch &
                             0x7FFFFFFF,
@@ -340,7 +395,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                     );
                   },
                   icon: const Icon(Icons.rocket_launch_rounded),
-                  label: const Text('Lancar Operacao'),
+                  label: const Text('Lançar Batalha em Terra 3021'),
                 ),
               ],
             );
@@ -358,8 +413,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     if (!mounted) return;
 
     final roomCtrl = TextEditingController();
-    var faction = FactionId.vanguard;
-    var mapId = TheaterMaps.sectorCinza.id;
+    var faction = _selectedFaction;
+    final mapId = TheaterMaps.terra3021Nexus.id;
     String? statusMsg;
     bool busy = false;
 
@@ -373,13 +428,13 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
               scrollable: true,
               title: const Text('Multiplayer Online 1v1 (Lockstep Privado)'),
               content: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
+                constraints: const BoxConstraints(maxWidth: 460),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Salas sincronizadas via Supabase Realtime privado (RLS Zero-Trust) com verificacao de hash FNV-1a a cada 20 ticks.',
+                      'Salas sincronizadas via Supabase Realtime privado (RLS Zero-Trust) com hash determinístico FNV-1a.',
                       style: TextStyle(
                         fontSize: 12.5,
                         color: AppConfig.textMuted,
@@ -387,34 +442,15 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                     ),
                     const SizedBox(height: 10),
                     Wrap(
-                      spacing: 8,
+                      spacing: 6,
+                      runSpacing: 6,
                       children: [
-                        ChoiceChip(
-                          label: const Text('Vanguarda Helion'),
-                          selected: faction == FactionId.vanguard,
-                          onSelected: (_) => setModalState(
-                            () => faction = FactionId.vanguard,
-                          ),
-                        ),
-                        ChoiceChip(
-                          label: const Text('Coletivo Synapse'),
-                          selected: faction == FactionId.synapse,
-                          onSelected: (_) => setModalState(
-                            () => faction = FactionId.synapse,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final m in TheaterMaps.all)
+                        for (final f in widget.catalog.playableFactions)
                           ChoiceChip(
-                            label: Text(m.name),
-                            selected: mapId == m.id,
+                            label: Text(widget.catalog.byId(f.heroSpecId).name),
+                            selected: faction == f.id,
                             onSelected: (_) =>
-                                setModalState(() => mapId = m.id),
+                                setModalState(() => faction = f.id),
                           ),
                       ],
                     ),
@@ -422,7 +458,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                     TextField(
                       controller: roomCtrl,
                       decoration: const InputDecoration(
-                        labelText: 'Codigo ou ID da Sala (para entrar)',
+                        labelText: 'Código ou ID da Sala (para entrar)',
                         hintText: 'Ex: A1B2C3D4',
                       ),
                     ),
@@ -452,7 +488,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                               .enterBattleLandscapeFromGesture();
                           setModalState(() {
                             busy = true;
-                            statusMsg = 'Conectando a sala privada...';
+                            statusMsg = 'Conectando à sala privada...';
                           });
                           final service = LockstepRoomService();
                           try {
@@ -502,7 +538,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(
-                                    'Sala criada! Codigo de convite: ${ticket.shortRoomCode}',
+                                    'Sala criada! Código: ${ticket.shortRoomCode}',
                                   ),
                                   duration: const Duration(seconds: 8),
                                 ),
@@ -541,7 +577,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
         final vh = MediaQuery.sizeOf(ctx).height;
         return AlertDialog(
           backgroundColor: AppConfig.bgPanel,
-          title: const Text('Teatro de Replays Deterministicos'),
+          title: const Text('Teatro de Replays Determinísticos'),
           content: SizedBox(
             width: 500,
             height: _savedReplays.isEmpty
@@ -549,7 +585,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 : (vh * 0.55).clamp(150.0, 380.0),
             child: _savedReplays.isEmpty
                 ? const Text(
-                    'Nenhuma operacao gravada ainda. Conclua qualquer batalha para registrar automaticamente o replay deterministico.',
+                    'Nenhuma operação gravada ainda. Conclua qualquer batalha em Terra 3021 para registrar o replay determinístico.',
                     style: TextStyle(color: AppConfig.textMuted),
                   )
                 : ListView.separated(
@@ -614,7 +650,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             return AlertDialog(
               backgroundColor: AppConfig.bgPanel,
               scrollable: true,
-              title: const Text('Conta de Comandante (Supabase Auth)'),
+              title: const Text('Conta de Soberano (Supabase Auth)'),
               content: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 380),
                 child: Column(
@@ -690,7 +726,11 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   }
 
   Widget _buildBrandHeader({required bool compact}) {
-    final logoSize = compact ? 60.0 : 108.0;
+    final logoSize = compact ? 62.0 : 96.0;
+    final fSpec = widget.catalog.factionById(_selectedFaction);
+    final heroSpec = widget.catalog.byId(fSpec.heroSpecId);
+    final primary = AppConfig.factionPrimaryColor(_selectedFaction);
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -698,62 +738,216 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           width: logoSize,
           height: logoSize,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(compact ? 15 : 26),
+            borderRadius: BorderRadius.circular(compact ? 15 : 24),
+            border: Border.all(color: primary.withValues(alpha: 0.6), width: 1.5),
             boxShadow: [
               BoxShadow(
-                color: AppConfig.cyanTactical.withValues(alpha: 0.28),
-                blurRadius: compact ? 14 : 28,
+                color: primary.withValues(alpha: 0.30),
+                blurRadius: compact ? 14 : 26,
               ),
             ],
           ),
           clipBehavior: Clip.antiAlias,
           child: Image.asset(
-            'assets/branding/icon_master_1024.png',
+            'assets/branding/terravein_crest_1024.png',
             fit: BoxFit.cover,
           ),
         ),
-        SizedBox(height: compact ? 8 : 16),
+        SizedBox(height: compact ? 6 : 12),
         Text(
-          'PROJECT EXOFRONT',
+          'TERRAVEIN: SOVEREIGNS OF 3021',
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: compact ? 20 : 30,
+            fontSize: compact ? 17 : 26,
             fontWeight: FontWeight.w900,
-            letterSpacing: 1.8,
+            letterSpacing: 1.5,
             color: AppConfig.textPrimary,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 3),
         Text(
-          'RTS Sci-Fi Panoramico • Fog of War • Construcao Livre • Aviacao & Cerco • Lockstep 1v1',
+          'Terra • Ano 3021 • 6 Soberanos Construtores • Cristais de Mana • Armas Supremas',
           textAlign: TextAlign.center,
-          maxLines: compact ? 2 : 3,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: compact ? 11 : 13,
+            fontSize: compact ? 10.5 : 12.5,
             color: AppConfig.textMuted,
           ),
         ),
-        SizedBox(height: compact ? 12 : 22),
+        SizedBox(height: compact ? 10 : 16),
         SizedBox(
-          width: compact ? 290 : 350,
+          width: compact ? 300 : 370,
           height: compact ? 44 : 52,
           child: FilledButton.icon(
+            key: const Key('launch_terra_3021_button'),
             style: FilledButton.styleFrom(
-              backgroundColor: AppConfig.cyanTactical,
+              backgroundColor: primary,
               foregroundColor: const Color(0xFF03101C),
               textStyle: TextStyle(
-                fontSize: compact ? 13 : 15.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.6,
+                fontSize: compact ? 12.5 : 14.5,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.5,
               ),
             ),
-            onPressed: () => _launchBattle(const BattleLaunchConfig()),
+            onPressed: () => _launchBattle(
+              BattleLaunchConfig(
+                playerFaction: _selectedFaction,
+                enemyFaction: _selectedEnemyFaction,
+              ),
+            ),
             icon: const Icon(Icons.rocket_launch_rounded, size: 18),
-            label: const Text('INICIAR OPERACAO: SETOR CINZA'),
+            label: Text('JOGAR COM ${heroSpec.name.toUpperCase()}'),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildSixClassesRoster({required bool compact}) {
+    final activeSpec = widget.catalog.factionById(_selectedFaction);
+    final activeHero = widget.catalog.byId(activeSpec.heroSpecId);
+    final activeMount = widget.catalog.byId(activeSpec.mountSpecId);
+    final activeBase = widget.catalog.byId(activeSpec.baseSpecId);
+    final activeMonster = widget.catalog.byId(activeSpec.monsterSpecId);
+    final activeMachine = widget.catalog.byId(activeSpec.machineSpecId);
+    final activeUlt = widget.catalog.byId(activeSpec.ultimateWeaponSpecId);
+    final primary = AppConfig.factionPrimaryColor(_selectedFaction);
+
+    return Container(
+      padding: EdgeInsets.all(compact ? 10 : 14),
+      decoration: BoxDecoration(
+        color: AppConfig.bgCard.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: primary.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.workspace_premium_rounded, size: 17, color: primary),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'Escolha sua Classe de Personagem Principal (6 Soberanos):',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppConfig.textPrimary,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: AppConfig.amberCore,
+                ),
+                onPressed: () => _menuAudio.speakHeroBattleCry(
+                  activeSpec,
+                  heroName: activeHero.name,
+                  bypassCooldown: true,
+                ),
+                icon: const Icon(Icons.record_voice_over_rounded, size: 15),
+                label: const Text(
+                  'Ouvir Voz (PT-BR)',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final f in widget.catalog.playableFactions)
+                  Builder(
+                    builder: (_) {
+                      final h = widget.catalog.byId(f.heroSpecId);
+                      final sel = _selectedFaction == f.id;
+                      final col = AppConfig.factionPrimaryColor(f.id);
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () {
+                            setState(() {
+                              _selectedFaction = f.id;
+                              _selectedEnemyFaction = _defaultRivalFor(f.id);
+                            });
+                            _menuAudio.speakHeroBattleCry(
+                              f,
+                              heroName: h.name,
+                              bypassCooldown: true,
+                            );
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: sel
+                                  ? col.withValues(alpha: 0.22)
+                                  : AppConfig.bgVoid.withValues(alpha: 0.7),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: sel ? col : Colors.white12,
+                                width: sel ? 1.6 : 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  AppConfig.factionIcon(f.id),
+                                  size: 15,
+                                  color: col,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  h.name,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: sel
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                    color: AppConfig.textPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${activeHero.name} — ${activeSpec.classTitle}',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: primary,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            '⚡ Poder: ${activeHero.abilityName}  •  🐎 Montaria: ${activeMount.name}  •  🏰 Base: ${activeBase.name}\n'
+            '🐉 Monstro: ${activeMonster.name}  •  🤖 Máquina: ${activeMachine.name}  •  🗡️ Arma Suprema: ${activeUlt.name}\n'
+            '🎙️ Grito de Guerra: "${activeSpec.battleCryPtBr}"',
+            style: TextStyle(
+              fontSize: compact ? 10.8 : 11.8,
+              height: 1.35,
+              color: AppConfig.textMuted,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -762,6 +956,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        _buildSixClassesRoster(compact: compact),
+        SizedBox(height: compact ? 8 : 12),
         Wrap(
           spacing: 6,
           runSpacing: 6,
@@ -772,14 +968,14 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
               onPressed: _openCampaignModal,
               icon: const Icon(Icons.auto_stories_rounded, size: 16),
               label: Text(
-                'Campanha (${_completedActs.length}/${CampaignActs.all.length} Atos)',
+                'Crônicas 3021 (${_completedActs.length}/${CampaignActs.all.length})',
               ),
             ),
             FilledButton.tonalIcon(
               style: FilledButton.styleFrom(visualDensity: density),
               onPressed: _openSkirmishConfiguratorModal,
               icon: const Icon(Icons.tune_rounded, size: 16),
-              label: const Text('Escaramuca Customizada'),
+              label: const Text('Duelo Customizado'),
             ),
             FilledButton.tonalIcon(
               style: FilledButton.styleFrom(visualDensity: density),
@@ -809,7 +1005,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
               ),
               icon: const Icon(Icons.hub_rounded, size: 16),
               label: Text(
-                'Codice de Objetos (${widget.catalog.objects.length})',
+                'Códice (${widget.catalog.objects.length} Entidades)',
               ),
             ),
             OutlinedButton.icon(
@@ -828,7 +1024,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
               ),
               label: Text(
                 _profile == null
-                    ? 'Conectar Comandante'
+                    ? 'Conectar Soberano'
                     : '${_profile!.callsign} (${_profile!.eloRating} ELO) • Sair',
               ),
             ),
@@ -839,80 +1035,43 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 mode: LaunchMode.externalApplication,
               ),
               icon: const Icon(Icons.install_mobile_rounded, size: 16),
-              label: const Text('Baixar no Celular (Releases)'),
+              label: const Text('Baixar App Mobile'),
+            ),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(visualDensity: density),
+              onPressed: () {
+                Navigator.of(context).pushReplacement(
+                  MaterialPageRoute<void>(
+                    builder: (_) => OpeningIntroScreen(
+                      catalog: widget.catalog,
+                      updateController: widget.updateController,
+                      commanderService: widget.commanderService,
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.theaters_rounded, size: 16),
+              label: const Text('Rever Intro'),
             ),
           ],
         ),
-        SizedBox(height: compact ? 8 : 20),
-        Card(
-          margin: EdgeInsets.zero,
-          child: Padding(
-            padding: EdgeInsets.all(compact ? 10 : 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  children: [
-                    Icon(
-                      Icons.screen_rotation_rounded,
-                      size: 16,
-                      color: AppConfig.amberCore,
-                    ),
-                    SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        'Modo Paisagem (Horizontal) • Comandos Taticos',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.bold,
-                          color: AppConfig.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
+        if (_leaderboard.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 4,
+            children: [
+              for (var i = 0; i < _leaderboard.length && i < 4; i++)
                 Text(
-                  compact
-                      ? '• Celular Horizontal: Arraste 1 dedo para selecionar, Construir (B) para bases, Minimapa/2 dedos para camera.\n• PC/Web: Clique esq. seleciona, clique dir. ordena, B constroi, Q habilidade, Ctrl+1..4 grupos.'
-                      : '• Celular (Paisagem Automatica): O jogo opera com a tela virada na horizontal para visao tatica panoramica. Arraste com 1 dedo para selecionar, toque em Construir (B) para erguer bases e use o Minimapa ou 2 dedos/pinca para navegar.\n'
-                          '• Navegador PC: Caixa de selecao com clique esquerdo, ordens com clique direito, B construir, Q habilidade, Ctrl+1..4 esquadroes, A atacar-movendo.',
-                  style: TextStyle(
-                    fontSize: compact ? 11 : 12.5,
-                    height: 1.35,
+                  '🏆 #${i + 1} ${_leaderboard[i].callsign} (${_leaderboard[i].eloRating} ELO)',
+                  style: const TextStyle(
+                    fontSize: 11.5,
                     color: AppConfig.textMuted,
                   ),
                 ),
-                if (_leaderboard.isNotEmpty) ...[
-                  const Divider(height: 18, color: Colors.white12),
-                  Text(
-                    'Ranking Global Supabase (${_leaderboard.length} Comandantes ativos)',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppConfig.cyanTactical,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 4,
-                    children: [
-                      for (var i = 0; i < _leaderboard.length && i < 5; i++)
-                        Text(
-                          '#${i + 1} ${_leaderboard[i].callsign} (${_leaderboard[i].eloRating} ELO)',
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: AppConfig.textPrimary,
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
+            ],
           ),
-        ),
+        ],
       ],
     );
   }
@@ -921,7 +1080,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.sizeOf(context);
     final isMobileLandscapeDeck = screenSize.width > screenSize.height &&
-        screenSize.height < 540 &&
+        screenSize.height < 560 &&
         screenSize.width >= 600;
 
     return Scaffold(
@@ -929,9 +1088,9 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
         decoration: const BoxDecoration(
           gradient: RadialGradient(
             center: Alignment(0, -0.3),
-            radius: 1.15,
+            radius: 1.2,
             colors: [
-              Color(0xFF13223D),
+              Color(0xFF0E2B26),
               AppConfig.bgVoid,
             ],
           ),
@@ -943,23 +1102,23 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 child: SingleChildScrollView(
                   padding: EdgeInsets.fromLTRB(
                     16,
-                    isMobileLandscapeDeck ? 36 : 48,
+                    isMobileLandscapeDeck ? 32 : 42,
                     16,
-                    isMobileLandscapeDeck ? 10 : 32,
+                    isMobileLandscapeDeck ? 10 : 28,
                   ),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
-                      maxWidth: isMobileLandscapeDeck ? 980 : 760,
+                      maxWidth: isMobileLandscapeDeck ? 1020 : 820,
                     ),
                     child: isMobileLandscapeDeck
                         ? Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Expanded(
-                                flex: 5,
+                                flex: 4,
                                 child: _buildBrandHeader(compact: true),
                               ),
-                              const SizedBox(width: 20),
+                              const SizedBox(width: 18),
                               Expanded(
                                 flex: 7,
                                 child: _buildModesAndGuidePanel(compact: true),
@@ -970,15 +1129,13 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               _buildBrandHeader(compact: false),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 14),
                               _buildModesAndGuidePanel(compact: false),
                             ],
                           ),
                   ),
                 ),
               ),
-
-              // Top-right Discrete Update Button (Non-intrusive OTA & Version Center)
               Positioned(
                 top: 8,
                 right: 12,

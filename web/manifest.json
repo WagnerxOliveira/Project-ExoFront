@@ -1,11 +1,11 @@
 {
-    "name": "Project ExoFront",
-    "short_name": "ExoFront",
+    "name": "TERRAVEIN: SOVEREIGNS OF 3021",
+    "short_name": "TERRAVEIN",
     "start_url": ".",
     "display": "fullscreen",
-    "background_color": "#070B14",
+    "background_color": "#060D16",
     "theme_color": "#00E5FF",
-    "description": "Estrategia em Tempo Real (RTS) Sci-Fi multiplataforma em modo Paisagem para Android, iOS e Navegador.",
+    "description": "TERRAVEIN: SOVEREIGNS OF 3021 — RTS na Terra Pós-Singularidade com 6 Soberanos Jogáveis, Cristais de Energia, Montarias e Armas Supremas.",
     "orientation": "landscape",
     "prefer_related_applications": false,
     "icons": [

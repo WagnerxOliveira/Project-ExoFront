@@ -28,6 +28,9 @@ enum SimEventType {
   abilityPulse,
   structureCompleted,
   unitTrained,
+  ultimateForged,
+  unitUnderAttack,
+  baseUnderAttack,
   entityDestroyed,
 }
 
@@ -342,6 +345,8 @@ class StopUnitsCommand extends CommandIntent {
 }
 
 /// Data-Oriented Entity Component System (Struct-of-Arrays) running at fixed 20Hz ticks.
+/// Powers TERRAVEIN: SOVEREIGNS OF 3021 across all 6 Sovereign Classes, Mana/Crystal resonance,
+/// Hero Mounts, Ultimate Weapons, recursive construction, and bit-exact Lockstep/Replays.
 class SimulationWorld {
   static const int ticksPerSecond = 20;
   static const int maxEntities = 1024;
@@ -349,9 +354,13 @@ class SimulationWorld {
   static const int maxFlowFields = 24;
   static const int maxProdQueue = 5;
 
-  static const int teamVanguard = 0;
-  static const int teamSynapse = 1;
+  static const int team0 = 0;
+  static const int team1 = 1;
   static const int teamNeutral = 2;
+
+  // Legacy aliases preserved for compatibility
+  static const int teamVanguard = team0;
+  static const int teamSynapse = team1;
 
   static const int fogUnexplored = 0;
   static const int fogExplored = 1;
@@ -362,7 +371,10 @@ class SimulationWorld {
   final int mapHeight;
   final int initialSeed;
   final DeterministicRng rng;
+  final FactionId team0Faction;
+  final FactionId team1Faction;
   final bool enableEnemyAi;
+  final bool attractBothTeamsAi;
   final int aiTeam;
   final AiDifficulty aiDifficulty;
 
@@ -371,9 +383,13 @@ class SimulationWorld {
   int _nextFlowSlot = 0;
   MatchStatus matchStatus = MatchStatus.ongoing;
 
-  // --- Team economy & telemetry ---
+  // --- Team Mana Economy & Crystal Resonance ---
+  /// Stores current Mana for each team (`teamMinerals[team]` kept as field name for compatibility).
   final Int32List teamMinerals = Int32List(3);
+  /// Stores current Plugged Energy Crystals count for each team (`teamPlasma` kept as alias).
   final Int32List teamPlasma = Int32List(3);
+  final Int32List teamPluggedCrystals = Int32List(3);
+  final Int32List teamManaPerSec = Int32List(3);
   final Int32List teamSupplyUsed = Int32List(3);
   final Int32List teamSupplyCap = Int32List(3);
   final Int32List teamUnitsTrained = Int32List(3);
@@ -405,7 +421,13 @@ class SimulationWorld {
   final Uint8List cargoIsPlasma = Uint8List(maxEntities);
   final Int32List resourceRemaining = Int32List(maxEntities);
 
-  // --- Construction & Multi-Slot Production Queue ---
+  // --- Hero Sovereign Progression (Mount & Ultimate Weapon) ---
+  final Uint8List heroMounted = Uint8List(maxEntities);
+  final Uint8List heroUltimateEquipped = Uint8List(maxEntities);
+  final Int32List equippedWeaponSpecIndex = Int32List(maxEntities)
+    ..fillRange(0, maxEntities, -1);
+
+  // --- Construction & Multi-Slot Creation Queue ---
   final Uint8List underConstruction = Uint8List(maxEntities);
   final Int32List constructionTicksLeft = Int32List(maxEntities);
   final Int32List constructionTotalTicks = Int32List(maxEntities);
@@ -446,11 +468,14 @@ class SimulationWorld {
 
   SimulationWorld({
     required this.catalog,
-    this.mapWidth = 48,
-    this.mapHeight = 32,
-    int seed = 44201,
+    this.mapWidth = 64,
+    this.mapHeight = 42,
+    int seed = 302101,
+    this.team0Faction = FactionId.solarHuman,
+    this.team1Faction = FactionId.phageVirus,
     this.enableEnemyAi = true,
-    this.aiTeam = teamSynapse,
+    this.attractBothTeamsAi = false,
+    this.aiTeam = team1,
     this.aiDifficulty = AiDifficulty.veteran,
   })  : initialSeed = seed,
         rng = DeterministicRng(seed),
@@ -467,9 +492,12 @@ class SimulationWorld {
   factory SimulationWorld.forMap({
     required GameCatalog catalog,
     required String mapId,
-    int seed = 44201,
+    int seed = 302101,
+    FactionId team0Faction = FactionId.solarHuman,
+    FactionId team1Faction = FactionId.phageVirus,
     bool enableEnemyAi = true,
-    int aiTeam = teamSynapse,
+    bool attractBothTeamsAi = false,
+    int aiTeam = team1,
     AiDifficulty aiDifficulty = AiDifficulty.veteran,
   }) {
     final map = TheaterMaps.byId(mapId);
@@ -478,7 +506,10 @@ class SimulationWorld {
       mapWidth: map.width,
       mapHeight: map.height,
       seed: seed,
+      team0Faction: team0Faction.isPlayable ? team0Faction : FactionId.solarHuman,
+      team1Faction: team1Faction.isPlayable ? team1Faction : FactionId.phageVirus,
       enableEnemyAi: enableEnemyAi,
+      attractBothTeamsAi: attractBothTeamsAi,
       aiTeam: aiTeam,
       aiDifficulty: aiDifficulty,
     );
@@ -486,387 +517,133 @@ class SimulationWorld {
     return world;
   }
 
-  /// Backward-compatible default scenario setup (`sector_cinza_01`).
-  void setupDefaultSkirmishScenario() {
-    setupScenario(mapId: 'sector_cinza_01');
+  FactionId factionOfTeam(int teamId) {
+    if (teamId == team0) return team0Faction;
+    if (teamId == team1) return team1Faction;
+    return FactionId.neutral;
   }
 
-  /// Populates one of the official Kepler-442c tactical theaters deterministically.
-  void setupScenario({String mapId = 'sector_cinza_01'}) {
-    teamMinerals[teamVanguard] = 450;
-    teamPlasma[teamVanguard] = 150;
-    teamMinerals[teamSynapse] = 450;
-    teamPlasma[teamSynapse] = 150;
+  int manaOfTeam(int teamId) => teamId < 3 ? teamMinerals[teamId] : 0;
 
-    if (enableEnemyAi && (aiTeam == teamVanguard || aiTeam == teamSynapse)) {
+  int pluggedCrystalsOfTeam(int teamId) =>
+      teamId < 3 ? teamPluggedCrystals[teamId] : 0;
+
+  String get stateHashHex =>
+      computeStateHash().toUnsigned(32).toRadixString(16).padLeft(8, '0');
+
+  void setupDefaultSkirmishScenario() {
+    setupScenario(mapId: TheaterMaps.terra3021Nexus.id);
+  }
+
+  /// Populates the Earth 3021 Living Singularity Valley (`terra_3021_nexus`) deterministically.
+  void setupScenario({String mapId = 'terra_3021_nexus'}) {
+    teamMinerals[team0] = 480;
+    teamMinerals[team1] = 480;
+
+    if (enableEnemyAi && (aiTeam == team0 || aiTeam == team1)) {
       teamMinerals[aiTeam] += aiDifficulty.startingBonusMinerals;
-      teamPlasma[aiTeam] += aiDifficulty.startingBonusPlasma;
     }
 
-    if (mapId == 'fissura_nove_02') {
-      _populateFissuraNove();
-    } else if (mapId == 'cratera_helion_03') {
-      _populateCrateraHelion();
-    } else {
-      _populateSectorCinza();
-    }
-
+    _populateEarth3021Nexus();
+    _recomputeEconomyTelemetry();
     _recomputeFogOfWar();
   }
 
-  void _populateSectorCinza() {
-    // Central basalt monolith ridge (tactical choke points)
-    for (final cy in const [11, 16, 21]) {
+  void _populateEarth3021Nexus() {
+    // 1. Sacred TerraVein Crystal Sockets
+    for (final pt in Earth3021MapLayout.crystalSockets) {
+      if (pt.$1 >= mapWidth - 1 || pt.$2 >= mapHeight - 1) continue;
       spawnEntity(
-        specId: 'obs_basalt_monolith',
-        teamId: teamNeutral,
-        x: Fix32.fromInt(24),
-        y: Fix32.fromInt(cy),
-      );
-    }
-
-    // West & East natural resources + Central high-yield crystals
-    for (final pt in const [
-      (4, 5, 'res_exocrystal_node'),
-      (4, 9, 'res_exocrystal_node'),
-      (6, 13, 'res_plasma_geyser'),
-      (43, 26, 'res_exocrystal_node'),
-      (43, 22, 'res_exocrystal_node'),
-      (41, 18, 'res_plasma_geyser'),
-      (24, 5, 'res_exocrystal_node'),
-      (20, 4, 'res_plasma_geyser'),
-      (24, 27, 'res_exocrystal_node'),
-      (28, 28, 'res_plasma_geyser'),
-    ]) {
-      spawnEntity(
-        specId: pt.$3,
+        specId: 'res_terravein_node',
         teamId: teamNeutral,
         x: Fix32.fromInt(pt.$1),
         y: Fix32.fromInt(pt.$2),
       );
     }
 
-    _spawnStandardVanguardBase(8, 8, withHero: true);
-    _spawnStandardSynapseBase(39, 23, withHero: true);
+    // 2. Crystal-clear water lakes
+    for (final pt in Earth3021MapLayout.crystalWaterCells) {
+      if (pt.$1 >= mapWidth - 2 || pt.$2 >= mapHeight - 2) continue;
+      spawnEntity(
+        specId: 'obs_crystal_water',
+        teamId: teamNeutral,
+        x: Fix32.fromInt(pt.$1),
+        y: Fix32.fromInt(pt.$2),
+      );
+    }
+
+    // 3. Bioluminescent Techno-Botanical Trees
+    for (final pt in Earth3021MapLayout.technoTrees) {
+      if (pt.$1 >= mapWidth - 2 || pt.$2 >= mapHeight - 2) continue;
+      spawnEntity(
+        specId: 'obs_techno_tree',
+        teamId: teamNeutral,
+        x: Fix32.fromInt(pt.$1),
+        y: Fix32.fromInt(pt.$2),
+      );
+    }
+
+    // 4. Futuristic 3021 Residential Solar Domes (Houses)
+    for (final pt in Earth3021MapLayout.habitatDomes3021) {
+      if (pt.$1 >= mapWidth - 2 || pt.$2 >= mapHeight - 2) continue;
+      spawnEntity(
+        specId: 'obs_habitat_dome_3021',
+        teamId: teamNeutral,
+        x: Fix32.fromInt(pt.$1),
+        y: Fix32.fromInt(pt.$2),
+      );
+    }
+
+    // 5. Monumental 3021 Quantum Tech Arches
+    for (final pt in Earth3021MapLayout.techArches3021) {
+      if (pt.$1 >= mapWidth - 2 || pt.$2 >= mapHeight - 2) continue;
+      spawnEntity(
+        specId: 'obs_tech_arch_3021',
+        teamId: teamNeutral,
+        x: Fix32.fromInt(pt.$1),
+        y: Fix32.fromInt(pt.$2),
+      );
+    }
+
+    // 6. Spawn Sovereign expedition forces for Team 0 (West) and Team 1 (East)
+    _spawnSovereignExpedition(team0, 9, 21, dirSign: 1);
+    _spawnSovereignExpedition(team1, 54, 21, dirSign: -1);
   }
 
-  void _populateFissuraNove() {
-    // Twin magmatic lava belts (impassable by ground, traversable by air!)
-    for (final pt in const [
-      (27, 8, 'obs_lava_fissure'),
-      (27, 12, 'obs_lava_fissure'),
-      (28, 18, 'obs_basalt_monolith'),
-      (29, 24, 'obs_lava_fissure'),
-      (29, 28, 'obs_lava_fissure'),
-      (19, 11, 'obs_basalt_monolith'),
-      (37, 25, 'obs_basalt_monolith'),
-    ]) {
-      spawnEntity(
-        specId: pt.$3,
-        teamId: teamNeutral,
-        x: Fix32.fromInt(pt.$1),
-        y: Fix32.fromInt(pt.$2),
-      );
-    }
-
-    // Rich plasma & crystal pockets
-    for (final pt in const [
-      (4, 15, 'res_exocrystal_node'),
-      (4, 20, 'res_exocrystal_node'),
-      (6, 24, 'res_plasma_geyser'),
-      (6, 11, 'res_plasma_geyser'),
-      (51, 16, 'res_exocrystal_node'),
-      (51, 21, 'res_exocrystal_node'),
-      (49, 12, 'res_plasma_geyser'),
-      (49, 25, 'res_plasma_geyser'),
-      (28, 4, 'res_exocrystal_node'),
-      (28, 32, 'res_exocrystal_node'),
-    ]) {
-      spawnEntity(
-        specId: pt.$3,
-        teamId: teamNeutral,
-        x: Fix32.fromInt(pt.$1),
-        y: Fix32.fromInt(pt.$2),
-      );
-    }
-
-    _spawnStandardVanguardBase(9, 18, withHero: true);
-    _spawnStandardSynapseBase(46, 18, withHero: true);
-  }
-
-  void _populateCrateraHelion() {
-    teamMinerals[teamVanguard] += 150;
-    teamPlasma[teamVanguard] += 75;
-    teamMinerals[teamSynapse] += 150;
-    teamPlasma[teamSynapse] += 75;
-
-    for (final pt in const [
-      (30, 14, 'obs_basalt_monolith'),
-      (30, 20, 'obs_lava_fissure'),
-      (30, 26, 'obs_basalt_monolith'),
-      (20, 26, 'obs_lava_fissure'),
-      (40, 14, 'obs_lava_fissure'),
-    ]) {
-      spawnEntity(
-        specId: pt.$3,
-        teamId: teamNeutral,
-        x: Fix32.fromInt(pt.$1),
-        y: Fix32.fromInt(pt.$2),
-      );
-    }
-
-    for (final pt in const [
-      (4, 6, 'res_exocrystal_node'),
-      (4, 11, 'res_exocrystal_node'),
-      (7, 15, 'res_plasma_geyser'),
-      (55, 33, 'res_exocrystal_node'),
-      (55, 28, 'res_exocrystal_node'),
-      (52, 24, 'res_plasma_geyser'),
-      // Northern & Southern expansion plateaus
-      (46, 7, 'res_exocrystal_node'),
-      (49, 9, 'res_plasma_geyser'),
-      (14, 33, 'res_exocrystal_node'),
-      (11, 31, 'res_plasma_geyser'),
-      (30, 6, 'res_exocrystal_node'),
-      (30, 34, 'res_exocrystal_node'),
-    ]) {
-      spawnEntity(
-        specId: pt.$3,
-        teamId: teamNeutral,
-        x: Fix32.fromInt(pt.$1),
-        y: Fix32.fromInt(pt.$2),
-      );
-    }
-
-    _spawnStandardVanguardBase(9, 9, withHero: true, withTier2: true);
-    _spawnStandardSynapseBase(50, 30, withHero: true, withTier2: true);
-  }
-
-  void _spawnStandardVanguardBase(
+  void _spawnSovereignExpedition(
+    int team,
     int bx,
     int by, {
-    bool withHero = true,
-    bool withTier2 = false,
+    required int dirSign,
   }) {
-    spawnEntity(
-      specId: 'cmd_bastion_vanguard',
-      teamId: teamVanguard,
-      x: Fix32.fromInt(bx),
-      y: Fix32.fromInt(by),
-    );
-    spawnEntity(
-      specId: 'str_barracks_vanguard',
-      teamId: teamVanguard,
-      x: Fix32.fromInt(bx + 4),
-      y: Fix32.fromInt((by - 2).clamp(3, mapHeight - 4)),
-    );
-    spawnEntity(
-      specId: 'str_refinery_vanguard',
-      teamId: teamVanguard,
-      x: Fix32.fromInt(bx),
-      y: Fix32.fromInt((by + 5).clamp(3, mapHeight - 4)),
-    );
-    spawnEntity(
-      specId: 'str_turret_aegis',
-      teamId: teamVanguard,
-      x: Fix32.fromInt(bx + 7),
-      y: Fix32.fromInt((by + 3).clamp(3, mapHeight - 4)),
-    );
-    if (withTier2) {
-      spawnEntity(
-        specId: 'str_hangar_vanguard',
-        teamId: teamVanguard,
-        x: Fix32.fromInt(bx + 4),
-        y: Fix32.fromInt((by + 5).clamp(3, mapHeight - 4)),
-      );
-      spawnEntity(
-        specId: 'unt_valkyrie_air',
-        teamId: teamVanguard,
-        x: Fix32.fromInt(bx + 6),
-        y: Fix32.fromInt((by + 6).clamp(2, mapHeight - 3)),
-      );
-    }
+    final fSpec = catalog.factionById(factionOfTeam(team));
+    final clampedBx = bx.clamp(4, mapWidth - 5);
+    final clampedBy = by.clamp(4, mapHeight - 5);
 
-    final h1 = spawnEntity(
-      specId: 'unt_harvester_mule',
-      teamId: teamVanguard,
-      x: Fix32.fromInt(bx - 2),
-      y: Fix32.fromInt(by - 1),
-    );
-    final h2 = spawnEntity(
-      specId: 'unt_harvester_mule',
-      teamId: teamVanguard,
-      x: Fix32.fromInt(bx - 2),
-      y: Fix32.fromInt(by + 1),
-    );
-    final h3 = spawnEntity(
-      specId: 'unt_harvester_mule',
-      teamId: teamVanguard,
-      x: Fix32.fromInt(bx - 2),
-      y: Fix32.fromInt((by + 3).clamp(2, mapHeight - 3)),
-    );
-    if (withHero) {
-      spawnEntity(
-        specId: 'hero_commander_kael',
-        teamId: teamVanguard,
-        x: Fix32.fromInt(bx + 5),
-        y: Fix32.fromInt(by + 2),
-      );
-    }
     spawnEntity(
-      specId: 'unt_exo_trooper',
-      teamId: teamVanguard,
-      x: Fix32.fromInt(bx + 6),
-      y: Fix32.fromInt(by),
+      specId: fSpec.baseSpecId,
+      teamId: team,
+      x: Fix32.fromInt(clampedBx),
+      y: Fix32.fromInt(clampedBy),
     );
     spawnEntity(
-      specId: 'unt_exo_trooper',
-      teamId: teamVanguard,
-      x: Fix32.fromInt(bx + 6),
-      y: Fix32.fromInt((by + 4).clamp(2, mapHeight - 3)),
+      specId: fSpec.heroSpecId,
+      teamId: team,
+      x: Fix32.fromInt((clampedBx + 3 * dirSign).clamp(2, mapWidth - 3)),
+      y: Fix32.fromInt(clampedBy),
     );
     spawnEntity(
-      specId: 'unt_sabre_tank',
-      teamId: teamVanguard,
-      x: Fix32.fromInt(bx + 4),
-      y: Fix32.fromInt((by + 3).clamp(2, mapHeight - 3)),
-    );
-
-    _assignNearestResource(h1, teamVanguard, preferPlasma: false);
-    _assignNearestResource(h2, teamVanguard, preferPlasma: false);
-    _assignNearestResource(h3, teamVanguard, preferPlasma: true);
-  }
-
-  void _spawnStandardSynapseBase(
-    int bx,
-    int by, {
-    bool withHero = true,
-    bool withTier2 = false,
-  }) {
-    spawnEntity(
-      specId: 'cmd_nexus_synapse',
-      teamId: teamSynapse,
-      x: Fix32.fromInt(bx),
-      y: Fix32.fromInt(by),
+      specId: fSpec.builderSpecId,
+      teamId: team,
+      x: Fix32.fromInt((clampedBx - 2 * dirSign).clamp(2, mapWidth - 3)),
+      y: Fix32.fromInt((clampedBy - 2).clamp(2, mapHeight - 3)),
     );
     spawnEntity(
-      specId: 'str_spawner_synapse',
-      teamId: teamSynapse,
-      x: Fix32.fromInt(bx - 4),
-      y: Fix32.fromInt((by + 2).clamp(3, mapHeight - 4)),
+      specId: fSpec.monsterSpecId,
+      teamId: team,
+      x: Fix32.fromInt((clampedBx + 3 * dirSign).clamp(2, mapWidth - 3)),
+      y: Fix32.fromInt((clampedBy + 2).clamp(2, mapHeight - 3)),
     );
-    spawnEntity(
-      specId: 'str_conduit_synapse',
-      teamId: teamSynapse,
-      x: Fix32.fromInt(bx),
-      y: Fix32.fromInt((by - 5).clamp(3, mapHeight - 4)),
-    );
-    spawnEntity(
-      specId: 'str_spine_turret_synapse',
-      teamId: teamSynapse,
-      x: Fix32.fromInt(bx - 7),
-      y: Fix32.fromInt((by - 3).clamp(3, mapHeight - 4)),
-    );
-    if (withTier2) {
-      spawnEntity(
-        specId: 'str_spire_synapse',
-        teamId: teamSynapse,
-        x: Fix32.fromInt(bx - 4),
-        y: Fix32.fromInt((by - 5).clamp(3, mapHeight - 4)),
-      );
-      spawnEntity(
-        specId: 'unt_specter_ray_air',
-        teamId: teamSynapse,
-        x: Fix32.fromInt(bx - 6),
-        y: Fix32.fromInt((by - 6).clamp(2, mapHeight - 3)),
-      );
-    }
-
-    final d1 = spawnEntity(
-      specId: 'unt_drone_worker',
-      teamId: teamSynapse,
-      x: Fix32.fromInt(bx + 2),
-      y: Fix32.fromInt(by + 1),
-    );
-    final d2 = spawnEntity(
-      specId: 'unt_drone_worker',
-      teamId: teamSynapse,
-      x: Fix32.fromInt(bx + 2),
-      y: Fix32.fromInt(by - 1),
-    );
-    final d3 = spawnEntity(
-      specId: 'unt_drone_worker',
-      teamId: teamSynapse,
-      x: Fix32.fromInt(bx + 2),
-      y: Fix32.fromInt((by - 3).clamp(2, mapHeight - 3)),
-    );
-    if (withHero) {
-      spawnEntity(
-        specId: 'hero_matriarch_nyx',
-        teamId: teamSynapse,
-        x: Fix32.fromInt(bx - 5),
-        y: Fix32.fromInt(by - 2),
-      );
-    }
-    spawnEntity(
-      specId: 'unt_blade_stalker',
-      teamId: teamSynapse,
-      x: Fix32.fromInt(bx - 6),
-      y: Fix32.fromInt(by),
-    );
-    spawnEntity(
-      specId: 'unt_blade_stalker',
-      teamId: teamSynapse,
-      x: Fix32.fromInt(bx - 6),
-      y: Fix32.fromInt((by - 4).clamp(2, mapHeight - 3)),
-    );
-    spawnEntity(
-      specId: 'unt_pulse_weaver',
-      teamId: teamSynapse,
-      x: Fix32.fromInt(bx - 4),
-      y: Fix32.fromInt((by - 2).clamp(2, mapHeight - 3)),
-    );
-
-    _assignNearestResource(d1, teamSynapse, preferPlasma: false);
-    _assignNearestResource(d2, teamSynapse, preferPlasma: false);
-    _assignNearestResource(d3, teamSynapse, preferPlasma: true);
-  }
-
-  void _assignNearestResource(
-    int harvesterEntityId,
-    int teamId, {
-    bool preferPlasma = false,
-  }) {
-    final slot = findSlotByEntityId(harvesterEntityId);
-    if (slot < 0) return;
-    final hx = Fix32.fromRaw(posXRaw[slot]);
-    final hy = Fix32.fromRaw(posYRaw[slot]);
-
-    int bestResId = -1;
-    Fix32 bestDist = Fix32.fromInt(9999);
-    for (var pass = 0; pass < 2; pass++) {
-      for (var i = 0; i < maxEntities; i++) {
-        if (active[i] == 0) continue;
-        final spec = catalog.byIndex(specIndices[i]);
-        if (!spec.isResource || resourceRemaining[i] <= 0) continue;
-        if (pass == 0 && preferPlasma && spec.id != 'res_plasma_geyser') {
-          continue;
-        }
-        final dist = FixVec2(hx, hy).distanceTo(
-          FixVec2.fromRaw(posXRaw[i], posYRaw[i]),
-        );
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestResId = entityIds[i];
-        }
-      }
-      if (bestResId > 0) break;
-    }
-
-    if (bestResId > 0) {
-      orders[slot] = EntityOrder.harvestGather.index;
-      targetEntityIds[slot] = bestResId;
-    }
   }
 
   int findSlotByEntityId(int entityId) {
@@ -892,6 +669,29 @@ class SimulationWorld {
     return false;
   }
 
+  /// Checks whether [teamId] meets both Crystal Resonance count and tech structure dependencies for [spec].
+  bool isSpecUnlockedForTeam(int teamId, GameObjectSpec spec) {
+    if (pluggedCrystalsOfTeam(teamId) < spec.requiredCrystals) {
+      return false;
+    }
+    return hasCompletedStructure(teamId, spec.requiresTechId);
+  }
+
+  bool teamHasUltimateWeaponOrQueued(int teamId) {
+    for (var i = 0; i < maxEntities; i++) {
+      if (active[i] == 0 || teamIds[i] != teamId) continue;
+      if (heroUltimateEquipped[i] != 0) return true;
+      final pIdx = producingSpecIndex[i];
+      if (pIdx >= 0 && catalog.byIndex(pIdx).isUltimateWeapon) return true;
+      final qLen = prodQueueCount[i];
+      for (var q = 0; q < qLen; q++) {
+        final qIdx = prodQueueSpecs[i * maxProdQueue + q];
+        if (qIdx >= 0 && catalog.byIndex(qIdx).isUltimateWeapon) return true;
+      }
+    }
+    return false;
+  }
+
   bool _teamHasHeroAliveOrQueued(int teamId, int heroSpecIdx) {
     for (var i = 0; i < maxEntities; i++) {
       if (active[i] == 0 || teamIds[i] != teamId) continue;
@@ -900,6 +700,47 @@ class SimulationWorld {
       final qLen = prodQueueCount[i];
       for (var q = 0; q < qLen; q++) {
         if (prodQueueSpecs[i * maxProdQueue + q] == heroSpecIdx) return true;
+      }
+    }
+    return false;
+  }
+
+  /// Finds the nearest unoccupied TerraVein Crystal Socket (`res_terravein_node`) within [maxDistMilli].
+  (int, int)? findSnapCrystalSocket(
+    int cellX,
+    int cellY, {
+    int maxDistMilli = 3400,
+  }) {
+    final target = FixVec2.fromInts(cellX, cellY);
+    var bestDist = Fix32.fromMilli(maxDistMilli);
+    (int, int)? bestSocket;
+
+    for (var i = 0; i < maxEntities; i++) {
+      if (active[i] == 0) continue;
+      final spec = catalog.byIndex(specIndices[i]);
+      if (!spec.isResource) continue;
+      final sx = Fix32.fromRaw(posXRaw[i]).toIntRound();
+      final sy = Fix32.fromRaw(posYRaw[i]).toIntRound();
+      final sPos = FixVec2.fromInts(sx, sy);
+      final d = target.distanceTo(sPos);
+      if (d > bestDist) continue;
+
+      if (_isSocketOccupiedByCrystal(sx, sy)) continue;
+      bestDist = d;
+      bestSocket = (sx, sy);
+    }
+    return bestSocket;
+  }
+
+  bool _isSocketOccupiedByCrystal(int sx, int sy) {
+    final sPos = FixVec2.fromInts(sx, sy);
+    for (var j = 0; j < maxEntities; j++) {
+      if (active[j] == 0) continue;
+      final oSpec = catalog.byIndex(specIndices[j]);
+      if (!oSpec.isStructure) continue;
+      final d = sPos.distanceTo(FixVec2.fromRaw(posXRaw[j], posYRaw[j]));
+      if (d <= Fix32.fromMilli(1800)) {
+        return true;
       }
     }
     return false;
@@ -915,7 +756,12 @@ class SimulationWorld {
     final specIdx = catalog.indexOfId(structureSpecId);
     final spec = catalog.byIndex(specIdx);
     if (!spec.isStructure) return false;
-    if (!hasCompletedStructure(teamId, spec.requiresTechId)) return false;
+    if (!isSpecUnlockedForTeam(teamId, spec)) return false;
+
+    // Energy Crystals MUST plug into an unoccupied TerraVein Socket!
+    if (spec.isEnergyCrystal) {
+      return findSnapCrystalSocket(cellX, cellY) != null;
+    }
 
     if (cellX < 2 ||
         cellX > mapWidth - 3 ||
@@ -972,13 +818,12 @@ class SimulationWorld {
     teamIds[slot] = teamId;
     posXRaw[slot] = clampedX.raw;
     posYRaw[slot] = clampedY.raw;
-    facingXRaw[slot] =
-        teamId == teamSynapse ? -Fix32.scaleFactor : Fix32.scaleFactor;
+    facingXRaw[slot] = teamId == team1 ? -Fix32.scaleFactor : Fix32.scaleFactor;
     facingYRaw[slot] = 0;
     maxHp[slot] = spec.maxHp;
     maxShield[slot] = spec.maxShield;
     hp[slot] = startUnderConstruction
-        ? (spec.maxHp ~/ 5).clamp(1, spec.maxHp)
+        ? (spec.maxHp ~/ 4).clamp(1, spec.maxHp)
         : spec.maxHp;
     shield[slot] = startUnderConstruction ? 0 : spec.maxShield;
     cooldownTicks[slot] = 0;
@@ -992,6 +837,10 @@ class SimulationWorld {
     cargoIsPlasma[slot] = 0;
     resourceRemaining[slot] = spec.resourceYield;
 
+    heroMounted[slot] = 0;
+    heroUltimateEquipped[slot] = 0;
+    equippedWeaponSpecIndex[slot] = -1;
+
     underConstruction[slot] = startUnderConstruction ? 1 : 0;
     constructionTicksLeft[slot] = startUnderConstruction ? spec.buildTicks : 0;
     constructionTotalTicks[slot] = startUnderConstruction ? spec.buildTicks : 0;
@@ -1004,7 +853,7 @@ class SimulationWorld {
     }
 
     final defaultRallyOffset =
-        teamId == teamSynapse ? Fix32.fromInt(-3) : Fix32.fromInt(3);
+        teamId == team1 ? Fix32.fromInt(-3) : Fix32.fromInt(3);
     rallyXRaw[slot] = (clampedX + defaultRallyOffset)
         .clamp(Fix32.one, Fix32.fromInt(mapWidth - 1))
         .raw;
@@ -1024,6 +873,7 @@ class SimulationWorld {
       _stampStaticFootprint(clampedX.toIntRound(), clampedY.toIntRound(), true);
     }
 
+    _recomputeEconomyTelemetry();
     return id;
   }
 
@@ -1042,13 +892,43 @@ class SimulationWorld {
     }
   }
 
+  void _recomputeEconomyTelemetry() {
+    for (var t = 0; t < 2; t++) {
+      var crystals = 0;
+      var manaRate = 0;
+      var heroAlive = false;
+      final fId = factionOfTeam(t);
+
+      for (var i = 0; i < maxEntities; i++) {
+        if (active[i] == 0 || teamIds[i] != t || underConstruction[i] != 0) {
+          continue;
+        }
+        final spec = catalog.byIndex(specIndices[i]);
+        if (spec.isCommander) heroAlive = true;
+        if (spec.isEnergyCrystal) crystals++;
+        manaRate += spec.manaPerSec;
+      }
+
+      // Faction Passive Economy Bonuses
+      if (fId == FactionId.solarHuman && heroAlive && crystals > 0) {
+        manaRate += crystals * 2; // Sinapse Iluminada (+2 Mana/s per Crystal)
+      } else if (fId == FactionId.phageVirus && crystals >= 2) {
+        manaRate += crystals * 2; // Replicacao Exponencial
+      }
+
+      teamPluggedCrystals[t] = crystals;
+      teamPlasma[t] = crystals; // Mirrored for HUD/telemetry compatibility
+      teamManaPerSec[t] = manaRate;
+    }
+  }
+
   int cellFogState(int teamId, int cx, int cy) {
     if (cx < 0 || cx >= mapWidth || cy < 0 || cy >= mapHeight) {
       return fogUnexplored;
     }
     final idx = cy * mapWidth + cx;
-    if (teamId == teamVanguard) return fogTeam0[idx];
-    if (teamId == teamSynapse) return fogTeam1[idx];
+    if (teamId == team0) return fogTeam0[idx];
+    if (teamId == team1) return fogTeam1[idx];
     return fogVisible;
   }
 
@@ -1076,15 +956,15 @@ class SimulationWorld {
     for (var s = 0; s < maxEntities; s++) {
       if (active[s] == 0) continue;
       final t = teamIds[s];
-      if (t != teamVanguard && t != teamSynapse) continue;
+      if (t != team0 && t != team1) continue;
       final spec = catalog.byIndex(specIndices[s]);
       final sightMilli =
-          underConstruction[s] != 0 ? 3500 : spec.sightRangeMilliCells;
+          underConstruction[s] != 0 ? 3800 : spec.sightRangeMilliCells;
       final rCells = (sightMilli + 999) ~/ 1000;
       final sightSq = sightMilli * sightMilli;
       final cx = Fix32.fromRaw(posXRaw[s]).toIntFloor();
       final cy = Fix32.fromRaw(posYRaw[s]).toIntFloor();
-      final grid = t == teamVanguard ? fogTeam0 : fogTeam1;
+      final grid = t == team0 ? fogTeam0 : fogTeam1;
 
       final minY = (cy - rCells).clamp(0, mapHeight - 1);
       final maxY = (cy + rCells).clamp(0, mapHeight - 1);
@@ -1124,14 +1004,19 @@ class SimulationWorld {
     recentEvents.clear();
 
     _processScheduledCommands();
-    if (enableEnemyAi &&
-        (aiTeam == teamVanguard || aiTeam == teamSynapse) &&
+    if (attractBothTeamsAi &&
+        currentTick % aiDifficulty.aiDecisionIntervalTicks == 0) {
+      _runFactionTacticalAi(team0);
+      _runFactionTacticalAi(team1);
+    } else if (enableEnemyAi &&
+        (aiTeam == team0 || aiTeam == team1) &&
         currentTick % aiDifficulty.aiDecisionIntervalTicks == 0) {
       _runFactionTacticalAi(aiTeam);
     }
 
+    _updateManaStreamAndPassives();
     _updateStructuresProductionAndCooldowns();
-    _updateWorkersAndHarvesters();
+    _updateBuildersAndHarvesters();
     _updateMovementAndCombat();
     _updateProjectiles();
     if (currentTick % 2 == 0) {
@@ -1140,6 +1025,52 @@ class SimulationWorld {
     _evaluateMatchVictory();
 
     currentTick++;
+  }
+
+  void _updateManaStreamAndPassives() {
+    _recomputeEconomyTelemetry();
+
+    // Stream Mana smoothly 4 times per second (every 5 ticks = 250ms)
+    if (currentTick > 0 && currentTick % 5 == 0) {
+      final quarterIdx = (currentTick ~/ 5) % 4;
+      for (var t = 0; t < 2; t++) {
+        final rate = teamManaPerSec[t];
+        final grant = (rate + quarterIdx) ~/ 4;
+        if (grant > 0) {
+          teamMinerals[t] += grant;
+        }
+      }
+    }
+
+    // Apply 1Hz Faction Sovereign Passives (every 20 ticks = 1.0s)
+    if (currentTick > 0 && currentTick % 20 == 0) {
+      for (var i = 0; i < maxEntities; i++) {
+        if (active[i] == 0 || underConstruction[i] != 0) continue;
+        final t = teamIds[i];
+        if (t != team0 && t != team1) continue;
+        final fId = factionOfTeam(t);
+        final spec = catalog.byIndex(specIndices[i]);
+
+        // Shield regeneration (2x faster for Astral Alien Conclave)
+        if (maxShield[i] > 0 && shield[i] < maxShield[i]) {
+          final boost = fId == FactionId.astralAlien ? 7 : 3;
+          final next = shield[i] + boost;
+          shield[i] = next > maxShield[i] ? maxShield[i] : next;
+        }
+
+        // AXIOM-0 Self-Repairing Mesh & Gaia-Feral Bio-Regeneration
+        if (hp[i] < maxHp[i]) {
+          if (fId == FactionId.axiomMachine &&
+              (spec.isStructure || spec.isMachine || spec.isCommander)) {
+            final nextHp = hp[i] + 7;
+            hp[i] = nextHp > maxHp[i] ? maxHp[i] : nextHp;
+          } else if (fId == FactionId.gaiaMonster) {
+            final nextHp = hp[i] + 9;
+            hp[i] = nextHp > maxHp[i] ? maxHp[i] : nextHp;
+          }
+        }
+      }
+    }
   }
 
   void _processScheduledCommands() {
@@ -1189,7 +1120,7 @@ class SimulationWorld {
           targetXRaw[slot] = goalX.raw;
           targetYRaw[slot] = goalY.raw;
           targetEntityIds[slot] = -1;
-          if (spec.isFlying) {
+          if (_isEntityFlying(slot, spec)) {
             flowSlots[slot] = -1;
           } else {
             sharedGroundFlowSlot ??=
@@ -1202,20 +1133,48 @@ class SimulationWorld {
         final targetSlot = findSlotByEntityId(cmd.targetEntityId);
         if (targetSlot < 0) return;
         final targetSpec = catalog.byIndex(specIndices[targetSlot]);
+
+        // Smart Context: Clicking an unoccupied TerraVein Socket with a Hero/Builder plugs an Energy Crystal!
+        if (targetSpec.isResource) {
+          final sx = Fix32.fromRaw(posXRaw[targetSlot]).toIntRound();
+          final sy = Fix32.fromRaw(posYRaw[targetSlot]).toIntRound();
+          if (!_isSocketOccupiedByCrystal(sx, sy)) {
+            final fSpec = catalog.factionById(factionOfTeam(cmd.teamId));
+            for (final id in cmd.entityIds) {
+              final slot = findSlotByEntityId(id);
+              if (slot < 0 || teamIds[slot] != cmd.teamId) continue;
+              final spec = catalog.byIndex(specIndices[slot]);
+              if (spec.buildsIds.contains(fSpec.crystalSpecId)) {
+                _applyCommand(
+                  BuildStructureCommand(
+                    scheduledTick: currentTick,
+                    teamId: cmd.teamId,
+                    sequence: cmd.sequence,
+                    workerEntityId: id,
+                    structureSpecId: fSpec.crystalSpecId,
+                    cellX: sx,
+                    cellY: sy,
+                  ),
+                );
+                return;
+              }
+            }
+          }
+        }
+
         for (final id in cmd.entityIds) {
           final slot = findSlotByEntityId(id);
           if (slot < 0 || teamIds[slot] != cmd.teamId) continue;
           final spec = catalog.byIndex(specIndices[slot]);
-          if (targetSpec.isResource && spec.isHarvester) {
-            orders[slot] = EntityOrder.harvestGather.index;
-            targetEntityIds[slot] = cmd.targetEntityId;
-          } else if (teamIds[targetSlot] == cmd.teamId &&
+          if (teamIds[targetSlot] == cmd.teamId &&
               targetSpec.isStructure &&
               underConstruction[targetSlot] != 0 &&
-              spec.isHarvester) {
+              spec.isBuilder) {
             orders[slot] = EntityOrder.constructStructure.index;
             targetEntityIds[slot] = cmd.targetEntityId;
-          } else if (teamIds[targetSlot] != cmd.teamId && spec.canAttack) {
+          } else if (teamIds[targetSlot] != cmd.teamId &&
+              teamIds[targetSlot] != teamNeutral &&
+              spec.canAttack) {
             orders[slot] = EntityOrder.attackTarget.index;
             targetEntityIds[slot] = cmd.targetEntityId;
           }
@@ -1232,9 +1191,11 @@ class SimulationWorld {
         final unitSpec = catalog.byIndex(unitIdx);
         final t = cmd.teamId;
 
-        if (!hasCompletedStructure(t, unitSpec.requiresTechId)) return;
-        if (unitSpec.category == ObjectCategory.commander &&
-            _teamHasHeroAliveOrQueued(t, unitIdx)) {
+        if (!isSpecUnlockedForTeam(t, unitSpec)) return;
+        if (unitSpec.isCommander && _teamHasHeroAliveOrQueued(t, unitIdx)) {
+          return;
+        }
+        if (unitSpec.isUltimateWeapon && teamHasUltimateWeaponOrQueued(t)) {
           return;
         }
 
@@ -1242,16 +1203,14 @@ class SimulationWorld {
         if (!isIdleProd && prodQueueCount[structSlot] >= maxProdQueue) {
           return;
         }
-        if (teamMinerals[t] < unitSpec.mineralCost ||
-            teamPlasma[t] < unitSpec.plasmaCost) {
+        if (teamMinerals[t] < unitSpec.manaCost) {
           return;
         }
         if (teamSupplyUsed[t] + unitSpec.supplyCost > teamSupplyCap[t]) {
           return;
         }
 
-        teamMinerals[t] -= unitSpec.mineralCost;
-        teamPlasma[t] -= unitSpec.plasmaCost;
+        teamMinerals[t] -= unitSpec.manaCost;
 
         if (isIdleProd) {
           producingSpecIndex[structSlot] = unitIdx;
@@ -1274,16 +1233,14 @@ class SimulationWorld {
           prodQueueCount[structSlot] = qCount - 1;
           if (lastIdx >= 0) {
             final spec = catalog.byIndex(lastIdx);
-            teamMinerals[t] += spec.mineralCost;
-            teamPlasma[t] += spec.plasmaCost;
+            teamMinerals[t] += spec.manaCost;
           }
         } else if (producingSpecIndex[structSlot] >= 0) {
           final curIdx = producingSpecIndex[structSlot];
           producingSpecIndex[structSlot] = -1;
           productionTicksLeft[structSlot] = 0;
           final spec = catalog.byIndex(curIdx);
-          teamMinerals[t] += spec.mineralCost;
-          teamPlasma[t] += spec.plasmaCost;
+          teamMinerals[t] += spec.manaCost;
         }
 
       case SetRallyPointCommand():
@@ -1302,24 +1259,35 @@ class SimulationWorld {
         if (workerSlot < 0 || teamIds[workerSlot] != t) return;
         final workerSpec = catalog.byIndex(specIndices[workerSlot]);
         if (!workerSpec.buildsIds.contains(cmd.structureSpecId)) return;
-        if (!canPlaceStructure(cmd.structureSpecId, t, cmd.cellX, cmd.cellY)) {
-          return;
-        }
 
         final structSpec = catalog.byId(cmd.structureSpecId);
-        if (teamMinerals[t] < structSpec.mineralCost ||
-            teamPlasma[t] < structSpec.plasmaCost) {
+        var placeX = cmd.cellX;
+        var placeY = cmd.cellY;
+
+        if (structSpec.isEnergyCrystal) {
+          final snap = findSnapCrystalSocket(placeX, placeY);
+          if (snap == null) return;
+          placeX = snap.$1;
+          placeY = snap.$2;
+        } else if (!canPlaceStructure(
+          cmd.structureSpecId,
+          t,
+          placeX,
+          placeY,
+        )) {
           return;
         }
 
-        teamMinerals[t] -= structSpec.mineralCost;
-        teamPlasma[t] -= structSpec.plasmaCost;
+        if (!isSpecUnlockedForTeam(t, structSpec)) return;
+        if (teamMinerals[t] < structSpec.manaCost) return;
+
+        teamMinerals[t] -= structSpec.manaCost;
 
         final newStructId = spawnEntity(
           specId: cmd.structureSpecId,
           teamId: t,
-          x: Fix32.fromInt(cmd.cellX),
-          y: Fix32.fromInt(cmd.cellY),
+          x: Fix32.fromInt(placeX),
+          y: Fix32.fromInt(placeY),
           startUnderConstruction: true,
         );
         if (newStructId > 0) {
@@ -1337,7 +1305,8 @@ class SimulationWorld {
         abilityCooldownLeft[slot] = spec.abilityCooldownTicks;
         final center = FixVec2.fromRaw(posXRaw[slot], posYRaw[slot]);
         final radius = Fix32.fromMilli(spec.abilityRadiusMilliCells);
-        final shieldBoost = spec.abilityId == 'egis_overcharge' ? 110 : 90;
+        final abilityId = spec.abilityId ?? '';
+        var enemiesHit = 0;
 
         for (var j = 0; j < maxEntities; j++) {
           if (active[j] == 0) continue;
@@ -1348,13 +1317,46 @@ class SimulationWorld {
           if (dist > radius) continue;
 
           if (otherTeam == cmd.teamId) {
+            // Unique Faction Support Effects
+            final shieldRestore = switch (abilityId) {
+              'alien_quasar_tempest' => 240,
+              'solar_helioprism_dome' => 190,
+              'virus_omega_outbreak' => 160,
+              _ => 120,
+            };
+            final hpRestore = switch (abilityId) {
+              'gaia_bio_eruption' => 240,
+              'axiom_singularity_emp' => 190,
+              'solar_helioprism_dome' => 130,
+              'cyborg_adrenal_impact' => 120,
+              _ => 80,
+            };
             if (maxShield[j] > 0) {
-              final nextS = shield[j] + shieldBoost;
+              final nextS = shield[j] + shieldRestore;
               shield[j] = nextS > maxShield[j] ? maxShield[j] : nextS;
             }
+            if (hp[j] < maxHp[j]) {
+              final nextH = hp[j] + hpRestore;
+              hp[j] = nextH > maxHp[j] ? maxHp[j] : nextH;
+            }
           } else {
+            enemiesHit++;
             _applyDamage(j, spec.abilityPower, cmd.teamId);
+            if (abilityId == 'axiom_singularity_emp' ||
+                abilityId == 'gaia_bio_eruption') {
+              cooldownTicks[j] += 30;
+            }
           }
+        }
+
+        // Unique Caster Self-Synergies (Valeria lifesteal / Nyx-Phage Mana synthesis)
+        if (abilityId == 'cyborg_adrenal_impact' && enemiesHit > 0) {
+          final vamp = enemiesHit * 85;
+          final nextH = hp[slot] + vamp;
+          hp[slot] = nextH > maxHp[slot] ? maxHp[slot] : nextH;
+        } else if (abilityId == 'virus_omega_outbreak' && enemiesHit > 0) {
+          final bonusMana = (enemiesHit * 40).clamp(0, 160);
+          teamMinerals[cmd.teamId] += bonusMana;
         }
 
         recentEvents.add(
@@ -1365,7 +1367,7 @@ class SimulationWorld {
             x: center.x,
             y: center.y,
             radius: radius,
-            specId: spec.abilityId ?? '',
+            specId: abilityId,
           ),
         );
 
@@ -1380,40 +1382,35 @@ class SimulationWorld {
     }
   }
 
+  /// Universal Tactical AI capable of piloting all 6 Sovereign Classes on Earth 3021.
   void _runFactionTacticalAi(int team) {
-    final isSynapse = team == teamSynapse;
-    final workerSpecId =
-        isSynapse ? 'unt_drone_worker' : 'unt_harvester_mule';
-    final hqSpecId =
-        isSynapse ? 'cmd_nexus_synapse' : 'cmd_bastion_vanguard';
-    final barracksSpecId =
-        isSynapse ? 'str_spawner_synapse' : 'str_barracks_vanguard';
-    final tier2StructId =
-        isSynapse ? 'str_spire_synapse' : 'str_hangar_vanguard';
-    final turretSpecId =
-        isSynapse ? 'str_spine_turret_synapse' : 'str_turret_aegis';
-    final supplyStructId =
-        isSynapse ? 'str_conduit_synapse' : 'str_refinery_vanguard';
-    final heroSpecId =
-        isSynapse ? 'hero_matriarch_nyx' : 'hero_commander_kael';
+    final fSpec = catalog.factionById(factionOfTeam(team));
 
-    var workerCount = 0;
-    int anyWorkerId = -1;
-    int hqX = mapWidth ~/ 2;
-    int hqY = mapHeight ~/ 2;
+    var builderCount = 0;
+    int anyBuilderId = -1;
+    int heroSlot = -1;
+    int baseSlot = -1;
+    int hqX = team == team0 ? 9 : 54;
+    int hqY = 21;
 
     for (var i = 0; i < maxEntities; i++) {
       if (active[i] == 0 || teamIds[i] != team) continue;
       final spec = catalog.byIndex(specIndices[i]);
       if (spec.isHarvester) {
-        workerCount++;
-        if (anyWorkerId < 0) anyWorkerId = entityIds[i];
+        builderCount++;
+        if (anyBuilderId < 0) anyBuilderId = entityIds[i];
       }
-      if (spec.id == hqSpecId) {
+      if (spec.isCommander) {
+        heroSlot = i;
+        anyBuilderId = anyBuilderId < 0 ? entityIds[i] : anyBuilderId;
+      }
+      if (spec.isMainBase && underConstruction[i] == 0 && baseSlot < 0) {
+        baseSlot = i;
         hqX = Fix32.fromRaw(posXRaw[i]).toIntRound();
         hqY = Fix32.fromRaw(posYRaw[i]).toIntRound();
       }
-      // Auto-cast Commander ability if >= 2 enemies are nearby
+
+      // Auto-cast Sovereign Unique Power when >= 2 enemies are in range
       if (spec.hasActiveAbility && abilityCooldownLeft[i] == 0) {
         final myPos = FixVec2.fromRaw(posXRaw[i], posYRaw[i]);
         final r = Fix32.fromMilli(spec.abilityRadiusMilliCells);
@@ -1441,36 +1438,67 @@ class SimulationWorld {
       }
     }
 
-    // 1. Macro Base Expansion (Supply, Tier 2 Spire/Hangar, Turret)
-    if (anyWorkerId > 0) {
-      String? desiredBuild;
-      if (teamSupplyCap[team] - teamSupplyUsed[team] <= 3 &&
-          teamMinerals[team] >= 150) {
-        desiredBuild = supplyStructId;
-      } else if (!hasCompletedStructure(team, tier2StructId) &&
-          hasCompletedStructure(team, barracksSpecId) &&
-          teamMinerals[team] >= 250 &&
-          teamPlasma[team] >= 100 &&
-          !_hasStructureIncludingUnfinished(team, tier2StructId)) {
-        desiredBuild = tier2StructId;
-      } else if (aiDifficulty != AiDifficulty.recruit &&
-          currentTick > 360 &&
-          teamMinerals[team] >= 260 &&
-          teamPlasma[team] >= 60 &&
-          _countStructuresOfSpec(team, turretSpecId) < 2) {
-        desiredBuild = turretSpecId;
-      }
+    final crystals = pluggedCrystalsOfTeam(team);
+    final maxDesiredCrystals = switch (aiDifficulty) {
+      AiDifficulty.recruit => 3,
+      AiDifficulty.veteran => 4,
+      AiDifficulty.archon => 6,
+    };
 
-      if (desiredBuild != null) {
-        final spot = _findBuildSpotNear(desiredBuild, team, hqX, hqY);
+    // 1. Plug Energy Crystals into nearest free TerraVein Sockets to scale Mana & Unlock Tiers!
+    if (anyBuilderId > 0 &&
+        crystals < maxDesiredCrystals &&
+        teamMinerals[team] >= catalog.byId(fSpec.crystalSpecId).manaCost) {
+      final socket = _findNearestFreeSocketFrom(hqX, hqY);
+      if (socket != null) {
+        _applyCommand(
+          BuildStructureCommand(
+            scheduledTick: currentTick,
+            teamId: team,
+            sequence: 701,
+            workerEntityId: anyBuilderId,
+            structureSpecId: fSpec.crystalSpecId,
+            cellX: socket.$1,
+            cellY: socket.$2,
+          ),
+        );
+      }
+    }
+
+    // 2. Build Tactical Field Weapon or second Base when Mana is abundant
+    if (anyBuilderId > 0 && crystals >= 1 && teamMinerals[team] >= 280) {
+      final wepCount = _countStructuresOfSpec(team, fSpec.tacticalWeaponSpecId);
+      final baseCount = _countStructuresOfSpec(team, fSpec.baseSpecId);
+      if (wepCount < 2) {
+        final spot = _findBuildSpotNear(
+          fSpec.tacticalWeaponSpecId,
+          team,
+          hqX,
+          hqY,
+        );
         if (spot != null) {
           _applyCommand(
             BuildStructureCommand(
               scheduledTick: currentTick,
               teamId: team,
-              sequence: 700,
-              workerEntityId: anyWorkerId,
-              structureSpecId: desiredBuild,
+              sequence: 705,
+              workerEntityId: anyBuilderId,
+              structureSpecId: fSpec.tacticalWeaponSpecId,
+              cellX: spot.$1,
+              cellY: spot.$2,
+            ),
+          );
+        }
+      } else if (baseCount < 2 && teamMinerals[team] >= 460) {
+        final spot = _findBuildSpotNear(fSpec.baseSpecId, team, hqX, hqY);
+        if (spot != null) {
+          _applyCommand(
+            BuildStructureCommand(
+              scheduledTick: currentTick,
+              teamId: team,
+              sequence: 706,
+              workerEntityId: anyBuilderId,
+              structureSpecId: fSpec.baseSpecId,
               cellX: spot.$1,
               cellY: spot.$2,
             ),
@@ -1479,69 +1507,62 @@ class SimulationWorld {
       }
     }
 
-    // 2. Unit Production across HQ, Barracks/Spawner & Hangar/Spire
-    for (var i = 0; i < maxEntities; i++) {
-      if (active[i] == 0 ||
-          teamIds[i] != team ||
-          underConstruction[i] != 0 ||
-          producingSpecIndex[i] >= 0) {
-        continue;
-      }
-      final spec = catalog.byIndex(specIndices[i]);
-      if (spec.id == hqSpecId) {
-        if (workerCount < 5) {
-          _applyCommand(
-            ProduceUnitCommand(
-              scheduledTick: currentTick,
-              teamId: team,
-              sequence: i,
-              structureEntityId: entityIds[i],
-              unitSpecId: workerSpecId,
-            ),
-          );
-        } else if (teamMinerals[team] >= 320 && teamPlasma[team] >= 160) {
-          _applyCommand(
-            ProduceUnitCommand(
-              scheduledTick: currentTick,
-              teamId: team,
-              sequence: i,
-              structureEntityId: entityIds[i],
-              unitSpecId: heroSpecId,
-            ),
-          );
-        }
-      } else if (spec.id == barracksSpecId) {
-        final pickHeavy = teamPlasma[team] >= 50 && rng.nextRange(100) < 40;
-        final unitId = isSynapse
-            ? (pickHeavy ? 'unt_pulse_weaver' : 'unt_blade_stalker')
-            : (pickHeavy ? 'unt_sabre_tank' : 'unt_exo_trooper');
+    // 3. Sovereign Hero crafts Unique Mount (1+ Crystal) & Ultimate Weapon (3+ Crystals)!
+    if (heroSlot >= 0 && producingSpecIndex[heroSlot] < 0) {
+      if (crystals >= 3 &&
+          !teamHasUltimateWeaponOrQueued(team) &&
+          teamMinerals[team] >=
+              catalog.byId(fSpec.ultimateWeaponSpecId).manaCost) {
         _applyCommand(
           ProduceUnitCommand(
             scheduledTick: currentTick,
             teamId: team,
-            sequence: i,
-            structureEntityId: entityIds[i],
-            unitSpecId: unitId,
+            sequence: 710,
+            structureEntityId: entityIds[heroSlot],
+            unitSpecId: fSpec.ultimateWeaponSpecId,
           ),
         );
-      } else if (spec.id == tier2StructId) {
-        final pickSiege = teamPlasma[team] >= 125 && rng.nextRange(100) < 42;
-        final unitId = isSynapse
-            ? (pickSiege ? 'unt_abyssal_ravager' : 'unt_specter_ray_air')
-            : (pickSiege ? 'unt_colossus_artillery' : 'unt_valkyrie_air');
+      } else if (crystals >= 1 &&
+          heroMounted[heroSlot] == 0 &&
+          teamMinerals[team] >= catalog.byId(fSpec.mountSpecId).manaCost) {
         _applyCommand(
           ProduceUnitCommand(
             scheduledTick: currentTick,
             teamId: team,
-            sequence: i,
-            structureEntityId: entityIds[i],
-            unitSpecId: unitId,
+            sequence: 711,
+            structureEntityId: entityIds[heroSlot],
+            unitSpecId: fSpec.mountSpecId,
           ),
         );
       }
     }
 
-    // 3. Coordinated Attack Waves toward nearest enemy structure
+    // 4. Base trains Secondary Constructors, Unique Monsters & Unique Machines
+    if (baseSlot >= 0 && producingSpecIndex[baseSlot] < 0 && crystals >= 1) {
+      String desiredUnitId;
+      if (heroSlot < 0 && teamMinerals[team] >= 300) {
+        desiredUnitId = fSpec.heroSpecId;
+      } else if (builderCount < 2) {
+        desiredUnitId = fSpec.builderSpecId;
+      } else if (crystals >= 2 &&
+          teamMinerals[team] >= 240 &&
+          rng.nextRange(100) < 48) {
+        desiredUnitId = fSpec.machineSpecId;
+      } else {
+        desiredUnitId = fSpec.monsterSpecId;
+      }
+      _applyCommand(
+        ProduceUnitCommand(
+          scheduledTick: currentTick,
+          teamId: team,
+          sequence: 720,
+          structureEntityId: entityIds[baseSlot],
+          unitSpecId: desiredUnitId,
+        ),
+      );
+    }
+
+    // 5. Coordinated Attack Waves toward enemy territory
     if (currentTick > 0 &&
         currentTick % aiDifficulty.waveIntervalTicks <
             aiDifficulty.aiDecisionIntervalTicks) {
@@ -1572,14 +1593,24 @@ class SimulationWorld {
     }
   }
 
-  bool _hasStructureIncludingUnfinished(int team, String specId) {
-    final idx = catalog.indexOfId(specId);
+  (int, int)? _findNearestFreeSocketFrom(int cx, int cy) {
+    final origin = FixVec2.fromInts(cx, cy);
+    var bestDist = Fix32.fromInt(9999);
+    (int, int)? best;
     for (var i = 0; i < maxEntities; i++) {
-      if (active[i] != 0 && teamIds[i] == team && specIndices[i] == idx) {
-        return true;
+      if (active[i] == 0) continue;
+      final spec = catalog.byIndex(specIndices[i]);
+      if (!spec.isResource) continue;
+      final sx = Fix32.fromRaw(posXRaw[i]).toIntRound();
+      final sy = Fix32.fromRaw(posYRaw[i]).toIntRound();
+      if (_isSocketOccupiedByCrystal(sx, sy)) continue;
+      final d = origin.distanceTo(FixVec2.fromInts(sx, sy));
+      if (d < bestDist) {
+        bestDist = d;
+        best = (sx, sy);
       }
     }
-    return false;
+    return best;
   }
 
   int _countStructuresOfSpec(int team, String specId) {
@@ -1601,10 +1632,10 @@ class SimulationWorld {
       (4, 4),
       (-6, 0),
       (6, 0),
-      (0, -6),
-      (0, 6),
-      (-7, -4),
-      (7, 4),
+      (0, -5),
+      (0, 5),
+      (-7, -3),
+      (7, 3),
     ];
     for (final off in offsets) {
       final tx = cx + off.$1;
@@ -1630,21 +1661,31 @@ class SimulationWorld {
   void _updateStructuresProductionAndCooldowns() {
     for (var i = 0; i < maxEntities; i++) {
       if (active[i] == 0) continue;
+      final selfSpec = catalog.byIndex(specIndices[i]);
 
-      if (cooldownTicks[i] > 0) cooldownTicks[i]--;
+      if (cooldownTicks[i] > 0) {
+        cooldownTicks[i]--;
+        // Cyborg Chrome-Fury passive: faster attack recovery below 75% HP
+        if (cooldownTicks[i] > 0 &&
+            factionOfTeam(teamIds[i]) == FactionId.chromeCyborg &&
+            hp[i] * 4 < maxHp[i] * 3 &&
+            currentTick % 2 == 0) {
+          cooldownTicks[i]--;
+        }
+      }
       if (abilityCooldownLeft[i] > 0) abilityCooldownLeft[i]--;
 
-      // Handle structures currently being built
+      // Handle structures & crystals currently being built
       if (underConstruction[i] != 0) {
         var progressStep = 1;
-        // Nearby friendly engineer/worker accelerates assembly 2x
+        // Nearby friendly Hero or Secondary Constructor accelerates assembly 2x
         final structPos = FixVec2.fromRaw(posXRaw[i], posYRaw[i]);
         for (var w = 0; w < maxEntities; w++) {
           if (active[w] == 0 || teamIds[w] != teamIds[i]) continue;
           final wSpec = catalog.byIndex(specIndices[w]);
-          if (!wSpec.isHarvester) continue;
+          if (!wSpec.isBuilder) continue;
           if (structPos.distanceTo(FixVec2.fromRaw(posXRaw[w], posYRaw[w])) <=
-              Fix32.fromMilli(2800)) {
+              Fix32.fromMilli(3100)) {
             progressStep = 2;
             break;
           }
@@ -1655,7 +1696,7 @@ class SimulationWorld {
             constructionTotalTicks[i] > 0 ? constructionTotalTicks[i] : 1;
         final doneTicks = (total - constructionTicksLeft[i]).clamp(0, total);
         final targetHp =
-            (maxHp[i] ~/ 5) + ((maxHp[i] * 4 ~/ 5) * doneTicks) ~/ total;
+            (maxHp[i] ~/ 4) + ((maxHp[i] * 3 ~/ 4) * doneTicks) ~/ total;
         if (targetHp > hp[i]) {
           hp[i] = targetHp.clamp(1, maxHp[i]);
         }
@@ -1665,11 +1706,11 @@ class SimulationWorld {
           constructionTicksLeft[i] = 0;
           hp[i] = maxHp[i];
           shield[i] = maxShield[i];
-          final spec = catalog.byIndex(specIndices[i]);
           if (teamIds[i] < 3) {
-            teamSupplyCap[teamIds[i]] += spec.supplyProvided;
+            teamSupplyCap[teamIds[i]] += selfSpec.supplyProvided;
             teamStructuresBuilt[teamIds[i]]++;
           }
+          _recomputeEconomyTelemetry();
           recentEvents.add(
             SimVfxEvent(
               type: SimEventType.structureCompleted,
@@ -1678,22 +1719,14 @@ class SimulationWorld {
               x: structPos.x,
               y: structPos.y,
               radius: Fix32.two,
-              specId: spec.id,
+              specId: selfSpec.id,
             ),
           );
         }
         continue;
       }
 
-      // Regenerate shields slowly every 20 ticks (1s)
-      if (currentTick % 20 == 0 &&
-          maxShield[i] > 0 &&
-          shield[i] < maxShield[i]) {
-        final next = shield[i] + 2;
-        shield[i] = next > maxShield[i] ? maxShield[i] : next;
-      }
-
-      // Tick unit production & advance multi-slot queue
+      // Tick unit / mount / ultimate weapon creation & advance multi-slot queue
       final prodIdx = producingSpecIndex[i];
       if (prodIdx >= 0) {
         productionTicksLeft[i]--;
@@ -1702,7 +1735,8 @@ class SimulationWorld {
           final t = teamIds[i];
 
           // Hold completion at 0 ticks if supply is temporarily capped
-          if (teamSupplyUsed[t] + unitSpec.supplyCost > teamSupplyCap[t]) {
+          if (unitSpec.supplyCost > 0 &&
+              teamSupplyUsed[t] + unitSpec.supplyCost > teamSupplyCap[t]) {
             productionTicksLeft[i] = 1;
             continue;
           }
@@ -1710,46 +1744,76 @@ class SimulationWorld {
           producingSpecIndex[i] = -1;
           final sx = Fix32.fromRaw(posXRaw[i]);
           final sy = Fix32.fromRaw(posYRaw[i]);
-          final offset =
-              t == teamVanguard ? Fix32.fromInt(2) : Fix32.fromInt(-2);
-          final jitterY = Fix32.fromMilli((rng.nextRange(5) - 2) * 600);
-          final spawnX = sx + offset;
-          final spawnY = sy + jitterY;
 
-          final spawnedId = spawnEntity(
-            specId: unitSpec.id,
-            teamId: t,
-            x: spawnX,
-            y: spawnY,
-          );
-          if (spawnedId > 0) {
-            teamUnitsTrained[t]++;
-            recentEvents.add(
-              SimVfxEvent(
-                type: SimEventType.unitTrained,
-                tick: currentTick,
-                teamId: t,
-                x: spawnX,
-                y: spawnY,
-                radius: Fix32.one,
-                specId: unitSpec.id,
-              ),
+          if (unitSpec.isUltimateWeapon) {
+            // Equip the Unique Most Powerful Weapon directly onto the Sovereign Hero!
+            final heroSlot = selfSpec.isCommander ? i : _findHeroSlot(t);
+            if (heroSlot >= 0) {
+              heroUltimateEquipped[heroSlot] = 1;
+              equippedWeaponSpecIndex[heroSlot] = prodIdx;
+              maxHp[heroSlot] += unitSpec.maxHp;
+              hp[heroSlot] += unitSpec.maxHp;
+              maxShield[heroSlot] += unitSpec.maxShield;
+              shield[heroSlot] = maxShield[heroSlot];
+              recentEvents.add(
+                SimVfxEvent(
+                  type: SimEventType.ultimateForged,
+                  tick: currentTick,
+                  teamId: t,
+                  x: Fix32.fromRaw(posXRaw[heroSlot]),
+                  y: Fix32.fromRaw(posYRaw[heroSlot]),
+                  radius: Fix32.fromInt(3),
+                  specId: unitSpec.id,
+                ),
+              );
+            }
+          } else {
+            // If Hero crafted their Unique Mount, bond/mount the Hero AND materialize the steed!
+            if (unitSpec.isMount && selfSpec.isCommander && heroMounted[i] == 0) {
+              heroMounted[i] = 1;
+              maxShield[i] += 220;
+              shield[i] = maxShield[i];
+            }
+
+            final spawnPt = _findCleanSpawnPoint(
+              sx,
+              sy,
+              t,
+              isFlying: unitSpec.isFlying,
             );
-            if (unitSpec.isHarvester) {
-              _assignNearestResource(spawnedId, t);
-            } else {
-              final rx = Fix32.fromRaw(rallyXRaw[i]);
-              final ry = Fix32.fromRaw(rallyYRaw[i]);
-              final spawnedSlot = findSlotByEntityId(spawnedId);
-              if (spawnedSlot >= 0 &&
-                  FixVec2(spawnX, spawnY).distanceTo(FixVec2(rx, ry)) >
-                      Fix32.fromMilli(1600)) {
-                orders[spawnedSlot] = EntityOrder.attackMove.index;
-                targetXRaw[spawnedSlot] = rx.raw;
-                targetYRaw[spawnedSlot] = ry.raw;
-                if (!unitSpec.isFlying) {
-                  flowSlots[spawnedSlot] =
-                      _allocateFlowField(rx.toIntFloor(), ry.toIntFloor());
+            final spawnedId = spawnEntity(
+              specId: unitSpec.id,
+              teamId: t,
+              x: spawnPt.x,
+              y: spawnPt.y,
+            );
+            if (spawnedId > 0) {
+              teamUnitsTrained[t]++;
+              recentEvents.add(
+                SimVfxEvent(
+                  type: SimEventType.unitTrained,
+                  tick: currentTick,
+                  teamId: t,
+                  x: spawnPt.x,
+                  y: spawnPt.y,
+                  radius: Fix32.one,
+                  specId: unitSpec.id,
+                ),
+              );
+              if (selfSpec.isStructure && !unitSpec.isHarvester) {
+                final rx = Fix32.fromRaw(rallyXRaw[i]);
+                final ry = Fix32.fromRaw(rallyYRaw[i]);
+                final spawnedSlot = findSlotByEntityId(spawnedId);
+                if (spawnedSlot >= 0 &&
+                    spawnPt.distanceTo(FixVec2(rx, ry)) >
+                        Fix32.fromMilli(1600)) {
+                  orders[spawnedSlot] = EntityOrder.attackMove.index;
+                  targetXRaw[spawnedSlot] = rx.raw;
+                  targetYRaw[spawnedSlot] = ry.raw;
+                  if (!unitSpec.isFlying) {
+                    flowSlots[spawnedSlot] =
+                        _allocateFlowField(rx.toIntFloor(), ry.toIntFloor());
+                  }
                 }
               }
             }
@@ -1774,118 +1838,120 @@ class SimulationWorld {
     }
   }
 
-  void _updateWorkersAndHarvesters() {
+  int _findHeroSlot(int teamId) {
+    for (var i = 0; i < maxEntities; i++) {
+      if (active[i] != 0 &&
+          teamIds[i] == teamId &&
+          catalog.byIndex(specIndices[i]).isCommander) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  FixVec2 _findCleanSpawnPoint(
+    Fix32 sx,
+    Fix32 sy,
+    int team, {
+    required bool isFlying,
+  }) {
+    final dir = team == team1 ? -1 : 1;
+    final jitterY = (rng.nextRange(5) - 2);
+    final candidates = <(int, int)>[
+      (2 * dir, jitterY),
+      (2 * dir, 0),
+      (0, 2),
+      (0, -2),
+      (-2 * dir, 0),
+      (3 * dir, 1),
+      (3 * dir, -1),
+    ];
+    for (final c in candidates) {
+      final cx = (sx.toIntRound() + c.$1).clamp(2, mapWidth - 3);
+      final cy = (sy.toIntRound() + c.$2).clamp(2, mapHeight - 3);
+      if (isFlying || terrainBlocked[cy * mapWidth + cx] == 0) {
+        return FixVec2.fromInts(cx, cy);
+      }
+    }
+    return FixVec2(
+      sx.clamp(Fix32.two, Fix32.fromInt(mapWidth - 2)),
+      sy.clamp(Fix32.two, Fix32.fromInt(mapHeight - 2)),
+    );
+  }
+
+  void _updateBuildersAndHarvesters() {
     for (var i = 0; i < maxEntities; i++) {
       if (active[i] == 0) continue;
       final spec = catalog.byIndex(specIndices[i]);
-      if (!spec.isHarvester) continue;
+      if (!spec.isBuilder) continue;
 
       final order = EntityOrder.values[orders[i]];
       if (order == EntityOrder.constructStructure) {
         final bSlot = findSlotByEntityId(targetEntityIds[i]);
         if (bSlot < 0 || underConstruction[bSlot] == 0) {
-          _assignNearestResource(entityIds[i], teamIds[i]);
+          orders[i] = EntityOrder.idle.index;
+          targetEntityIds[i] = -1;
           continue;
         }
         final pos = FixVec2.fromRaw(posXRaw[i], posYRaw[i]);
         final bPos = FixVec2.fromRaw(posXRaw[bSlot], posYRaw[bSlot]);
-        if (pos.distanceTo(bPos) > Fix32.fromMilli(2400)) {
+        if (pos.distanceTo(bPos) > Fix32.fromMilli(2500)) {
           _steerDirectlyToward(
             i,
             bPos,
-            spec.moveSpeedMilliCellsPerSec,
-            isFlying: false,
-          );
-        }
-        continue;
-      }
-
-      if (order == EntityOrder.harvestGather) {
-        final resSlot = findSlotByEntityId(targetEntityIds[i]);
-        if (resSlot < 0 || resourceRemaining[resSlot] <= 0) {
-          _assignNearestResource(entityIds[i], teamIds[i]);
-          continue;
-        }
-        final pos = FixVec2.fromRaw(posXRaw[i], posYRaw[i]);
-        final resPos = FixVec2.fromRaw(posXRaw[resSlot], posYRaw[resSlot]);
-        final dist = pos.distanceTo(resPos);
-        if (dist <= Fix32.fromMilli(1850)) {
-          if (cooldownTicks[i] == 0) {
-            final resSpec = catalog.byIndex(specIndices[resSlot]);
-            final amount = spec.harvestCapacity < resourceRemaining[resSlot]
-                ? spec.harvestCapacity
-                : resourceRemaining[resSlot];
-            resourceRemaining[resSlot] -= amount;
-            cargoAmount[i] = amount;
-            cargoIsPlasma[i] = resSpec.id == 'res_plasma_geyser' ? 1 : 0;
-            cooldownTicks[i] = 16;
-            orders[i] = EntityOrder.harvestReturn.index;
-          }
-        } else {
-          _steerDirectlyToward(
-            i,
-            resPos,
-            spec.moveSpeedMilliCellsPerSec,
-            isFlying: false,
-          );
-        }
-      } else if (order == EntityOrder.harvestReturn) {
-        final baseSlot = _findNearestDropoffSlot(teamIds[i], i);
-        if (baseSlot < 0) {
-          orders[i] = EntityOrder.idle.index;
-          continue;
-        }
-        final pos = FixVec2.fromRaw(posXRaw[i], posYRaw[i]);
-        final basePos = FixVec2.fromRaw(posXRaw[baseSlot], posYRaw[baseSlot]);
-        if (pos.distanceTo(basePos) <= Fix32.fromMilli(2350)) {
-          if (cargoIsPlasma[i] != 0) {
-            teamPlasma[teamIds[i]] += cargoAmount[i];
-          } else {
-            teamMinerals[teamIds[i]] += cargoAmount[i];
-          }
-          cargoAmount[i] = 0;
-          orders[i] = EntityOrder.harvestGather.index;
-        } else {
-          _steerDirectlyToward(
-            i,
-            basePos,
-            spec.moveSpeedMilliCellsPerSec,
-            isFlying: false,
+            _effectiveSpeedMilli(i, spec),
+            isFlying: _isEntityFlying(i, spec),
           );
         }
       }
     }
   }
 
-  int _findNearestDropoffSlot(int teamId, int fromSlot) {
-    final fromPos = FixVec2.fromRaw(posXRaw[fromSlot], posYRaw[fromSlot]);
-    var bestSlot = -1;
-    var bestDist = Fix32.fromInt(9999);
-    for (var i = 0; i < maxEntities; i++) {
-      if (active[i] == 0 ||
-          teamIds[i] != teamId ||
-          underConstruction[i] != 0) {
-        continue;
-      }
-      final spec = catalog.byIndex(specIndices[i]);
-      if (!spec.isResourceDropoff) continue;
-      final d = fromPos.distanceTo(FixVec2.fromRaw(posXRaw[i], posYRaw[i]));
-      if (d < bestDist) {
-        bestDist = d;
-        bestSlot = i;
+  bool _isEntityFlying(int slot, GameObjectSpec spec) {
+    if (spec.isFlying) return true;
+    if (heroMounted[slot] != 0) {
+      final fSpec = catalog.factionById(factionOfTeam(teamIds[slot]));
+      if (catalog.containsId(fSpec.mountSpecId) &&
+          catalog.byId(fSpec.mountSpecId).isFlying) {
+        return true;
       }
     }
-    return bestSlot;
+    return false;
+  }
+
+  int _effectiveSpeedMilli(int slot, GameObjectSpec spec) {
+    var spd = spec.moveSpeedMilliCellsPerSec;
+    if (heroMounted[slot] != 0) {
+      spd = (spd * 145) ~/ 100; // +45% speed when riding Unique Mount!
+    }
+    if (factionOfTeam(teamIds[slot]) == FactionId.chromeCyborg &&
+        hp[slot] * 4 < maxHp[slot] * 3) {
+      spd = (spd * 120) ~/ 100; // Cyborg Adrenal Fury speed boost
+    }
+    return spd;
+  }
+
+  GameObjectSpec _effectiveWeaponSpec(int slot, GameObjectSpec baseSpec) {
+    if (heroUltimateEquipped[slot] != 0) {
+      final wIdx = equippedWeaponSpecIndex[slot];
+      if (wIdx >= 0) {
+        return catalog.byIndex(wIdx);
+      }
+    }
+    return baseSpec;
   }
 
   void _updateMovementAndCombat() {
     for (var i = 0; i < maxEntities; i++) {
       if (active[i] == 0 || underConstruction[i] != 0) continue;
       final spec = catalog.byIndex(specIndices[i]);
+      final weaponSpec = _effectiveWeaponSpec(i, spec);
       final order = EntityOrder.values[orders[i]];
+      final flying = _isEntityFlying(i, spec);
+      final moveSpeed = _effectiveSpeedMilli(i, spec);
 
-      // 1. Combat target resolution for armed units & defensive turrets
-      if (spec.canAttack) {
+      // 1. Combat target resolution for armed units, Heroes, Mounts & Weapons
+      if (weaponSpec.canAttack && order != EntityOrder.constructStructure) {
         var enemySlot = -1;
         if (order == EntityOrder.attackTarget) {
           enemySlot = findSlotByEntityId(targetEntityIds[i]);
@@ -1895,7 +1961,8 @@ class SimulationWorld {
         }
         if (enemySlot < 0 &&
             (order == EntityOrder.idle || order == EntityOrder.attackMove)) {
-          enemySlot = _findNearestEnemyInSight(i, spec.sightRangeMilliCells);
+          enemySlot =
+              _findNearestEnemyInSight(i, weaponSpec.sightRangeMilliCells);
         }
 
         if (enemySlot >= 0) {
@@ -1903,7 +1970,7 @@ class SimulationWorld {
           final enemyPos =
               FixVec2.fromRaw(posXRaw[enemySlot], posYRaw[enemySlot]);
           final dist = myPos.distanceTo(enemyPos);
-          final range = Fix32.fromMilli(spec.attackRangeMilliCells);
+          final range = Fix32.fromMilli(weaponSpec.attackRangeMilliCells);
 
           if (dist <= range) {
             final aim = (enemyPos - myPos).normalized();
@@ -1912,8 +1979,8 @@ class SimulationWorld {
               facingYRaw[i] = aim.y.raw;
             }
             if (cooldownTicks[i] == 0) {
-              _fireWeapon(i, enemySlot, spec);
-              cooldownTicks[i] = spec.attackCooldownTicks;
+              _fireWeapon(i, enemySlot, weaponSpec);
+              cooldownTicks[i] = weaponSpec.attackCooldownTicks;
             }
             continue;
           } else if (spec.isMobile &&
@@ -1922,8 +1989,8 @@ class SimulationWorld {
             _steerDirectlyToward(
               i,
               enemyPos,
-              spec.moveSpeedMilliCellsPerSec,
-              isFlying: spec.isFlying,
+              moveSpeed,
+              isFlying: flying,
             );
             continue;
           }
@@ -1942,7 +2009,7 @@ class SimulationWorld {
         }
 
         FixVec2 moveDir;
-        if (spec.isFlying) {
+        if (flying) {
           moveDir = (goalPos - myPos).normalized();
         } else {
           final fSlot = flowSlots[i];
@@ -1958,8 +2025,8 @@ class SimulationWorld {
         _applyStepVelocityWithSeparation(
           i,
           moveDir,
-          spec.moveSpeedMilliCellsPerSec,
-          isFlying: spec.isFlying,
+          moveSpeed,
+          isFlying: flying,
         );
       }
     }
@@ -2014,7 +2081,9 @@ class SimulationWorld {
     for (var j = 0; j < maxEntities; j++) {
       if (j == slot || active[j] == 0) continue;
       final otherSpec = catalog.byIndex(specIndices[j]);
-      if (!otherSpec.isMobile || otherSpec.isFlying != isFlying) continue;
+      if (!otherSpec.isMobile || _isEntityFlying(j, otherSpec) != isFlying) {
+        continue;
+      }
       final dx = myPos.x - Fix32.fromRaw(posXRaw[j]);
       final dy = myPos.y - Fix32.fromRaw(posYRaw[j]);
       if (dx.abs() > minSep || dy.abs() > minSep) continue;
@@ -2054,7 +2123,6 @@ class SimulationWorld {
       posXRaw[slot] = nextX.raw;
       posYRaw[slot] = nextY.raw;
     } else {
-      // Try axis sliding along X or Y so units smoothly hug basalt/structure corners
       final cellIdxX = myPos.y.toIntFloor() * mapWidth + nextX.toIntFloor();
       final cellIdxY = nextY.toIntFloor() * mapWidth + myPos.x.toIntFloor();
       if (terrainBlocked[cellIdxX] == 0) {
@@ -2065,8 +2133,17 @@ class SimulationWorld {
     }
   }
 
-  void _fireWeapon(int attackerSlot, int targetSlot, GameObjectSpec spec) {
-    final projId = spec.projectileId ?? 'prj_kinetic_lance';
+  void _fireWeapon(int attackerSlot, int targetSlot, GameObjectSpec weaponSpec) {
+    final fKey = switch (factionOfTeam(teamIds[attackerSlot])) {
+      FactionId.solarHuman => 'solar',
+      FactionId.axiomMachine => 'axiom',
+      FactionId.chromeCyborg => 'cyborg',
+      FactionId.astralAlien => 'alien',
+      FactionId.gaiaMonster => 'gaia',
+      FactionId.phageVirus => 'virus',
+      FactionId.neutral => 'solar',
+    };
+    final projId = weaponSpec.projectileId ?? 'prj_std_$fKey';
     final projIdx = catalog.indexOfId(projId);
 
     recentEvents.add(
@@ -2081,7 +2158,7 @@ class SimulationWorld {
       ),
     );
 
-    final travelTicks = spec.splashRadiusMilliCells > 0 ? 7 : 5;
+    final travelTicks = weaponSpec.splashRadiusMilliCells > 0 ? 6 : 4;
     for (var p = 0; p < maxProjectiles; p++) {
       if (projActive[p] == 0) {
         projActive[p] = 1;
@@ -2094,8 +2171,8 @@ class SimulationWorld {
         projTargetXRaw[p] = posXRaw[targetSlot];
         projTargetYRaw[p] = posYRaw[targetSlot];
         projTargetEntityId[p] = entityIds[targetSlot];
-        projDamage[p] = spec.attackDamage;
-        projSplashMilli[p] = spec.splashRadiusMilliCells;
+        projDamage[p] = weaponSpec.attackDamage;
+        projSplashMilli[p] = weaponSpec.splashRadiusMilliCells;
         projTotalTicks[p] = travelTicks;
         projTicksLeft[p] = travelTicks;
         return;
@@ -2105,8 +2182,8 @@ class SimulationWorld {
       targetSlot: targetSlot,
       impactXRaw: posXRaw[targetSlot],
       impactYRaw: posYRaw[targetSlot],
-      damage: spec.attackDamage,
-      splashMilli: spec.splashRadiusMilliCells,
+      damage: weaponSpec.attackDamage,
+      splashMilli: weaponSpec.splashRadiusMilliCells,
       attackerTeam: teamIds[attackerSlot],
     );
   }
@@ -2184,6 +2261,26 @@ class SimulationWorld {
   void _applyDamage(int victimSlot, int rawDamage, int attackerTeam) {
     if (active[victimSlot] == 0) return;
     final victimSpec = catalog.byIndex(specIndices[victimSlot]);
+    final vTeam = teamIds[victimSlot];
+    final vx = Fix32.fromRaw(posXRaw[victimSlot]);
+    final vy = Fix32.fromRaw(posYRaw[victimSlot]);
+
+    // Emit Under-Attack telemetry for distinct Unit vs Base audio alerts & flashing Lightning Bolt!
+    if (vTeam != teamNeutral) {
+      recentEvents.add(
+        SimVfxEvent(
+          type: victimSpec.isStructure
+              ? SimEventType.baseUnderAttack
+              : SimEventType.unitUnderAttack,
+          tick: currentTick,
+          teamId: vTeam,
+          x: vx,
+          y: vy,
+          radius: victimSpec.isStructure ? Fix32.two : Fix32.one,
+          specId: victimSpec.id,
+        ),
+      );
+    }
 
     var remaining = rawDamage;
     if (shield[victimSlot] > 0) {
@@ -2200,10 +2297,7 @@ class SimulationWorld {
     }
 
     if (hp[victimSlot] <= 0) {
-      final vx = Fix32.fromRaw(posXRaw[victimSlot]);
-      final vy = Fix32.fromRaw(posYRaw[victimSlot]);
       active[victimSlot] = 0;
-      final vTeam = teamIds[victimSlot];
       if (vTeam < 3) {
         teamSupplyUsed[vTeam] =
             (teamSupplyUsed[vTeam] - victimSpec.supplyCost).clamp(0, 999);
@@ -2218,6 +2312,7 @@ class SimulationWorld {
       if (victimSpec.isStructure || victimSpec.isObstacle) {
         _stampStaticFootprint(vx.toIntRound(), vy.toIntRound(), false);
       }
+      _recomputeEconomyTelemetry();
       recentEvents.add(
         SimVfxEvent(
           type: SimEventType.entityDestroyed,
@@ -2233,8 +2328,7 @@ class SimulationWorld {
   }
 
   void _evaluateMatchVictory() {
-    if (_teamHadStructures[teamVanguard] == 0 ||
-        _teamHadStructures[teamSynapse] == 0) {
+    if (_teamHadStructures[team0] == 0 || _teamHadStructures[team1] == 0) {
       return;
     }
     var team0HasStructures = false;
@@ -2243,8 +2337,8 @@ class SimulationWorld {
       if (active[i] == 0) continue;
       final spec = catalog.byIndex(specIndices[i]);
       if (!spec.isStructure) continue;
-      if (teamIds[i] == teamVanguard) team0HasStructures = true;
-      if (teamIds[i] == teamSynapse) team1HasStructures = true;
+      if (teamIds[i] == team0) team0HasStructures = true;
+      if (teamIds[i] == team1) team1HasStructures = true;
     }
     if (!team1HasStructures && team0HasStructures) {
       matchStatus = MatchStatus.team0Victory;
@@ -2254,7 +2348,6 @@ class SimulationWorld {
   }
 
   /// Computes a bit-exact 32-bit FNV-1a checksum of the entire deterministic simulation state.
-  /// Used for Lockstep desync detection and server-side replay verification.
   int computeStateHash() {
     int hash = 0x811C9DC5;
     void mix(int value) {
@@ -2267,9 +2360,11 @@ class SimulationWorld {
     mix(currentTick);
     mix(rng.state);
     mix(matchStatus.index);
+    mix(team0Faction.index);
+    mix(team1Faction.index);
     for (var t = 0; t < 2; t++) {
       mix(teamMinerals[t]);
-      mix(teamPlasma[t]);
+      mix(teamPluggedCrystals[t]);
       mix(teamSupplyUsed[t]);
       mix(teamSupplyCap[t]);
     }
@@ -2283,16 +2378,15 @@ class SimulationWorld {
       mix(hp[i]);
       mix(shield[i]);
       mix(orders[i]);
+      mix(heroMounted[i]);
+      mix(heroUltimateEquipped[i]);
+      mix(equippedWeaponSpecIndex[i]);
       mix(underConstruction[i]);
       mix(constructionTicksLeft[i]);
       mix(abilityCooldownLeft[i]);
       mix(prodQueueCount[i]);
-      mix(cargoAmount[i]);
       mix(resourceRemaining[i]);
     }
     return hash;
   }
-
-  String get stateHashHex =>
-      computeStateHash().toUnsigned(32).toRadixString(16).padLeft(8, '0');
 }

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag (ex: v0.1.0)'
+        description: 'Release tag (ex: v3.0.0+5)'
         required: true
-        default: 'v0.1.0'
+        default: 'v3.0.0+5'
 
 permissions:
   contents: write
@@ -68,12 +68,13 @@ jobs:
       - name: Prepare Release Artifacts & SHA-256 Checksums
         run: |
           TAG="${GITHUB_REF_NAME}"
+          SAFE_TAG="${TAG/+/-}"
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/exofront-${TAG}-arm64-v8a.apk"
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/exofront-${TAG}-universal.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/terravein-${SAFE_TAG}-arm64-v8a.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/terravein-${SAFE_TAG}-universal.apk"
           cd dist
-          sha256sum "exofront-${TAG}-arm64-v8a.apk" > "exofront-${TAG}-arm64-v8a.apk.sha256"
-          sha256sum "exofront-${TAG}-universal.apk" > "exofront-${TAG}-universal.apk.sha256"
+          sha256sum "terravein-${SAFE_TAG}-arm64-v8a.apk" > "terravein-${SAFE_TAG}-arm64-v8a.apk.sha256"
+          sha256sum "terravein-${SAFE_TAG}-universal.apk" > "terravein-${SAFE_TAG}-universal.apk.sha256"
 
       - name: Upload Android Artifacts
         uses: actions/upload-artifact@v4
@@ -97,14 +98,15 @@ jobs:
       - name: Build Unsigned iOS IPA Bundle (AltStore / SideStore / Sideloadly)
         run: |
           TAG="${GITHUB_REF_NAME}"
+          SAFE_TAG="${TAG/+/-}"
           flutter pub get
           flutter build ios --release --no-codesign \
             --dart-define=SUPABASE_URL=https://zqwlnfrfaiiultejsoxp.supabase.co \
             --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_Sw9YODNnCTE9I0bZquD-6w_kJS5jdly
           mkdir -p Payload dist
           cp -r build/ios/iphoneos/Runner.app Payload/Runner.app
-          zip -qry "dist/exofront-${TAG}-ios-unsigned.ipa" Payload
-          shasum -a 256 "dist/exofront-${TAG}-ios-unsigned.ipa" > "dist/exofront-${TAG}-ios-unsigned.ipa.sha256"
+          zip -qry "dist/terravein-${SAFE_TAG}-ios-unsigned.ipa" Payload
+          shasum -a 256 "dist/terravein-${SAFE_TAG}-ios-unsigned.ipa" > "dist/terravein-${SAFE_TAG}-ios-unsigned.ipa.sha256"
 
       - name: Upload iOS Artifact
         uses: actions/upload-artifact@v4
@@ -126,11 +128,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
+          name: "TERRAVEIN: SOVEREIGNS OF 3021 (${{ github.ref_name }})"
           files: release_files/*
           generate_release_notes: true
           body: |
-            ## 🪐 Project ExoFront — Download Mobile Oficial (${{ github.ref_name }})
-            - **Android (Recomendado):** Baixe o arquivo `exofront-${{ github.ref_name }}-arm64-v8a.apk`.
-            - **Android (Compatibilidade Universal):** Baixe `exofront-${{ github.ref_name }}-universal.apk`.
-            - **iPhone / iOS:** Instale instantaneamente pelo navegador Safari via **Adicionar à Tela de Início** ou use `exofront-${{ github.ref_name }}-ios-unsigned.ipa` via AltStore/SideStore.
+            ## 🌍 TERRAVEIN: SOVEREIGNS OF 3021 — Download Mobile Oficial (${{ github.ref_name }})
+            - **6 Classes de Personagem Principal Jogáveis:** Aurélio Vance (Humano-IA), AXIOM-0 (Máquina-IA), Valéria Kross (Ciborgue-IA), Zha'Kael (Alienígena), Krag'Mora (Monstro Inteligente) e Nyx-Phage (Vírus Quântico).
+            - **Mapa Obra-Prima da Terra em 3021:** *Vale da Singularidade Viva* com Veias de Tecnologia animadas (azul, verde e amarela), Cristais de Energia, Mana, Montarias, Armas Supremas, vozes em português (`pt-BR`), trilha musical contínua e alertas com raio piscando (`⚡`).
+            - **Android (Recomendado):** Baixe o arquivo `-arm64-v8a.apk` (ou atualize em **1 toque** direto pelo botão discreto dentro do app!).
+            - **Android (Compatibilidade Universal):** Baixe o arquivo `-universal.apk`.
+            - **iPhone / iOS:** Instale pelo Safari via **Adicionar à Tela de Início** ou use o pacote `-ios-unsigned.ipa` via AltStore/SideStore.
             - 📖 **Passo a passo completo:** [Tutorial de Instalação e Atualização no Celular](https://github.com/WagnerxOliveira/Project-ExoFront/blob/master/docs/MOBILE_INSTALL_AND_UPDATES.md)

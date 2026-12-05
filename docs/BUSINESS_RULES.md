@@ -1,6 +1,6 @@
 # Regras de Negócio e Regras Operacionais do Jogo — Project ExoFront
 
-> Este documento define de forma clara, objetiva e numerada (`RN-001` a `RN-025`) **todas as regras de negócio, mecânicas táticas, regras de segurança, atualização e governança** do **Project ExoFront**. Qualquer mudança no comportamento do sistema deve respeitar ou atualizar formalmente estas regras.
+> Este documento define de forma clara, objetiva e numerada (`RN-001` a `RN-026`) **todas as regras de negócio, mecânicas táticas, regras de segurança, atualização e governança** do **Project ExoFront**. Qualquer mudança no comportamento do sistema deve respeitar ou atualizar formalmente estas regras.
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [Catálogo de Objetos (30 Entidades)](./GAME_OBJECTS_CATALOG.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [História do Jogo (Lore)](./GAME_LORE.md)
 
@@ -8,7 +8,7 @@
 
 ## Índice Rápido de Regras
 
-1. [Simulação e Gameplay RTS (`RN-001` a `RN-007` e `RN-019` a `RN-025`)](#1-simulacao-e-gameplay-rts)
+1. [Simulação e Gameplay RTS (`RN-001` a `RN-007` e `RN-019` a `RN-026`)](#1-simulacao-e-gameplay-rts)
 2. [Contas, Ranking, Multiplayer e Integridade Competitiva (`RN-008` a `RN-012`)](#2-contas-ranking-e-integridade-competitiva)
 3. [Distribuição Mobile, Releases e Auto-Atualização (`RN-013` a `RN-015`)](#3-distribuicao-mobile-releases-e-auto-atualizacao)
 4. [Produto, Ética e Documentação Viva (`RN-016` a `RN-018`)](#4-produto-etica-e-documentacao-viva)
@@ -81,6 +81,11 @@
   2. **Navegador Mobile (WebAssembly):** Ao iniciar qualquer operação, o jogo solicita `requestFullscreen()` + `screen.orientation.lock('landscape')` dentro do gesto de toque do usuário; em navegadores que bloqueiam trava via script (como abas do Safari iOS), exibe uma **Guarda Tática de Rotação** pausando os ticks até que o jogador vire o aparelho na horizontal.
   3. **Ergonomia Horizontal sem Cortes:** O Menu Principal adapta-se para um deck panorâmico de 2 colunas e todos os modais e barras táticas respeitam `SafeArea` lateral (recortes de câmera) sem estouro visual em telas de `360px` a `430px` de altura.
 
+### `RN-026` — Sequência de Abertura Cinemática Contínua, Attract Mode e Botão `START`
+- Do instante zero da inicialização (Splash nativo Android/iOS e pré-carregador HTML/SVG WebAssembly) até o botão **`START`**, não pode haver flash branco nem corte abrupto (`#070B14` contínuo).
+- A abertura apresenta em até `6 segundos` a aproximação orbital de *Kepler-442c*, seguida de **Attract Mode ao vivo** (duelo autônomo IA vs. IA entre *Vanguarda Helion* e *Coletivo Synapse*) sob a tela de título com o botão pulsante **`START`**.
+- **Regra de Respeito ao Jogador e Acessibilidade:** O jogador pode pular a abertura a qualquer momento com 1 toque (`PULAR INTRO`, clique na tela ou teclas `ESC`/`Enter`/`Espaço`), e dispositivos com preferência de acessibilidade *Reduzir Movimento* (`MediaQuery.disableAnimations`) saltam automaticamente para o estágio **`START`**.
+
 ---
 
 ## 2. Contas, Ranking e Integridade Competitiva
@@ -107,7 +112,7 @@
 ## 3. Distribuição Mobile, Releases e Auto-Atualização
 
 ### `RN-013` — Versionamento Semântico e Publicação em GitHub Releases
-- Toda versão segue `MAJOR.MINOR.PATCH+BUILD` (atual: `1.1.0+3`), disponibilizando nas **Releases do GitHub** os pacotes `.apk` assinados, pacote `.ipa` e arquivos `.sha256`.
+- Toda versão segue `MAJOR.MINOR.PATCH+BUILD` (atual: `1.2.0+4`), disponibilizando nas **Releases do GitHub** os pacotes `.apk` assinados, pacote `.ipa` e arquivos `.sha256`.
 
 ### `RN-014` — Política do Botão Discreto de Atualização
 - A checagem ocorre silenciosamente no Menu Principal via `public.app_releases` (com fallback GitHub) e exibe um **botão discreto no canto superior direito**, jamais interrompendo partidas em andamento.

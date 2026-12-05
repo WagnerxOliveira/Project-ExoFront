@@ -57,3 +57,12 @@ Um RTS tático com mapas horizontais (`48x32` a `60x40`) exige visão panorâmic
 1. **Nativo Android (`sensorLandscape`) e iOS (`LandscapeLeft/Right`):** Assim que o jogo é aberto no celular, a tela vira automaticamente para a horizontal (em qualquer um dos dois lados) em modo `immersiveSticky` sem barras do sistema — mesmo se o usuário estiver com a rotação automática do telefone desativada.
 2. **Navegador Mobile (`Fullscreen + Screen Orientation Lock API`):** Ao tocar para iniciar uma operação, o app solicita tela cheia e trava `landscape` via `dart:js_interop`. Em navegadores que não suportam trava automática por script (como o Safari iOS em aba comum), uma **Guarda Tática de Paisagem** pausa a partida e orienta o giro imediato do aparelho.
 3. **Deck Panorâmico de 2 Colunas e Câmera Auto-Enquadrada:** Em telas horizontais compactas (`altura < 540px`), o Menu Principal organiza-se em duas colunas lado a lado sem necessidade de rolagem longa, e `ExoFrontFlameGame.onGameResize` ajusta automaticamente o zoom (`cellSize = 24`) e centraliza o QG assim que a rotação conclui.
+
+---
+
+## 6. Sequência de Abertura Cinemática, Attract Mode e Botão `START` (`RN-026`)
+
+Projetada em [`opening_intro_screen.dart`](../lib/src/ui/opening_intro_screen.dart) + [`flutter_bootstrap.js`](../web/flutter_bootstrap.js) para entregar imersão digna dos clássicos RTS sem sacrificar velocidade:
+1. **Zero-Flash Boot (`t = 0.0s`):** Splash nativo Android (`values-v31` + `launch_background.xml`), iOS (`LaunchScreen.storyboard`) e pré-loader SVG em `web/index.html` compartilham exatamente o fundo `#070B14` e o emblema **Exo-Vanguard Crest**, fundindo-se ao primeiro quadro do Flutter com crossfade suave.
+2. **Renderização Procedural a 120 FPS (Zero GC):** Campo estelar em 3 camadas renderizado em lote via `canvas.drawPoints`, atmosfera luminosa de *Kepler-442c* com `RadialGradient`, cápsulas de pouso *Bastião MK-IV* e fendas sinápticas sem uso de `saveLayer` ou `MaskFilter.blur`.
+3. **Attract Mode RTS em Tempo Real + Botão `START`:** Ao atingir a tela de título (ou tocar em `PULAR INTRO`), uma batalha real IA vs. IA roda ao vivo sob vinheta tática enquanto o botão energético **`START`** pulsa aguardando o comando — cujo toque já destrava o sintetizador de áudio e a trava de tela cheia horizontal em navegadores mobile.

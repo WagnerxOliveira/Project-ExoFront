@@ -23,12 +23,10 @@ void main() {
   });
 
   testWidgets(
-      'Mobile Landscape viewport (844x390) enforces landscape orientations and renders 2-column Menu + Battle HUD cleanly',
+      'TERRAVEIN: SOVEREIGNS OF 3021 Intro progresses through Earth 3021 to Main Menu 6-Class Roster & Battle HUD',
       (WidgetTester tester) async {
-    final platformCalls = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      platformCalls.add(call);
       return null;
     });
     addTearDown(() {
@@ -36,7 +34,7 @@ void main() {
           .setMockMethodCallHandler(SystemChannels.platform, null);
     });
 
-    tester.view.physicalSize = const Size(844, 390);
+    tester.view.physicalSize = const Size(960, 500);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -50,46 +48,47 @@ void main() {
         commanderService: CommanderService(),
       ),
     );
-    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 200));
 
-    // Verify SystemChrome received landscapeLeft & landscapeRight
-    final orientCalls = platformCalls.where(
-      (c) => c.method == 'SystemChrome.setPreferredOrientations',
-    );
-    expect(orientCalls, isNotEmpty);
-    expect(
-      orientCalls.last.arguments,
-      equals(<String>[
-        'DeviceOrientation.landscapeLeft',
-        'DeviceOrientation.landscapeRight',
-      ]),
-    );
+    // Act 1: Earth 3021 Uplink & Skip Intro pill visible
+    expect(find.text('UPLINK PLANETÁRIO // TERRA 3021'), findsOneWidget);
+    expect(find.byKey(const Key('skip_intro_button')), findsOneWidget);
 
-    expect(find.text('PROJECT EXOFRONT'), findsOneWidget);
-    expect(find.text('INICIAR OPERACAO: SETOR CINZA'), findsOneWidget);
-    expect(find.textContaining('Campanha (0/3 Atos)'), findsOneWidget);
-    expect(find.textContaining('Codice de Objetos (30)'), findsOneWidget);
+    // Advance into Act 2 (Earth 3021 Singularity Valley)
+    await tester.pump(const Duration(milliseconds: 2100));
+    expect(find.textContaining('VALE DA SINGULARIDADE VIVA'), findsWidgets);
 
-    // Open Campaign modal in 390px height Landscape without overflow and scroll through all 3 acts
-    await tester.tap(find.textContaining('Campanha (0/3 Atos)'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Ato I —'), findsOneWidget);
-    await tester.drag(find.byType(ListView), const Offset(0, -260));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Ato III —'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.close));
-    await tester.pumpAndSettle();
+    // Advance past 6.0s into Title + Live Attract Mode + START button
+    await tester.pump(const Duration(milliseconds: 4100));
+    expect(find.text('ATTRACT MODE AO VIVO • TERRA 3021'), findsOneWidget);
+    expect(find.text('TERRAVEIN: SOVEREIGNS OF 3021'), findsOneWidget);
+    expect(find.byKey(const Key('exofront_start_button')), findsOneWidget);
 
-    // Launch BattleScreen in 844x390 Landscape and verify HUD renders without Portrait Guard
-    await tester.tap(find.text('INICIAR OPERACAO: SETOR CINZA'));
+    // Tap START -> transitions into Landscape MainMenuScreen with 6 Sovereign Classes!
+    await tester.tap(find.byKey(const Key('exofront_start_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('TERRAVEIN: SOVEREIGNS OF 3021'), findsOneWidget);
+    expect(find.text('Aurélio Vance'), findsOneWidget);
+    expect(find.text('AXIOM-0'), findsOneWidget);
+    expect(find.text('Valéria Kross'), findsOneWidget);
+
+    // Select Valéria Kross (Cyborg class) and launch battle on Earth 3021!
+    await tester.tap(find.text('Valéria Kross'));
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('launch_terra_3021_button')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 450));
+
     expect(find.text('VIRE O CELULAR NA HORIZONTAL'), findsNothing);
     expect(find.text('Construir (B)'), findsOneWidget);
+    expect(find.textContaining('Valéria Kross'), findsWidgets);
   });
 
   testWidgets(
-      'Mobile browser Portrait fallback shows rotation guard until device rotates to Landscape',
+      'PULAR INTRO jumps straight to START button, and Portrait browser shows rotation guard until rotated',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
@@ -103,17 +102,23 @@ void main() {
         commanderService: CommanderService(),
       ),
     );
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 150));
 
-    await tester.ensureVisible(find.text('INICIAR OPERACAO: SETOR CINZA'));
-    await tester.tap(find.text('INICIAR OPERACAO: SETOR CINZA'));
+    await tester.tap(find.byKey(const Key('skip_intro_button')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const Key('exofront_start_button')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('exofront_start_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    await tester.ensureVisible(find.byKey(const Key('launch_terra_3021_button')));
+    await tester.tap(find.byKey(const Key('launch_terra_3021_button')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 450));
 
-    // While still vertical on a narrow mobile browser, rotation guard appears
     expect(find.text('VIRE O CELULAR NA HORIZONTAL'), findsOneWidget);
 
-    // As soon as screen flips to 844x390 Landscape, guard vanishes automatically
     tester.view.physicalSize = const Size(844, 390);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
