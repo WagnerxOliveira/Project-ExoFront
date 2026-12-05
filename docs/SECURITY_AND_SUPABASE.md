@@ -2,7 +2,7 @@
 
 > Documento técnico detalhando todas as camadas de proteção **Zero-Trust** aplicadas ao banco PostgreSQL 17 no **Supabase**, às **Edge Functions autoritativas** (`submit-match-result` e `matchmaking-lobby`), às salas privadas **Realtime Lockstep** e ao **auto-atualizador mobile OTA**.
 
-**Navegação rápida:** [Voltar ao README](../README.md) • [Migração Inicial](../supabase/migrations/20261129130000_exofront_initial_schema.sql) • [Migração v4.0.0 3D](../supabase/migrations/20261205173000_terravein_3021_v4_3d_catalog.sql) • [Migração OTA v4.0.4+10](../supabase/migrations/20261205205500_terravein_3021_v4_0_4_ota_release.sql) • [Regras de Negócio](./BUSINESS_RULES.md)
+**Navegação rápida:** [Voltar ao README](../README.md) • [Migração Inicial](../supabase/migrations/20261129130000_exofront_initial_schema.sql) • [Migração v4.0.0 3D](../supabase/migrations/20261205173000_terravein_3021_v4_3d_catalog.sql) • [Migração OTA v4.1.0+11](../supabase/migrations/20261205231000_terravein_3021_v4_1_0_ota_release.sql) • [Regras de Negócio](./BUSINESS_RULES.md)
 
 ---
 
