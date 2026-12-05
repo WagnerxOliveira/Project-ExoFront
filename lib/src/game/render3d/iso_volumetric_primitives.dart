@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 /// Core Dimetric / Isometric Volumetric 3D Projection & PBR-Lite Shading Engine
 /// for TERRAVEIN: SOVEREIGNS OF 3021 (`render3d`).
@@ -97,14 +98,77 @@ class Iso3D {
 
   static const Rect _unitRect = Rect.fromLTRB(-1.0, -1.0, 1.0, 1.0);
   static const int _maxCachedPictures = 2048;
+  static const int _maxCachedVfxPictures = 256;
   static const Rect _modelRecordBounds =
-      Rect.fromLTRB(-240.0, -280.0, 240.0, 200.0);
+      Rect.fromLTRB(-512.0, -512.0, 512.0, 512.0);
   static final Map<int, Shader> _domeShaderCache = <int, Shader>{};
   static final Map<int, Shader> _cylinderShaderCache = <int, Shader>{};
   static final Map<int, Shader> _shieldShaderCache = <int, Shader>{};
-  static final Map<(String, int, int), ui.Picture> _modelPictureCache =
-      <(String, int, int), ui.Picture>{};
+  static final Map<int, ui.Picture> _modelPictureCache = <int, ui.Picture>{};
+  static final Map<int, ui.Picture> _vfxPictureCache = <int, ui.Picture>{};
   static final List<ui.Picture> _deferredDisposeQueue = <ui.Picture>[];
+  static bool _postFrameFlushScheduled = false;
+
+  // Compact zero-GC intern tables for unboxed 52-bit integer cache keys
+  static final Map<String, int> _specIds = <String, int>{};
+  static int _paletteCount = 0;
+  static final Int32List _palFaction = Int32List(64);
+  static final Int32List _palPrimary = Int32List(64);
+  static final Int32List _palAccent = Int32List(64);
+
+  static int internSpecId(String id) {
+    final existing = _specIds[id];
+    if (existing != null) return existing;
+    final next = (_specIds.length + 1) & 0x3FF;
+    _specIds[id] = next;
+    return next;
+  }
+
+  static int internPalette(int factionIdx, Color primary, Color accent) {
+    final pRgb = primary.toARGB32() & 0xFFFFFF;
+    final aRgb = accent.toARGB32() & 0xFFFFFF;
+    for (var i = 0; i < _paletteCount; i++) {
+      if (_palFaction[i] == factionIdx &&
+          _palPrimary[i] == pRgb &&
+          _palAccent[i] == aRgb) {
+        return i + 1;
+      }
+    }
+    if (_paletteCount >= 63) _paletteCount = 0;
+    final idx = _paletteCount++;
+    _palFaction[idx] = factionIdx;
+    _palPrimary[idx] = pRgb;
+    _palAccent[idx] = aRgb;
+    return idx + 1;
+  }
+
+  /// Packs all 3D model state into an exact 52-bit unboxed integer (`< 2^53`),
+  /// using only `<= 24`-bit bitwise shifts inside `lo26` and `hi26` combined via
+  /// `* 0x4000000` (`2^26`) so it is 100% lossless on 64-bit VM, WasmGC & `dart2js`.
+  static int packModelKey({
+    required int specCode,
+    required int radiusPx,
+    int yawQ = 0,
+    int turretQ = 0,
+    int animQ = 0,
+    int flags = 0,
+    int shieldQ = 0,
+    int dmgQ = 0,
+    int slotPhase = 0,
+    int paletteCode = 0,
+  }) {
+    final lo26 = (specCode & 0x3FF) |
+        ((radiusPx & 0x1FF) << 10) |
+        ((yawQ & 31) << 19) |
+        ((dmgQ & 3) << 24);
+    final hi26 = (turretQ & 31) |
+        ((animQ & 15) << 5) |
+        ((flags & 31) << 9) |
+        ((shieldQ & 15) << 14) |
+        ((slotPhase & 3) << 18) |
+        ((paletteCode & 63) << 20);
+    return lo26 + hi26 * 0x4000000;
+  }
 
   /// Safely disposes evicted `ui.Picture` display lists between frames so no
   /// in-flight `Canvas` references a disposed picture.
@@ -116,9 +180,107 @@ class Iso3D {
     _deferredDisposeQueue.clear();
   }
 
-  /// Records a 3D procedural model centered at `(0, 0)` into a native C++
-  /// `ui.Picture` display list and replays it at `(cx, cy)` with O(1) zero-mutation
-  /// lookup and zero `save()`/`restore()` state stack overhead on cache hit.
+  static void _schedulePostFrameFlushIfPossible() {
+    if (_postFrameFlushScheduled || _deferredDisposeQueue.isEmpty) return;
+    try {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _postFrameFlushScheduled = false;
+        flushDeferredPictures();
+      });
+      _postFrameFlushScheduled = true;
+    } catch (_) {
+      // Headless unit test without initialized WidgetsBinding; next frame start flushes.
+    }
+  }
+
+  static void _evictOldestFrom(Map<int, ui.Picture> cache, int maxCap) {
+    if (cache.length < maxCap) return;
+    final toEvict = maxCap >> 2;
+    final keysToRemove = List<int>.filled(toEvict, 0);
+    var count = 0;
+    for (final k in cache.keys) {
+      keysToRemove[count++] = k;
+      if (count >= toEvict) break;
+    }
+    for (var i = 0; i < count; i++) {
+      final evicted = cache.remove(keysToRemove[i]);
+      if (evicted != null) {
+        _deferredDisposeQueue.add(evicted);
+      }
+    }
+    _schedulePostFrameFlushIfPossible();
+  }
+
+  /// Zero-GC, zero-closure, unboxed-SMI O(1) fast path: replays cached `ui.Picture`
+  /// via pure translation and returns `true` on cache hit.
+  static bool drawCachedHit3D(
+    Canvas canvas,
+    int packedKey,
+    double cx,
+    double cy,
+  ) {
+    final pic = _modelPictureCache[packedKey];
+    if (pic == null) return false;
+    canvas.translate(cx, cy);
+    canvas.drawPicture(pic);
+    canvas.translate(-cx, -cy);
+    return true;
+  }
+
+  /// Records a cache-missed 3D model at origin `(0, 0)` and replays it via pure translation.
+  static void recordAndDrawModel3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required int packedKey,
+    required void Function(Canvas modelCanvas) recordModelAtOrigin,
+  }) {
+    _evictOldestFrom(_modelPictureCache, _maxCachedPictures);
+    final recorder = ui.PictureRecorder();
+    final modelCanvas = Canvas(recorder, _modelRecordBounds);
+    recordModelAtOrigin(modelCanvas);
+    final pic = recorder.endRecording();
+    _modelPictureCache[packedKey] = pic;
+    canvas.translate(cx, cy);
+    canvas.drawPicture(pic);
+    canvas.translate(-cx, -cy);
+  }
+
+  /// Dedicated separate display-list cache for volumetric VFX so transient blasts
+  /// never evict reusable unit/structure 3D models.
+  static bool drawCachedVfxHit3D(
+    Canvas canvas,
+    int packedKey,
+    double cx,
+    double cy,
+  ) {
+    final pic = _vfxPictureCache[packedKey];
+    if (pic == null) return false;
+    canvas.translate(cx, cy);
+    canvas.drawPicture(pic);
+    canvas.translate(-cx, -cy);
+    return true;
+  }
+
+  static void recordAndDrawVfx3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required int packedKey,
+    required void Function(Canvas modelCanvas) recordVfxAtOrigin,
+  }) {
+    _evictOldestFrom(_vfxPictureCache, _maxCachedVfxPictures);
+    final recorder = ui.PictureRecorder();
+    final modelCanvas = Canvas(recorder, _modelRecordBounds);
+    recordVfxAtOrigin(modelCanvas);
+    final pic = recorder.endRecording();
+    _vfxPictureCache[packedKey] = pic;
+    canvas.translate(cx, cy);
+    canvas.drawPicture(pic);
+    canvas.translate(-cx, -cy);
+  }
+
+  /// Convenience wrapper compatible with tuple keys `(String, int, int)`.
   static void drawCachedModel3D(
     Canvas canvas, {
     required double cx,
@@ -126,36 +288,18 @@ class Iso3D {
     required (String, int, int) cacheKey,
     required void Function(Canvas modelCanvas) recordModelAtOrigin,
   }) {
-    var pic = _modelPictureCache[cacheKey];
-    if (pic == null) {
-      if (_modelPictureCache.length >= _maxCachedPictures) {
-        // Batch-evict oldest 25% into deferred disposal queue so hits stay O(1)
-        var toEvict = _maxCachedPictures >> 2;
-        final keysToRemove = <(String, int, int)>[];
-        for (final k in _modelPictureCache.keys) {
-          keysToRemove.add(k);
-          if (--toEvict <= 0) break;
-        }
-        for (final k in keysToRemove) {
-          final evicted = _modelPictureCache.remove(k);
-          if (evicted != null) {
-            _deferredDisposeQueue.add(evicted);
-          }
-        }
-        if (_deferredDisposeQueue.length > 1024) {
-          flushDeferredPictures();
-        }
-      }
-      final recorder = ui.PictureRecorder();
-      final modelCanvas = Canvas(recorder, _modelRecordBounds);
-      recordModelAtOrigin(modelCanvas);
-      pic = recorder.endRecording();
-      _modelPictureCache[cacheKey] = pic;
-    }
-
-    canvas.translate(cx, cy);
-    canvas.drawPicture(pic);
-    canvas.translate(-cx, -cy);
+    final specCode = internSpecId(cacheKey.$1);
+    final lo = specCode | ((cacheKey.$2 & 0xFFFF) << 10);
+    final hi = ((cacheKey.$2 >> 16) & 0x3FF) | ((cacheKey.$3 & 0xFFFF) << 10);
+    final packedKey = lo + hi * 0x4000000;
+    if (drawCachedHit3D(canvas, packedKey, cx, cy)) return;
+    recordAndDrawModel3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      packedKey: packedKey,
+      recordModelAtOrigin: recordModelAtOrigin,
+    );
   }
 
   static Offset project(
@@ -1041,8 +1185,9 @@ class Iso3D {
     );
   }
 
-  /// Renders progressive 3D battle damage (dark smoke plumes & multi-tongue structural
-  /// flames) when an entity's HP drops below 65% / 42% (`gameon_nota-outlive25`).
+  /// Renders progressive 3D battle damage (incandescent cracks, dark smoke plumes
+  /// & multi-tongue structural flames) when HP drops below 60% / 30% (`gameon_nota-outlive25`).
+  /// Parameterized over `2π`-periodic `visualTime` so cached display lists wrap seamlessly.
   static void drawBattleDamage3D(
     Canvas canvas, {
     required double cx,
@@ -1053,14 +1198,16 @@ class Iso3D {
     required double visualTime,
     required int seedSlot,
   }) {
-    if (hpRatio >= 0.65) return;
+    if (hpRatio >= 0.60) return;
 
-    final smokeCount = hpRatio < 0.38 ? 3 : 2;
+    final severe = hpRatio < 0.30;
+    final smokeCount = severe ? 3 : 2;
     for (var s = 0; s < smokeCount; s++) {
-      final phase = ((visualTime * 0.9 + s * 0.37 + seedSlot * 0.19) % 1.0);
+      final phase =
+          ((visualTime / math.pi) + s * 0.37 + seedSlot * 0.19) % 1.0;
       final sx = cx +
           math.sin(seedSlot * 1.7 + s * 2.3) * radius * 0.42 +
-          math.sin(visualTime * 2.5 + s) * 3.0;
+          math.sin(visualTime * 2.0 + s) * 3.0;
       final sy = cy -
           (zRoof + phase * 18.0) * zScale +
           math.cos(seedSlot + s) * radius * 0.18;
@@ -1073,41 +1220,41 @@ class Iso3D {
       );
     }
 
-    if (hpRatio < 0.45) {
-      final flameCount = radius > 20 ? 3 : 1;
-      for (var f = 0; f < flameCount; f++) {
-        final fx = cx + math.cos(seedSlot * 2.1 + f * 2.1) * radius * 0.36;
-        final fy = cy -
-            zRoof * zScale +
-            math.sin(seedSlot * 1.3 + f * 2.1) * radius * 0.22 * tiltY;
-        final flicker =
-            0.78 + 0.32 * math.sin(visualTime * 19.0 + f * 1.9 + seedSlot);
-        final h = (8.0 + radius * 0.28) * flicker;
-        final w = (3.6 + radius * 0.13);
+    // Incandescent scorch fissure at < 60% HP; full structural flames at < 30% HP
+    final flameCount = severe ? (radius > 20 ? 3 : 2) : 1;
+    final flameScale = severe ? 1.0 : 0.58;
+    for (var f = 0; f < flameCount; f++) {
+      final fx = cx + math.cos(seedSlot * 2.1 + f * 2.1) * radius * 0.36;
+      final fy = cy -
+          zRoof * zScale +
+          math.sin(seedSlot * 1.3 + f * 2.1) * radius * 0.22 * tiltY;
+      final flicker =
+          0.78 + 0.32 * math.sin(visualTime * 3.0 + f * 1.9 + seedSlot);
+      final h = (8.0 + radius * 0.28) * flicker * flameScale;
+      final w = (3.6 + radius * 0.13) * flameScale;
 
-        scratchPath
-          ..reset()
-          ..moveTo(fx - w, fy)
-          ..quadraticBezierTo(
-            fx - w * 0.6,
-            fy - h * 0.55,
-            fx + math.sin(visualTime * 15.0 + f) * 2.2,
-            fy - h,
-          )
-          ..quadraticBezierTo(fx + w * 0.6, fy - h * 0.55, fx + w, fy)
-          ..close();
-        fillPaint.color = const Color(0xEEFB923C);
-        canvas.drawPath(scratchPath, fillPaint);
+      scratchPath
+        ..reset()
+        ..moveTo(fx - w, fy)
+        ..quadraticBezierTo(
+          fx - w * 0.6,
+          fy - h * 0.55,
+          fx + math.sin(visualTime * 2.0 + f) * 2.2,
+          fy - h,
+        )
+        ..quadraticBezierTo(fx + w * 0.6, fy - h * 0.55, fx + w, fy)
+        ..close();
+      fillPaint.color = const Color(0xEEFB923C);
+      canvas.drawPath(scratchPath, fillPaint);
 
-        scratchPath
-          ..reset()
-          ..moveTo(fx - w * 0.52, fy)
-          ..lineTo(fx, fy - h * 0.64)
-          ..lineTo(fx + w * 0.52, fy)
-          ..close();
-        fillPaint.color = const Color(0xFFFEF08A);
-        canvas.drawPath(scratchPath, fillPaint);
-      }
+      scratchPath
+        ..reset()
+        ..moveTo(fx - w * 0.52, fy)
+        ..lineTo(fx, fy - h * 0.64)
+        ..lineTo(fx + w * 0.52, fy)
+        ..close();
+      fillPaint.color = const Color(0xFFFEF08A);
+      canvas.drawPath(scratchPath, fillPaint);
     }
   }
 }

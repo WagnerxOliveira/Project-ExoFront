@@ -169,9 +169,9 @@ class ExoFrontFlameGame extends FlameGame {
   final Int32List _sortedSlots = Int32List(SimulationWorld.maxEntities);
   final Int32List _airSlots = Int32List(SimulationWorld.maxEntities);
 
+  static const double _refBackdropCellSize = 28.0;
   ui.Picture? _staticGroundPicture;
   ui.Picture? _staticVeinGroovesPicture;
-  double _cachedBackdropCellSize = -1.0;
 
   double _accumulator = 0.0;
   double _visualTime = 0.0;
@@ -320,7 +320,6 @@ class ExoFrontFlameGame extends FlameGame {
     _staticGroundPicture = null;
     _staticVeinGroovesPicture?.dispose();
     _staticVeinGroovesPicture = null;
-    _cachedBackdropCellSize = -1.0;
     super.onRemove();
   }
 
@@ -1470,6 +1469,7 @@ class ExoFrontFlameGame extends FlameGame {
         radius: radius,
         visualTime: _visualTime,
         heroMounted: simWorld.heroMounted[slot] != 0,
+        seedSlot: slot,
       );
     }
 
@@ -1568,6 +1568,7 @@ class ExoFrontFlameGame extends FlameGame {
 
     // 8. Render Order Rings, Ability Shockwaves & Explosions
     for (final ping in _pings) {
+      if (ping.totalTtl <= 1e-6) continue;
       final pScreen = Offset(
         ping.worldCell.dx * cellSize,
         ping.worldCell.dy * cellSize,
@@ -1603,19 +1604,19 @@ class ExoFrontFlameGame extends FlameGame {
     return catalog.containsId(mId) && catalog.byId(mId).isFlying;
   }
 
-  void _ensureStaticBackdropPictures(double mapW, double mapH) {
-    if (_staticGroundPicture != null &&
-        _staticVeinGroovesPicture != null &&
-        (_cachedBackdropCellSize - cellSize).abs() < 1e-4) {
+  void _ensureStaticBackdropPictures() {
+    if (_staticGroundPicture != null && _staticVeinGroovesPicture != null) {
       return;
     }
     _staticGroundPicture?.dispose();
     _staticVeinGroovesPicture?.dispose();
-    _cachedBackdropCellSize = cellSize;
 
-    final mapRect = Rect.fromLTWH(0, 0, mapW, mapH);
+    const refCell = _refBackdropCellSize;
+    final refW = simWorld.mapWidth * refCell;
+    final refH = simWorld.mapHeight * refCell;
+    final mapRect = Rect.fromLTWH(0, 0, refW, refH);
 
-    // 1. Pre-record static terrain base gradient, sunlit glades & tactical grid
+    // 1. Pre-record static terrain base gradient, sunlit glades & tactical grid ONCE at canonical scale!
     final gRec = ui.PictureRecorder();
     final gCanvas = Canvas(gRec, mapRect);
     final baseShader = const LinearGradient(
@@ -1641,22 +1642,22 @@ class ExoFrontFlameGame extends FlameGame {
       (48, 10, 6.5),
       (48, 33, 6.5),
     ]) {
-      final c = Offset(glade.$1 * cellSize, glade.$2 * cellSize);
-      gCanvas.drawCircle(c, glade.$3 * cellSize, meadowPaint1);
-      gCanvas.drawCircle(c, glade.$3 * cellSize * 0.62, meadowPaint2);
+      final c = Offset(glade.$1 * refCell, glade.$2 * refCell);
+      gCanvas.drawCircle(c, glade.$3 * refCell, meadowPaint1);
+      gCanvas.drawCircle(c, glade.$3 * refCell * 0.62, meadowPaint2);
     }
 
     for (var x = 0; x <= simWorld.mapWidth; x += 2) {
-      final px = x * cellSize;
-      gCanvas.drawLine(Offset(px, 0), Offset(px, mapH), _gridPaint);
+      final px = x * refCell;
+      gCanvas.drawLine(Offset(px, 0), Offset(px, refH), _gridPaint);
     }
     for (var y = 0; y <= simWorld.mapHeight; y += 2) {
-      final py = y * cellSize;
-      gCanvas.drawLine(Offset(0, py), Offset(mapW, py), _gridPaint);
+      final py = y * refCell;
+      gCanvas.drawLine(Offset(0, py), Offset(refW, py), _gridPaint);
     }
     _staticGroundPicture = gRec.endRecording();
 
-    // 2. Pre-record static recessed TerraVein conduits & baseline glow
+    // 2. Pre-record static recessed TerraVein conduits & baseline glow ONCE at canonical scale!
     final vRec = ui.PictureRecorder();
     final vCanvas = Canvas(vRec, mapRect);
     final groovePaint = Paint()
@@ -1685,9 +1686,9 @@ class ExoFrontFlameGame extends FlameGame {
       };
       path
         ..reset()
-        ..moveTo(pts.first.$1 * cellSize, pts.first.$2 * cellSize);
+        ..moveTo(pts.first.$1 * refCell, pts.first.$2 * refCell);
       for (var i = 1; i < pts.length; i++) {
-        path.lineTo(pts[i].$1 * cellSize, pts[i].$2 * cellSize);
+        path.lineTo(pts[i].$1 * refCell, pts[i].$2 * refCell);
       }
       vCanvas.drawPath(path, groovePaint);
       glowPaint.color = veinColor;
@@ -1696,9 +1697,21 @@ class ExoFrontFlameGame extends FlameGame {
     _staticVeinGroovesPicture = vRec.endRecording();
   }
 
+  void _drawScaledBackdropPicture(Canvas canvas, ui.Picture pic) {
+    final s = cellSize / _refBackdropCellSize;
+    if ((s - 1.0).abs() <= 1e-4) {
+      canvas.drawPicture(pic);
+    } else {
+      canvas.save();
+      canvas.scale(s, s);
+      canvas.drawPicture(pic);
+      canvas.restore();
+    }
+  }
+
   void _renderEarth3021Ground(Canvas canvas, double mapW, double mapH) {
-    _ensureStaticBackdropPictures(mapW, mapH);
-    canvas.drawPicture(_staticGroundPicture!);
+    _ensureStaticBackdropPictures();
+    _drawScaledBackdropPicture(canvas, _staticGroundPicture!);
 
     // Central 3D Segmented Steel-Photon Walkway Bridge (`REFERENCIAS/7AY3QUFDZVPHZKCJSAODGQ5PJQ.png`)
     Structures3DModels.renderBridge3D(
@@ -1767,8 +1780,8 @@ class ExoFrontFlameGame extends FlameGame {
     double cullTop,
     double cullBottom,
   ) {
-    _ensureStaticBackdropPictures(mapW, mapH);
-    canvas.drawPicture(_staticVeinGroovesPicture!);
+    _ensureStaticBackdropPictures();
+    _drawScaledBackdropPicture(canvas, _staticVeinGroovesPicture!);
 
     for (final channel in VeinCurrentChannel.values) {
       final (Color haloCol, Color coreCol) = switch (channel) {
@@ -1902,8 +1915,8 @@ class ExoFrontFlameGame extends FlameGame {
       canvas.saveLayer(
         Rect.fromCenter(
           center: Offset(gxPx, gyPx - cellSize),
-          width: cellSize * 5,
-          height: cellSize * 5,
+          width: cellSize * 6.5,
+          height: cellSize * 6.5,
         ),
         _ghostLayerPaint,
       );

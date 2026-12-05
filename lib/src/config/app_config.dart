@@ -6,8 +6,8 @@ class AppConfig {
   static const String appShortTitle = 'TERRAVEIN 3021';
   static const String appSubtitle =
       'Crônicas da Terra Pós-Singularidade • 6 Soberanos Jogáveis';
-  static const String currentVersion = '4.0.2';
-  static const int currentBuildNumber = 8;
+  static const String currentVersion = '4.0.3';
+  static const int currentBuildNumber = 9;
   static const String webPlayUrl = 'https://project-exofront.vercel.app';
 
   static const String supabaseUrl = String.fromEnvironment(

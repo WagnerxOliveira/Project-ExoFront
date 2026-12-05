@@ -243,7 +243,9 @@ class UpdateController extends ValueNotifier<UpdateStatusSnapshot> {
         final name = (item['name'] as String? ?? '').toLowerCase();
         if (name.endsWith('.apk.sha256') && name.contains('arm64')) {
           final shaUrl = item['browser_download_url'] as String? ?? '';
-          if (shaUrl.isNotEmpty) {
+          final isTrustedShaUrl = AppConfig.trustedDownloadPrefixes
+              .any((prefix) => shaUrl.startsWith(prefix));
+          if (shaUrl.isNotEmpty && isTrustedShaUrl) {
             final shaResp = await dio.get<String>(shaUrl);
             final firstToken =
                 (shaResp.data ?? '').trim().split(RegExp(r'\s+')).first.toLowerCase();

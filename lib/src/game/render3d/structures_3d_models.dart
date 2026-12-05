@@ -119,25 +119,31 @@ class Structures3DModels {
     required double radius,
     required double visualTime,
   }) {
-    final radiusQ = (radius * 4.0).round().clamp(1, 4095);
+    if (radius <= 0.05) return;
+    final radiusPx = radius.round().clamp(4, 511);
     final spatialPhase = ((cx * 0.05 + cy * 0.05).round()) & 3;
     // Staggered fractional phase prevents synchronized cache rebuilds across the map
     final animQ = specId == 'obs_habitat_dome_3021'
         ? 0
-        : (((visualTime * 6.0 + spatialPhase * 0.25).floor()) & 15);
-    final keyA = radiusQ | (animQ << 12);
-    final qTime = animQ / 6.0;
+        : (((visualTime * 6.0 + spatialPhase * 4.25).floor()) & 15);
+    final packedKey = Iso3D.packModelKey(
+      specCode: Iso3D.internSpecId(specId),
+      radiusPx: radiusPx,
+      animQ: animQ,
+    );
+    if (Iso3D.drawCachedHit3D(canvas, packedKey, cx, cy)) return;
 
-    Iso3D.drawCachedModel3D(
+    final cycleRad = (animQ / 16.0) * (2.0 * math.pi);
+    Iso3D.recordAndDrawModel3D(
       canvas,
       cx: cx,
       cy: cy,
-      cacheKey: (specId, keyA, 0),
+      packedKey: packedKey,
       recordModelAtOrigin: (mc) => _recordNeutralObject3DAtOrigin(
         mc,
         specId: specId,
-        radius: radius,
-        visualTime: qTime,
+        radius: radiusPx.toDouble(),
+        visualTime: cycleRad,
       ),
     );
   }
@@ -156,7 +162,7 @@ class Structures3DModels {
 
       case 'obs_crystal_water':
         // Sculpted 3D rocky shoreline basin + reflective hyper-crystalline water (`outlive-02.webp`)
-        final ripple = 1.0 + 0.035 * math.sin(visualTime * 2.2 + cx * 0.04);
+        final ripple = 1.0 + 0.035 * math.sin(visualTime * 1.0);
         final outerBasin = Rect.fromCenter(
           center: Offset(cx, cy),
           width: radius * 2.65,
@@ -191,7 +197,7 @@ class Structures3DModels {
         );
 
       case 'obs_techno_tree':
-        final sway = math.sin(visualTime * 1.6 + cx * 0.03) * 1.8;
+        final sway = math.sin(visualTime * 1.0) * 1.8;
         Iso3D.drawGroundShadow3D(
           canvas,
           cx: cx,
@@ -291,7 +297,7 @@ class Structures3DModels {
 
       case 'obs_tech_arch_3021':
       default:
-        final pulse = 0.65 + 0.35 * math.sin(visualTime * 3.6 + cy * 0.1);
+        final pulse = 0.65 + 0.35 * math.sin(visualTime * 2.0);
         Iso3D.drawGroundShadow3D(
           canvas,
           cx: cx,
@@ -338,7 +344,7 @@ class Structures3DModels {
           zCenter: radius * 0.95,
           radius: radius * 0.28,
           halfHeight: radius * 0.38,
-          spinAngle: visualTime * 2.4,
+          spinAngle: visualTime * 0.5,
           primary: const Color(0xFFFACC15),
           accent: const Color(0xFF00E5FF),
         );
@@ -352,7 +358,7 @@ class Structures3DModels {
     double r,
     double visualTime,
   ) {
-    final pulse = 0.6 + 0.4 * math.sin(visualTime * 3.4 + cx * 0.08);
+    final pulse = 0.6 + 0.4 * math.sin(visualTime * 2.0);
     // 3D beveled hexagonal sub-crustal socket rim
     Iso3D.drawPrism3D(
       canvas,
@@ -376,7 +382,7 @@ class Structures3DModels {
     ];
     final centerPt = Offset(cx, cy - r * 0.22 * Iso3D.zScale);
     for (var k = 0; k < 3; k++) {
-      final a = visualTime * 0.8 + k * (2 * math.pi / 3);
+      final a = visualTime * 1.0 + k * (2 * math.pi / 3);
       final nx = cx + math.cos(a) * r * 0.68;
       final ny =
           cy + math.sin(a) * r * 0.68 * Iso3D.tiltY - r * 0.22 * Iso3D.zScale;
@@ -437,7 +443,9 @@ class Structures3DModels {
       return;
     }
 
-    final radiusQ = (radius * 4.0).round().clamp(1, 4095);
+    if (radius <= 0.05) return;
+    final radiusPx = radius.round().clamp(4, 511);
+    final lodRadius = radiusPx.toDouble();
     final isTurret =
         !spec.isMainBase && !spec.isEnergyCrystal && !spec.id.startsWith('rea_');
     final yawQ = isTurret
@@ -445,28 +453,31 @@ class Structures3DModels {
         : 0;
     final slotPhase = seedSlot & 3;
     final animQ =
-        ((visualTime * 7.0 + slotPhase * 0.25).floor()) & 15;
+        ((visualTime * 7.0 + slotPhase * 4.25).floor()) & 15;
     final prodFlag = isProducing ? 1 : 0;
-    final dmgQ = hpRatio >= 0.65
-        ? 0
-        : (hpRatio >= 0.45 ? 1 : (hpRatio >= 0.25 ? 2 : 3));
-    final keyA = radiusQ |
-        (yawQ << 12) |
-        (animQ << 18) |
-        (prodFlag << 23) |
-        (dmgQ << 24) |
-        (slotPhase << 27);
-    final keyB = ((primary.toARGB32() & 0xFFFFFF) << 24) ^
-        (accent.toARGB32() & 0xFFFFFF) ^
-        (faction.index << 16);
-    final qTime = animQ / 7.0;
+    final dmgQ = hpRatio >= 0.60 ? 0 : (hpRatio >= 0.30 ? 1 : 2);
+
+    final packedKey = Iso3D.packModelKey(
+      specCode: Iso3D.internSpecId(spec.id),
+      radiusPx: radiusPx,
+      yawQ: yawQ,
+      animQ: animQ,
+      flags: prodFlag,
+      dmgQ: dmgQ,
+      slotPhase: slotPhase,
+      paletteCode: Iso3D.internPalette(faction.index, primary, accent),
+    );
+    if (Iso3D.drawCachedHit3D(canvas, packedKey, cx, cy)) return;
+
+    final cycleRad = (animQ / 16.0) * (2.0 * math.pi);
+    final qHpRatio = dmgQ == 0 ? 1.0 : (dmgQ == 1 ? 0.45 : 0.15);
     final qTurretYaw = isTurret ? (yawQ * 2.0 * math.pi / 32.0) : turretYaw;
 
-    Iso3D.drawCachedModel3D(
+    Iso3D.recordAndDrawModel3D(
       canvas,
       cx: cx,
       cy: cy,
-      cacheKey: (spec.id, keyA, keyB),
+      packedKey: packedKey,
       recordModelAtOrigin: (mc) {
         if (spec.isEnergyCrystal) {
           _renderPluggedManaCrystal3D(
@@ -474,32 +485,32 @@ class Structures3DModels {
             faction: faction,
             cx: 0.0,
             cy: 0.0,
-            r: radius,
+            r: lodRadius,
             primary: primary,
             accent: accent,
-            visualTime: qTime,
+            visualTime: cycleRad,
           );
           Iso3D.drawBattleDamage3D(
             mc,
             cx: 0.0,
             cy: 0.0,
-            zRoof: radius * 1.1,
-            radius: radius * 0.8,
-            hpRatio: hpRatio,
-            visualTime: qTime,
-            seedSlot: seedSlot & 3,
+            zRoof: lodRadius * 1.1,
+            radius: lodRadius * 0.8,
+            hpRatio: qHpRatio,
+            visualTime: cycleRad,
+            seedSlot: slotPhase,
           );
           return;
         }
 
-        final animTime = isProducing ? qTime * 2.45 : qTime;
+        final animTime = isProducing ? cycleRad * 2.0 : cycleRad;
         if (spec.isMainBase) {
           _renderMainCitadel3D(
             mc,
             faction: faction,
             cx: 0.0,
             cy: 0.0,
-            r: radius,
+            r: lodRadius,
             primary: primary,
             accent: accent,
             visualTime: animTime,
@@ -510,7 +521,7 @@ class Structures3DModels {
             faction: faction,
             cx: 0.0,
             cy: 0.0,
-            r: radius,
+            r: lodRadius,
             primary: primary,
             accent: accent,
             visualTime: animTime,
@@ -521,7 +532,7 @@ class Structures3DModels {
             faction: faction,
             cx: 0.0,
             cy: 0.0,
-            r: radius,
+            r: lodRadius,
             turretYaw: qTurretYaw,
             primary: primary,
             accent: accent,
@@ -534,11 +545,11 @@ class Structures3DModels {
             mc,
             cx: 0.0,
             cy: 0.0,
-            radius: radius,
-            zRoof: radius * (spec.isMainBase ? 1.05 : 0.72),
+            radius: lodRadius,
+            zRoof: lodRadius * (spec.isMainBase ? 1.05 : 0.72),
             primary: primary,
             accent: accent,
-            visualTime: qTime,
+            visualTime: cycleRad,
           );
         }
 
@@ -546,11 +557,11 @@ class Structures3DModels {
           mc,
           cx: 0.0,
           cy: 0.0,
-          zRoof: radius * (spec.isMainBase ? 1.05 : 0.85),
-          radius: radius,
-          hpRatio: hpRatio,
-          visualTime: qTime,
-          seedSlot: seedSlot & 3,
+          zRoof: lodRadius * (spec.isMainBase ? 1.05 : 0.85),
+          radius: lodRadius,
+          hpRatio: qHpRatio,
+          visualTime: cycleRad,
+          seedSlot: slotPhase,
         );
       },
     );
@@ -568,7 +579,7 @@ class Structures3DModels {
     required Color accent,
     required double visualTime,
   }) {
-    final pulse = 0.55 + 0.45 * math.sin(visualTime * 9.5);
+    final pulse = 0.55 + 0.45 * math.sin(visualTime * 2.0);
     // Energized front deployment ramp / bay aperture glow
     final bayCenter =
         Offset(cx + radius * 0.56, cy + radius * 0.36 * Iso3D.tiltY);
@@ -584,12 +595,12 @@ class Structures3DModels {
     // 4 pulsing cardinal status lights around upper deck
     final dimCol = Iso3D.withAlpha(primary, 0.65);
     for (var k = 0; k < 4; k++) {
-      final a = visualTime * 3.8 + k * (math.pi * 0.5);
+      final a = visualTime * 1.0 + k * (math.pi * 0.5);
       final lx = cx + math.cos(a) * radius * 0.82;
       final ly = cy +
           math.sin(a) * radius * 0.82 * Iso3D.tiltY -
           zRoof * 0.52 * Iso3D.zScale;
-      final lit = ((visualTime * 8.0 + k).floor()).isEven;
+      final lit = (((visualTime / (2.0 * math.pi)) * 4.0 + k).floor()).isEven;
       Iso3D.fillCircle(
         canvas,
         Offset(lx, ly),
@@ -694,7 +705,7 @@ class Structures3DModels {
       width: r * 2.1,
       depth: r * 2.0,
     );
-    final hoverZ = math.sin(visualTime * 3.4) * 2.2;
+    final hoverZ = math.sin(visualTime * 2.0) * 2.2;
 
     switch (faction) {
       case FactionId.solarHuman:
@@ -731,7 +742,7 @@ class Structures3DModels {
           zCenter: r * 0.98 + hoverZ,
           radius: r * 0.56,
           halfHeight: r * 0.72,
-          spinAngle: visualTime * 1.8,
+          spinAngle: visualTime * 0.5,
           primary: primary,
           accent: accent,
         );
@@ -760,7 +771,7 @@ class Structures3DModels {
           canvas,
           cx: cx,
           cy: cy,
-          yaw: visualTime * 1.5,
+          yaw: visualTime * 0.5,
           zBottom: r * 0.55 + hoverZ,
           zTop: r * 1.32 + hoverZ,
           halfLenX: r * 0.42,
@@ -792,7 +803,7 @@ class Structures3DModels {
           zCenter: r * 1.02 + hoverZ,
           radius: r * 0.58,
           halfHeight: r * 0.76,
-          spinAngle: -visualTime * 2.1,
+          spinAngle: -visualTime * 0.5,
           primary: primary,
           accent: accent,
         );
@@ -825,7 +836,7 @@ class Structures3DModels {
           zCenter: r * 1.05 + hoverZ,
           radius: r * 0.54,
           halfHeight: r * 0.78,
-          spinAngle: visualTime * 2.0,
+          spinAngle: visualTime * 0.5,
           primary: primary,
           accent: accent,
         );
@@ -852,7 +863,7 @@ class Structures3DModels {
           zCenter: r * 0.95 + hoverZ,
           radius: r * 0.60,
           halfHeight: r * 0.72,
-          spinAngle: visualTime * 1.3,
+          spinAngle: visualTime * 0.5,
           primary: primary,
           accent: accent,
         );
@@ -880,7 +891,7 @@ class Structures3DModels {
           zCenter: r * 1.0 + hoverZ,
           radius: r * 0.56,
           halfHeight: r * 0.76,
-          spinAngle: visualTime * 2.5,
+          spinAngle: visualTime * 1.0,
           primary: primary,
           accent: accent,
         );
@@ -1044,7 +1055,8 @@ class Structures3DModels {
           );
           // Rising industrial furnace exhaust puffs from twin smokestacks (`images (1).jpg`)
           final puffPhase =
-              (visualTime * 1.1 + (sxOff < -0.3 ? 0.0 : 0.5)) % 1.0;
+              ((visualTime / (2.0 * math.pi)) + (sxOff < -0.3 ? 0.0 : 0.5)) %
+                  1.0;
           final puffY = (cy - r * 0.42) -
               (r * 1.38 + puffPhase * r * 0.55) * Iso3D.zScale;
           final pAlpha = ((1.0 - puffPhase) * 0.42 * 255.0).round().clamp(0, 255);
@@ -1128,7 +1140,7 @@ class Structures3DModels {
         // Spinning orbital warp ring
         canvas.save();
         canvas.translate(cx, cy - r * 0.72 * Iso3D.zScale);
-        canvas.rotate(math.sin(visualTime * 1.6) * 0.18);
+        canvas.rotate(math.sin(visualTime * 1.0) * 0.18);
         Iso3D.strokeOval(
           canvas,
           Rect.fromCenter(
@@ -1147,7 +1159,7 @@ class Structures3DModels {
           zCenter: r * 1.32,
           radius: r * 0.34,
           halfHeight: r * 0.44,
-          spinAngle: visualTime * 2.2,
+          spinAngle: visualTime * 0.5,
           primary: primary,
           accent: accent,
         );
@@ -1246,7 +1258,7 @@ class Structures3DModels {
           radiusTop: r * 0.42,
           zBottom: r * 0.62,
           zTop: r * 1.32,
-          yaw: visualTime * 0.4,
+          yaw: visualTime / 6.0,
           wallColor: primary,
           roofColor: Iso3D.tint(primary, Colors.white, 0.35),
           rimColor: accent,
@@ -1396,7 +1408,7 @@ class Structures3DModels {
           bandColor: primary,
         );
         final dishCenter = Offset(mastX, mastY - r * 1.02 * Iso3D.zScale);
-        final dishAng = visualTime * 3.1;
+        final dishAng = visualTime * 0.5;
         final dishDx = math.cos(dishAng) * r * 0.28;
         final dishDy = math.sin(dishAng) * r * 0.28 * Iso3D.tiltY;
         Iso3D.drawLineRound(

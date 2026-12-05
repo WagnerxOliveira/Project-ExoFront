@@ -22,10 +22,15 @@ class Units3DModels {
     required double radius,
     required double visualTime,
     bool heroMounted = false,
+    int seedSlot = 0,
   }) {
+    final slotPhase = seedSlot & 3;
+    final animQ = ((visualTime * 8.0 + slotPhase * 4.25).floor()) & 15;
+    final cycleRad = (animQ / 16.0) * (2.0 * math.pi);
+    final bob = math.sin(cycleRad);
+
     if (spec.isCommander) {
-      final alt =
-          Iso3D.flyingHeroBaseAltitude + math.sin(visualTime * 3.8) * 2.2;
+      final alt = Iso3D.flyingHeroBaseAltitude + bob * 2.2;
       Iso3D.drawGroundShadow3D(
         canvas,
         cx: cx,
@@ -36,8 +41,7 @@ class Units3DModels {
         alpha: 0.44,
       );
     } else if (spec.isMount && spec.isFlying) {
-      final alt =
-          Iso3D.flyingMountBaseAltitude + math.sin(visualTime * 4.2) * 2.0;
+      final alt = Iso3D.flyingMountBaseAltitude + bob * 2.0;
       Iso3D.drawGroundShadow3D(
         canvas,
         cx: cx,
@@ -48,8 +52,7 @@ class Units3DModels {
         alpha: 0.44,
       );
     } else if (spec.isAircraft) {
-      final alt = Iso3D.airUnitBaseAltitude +
-          math.sin(visualTime * 4.0 + cx * 0.05) * 2.4;
+      final alt = Iso3D.airUnitBaseAltitude + bob * 2.4;
       Iso3D.drawGroundShadow3D(
         canvas,
         cx: cx,
@@ -83,7 +86,8 @@ class Units3DModels {
     int seedSlot = 0,
     bool drawGroundShadow = true,
   }) {
-    final radiusQ = (radius * 4.0).round().clamp(1, 4095);
+    if (radius <= 0.05) return;
+    final radiusPx = radius.round().clamp(4, 511);
     final yawQ = ((yaw / (2.0 * math.pi)) * 32.0).round() & 31;
     final hasTurret = spec.isMachine;
     final effTurret = turretYaw ?? yaw;
@@ -103,8 +107,8 @@ class Units3DModels {
                 faction == FactionId.phageVirus));
     final slotPhase = seedSlot & 3;
     // Staggered fractional phase prevents all 170+ units from missing cache on the same frame!
-    final animQ = (isMoving || animatesIdle || hpRatio < 0.65)
-        ? (((visualTime * 8.0 + slotPhase * 0.25).floor()) & 15)
+    final animQ = (isMoving || animatesIdle || hpRatio < 0.60)
+        ? (((visualTime * 8.0 + slotPhase * 4.25).floor()) & 15)
         : slotPhase;
 
     final flags = (isMoving ? 1 : 0) |
@@ -115,47 +119,49 @@ class Units3DModels {
     final shieldQ = shieldRatio <= 0.05
         ? 0
         : (shieldRatio.clamp(0.0, 1.0) * 8.0).ceil();
-    final dmgQ = hpRatio >= 0.65
-        ? 0
-        : (hpRatio >= 0.45 ? 1 : (hpRatio >= 0.25 ? 2 : 3));
+    final dmgQ = hpRatio >= 0.60 ? 0 : (hpRatio >= 0.30 ? 1 : 2);
 
-    final keyA = radiusQ |
-        (yawQ << 12) |
-        (turretQ << 18) |
-        (animQ << 24) |
-        (flags << 29) |
-        (shieldQ << 34) |
-        (dmgQ << 38) |
-        (slotPhase << 40);
-    final keyB = ((primary.toARGB32() & 0xFFFFFF) << 24) ^
-        (accent.toARGB32() & 0xFFFFFF) ^
-        (faction.index << 16);
+    final packedKey = Iso3D.packModelKey(
+      specCode: Iso3D.internSpecId(spec.id),
+      radiusPx: radiusPx,
+      yawQ: yawQ,
+      turretQ: turretQ,
+      animQ: animQ,
+      flags: flags,
+      shieldQ: shieldQ,
+      dmgQ: dmgQ,
+      slotPhase: slotPhase,
+      paletteCode: Iso3D.internPalette(faction.index, primary, accent),
+    );
+    if (Iso3D.drawCachedHit3D(canvas, packedKey, cx, cy)) return;
 
-    final qTime = animQ / 8.0;
+    final cycleRad = (animQ / 16.0) * (2.0 * math.pi);
     final qYaw = yawQ * 2.0 * math.pi / 32.0;
     final qTurretYaw = hasTurret ? (turretQ * 2.0 * math.pi / 32.0) : qYaw;
+    final qShieldRatio = shieldQ / 8.0;
+    final qHpRatio = dmgQ == 0 ? 1.0 : (dmgQ == 1 ? 0.45 : 0.15);
 
-    Iso3D.drawCachedModel3D(
+    Iso3D.recordAndDrawModel3D(
       canvas,
       cx: cx,
       cy: cy,
-      cacheKey: (spec.id, keyA, keyB),
+      packedKey: packedKey,
       recordModelAtOrigin: (mc) => _recordUnitOrWeapon3DAtOrigin(
         mc,
         spec: spec,
         faction: faction,
-        radius: radius,
+        radius: radiusPx.toDouble(),
         yaw: qYaw,
         turretYaw: qTurretYaw,
         primary: primary,
         accent: accent,
-        visualTime: qTime,
+        visualTime: cycleRad,
         isMoving: isMoving,
         heroMounted: heroMounted,
         heroHasUltimate: heroHasUltimate,
         abilityReady: abilityReady,
-        shieldRatio: shieldRatio,
-        hpRatio: hpRatio,
+        shieldRatio: qShieldRatio,
+        hpRatio: qHpRatio,
         seedSlot: slotPhase,
         drawGroundShadow: drawGroundShadow,
       ),
@@ -183,7 +189,7 @@ class Units3DModels {
   }) {
     const cx = 0.0;
     const cy = 0.0;
-    final walkPhase = isMoving ? visualTime * 11.0 + seedSlot : seedSlot * 0.7;
+    final walkPhase = isMoving ? visualTime * 2.0 + seedSlot : seedSlot * 0.7;
 
     if (spec.isUltimateWeapon) {
       _renderStandaloneUltimateWeapon3D(
@@ -290,20 +296,19 @@ class Units3DModels {
 
     // Translucent 3D Spherical Energy Shield Dome on all shielded non-Hero units
     // (`7AY3QUFDZVPHZKCJSAODGQ5PJQ.png` & Master Prompt §1.1: `shield > 0`)!
-    if (!spec.isCommander && shieldRatio > 0.08) {
+    if (!spec.isCommander && shieldRatio > 0.05) {
       final double shieldZ;
       if (spec.isAircraft) {
-        shieldZ = Iso3D.airUnitBaseAltitude +
-            math.sin(visualTime * 4.0 + cx * 0.05) * 2.4 +
-            radius * 0.28;
+        shieldZ =
+            Iso3D.airUnitBaseAltitude + math.sin(visualTime) * 2.4 + radius * 0.28;
       } else if (spec.isMount && spec.isFlying) {
         shieldZ = Iso3D.flyingMountBaseAltitude +
-            math.sin(visualTime * 4.2) * 2.0 +
+            math.sin(visualTime) * 2.0 +
             radius * 0.25;
       } else if (spec.isMonster &&
           (faction == FactionId.solarHuman ||
               faction == FactionId.astralAlien)) {
-        shieldZ = 8.0 + math.sin(visualTime * 4.5) * 1.8 + radius * 0.55;
+        shieldZ = 8.0 + math.sin(visualTime) * 1.8 + radius * 0.55;
       } else {
         shieldZ = radius * 0.58;
       }
@@ -399,7 +404,7 @@ class Units3DModels {
             faction == FactionId.astralAlien ||
             faction == FactionId.phageVirus);
     final baseAlt = flies
-        ? Iso3D.flyingHeroBaseAltitude + math.sin(visualTime * 3.8) * 2.2
+        ? Iso3D.flyingHeroBaseAltitude + math.sin(visualTime) * 2.2
         : (mounted ? 5.5 : 0.0);
 
     if (drawGroundShadow || !flies) {
@@ -447,7 +452,7 @@ class Units3DModels {
         rimColor: primary,
       );
       if (flies) {
-        final flap = math.sin(visualTime * 9.0) * r * 0.35;
+        final flap = math.sin(visualTime * 3.0) * r * 0.35;
         final wingCol = Iso3D.withAlpha(accent, 0.82);
         for (final side in const <double>[-1.0, 1.0]) {
           final root =
@@ -656,7 +661,7 @@ class Units3DModels {
       case FactionId.axiomMachine:
       case FactionId.astralAlien:
         // Hovering 3D Drone / Weaver Probe with front laser claws (`ol4.jpg`)
-        final hover = 4.0 + math.sin(visualTime * 5.0) * 1.5;
+        final hover = 4.0 + math.sin(visualTime * 2.0) * 1.5;
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
@@ -737,7 +742,7 @@ class Units3DModels {
     bool drawGroundShadow = true,
   }) {
     final alt = isFlying
-        ? Iso3D.flyingMountBaseAltitude + math.sin(visualTime * 4.2) * 2.0
+        ? Iso3D.flyingMountBaseAltitude + math.sin(visualTime) * 2.0
         : 0.0;
     if (drawGroundShadow || !isFlying) {
       Iso3D.drawGroundShadow3D(
@@ -780,7 +785,7 @@ class Units3DModels {
             canvas,
             cx: cx,
             cy: cy,
-            yaw: yaw + visualTime * 2.2,
+            yaw: yaw + visualTime * 0.5,
             zBottom: alt + r * 0.56,
             zTop: alt + r * 0.96,
             halfLenX: r * 0.28,
@@ -808,7 +813,7 @@ class Units3DModels {
             Iso3D.scratchPath,
             Iso3D.withAlpha(primary, 0.88),
           );
-          final whip = math.sin(visualTime * 9.0) * r * 0.45;
+          final whip = math.sin(visualTime * 2.0) * r * 0.45;
           final tailTip = Iso3D.project(cx, cy, -r * 1.75, whip, alt + 1, c, s);
           Iso3D.drawLineRound(canvas, rear, tailTip, accent, 2.4);
           Iso3D.fillCircle(canvas, tailTip, 2.5, Colors.white);
@@ -820,7 +825,7 @@ class Units3DModels {
           for (var seg = 0; seg < 6; seg++) {
             final t = seg / 5.0;
             final lx = r * (1.15 - t * 2.35);
-            final phase = visualTime * 8.5 + seg * 1.05;
+            final phase = visualTime * 2.0 + seg * 1.05;
             final lyA = math.sin(phase) * r * 0.48;
             final lzA = alt + 3.0 + math.cos(phase) * r * 0.28;
             final ptA = Iso3D.project(cx, cy, lx, lyA, lzA, c, s);
@@ -844,7 +849,7 @@ class Units3DModels {
 
         default:
           // `mnt_solar` — Grifo Fotônico Aether-IX: solar biomech griffin with 4 photonic wings!
-          final flap = math.sin(visualTime * 10.0) * r * 0.42;
+          final flap = math.sin(visualTime * 3.0) * r * 0.42;
           final wingCol = Iso3D.withAlpha(accent, 0.86);
           for (final side in const <double>[-1.0, 1.0]) {
             final p0 =
@@ -937,7 +942,7 @@ class Units3DModels {
   }) {
     final levitates =
         faction == FactionId.solarHuman || faction == FactionId.astralAlien;
-    final alt = levitates ? 8.0 + math.sin(visualTime * 4.5) * 1.8 : 0.0;
+    final alt = levitates ? 8.0 + math.sin(visualTime) * 1.8 : 0.0;
 
     Iso3D.drawGroundShadow3D(
       canvas,
@@ -990,7 +995,7 @@ class Units3DModels {
 
     if (faction == FactionId.solarHuman) {
       // `mon_solar` — Serafim de Plasma Vivente: levitating astral guardian with 4 incandescent plasma wings!
-      final flap = math.sin(visualTime * 8.5) * r * 0.34;
+      final flap = math.sin(visualTime * 2.0) * r * 0.34;
       final col0 = Iso3D.withAlpha(accent, 0.82);
       final col1 = Iso3D.withAlpha(primary, 0.82);
       for (final tier in const <double>[0.0, 1.0]) {
@@ -1055,10 +1060,10 @@ class Units3DModels {
         final t = seg / 4.0;
         final lx = r * (0.95 - t * 2.15);
         final sway =
-            math.sin(visualTime * 7.2 + seg * 0.95) * r * (0.14 + t * 0.34);
+            math.sin(visualTime * 2.0 + seg * 0.95) * r * (0.14 + t * 0.34);
         final lz = alt +
             r * (0.52 - t * 0.16) +
-            math.cos(visualTime * 6.0 + seg) * 1.4;
+            math.cos(visualTime * 2.0 + seg) * 1.4;
         final pt = Iso3D.project(cx, cy, lx, sway, lz, c, s);
         final segR = r * (0.56 - t * 0.26);
         Iso3D.drawDome3D(
@@ -1155,7 +1160,7 @@ class Units3DModels {
     } else {
       // `mon_virus` — Aberração Polimórfica Phage-X: assimilated cyber-blades & viral tentacles!
       for (final side in const <double>[-1.0, 1.0]) {
-        final lash = math.sin(visualTime * 10.0 + side) * r * 0.35;
+        final lash = math.sin(visualTime * 3.0 + side) * r * 0.35;
         final t0 =
             Iso3D.project(cx, cy, -r * 0.2, side * r * 0.5, r * 0.78, c, s);
         final t1 = Iso3D.project(
@@ -1511,8 +1516,7 @@ class Units3DModels {
     required double visualTime,
     bool drawGroundShadow = true,
   }) {
-    final alt = Iso3D.airUnitBaseAltitude +
-        math.sin(visualTime * 4.0 + cx * 0.05) * 2.4;
+    final alt = Iso3D.airUnitBaseAltitude + math.sin(visualTime) * 2.4;
     if (drawGroundShadow) {
       // Crisp dark displaced ground shadow (`ol4.jpg` & `outlive-25-4` signature!)
       Iso3D.drawGroundShadow3D(
@@ -1574,7 +1578,7 @@ class Units3DModels {
           1.4,
         );
         for (var b = 0; b < 2; b++) {
-          final ra = visualTime * 22.0 + b * (math.pi * 0.5);
+          final ra = visualTime * 2.25 + b * (math.pi * 0.5);
           final dx = math.cos(ra) * r * 1.22;
           final dy = math.sin(ra) * r * 1.22 * Iso3D.tiltY;
           Iso3D.drawLineButt(
@@ -1698,7 +1702,7 @@ class Units3DModels {
 
       case FactionId.gaiaMonster:
         // `air_gaia` — Wyvern Bio-Elétrico Trovão-Verde: winged draconic wyvern + tail + bio-lightning!
-        final flap = math.sin(visualTime * 11.0) * r * 0.50;
+        final flap = math.sin(visualTime * 3.0) * r * 0.50;
         final wingCol = Iso3D.withAlpha(accent, 0.84);
         for (final side in const <double>[-1.0, 1.0]) {
           final w0 =
@@ -1742,7 +1746,7 @@ class Units3DModels {
           cx,
           cy,
           -r * 1.75,
-          math.sin(visualTime * 9.5) * r * 0.35,
+          math.sin(visualTime * 2.0) * r * 0.35,
           alt + 1,
           c,
           s,
@@ -1758,7 +1762,7 @@ class Units3DModels {
             cx,
             cy,
             -r * (0.55 + p * 0.42),
-            math.sin(visualTime * 7.0 + p) * r * 0.25,
+            math.sin(visualTime * 2.0 + p) * r * 0.25,
             alt - p * 1.8,
             c,
             s,
@@ -1807,7 +1811,7 @@ class Units3DModels {
     required Color accent,
     required double visualTime,
   }) {
-    final hover = 6.0 + math.sin(visualTime * 3.5) * 2.0;
+    final hover = 6.0 + math.sin(visualTime) * 2.0;
     Iso3D.drawGroundShadow3D(
       canvas,
       cx: cx,
@@ -1823,7 +1827,7 @@ class Units3DModels {
       zCenter: hover + r * 0.5,
       radius: r * 0.55,
       halfHeight: r * 0.75,
-      spinAngle: yaw + visualTime * 1.6,
+      spinAngle: yaw + visualTime * 0.5,
       primary: primary,
       accent: accent,
     );

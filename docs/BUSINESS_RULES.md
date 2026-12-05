@@ -1,4 +1,4 @@
-# Regras de Negócio e Regras Operacionais — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.2+8`)
+# Regras de Negócio e Regras Operacionais — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.3+9`)
 
 > Este documento define de forma clara, objetiva e numerada **todas as regras de negócio, mecânicas táticas 3D, regras de segurança, distribuição Web/Mobile e governança** de **TERRAVEIN: SOVEREIGNS OF 3021**.
 
@@ -62,7 +62,7 @@
 
 ## 3. Distribuição Web (Vercel), Mobile OTA em 1 Toque e Ergonomia
 
-### `RN-013` a `RN-015` — Link Web na Vercel & Atualização Mobile `SHA-256` (`v4.0.2+8`)
+### `RN-013` a `RN-015` — Link Web na Vercel & Atualização Mobile `SHA-256` (`v4.0.3+9`)
 - O jogo está disponível instantaneamente na Web em **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)** (em destaque no `README.md`).
 - No celular, o botão discreto no canto superior direito do Menu Principal consulta `public.app_releases` e GitHub Releases, baixa o APK assinado e aplica validação criptográfica *fail-closed* **`SHA-256`** de 64 caracteres antes de abrir o instalador nativo do Android.
 

@@ -659,4 +659,210 @@ void main() {
     game.render(Canvas(r3, const Rect.fromLTWH(0, 0, 960, 540)));
     r3.endRecording().dispose();
   });
+
+  test(
+      'Zoomed-in volumetric VFX unclipped bounds, unpoisoned shield bucket transitions, >3200-key frame safety, and 600-frame pinch-zoom 170+ entity benchmark',
+      () async {
+    // 0. 52-bit JS/Wasm/VM lossless integer key packing (< 2^53 MAX_SAFE_INTEGER, zero >24-bit shifts)
+    final maxKey = Iso3D.packModelKey(
+      specCode: 1023,
+      radiusPx: 511,
+      yawQ: 31,
+      turretQ: 31,
+      animQ: 15,
+      flags: 31,
+      shieldQ: 15,
+      dmgQ: 3,
+      slotPhase: 3,
+      paletteCode: 63,
+    );
+    expect(maxKey, greaterThan(0));
+    expect(maxKey, lessThanOrEqualTo(9007199254740991)); // IEEE-754 MAX_SAFE_INTEGER
+    expect(
+      Iso3D.packModelKey(specCode: 7, radiusPx: 26, flags: 16, shieldQ: 8),
+      isNot(equals(Iso3D.packModelKey(specCode: 7, radiusPx: 26, flags: 0, shieldQ: 8))),
+    );
+    expect(
+      Iso3D.packModelKey(specCode: 7, radiusPx: 26, shieldQ: 8),
+      isNot(equals(Iso3D.packModelKey(specCode: 7, radiusPx: 26, shieldQ: 0))),
+    );
+    expect(
+      Iso3D.packModelKey(specCode: 7, radiusPx: 26, dmgQ: 2),
+      isNot(equals(Iso3D.packModelKey(specCode: 7, radiusPx: 26, dmgQ: 0))),
+    );
+
+    // 1. Zoomed-in (`cellSize = 56.0`) volumetric VFX must NOT clip outside [-240, 240]!
+    const zoomCell = 56.0;
+    final empVfx = VolumetricVfxInstance(
+      kind: VolumetricVfxKind.empSparkRing,
+      worldCell: const Offset(400.0 / zoomCell, 400.0 / zoomCell),
+      maxRadiusCells: 5.4,
+      primary: const Color(0xFF38BDF8),
+      accent: Colors.white,
+      totalTtl: 1.35,
+    )..ttl = 1.35 * 0.25; // outer ring radius ~271px (strictly > old 240px clip!)
+
+    final vfxRec = ui.PictureRecorder();
+    final vfxCanvas = Canvas(vfxRec, const Rect.fromLTWH(0, 0, 800, 800));
+    Vfx3DModels.renderVolumetricVfx3D(
+      vfxCanvas,
+      vfx: empVfx,
+      cellSize: zoomCell,
+      visualTime: 1.0,
+    );
+    final vfxPic = vfxRec.endRecording();
+    final vfxImg = await vfxPic.toImage(800, 800);
+    final vfxBytes =
+        (await vfxImg.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+    vfxImg.dispose();
+    vfxPic.dispose();
+
+    var outerRingAlphaMax = 0;
+    for (var y = 392; y <= 408; y++) {
+      for (var x = 648; x <= 740; x++) {
+        final a = vfxBytes.getUint8((y * 800 + x) * 4 + 3);
+        if (a > outerRingAlphaMax) outerRingAlphaMax = a;
+      }
+    }
+    expect(
+      outerRingAlphaMax,
+      greaterThan(40),
+      reason: 'Zoomed-in EMP shockwave beyond +248px was clipped by _modelRecordBounds!',
+    );
+
+    // 2. Rendering shieldRatio = 0.06 must NEVER poison bucket shieldQ = 1 for shieldRatio = 0.12!
+    final tankSpec = catalog.byId('mac_solar');
+    final warmRec = ui.PictureRecorder();
+    Units3DModels.renderUnitOrWeapon3D(
+      Canvas(warmRec, const Rect.fromLTWH(0, 0, 400, 400)),
+      spec: tankSpec,
+      faction: FactionId.solarHuman,
+      cx: 200,
+      cy: 200,
+      radius: 26.0,
+      yaw: 0.0,
+      primary: const Color(0xFF00E5FF),
+      accent: const Color(0xFFFACC15),
+      visualTime: 0.0,
+      shieldRatio: 0.06,
+      hpRatio: 1.0,
+    );
+    warmRec.endRecording().dispose();
+
+    final shRec = ui.PictureRecorder();
+    Units3DModels.renderUnitOrWeapon3D(
+      Canvas(shRec, const Rect.fromLTWH(0, 0, 400, 400)),
+      spec: tankSpec,
+      faction: FactionId.solarHuman,
+      cx: 200,
+      cy: 200,
+      radius: 26.0,
+      yaw: 0.0,
+      primary: const Color(0xFF00E5FF),
+      accent: const Color(0xFFFACC15),
+      visualTime: 0.0,
+      shieldRatio: 0.12,
+      hpRatio: 1.0,
+    );
+    final shPic = shRec.endRecording();
+    final shImg = await shPic.toImage(400, 400);
+    final shBytes =
+        (await shImg.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+    shImg.dispose();
+    shPic.dispose();
+
+    // Shield dome top rim sits near y = 200 - (26*0.58)*0.88 - 26*1.40 = 150.3 (well above turret top ~173)
+    var shieldRimAlpha = 0;
+    for (var y = 148; y <= 154; y++) {
+      final a = shBytes.getUint8((y * 400 + 200) * 4 + 3);
+      if (a > shieldRimAlpha) shieldRimAlpha = a;
+    }
+    expect(
+      shieldRimAlpha,
+      greaterThan(25),
+      reason: 'Shield sphere at shieldRatio=0.12 was suppressed by poisoned shieldQ=1 cache entry!',
+    );
+
+    // 3. > 3,300 keys drawn in a SINGLE active frame must rasterize cleanly without mid-frame Picture.dispose()
+    final churnRec = ui.PictureRecorder();
+    final churnCanvas = Canvas(churnRec, const Rect.fromLTWH(0, 0, 256, 256));
+    for (var k = 0; k < 3300; k++) {
+      Iso3D.drawCachedModel3D(
+        churnCanvas,
+        cx: 128,
+        cy: 128,
+        cacheKey: ('single_frame_churn', k, 0),
+        recordModelAtOrigin: (mc) {
+          Iso3D.fillCircle(mc, Offset.zero, 6.0, const Color(0xFF10B981));
+        },
+      );
+    }
+    final churnPic = churnRec.endRecording();
+    final churnImg = await churnPic.toImage(256, 256);
+    final churnBytes =
+        (await churnImg.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+    churnImg.dispose();
+    churnPic.dispose();
+    Iso3D.flushDeferredPictures();
+    expect(churnBytes.getUint8((128 * 256 + 128) * 4 + 3), equals(255));
+
+    // 4. Reviewer Attack Surface: 600-frame continuous pinch-zoom (cellSize 14.0 <-> 56.0) with 170+ 3D entities
+    final game = ExoFrontFlameGame(
+      catalog: catalog,
+      playerFaction: FactionId.solarHuman,
+      enemyFaction: FactionId.phageVirus,
+      enableEnemyAi: false,
+    );
+    game.onGameResize(Vector2(1280, 720));
+    game.revealAllFog = true;
+
+    var spawned = 0;
+    for (var wave = 0; wave < 2; wave++) {
+      for (var fIdx = 0; fIdx < FactionId.playable.length; fIdx++) {
+        final fac = FactionId.playable[fIdx];
+        final fSpec = catalog.factionById(fac);
+        final team = fIdx.isEven ? SimulationWorld.team0 : SimulationWorld.team1;
+        final baseX = 16.0 + fIdx * 3.8 + wave * 2.8;
+        final baseY = 12.0 + (fIdx % 3) * 5.5 + wave * 2.2;
+        for (final specId in <String>[
+          fSpec.baseSpecId,
+          fSpec.reactorSpecId,
+          fSpec.tacticalWeaponSpecId,
+          fSpec.heroSpecId,
+          fSpec.builderSpecId,
+          fSpec.mountSpecId,
+          fSpec.monsterSpecId,
+          fSpec.machineSpecId,
+          fSpec.aircraftSpecId,
+          fSpec.crystalSpecId,
+        ]) {
+          final id = game.simWorld.spawnEntity(
+            specId: specId,
+            teamId: team,
+            x: Fix32.fromDouble(baseX + (spawned % 5) * 1.2),
+            y: Fix32.fromDouble(baseY + (spawned % 4) * 1.2),
+          );
+          if (id > 0) spawned++;
+        }
+      }
+    }
+    game.centerCameraOnWorldCell(28, 20);
+
+    final zoomSw = Stopwatch()..start();
+    const zoomFrames = 600;
+    for (var f = 0; f < zoomFrames; f++) {
+      final targetCell = 35.0 + 21.0 * math.sin(f * 0.08);
+      game.zoomAtScreenPoint(
+        targetCell / game.cellSize,
+        const Offset(640, 360),
+      );
+      final r = ui.PictureRecorder();
+      game.render(Canvas(r, const Rect.fromLTWH(0, 0, 1280, 720)));
+      r.endRecording().dispose();
+    }
+    zoomSw.stop();
+    final zoomAvgMs = zoomSw.elapsedMicroseconds / 1000.0 / zoomFrames;
+    game.onRemove();
+    expect(zoomAvgMs, lessThan(16.6));
+  });
 }

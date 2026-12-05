@@ -108,32 +108,41 @@ class Vfx3DModels {
     required double cellSize,
     required double visualTime,
   }) {
-    final cx = vfx.worldCell.dx * cellSize;
-    final cy = vfx.worldCell.dy * cellSize;
+    if (vfx.totalTtl <= 1e-6 || vfx.maxRadiusCells <= 1e-6 || cellSize <= 0.1) {
+      return;
+    }
     final rawProgress = (1.0 - vfx.ttl / vfx.totalTtl).clamp(0.0, 1.0);
     if (rawProgress >= 0.99) return;
-    final progQ = (rawProgress * 12.0).round().clamp(0, 11);
-    final progress = (progQ + 0.5) / 12.0;
+    final progQ = (rawProgress * 16.0).floor().clamp(0, 15);
+    final progress = (progQ + 0.5) / 16.0;
     final fade = (1.0 - progress).clamp(0.0, 1.0);
-    final maxR = vfx.maxRadiusCells * cellSize;
-    final radQ = (maxR * 0.5).round().clamp(1, 2047);
-    final cellQ = cellSize.round().clamp(8, 128);
-    final keyA = radQ | (progQ << 12) | (cellQ << 17) | (vfx.kind.index << 25);
-    final keyB = ((vfx.primary.toARGB32() & 0xFFFFFF) << 24) ^
-        (vfx.accent.toARGB32() & 0xFFFFFF);
+    final cx = vfx.worldCell.dx * cellSize;
+    final cy = vfx.worldCell.dy * cellSize;
+    final maxRPx = (vfx.maxRadiusCells * cellSize).round().clamp(2, 511);
+    final cellPx = cellSize.round().clamp(4, 127);
 
-    Iso3D.drawCachedModel3D(
+    final packedKey = Iso3D.packModelKey(
+      specCode: 900 + vfx.kind.index,
+      radiusPx: maxRPx,
+      yawQ: cellPx & 31,
+      turretQ: (cellPx >> 5) & 31,
+      animQ: progQ,
+      paletteCode: Iso3D.internPalette(vfx.kind.index, vfx.primary, vfx.accent),
+    );
+    if (Iso3D.drawCachedVfxHit3D(canvas, packedKey, cx, cy)) return;
+
+    Iso3D.recordAndDrawVfx3D(
       canvas,
       cx: cx,
       cy: cy,
-      cacheKey: ('vfx_${vfx.kind.name}', keyA, keyB),
-      recordModelAtOrigin: (mc) => _recordVolumetricVfxAtOrigin(
+      packedKey: packedKey,
+      recordVfxAtOrigin: (mc) => _recordVolumetricVfxAtOrigin(
         mc,
         vfx: vfx,
-        cellSize: cellSize,
+        cellSize: cellPx.toDouble(),
         progress: progress,
         fade: fade,
-        maxR: maxR,
+        maxR: maxRPx.toDouble(),
       ),
     );
   }
@@ -156,9 +165,7 @@ class Vfx3DModels {
         final haloColor = Iso3D.withAlpha(const Color(0xFF38BDF8), 0.42 * fade);
         final sparkColor = Iso3D.withAlpha(Colors.white, 0.92 * fade);
         final haloR = 5.4 * fade;
-        Iso3D.roundStrokePaint
-          ..color = sparkColor
-          ..strokeWidth = 1.6;
+        Iso3D.scratchPath.reset();
         for (var ring = 0; ring < 2; ring++) {
           final rp = (progress * 1.15 - ring * 0.22).clamp(0.05, 1.0);
           final rx = maxR * rp;
@@ -171,18 +178,14 @@ class Vfx3DModels {
             final jitter = math.sin(visualTime * 32.0 + k * 3.1) * 3.2;
 
             Iso3D.fillCircle(canvas, Offset(sx, sy), haloR, haloColor);
-            canvas.drawLine(
-              Offset(sx - 3.5, sy + jitter * 0.5),
-              Offset(sx + 3.5, sy - jitter * 0.5),
-              Iso3D.roundStrokePaint,
-            );
-            canvas.drawLine(
-              Offset(sx + jitter * 0.4, sy - 3.8),
-              Offset(sx - jitter * 0.4, sy + 3.8),
-              Iso3D.roundStrokePaint,
-            );
+            Iso3D.scratchPath
+              ..moveTo(sx - 3.5, sy + jitter * 0.5)
+              ..lineTo(sx + 3.5, sy - jitter * 0.5)
+              ..moveTo(sx + jitter * 0.4, sy - 3.8)
+              ..lineTo(sx - jitter * 0.4, sy + 3.8);
           }
         }
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, sparkColor, 1.6, round: true);
 
       case VolumetricVfxKind.photonicShieldDome:
         // 3D Translucent Photonic Dome + Orbital Solar Pillar (`7AY3QUFDZVPHZKCJSAODGQ5PJQ.png`)

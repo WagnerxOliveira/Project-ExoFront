@@ -1,6 +1,6 @@
-# História do Projeto — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.2+8`)
+# História do Projeto — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.3+9`)
 
-> Este documento conta, em linguagem simples, cronológica e transparente, **toda a trajetória real do projeto**, desde o primeiro commit experimental até a era isométrica volumétrica 3D Zero-GC de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.2+8`)**.
+> Este documento conta, em linguagem simples, cronológica e transparente, **toda a trajetória real do projeto**, desde o primeiro commit experimental até a era isométrica volumétrica 3D Zero-GC de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.3+9`)**.
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [Bíblia da Terra 3021](./EARTH_3021_LORE.md) • [Arquitetura 3D & ECS](./ARCHITECTURE.md) • [Regras de Negócio](./BUSINESS_RULES.md)
 
@@ -28,8 +28,8 @@ O projeto nasceu da paixão pelos grandes clássicos da era de ouro dos jogos de
    - Absorção cirúrgica da estética 3D pré-renderizada de *Outlive* / *Outlive 25* (`REFERENCIAS/`), implementando projeção axonométrica `(lx, ly, lz)`, iluminação Lambertiana zenital-noroeste em 3 tons, *Painter's Algorithm* (`Y` depth sorting), torres hiperbólicas gêmeas de resfriamento, reatores de esferas duplas, heliportos `H`, silos treliçados, caminhões coletores de 8 rodas (*Gatherer*), mechas aracnídeos (*Aracno-Chaos*), domos de escudo esférico 3D, ondas elétricas PEM, nuvens nanovirais volumétricas e explosões em cogumelo.
 2. **Catálogo `v4.0.0` (83 Entidades 3D • Checksum `9768c01e`):**
    - Inclusão de **Usinas-Hangares 3D (`rea_*`)** e **Naves de Supremacia Aérea (`air_*`)** para todas as 6 facções, além do tank pesado químico-viral `Devastador Químico Cápside-Pesada` (`mac_virus`) e do walker `Aracno-Chaos Polimórfico` (`mon_axiom`).
-3. **Retratos 3D ao Vivo, Aceleração Zero-GC `v4.0.2+8`, Link Web Vercel no `README.md` & OTA Blindado:**
-   - Pré-visualização volumétrica 3D (`Model3DPreviewWidget`) no HUD de batalha, Menu Principal e Códice Técnico; aceleração extrema `60–144 FPS` (`v4.0.2+8`) com *display-list caching* `ui.Picture` escalonado, *shaders* unitários cacheados, loteamento vetorial de relva/TerraVeins, passe dedicado de sombras aéreas no solo (`Z = 0`), *viewport frustum culling*, seleção 3D por altitude real, torretas independentes, domos esféricos 3D, silhuetas exclusivas (*Serafim 4 Asas*, *Leviatã 5 Segmentos*, *Hexa-Goliath 6 Patas*, *Manta Furtivo*, *Serpente Dupla-Hélice*) e verificação `SHA-256` *fail-closed* nas Releases do GitHub e na Vercel ([`https://project-exofront.vercel.app`](https://project-exofront.vercel.app)).
+3. **Retratos 3D ao Vivo, Aceleração Zero-GC `v4.0.3+9`, Link Web Vercel no `README.md` & OTA Blindado:**
+   - Pré-visualização volumétrica 3D (`Model3DPreviewWidget`) no HUD de batalha, Menu Principal e Códice Técnico; aceleração extrema `60–144 FPS` (`v4.0.3+9`) com *display-list caching* `ui.Picture` escalonado, *shaders* unitários cacheados, loteamento vetorial de relva/TerraVeins, passe dedicado de sombras aéreas no solo (`Z = 0`), *viewport frustum culling*, seleção 3D por altitude real, torretas independentes, domos esféricos 3D, silhuetas exclusivas (*Serafim 4 Asas*, *Leviatã 5 Segmentos*, *Hexa-Goliath 6 Patas*, *Manta Furtivo*, *Serpente Dupla-Hélice*) e verificação `SHA-256` *fail-closed* nas Releases do GitHub e na Vercel ([`https://project-exofront.vercel.app`](https://project-exofront.vercel.app)).
 
 ---
 
