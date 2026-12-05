@@ -162,8 +162,10 @@ class TacticalAudioService {
     // 6 Unique Sovereign Sonic Signatures accompanying each Hero's Portuguese war cry
     _heroSignatureCache[FactionId.solarHuman] = _buildMultiSegmentWav(
       segments: const <(double, double, int, double)>[
-        (523.25, 659.25, 95, 0.0),
-        (783.99, 1046.5, 135, 0.01),
+        (523.25, 659.25, 75, 0.0),
+        (659.25, 783.99, 80, 0.0),
+        (783.99, 1046.5, 95, 0.0),
+        (1046.5, 1318.5, 135, 0.01),
       ],
     );
     _heroSignatureCache[FactionId.axiomMachine] = _buildMultiSegmentWav(
@@ -258,8 +260,9 @@ class TacticalAudioService {
       );
     }
 
+    final ttsPhrase = factionSpec.battleCryPtBr.replaceAll(' — ', ', ');
     speakPlatformPtBr(
-      text: factionSpec.battleCryPtBr,
+      text: ttsPhrase,
       pitch: factionSpec.voicePitch,
       rate: factionSpec.voiceRate,
     );

@@ -107,7 +107,15 @@ class _Model3DPreviewPainter extends CustomPainter {
                 spec.faction == FactionId.axiomMachine ||
                 spec.faction == FactionId.astralAlien ||
                 spec.faction == FactionId.phageVirus));
-    final cy = isAir ? size.height * 0.80 : size.height * 0.64;
+    final levitatesLow = spec.isUltimateWeapon ||
+        (spec.isMonster &&
+            (spec.faction == FactionId.solarHuman ||
+                spec.faction == FactionId.astralAlien));
+    final cy = isAir
+        ? (spec.isCommander ? size.height * 0.82 : size.height * 0.80)
+        : (levitatesLow
+            ? size.height * 0.74
+            : (spec.isCommander ? size.height * 0.70 : size.height * 0.65));
 
     // Subtle holographic turntable platform ring
     Iso3D.strokeOval(
@@ -155,8 +163,8 @@ class _Model3DPreviewPainter extends CustomPainter {
         spec: spec,
         faction: spec.faction,
         cx: cx,
-        cy: size.height * 0.68,
-        radius: size.width * (spec.isMainBase ? 0.27 : 0.25),
+        cy: size.height * 0.72,
+        radius: size.width * (spec.isMainBase ? 0.25 : 0.23),
         turretYaw: yaw,
         primary: primary,
         accent: accent,
@@ -166,13 +174,16 @@ class _Model3DPreviewPainter extends CustomPainter {
       return;
     }
 
+    final unitScale = (isAir && spec.isCommander)
+        ? 0.195
+        : (spec.isMachine ? 0.225 : 0.215);
     Units3DModels.renderUnitOrWeapon3D(
       canvas,
       spec: spec,
       faction: spec.faction,
       cx: cx,
       cy: cy,
-      radius: size.width * (spec.isMachine ? 0.23 : 0.22),
+      radius: size.width * unitScale,
       yaw: yaw,
       primary: primary,
       accent: accent,

@@ -188,33 +188,96 @@ class Vfx3DModels {
         Iso3D.strokePath(canvas, Iso3D.scratchPath, sparkColor, 1.6, round: true);
 
       case VolumetricVfxKind.photonicShieldDome:
-        // 3D Translucent Photonic Dome + Orbital Solar Pillar (`7AY3QUFDZVPHZKCJSAODGQ5PJQ.png`)
+        // `solar_helioprism_dome` — Convergência Helioprisma: concentric ground tuning rings,
+        // 3D refractive spherical photonic dome & multi-layered zenithal orbital pillar!
         final domeR =
             maxR * (0.45 + 0.55 * math.sin(progress * math.pi * 0.65));
+        // 1. Concentric ground tuning rings + 6 harmonic Noospheric nodes
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: const Offset(cx, cy),
+            width: domeR * 1.92,
+            height: domeR * 1.92 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(vfx.primary, 0.72 * fade),
+          2.2,
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: const Offset(cx, cy),
+            width: domeR * 1.40,
+            height: domeR * 1.40 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(vfx.accent, 0.78 * fade),
+          1.6,
+        );
+        for (var k = 0; k < 6; k++) {
+          final na = progress * 2.2 + k * (math.pi / 3.0);
+          final nx = cx + math.cos(na) * domeR * 0.96;
+          final ny = cy + math.sin(na) * domeR * 0.96 * Iso3D.tiltY;
+          Iso3D.fillCircle(
+            canvas,
+            Offset(nx, ny),
+            3.2 * fade + 1.0,
+            Iso3D.withAlpha(
+              k.isEven ? const Color(0xFFFEF08A) : vfx.primary,
+              0.88 * fade,
+            ),
+          );
+        }
+
+        // 2. 3D refractive spherical photonic dome + golden equatorial refraction arc
+        final domeCenterY = cy - domeR * 0.26 * Iso3D.zScale;
         Iso3D.drawEnergyShieldSphere3D(
           canvas,
           cx: cx,
           cy: cy,
-          zCenter: domeR * 0.25,
-          radius: domeR * 0.78,
+          zCenter: domeR * 0.26,
+          radius: domeR * 0.80,
           shieldColor: vfx.primary,
           intensity: fade,
         );
-        // Vertical orbital beam from Zenith
-        final beamW = (18.0 * fade).clamp(2.0, 22.0);
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(cx, domeCenterY),
+            width: domeR * 1.54,
+            height: domeR * 0.58,
+          ),
+          Iso3D.withAlpha(vfx.accent, 0.52 * fade),
+          1.2,
+        );
+
+        // 3. Multi-layered zenithal orbital pillar (cyan halo + gold mantle + white solar core)
+        final beamW = (22.0 * fade).clamp(3.0, 26.0);
         Iso3D.drawLineRound(
           canvas,
-          Offset(cx, cy - 160),
-          Offset(cx, cy),
-          Iso3D.withAlpha(vfx.accent, 0.50 * fade),
-          beamW,
+          const Offset(cx, cy - 178),
+          const Offset(cx, cy),
+          Iso3D.withAlpha(vfx.primary, 0.36 * fade),
+          beamW * 1.38,
         );
         Iso3D.drawLineRound(
           canvas,
-          Offset(cx, cy - 160),
-          Offset(cx, cy),
-          Iso3D.withAlpha(Colors.white, 0.78 * fade),
-          beamW * 0.38,
+          const Offset(cx, cy - 178),
+          const Offset(cx, cy),
+          Iso3D.withAlpha(vfx.accent, 0.62 * fade),
+          beamW * 0.82,
+        );
+        Iso3D.drawLineRound(
+          canvas,
+          const Offset(cx, cy - 178),
+          const Offset(cx, cy),
+          Iso3D.withAlpha(Colors.white, 0.90 * fade),
+          beamW * 0.34,
+        );
+        Iso3D.fillCircle(
+          canvas,
+          const Offset(cx, cy),
+          (12.0 * fade).clamp(2.5, 13.0),
+          Iso3D.withAlpha(const Color(0xFFFEF08A), 0.86 * fade),
         );
 
       case VolumetricVfxKind.bioPandemicCloud:
@@ -348,6 +411,75 @@ class Vfx3DModels {
     final perp = dist > 0.5
         ? Offset(-delta.dy / dist, delta.dx / dist)
         : const Offset(0, 1);
+
+    if (faction == FactionId.solarHuman && isUltimate) {
+      // `prj_ult_solar` — Disparo Supremo Orbital "Alvorada-Ω": high-energy continuous
+      // twin orbital beams + incandescent solar ignition point cached in `_vfxPictureCache`!
+      for (final side in const <double>[-3.6, 3.6]) {
+        final off = perp * side;
+        Iso3D.drawLineRound(
+          canvas,
+          sPt + off,
+          cPt + off,
+          Iso3D.withAlpha(primary, 0.55),
+          5.2,
+        );
+        Iso3D.drawLineRound(
+          canvas,
+          sPt + off,
+          cPt + off,
+          Iso3D.withAlpha(accent, 0.90),
+          3.1,
+        );
+        Iso3D.drawLineButt(
+          canvas,
+          sPt + off,
+          cPt + off,
+          const Color(0xF2FFFFFF),
+          1.3,
+        );
+      }
+      final solarFlareKey = Iso3D.packModelKey(
+        specCode: 920,
+        radiusPx: 14,
+        paletteCode: Iso3D.internPalette(faction.index, primary, accent),
+      );
+      if (!Iso3D.drawCachedVfxHit3D(canvas, solarFlareKey, cPt.dx, cPt.dy)) {
+        Iso3D.recordAndDrawVfx3D(
+          canvas,
+          cx: cPt.dx,
+          cy: cPt.dy,
+          packedKey: solarFlareKey,
+          recordVfxAtOrigin: (mc) {
+            // Zenith orbital strike convergence ray + multi-layer incandescent solar ignition point
+            Iso3D.drawLineRound(
+              mc,
+              const Offset(0, -44),
+              Offset.zero,
+              Iso3D.withAlpha(primary, 0.48),
+              5.4,
+            );
+            Iso3D.drawLineRound(
+              mc,
+              const Offset(0, -44),
+              Offset.zero,
+              const Color(0xCCFFFFFF),
+              2.0,
+            );
+            Iso3D.strokeOval(
+              mc,
+              Rect.fromCenter(center: Offset.zero, width: 22.0, height: 14.0),
+              Iso3D.withAlpha(primary, 0.85),
+              1.6,
+            );
+            Iso3D.fillCircle(mc, Offset.zero, 8.6, Iso3D.withAlpha(accent, 0.86));
+            Iso3D.fillCircle(mc, Offset.zero, 5.2, const Color(0xFFFEF08A));
+            Iso3D.fillCircle(mc, Offset.zero, 2.8, Colors.white);
+          },
+        );
+      }
+      return;
+    }
 
     if (isUltimate ||
         (isSplash &&

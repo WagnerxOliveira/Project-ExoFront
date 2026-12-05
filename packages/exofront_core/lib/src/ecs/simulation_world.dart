@@ -366,6 +366,12 @@ class SimulationWorld {
   static const int fogExplored = 1;
   static const int fogVisible = 2;
 
+  /// Tactical radius (`6.5` cells in Q16.16 milli-cells) of `Sinapse Iluminada`
+  /// luminous shield regeneration around `hero_solar` and completed `str_crystal_solar`.
+  static const int solarSynapseAuraMilliCells = 6500;
+  static const int solarSynapseExtraShieldRegen = 5;
+  static const int maxSolarHarmonyCrystalBonus = 4;
+
   final GameCatalog catalog;
   final int mapWidth;
   final int mapHeight;
@@ -471,6 +477,8 @@ class SimulationWorld {
     ..fillRange(0, maxEntities, -1);
   final Int32List _socketSlots = Int32List(32)..fillRange(0, 32, -1);
   int _socketCount = 0;
+  final Int32List _solarEmitterSlots0 = Int32List(32);
+  final Int32List _solarEmitterSlots1 = Int32List(32);
 
   int _activeHighWater = -1;
   int _firstFreeSlot = 0;
@@ -1489,6 +1497,29 @@ class SimulationWorld {
 
     // Apply 1Hz Faction Sovereign Passives (every 20 ticks = 1.0s)
     if (currentTick > 0 && currentTick % 20 == 0) {
+      // Collect active luminous synapse emitters (`hero_solar` + completed `str_crystal_solar`)
+      // in a single Zero-GC linear pass (`<= 14` bounded emitters per team -> `O(1)` lookup!).
+      var solarEmitCount0 = 0;
+      var solarEmitCount1 = 0;
+      if (team0Faction == FactionId.solarHuman ||
+          team1Faction == FactionId.solarHuman) {
+        for (var e = 0; e <= _activeHighWater; e++) {
+          if (active[e] == 0 || underConstruction[e] != 0) continue;
+          final et = teamIds[e];
+          if (et != team0 && et != team1) continue;
+          if (factionOfTeam(et) != FactionId.solarHuman) continue;
+          final eSpec = catalog.byIndex(specIndices[e]);
+          if (!eSpec.isCommander && !eSpec.isEnergyCrystal) continue;
+          if (et == team0 && solarEmitCount0 < _solarEmitterSlots0.length) {
+            _solarEmitterSlots0[solarEmitCount0++] = e;
+          } else if (et == team1 &&
+              solarEmitCount1 < _solarEmitterSlots1.length) {
+            _solarEmitterSlots1[solarEmitCount1++] = e;
+          }
+        }
+      }
+      final solarAuraRad = Fix32.fromMilli(solarSynapseAuraMilliCells);
+
       for (var i = 0; i <= _activeHighWater; i++) {
         if (active[i] == 0 || underConstruction[i] != 0) continue;
         final t = teamIds[i];
@@ -1496,9 +1527,29 @@ class SimulationWorld {
         final fId = factionOfTeam(t);
         final spec = catalog.byIndex(specIndices[i]);
 
-        // Shield regeneration (2x faster for Astral Alien Conclave)
+        // Shield regeneration (Astral Alien 2x everywhere; Solar Human `Sinapse Iluminada`
+        // grants deterministic luminous shield recharge near Aurélio Vance or completed Solar Crystals)
         if (maxShield[i] > 0 && shield[i] < maxShield[i]) {
-          final boost = fId == FactionId.astralAlien ? 7 : 3;
+          var boost = fId == FactionId.astralAlien ? 7 : 3;
+          if (fId == FactionId.solarHuman) {
+            final emitCount = t == team0 ? solarEmitCount0 : solarEmitCount1;
+            if (emitCount > 0) {
+              final emitSlots =
+                  t == team0 ? _solarEmitterSlots0 : _solarEmitterSlots1;
+              final myPos = FixVec2.fromRaw(posXRaw[i], posYRaw[i]);
+              for (var k = 0; k < emitCount; k++) {
+                final eSlot = emitSlots[k];
+                if (eSlot == i ||
+                    myPos.distanceTo(
+                          FixVec2.fromRaw(posXRaw[eSlot], posYRaw[eSlot]),
+                        ) <=
+                        solarAuraRad) {
+                  boost += solarSynapseExtraShieldRegen;
+                  break;
+                }
+              }
+            }
+          }
           final next = shield[i] + boost;
           shield[i] = next > maxShield[i] ? maxShield[i] : next;
         }
@@ -1754,6 +1805,15 @@ class SimulationWorld {
         final center = FixVec2.fromRaw(posXRaw[slot], posYRaw[slot]);
         final radius = Fix32.fromMilli(spec.abilityRadiusMilliCells);
         final abilityId = spec.abilityId ?? '';
+        final isSolarDome = abilityId == 'solar_helioprism_dome';
+        // Projeto Berço Eterno: deterministic scaling per plugged Solar Crystal,
+        // capped at `maxSolarHarmonyCrystalBonus` (4) for competitive Zero-Pay-to-Win parity.
+        final solarHarmonyCrystals = isSolarDome
+            ? pluggedCrystalsOfTeam(cmd.teamId)
+                .clamp(0, maxSolarHarmonyCrystalBonus)
+            : 0;
+        final solarUltOverload =
+            isSolarDome && heroUltimateEquipped[slot] != 0;
         var enemiesHit = 0;
 
         for (var j = 0; j <= _activeHighWater; j++) {
@@ -1768,18 +1828,22 @@ class SimulationWorld {
             // Unique Faction Support Effects
             final shieldRestore = switch (abilityId) {
               'alien_quasar_tempest' => 240,
-              'solar_helioprism_dome' => 190,
+              'solar_helioprism_dome' => 190 +
+                  solarHarmonyCrystals * 25 +
+                  (solarUltOverload ? 45 : 0),
               'virus_omega_outbreak' => 160,
               _ => 120,
             };
             final hpRestore = switch (abilityId) {
               'gaia_bio_eruption' => 240,
               'axiom_singularity_emp' => 190,
-              'solar_helioprism_dome' => 130,
+              'solar_helioprism_dome' => 130 +
+                  solarHarmonyCrystals * 15 +
+                  (solarUltOverload ? 30 : 0),
               'cyborg_adrenal_impact' => 120,
               _ => 80,
             };
-            if (maxShield[j] > 0) {
+            if (maxShield[j] > 0 && underConstruction[j] == 0) {
               final nextS = shield[j] + shieldRestore;
               shield[j] = nextS > maxShield[j] ? maxShield[j] : nextS;
             }
@@ -1787,9 +1851,20 @@ class SimulationWorld {
               final nextH = hp[j] + hpRestore;
               hp[j] = nextH > maxHp[j] ? maxHp[j] : nextH;
             }
+            // Sincronia Sináptica: partially accelerates allied weapon readiness inside dome
+            if (isSolarDome &&
+                underConstruction[j] == 0 &&
+                cooldownTicks[j] > 0) {
+              cooldownTicks[j] = cooldownTicks[j] ~/ 2;
+            }
           } else {
             enemiesHit++;
-            _applyDamage(j, spec.abilityPower, cmd.teamId);
+            final effectiveAbilityPower = isSolarDome
+                ? (spec.abilityPower +
+                    solarHarmonyCrystals * 12 +
+                    (solarUltOverload ? 35 : 0))
+                : spec.abilityPower;
+            _applyDamage(j, effectiveAbilityPower, cmd.teamId);
             if (abilityId == 'axiom_singularity_emp' ||
                 abilityId == 'gaia_bio_eruption') {
               cooldownTicks[j] += 30;

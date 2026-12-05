@@ -6,11 +6,11 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v4.1.0%2B11-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v4.2.0%2B12-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
-  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-83%20Entidades%20(v4.0.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
+  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-83%20Entidades%20(v4.2.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
 </div>
 
 ---
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v4.1.0+11`):**
-  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v4.1.0`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v4.1.0+11`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v4.2.0+12`):**
+  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v4.2.0`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v4.2.0+12`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,7 +30,7 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v4.1.0+11`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v4.2.0+12`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
 
@@ -54,12 +54,12 @@ Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial 
 | **[🌍 Bíblia Histórica da Terra em 3021 (`EARTH_3021_LORE.md`)](./docs/EARTH_3021_LORE.md)** | A história detalhada da Terra em 3021, das Veias de Tecnologia e dos propósitos únicos das 6 potências. |
 | **[🌌 Linha do Tempo & Crônicas (`GAME_LORE.md`)](./docs/GAME_LORE.md)** | Marcos históricos (2190–3021) e as 3 Crônicas jogáveis no Vale da Singularidade Viva. |
 | **[🧬 Catálogo Técnico 3D — 83 Entidades (`GAME_OBJECTS_CATALOG.md`)](./docs/GAME_OBJECTS_CATALOG.md)** | Ficha técnica dos 6 Soberanos, Bases, Usinas-Hangares, Construtores, Montarias, Monstros, Tanks, Naves, Cristais e Armas Supremas. |
-| **[📖 História do Projeto (`PROJECT_HISTORY.md`)](./docs/PROJECT_HISTORY.md)** | Evolução completa de engenharia desde o protótipo inicial até o motor 3D Zero-GC & Command Deck `O(1)` `v4.1.0+11`. |
+| **[📖 História do Projeto (`PROJECT_HISTORY.md`)](./docs/PROJECT_HISTORY.md)** | Evolução completa de engenharia desde o protótipo inicial até o motor 3D Zero-GC, Command Deck `O(1)` e Personagem 1 Aurélio Vance `v4.2.0+12`. |
 | **[📲 Tutorial Mobile (`MOBILE_INSTALL_AND_UPDATES.md`)](./docs/MOBILE_INSTALL_AND_UPDATES.md)** | Instalação e atualização em 1 toque em Android e iOS. |
 | **[🛠️ Stack & Ferramentas (`SETUP_AND_STACK.md`)](./docs/SETUP_AND_STACK.md)** | Guia de configuração de Flutter `3.47.5`, Dart, `render3d`, WebAssembly e Supabase. |
 | **[⚖️ Regras de Negócio (`BUSINESS_RULES.md`)](./docs/BUSINESS_RULES.md)** | Regras de Mana, Cristais, construção recursiva, aviação, Fog of War, Lockstep e segurança. |
 | **[🏗️ Arquitetura 3D, ECS & Flow Fields (`ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)** | Separação entre `exofront_core` determinístico (`Fix32`) e o motor volumétrico `render3d`. |
-| **[🛡️ Segurança Zero-Trust & Supabase (`SECURITY_AND_SUPABASE.md`)](./docs/SECURITY_AND_SUPABASE.md)** | Políticas `FORCE RLS`, Edge Functions e integridade `SHA-256` / `FNV-1a` (`9768c01e`). |
+| **[🛡️ Segurança Zero-Trust & Supabase (`SECURITY_AND_SUPABASE.md`)](./docs/SECURITY_AND_SUPABASE.md)** | Políticas `FORCE RLS`, Edge Functions e integridade `SHA-256` / `FNV-1a` (`212ebb38`). |
 | **[🎨 Design System, Retratos 3D & Controles (`UX_UI_DESIGN_SYSTEM.md`)](./docs/UX_UI_DESIGN_SYSTEM.md)** | Paleta das 6 facções, retratos 3D, minimapa interativo e atalhos PC/Mobile. |
 | **[🧭 Governança Técnica (`GOVERNANCE_PROMPT.md`)](./docs/GOVERNANCE_PROMPT.md)** | *Definition of Done* e diretrizes permanentes de qualidade (`AGENTS.md`). |
 

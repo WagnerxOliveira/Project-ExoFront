@@ -744,39 +744,90 @@ class Structures3DModels {
 
     switch (faction) {
       case FactionId.solarHuman:
-        // 3-legged radial ground conduits + glowing yellow nodes + spinning rotor (`images.jpg`)
+        // `str_crystal_solar` — Cristal Solar Helioprisma: 3 radial conduits coupled
+        // to the Blue-Cyan, Emerald-Green & Solar-Gold TerraVein currents + hexagonal
+        // pearl-platinum collar + spinning collector ring + levitating solar crystal with voltaic sparks!
+        const veinCols = <Color>[
+          Color(0xFF00E5FF),
+          Color(0xFF10B981),
+          Color(0xFFFACC15),
+        ];
         for (var k = 0; k < 3; k++) {
           final a = -math.pi / 2 + k * (2 * math.pi / 3);
-          final ex = cx + math.cos(a) * r * 1.25;
-          final ey = cy + math.sin(a) * r * 1.25 * Iso3D.tiltY;
+          final ex = cx + math.cos(a) * r * 1.28;
+          final ey = cy + math.sin(a) * r * 1.28 * Iso3D.tiltY;
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(cx, cy),
+            Offset(ex, ey),
+            const Color(0xFFE2E8F0),
+            3.2,
+          );
           Iso3D.drawLineButt(
             canvas,
             Offset(cx, cy),
             Offset(ex, ey),
-            const Color(0xFFCBD5E1),
-            2.6,
+            Iso3D.withAlpha(veinCols[k], 0.85),
+            1.5,
           );
-          Iso3D.fillCircle(canvas, Offset(ex, ey), 2.8, accent);
+          Iso3D.fillCircle(canvas, Offset(ex, ey), 3.1, veinCols[k]);
+          Iso3D.fillCircle(canvas, Offset(ex, ey), 1.4, Colors.white);
         }
+        // Hexagonal pearl-platinum socket collar
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 6,
-          radiusBottom: r * 0.68,
-          radiusTop: r * 0.48,
+          radiusBottom: r * 0.74,
+          radiusTop: r * 0.54,
           zBottom: 0,
-          zTop: r * 0.35,
+          zTop: r * 0.36,
           wallColor: const Color(0xFFE2E8F0),
+          roofColor: const Color(0xFFF8FAFC),
           rimColor: accent,
         );
+        // Spinning golden-cyan collector ring + voltaic sparks to levitating crystal
+        final ringZ = r * 0.68 + hoverZ * 0.45;
+        final ringY = cy - ringZ * Iso3D.zScale;
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(cx, ringY),
+            width: r * 1.44,
+            height: r * 1.44 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(accent, 0.86),
+          1.7,
+        );
+        final crystalZ = r * 1.04 + hoverZ;
+        final crystalCenter = Offset(cx, cy - crystalZ * Iso3D.zScale);
+        for (var k = 0; k < 3; k++) {
+          final ra = visualTime + k * (2.0 * math.pi / 3.0);
+          final rx = cx + math.cos(ra) * r * 0.72;
+          final ry = ringY + math.sin(ra) * r * 0.72 * Iso3D.tiltY;
+          final nodePt = Offset(rx, ry);
+          Iso3D.fillCircle(
+            canvas,
+            nodePt,
+            2.1,
+            k.isEven ? primary : accent,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            nodePt,
+            crystalCenter,
+            Iso3D.withAlpha(k.isEven ? primary : const Color(0xFFFEF08A), 0.72),
+            1.1,
+          );
+        }
         Iso3D.drawCrystalOctahedron3D(
           canvas,
           cx: cx,
           cy: cy,
-          zCenter: r * 0.98 + hoverZ,
-          radius: r * 0.56,
-          halfHeight: r * 0.72,
+          zCenter: crystalZ,
+          radius: r * 0.58,
+          halfHeight: r * 0.76,
           spinAngle: visualTime * 0.5,
           primary: primary,
           accent: accent,
@@ -954,68 +1005,130 @@ class Structures3DModels {
 
     switch (faction) {
       case FactionId.solarHuman:
-        // 3-tier octagonal white-platinum & solar-gold Citadel + 4 cardinal ramps + pearl dome
+        // `bas_solar` — Cidadela Noosférica Lumina: 3 stepped octagonal pearl-platinum tiers,
+        // 4 diagonal prismatic buttresses, front deployment ramp with golden caution stripes,
+        // peripheral synaptic spires, central noospheric dome & twin levitating orbital rings!
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 8,
-          radiusBottom: r * 1.18,
-          radiusTop: r * 1.02,
+          radiusBottom: r * 1.20,
+          radiusTop: r * 1.06,
           zBottom: 0,
-          zTop: r * 0.42,
+          zTop: r * 0.34,
           yaw: _iso45 * 0.5,
           wallColor: const Color(0xFFCBD5E1),
-          roofColor: const Color(0xFFF1F5F9),
+          roofColor: const Color(0xFFE2E8F0),
           rimColor: primary,
         );
+        // 4 diagonal prismatic buttresses + 4 peripheral synaptic spires
+        for (var k = 0; k < 4; k++) {
+          final ba = _iso45 + k * (math.pi * 0.5);
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: ba,
+            bx: r * 0.88,
+            by: 0,
+            zBottom: 0,
+            zTop: r * 0.54,
+            halfLenX: r * 0.28,
+            halfWidY: r * 0.16,
+            topTaper: 0.72,
+            baseColor: const Color(0xFFE2E8F0),
+            topColor: const Color(0xFFF8FAFC),
+            rimColor: accent,
+          );
+          final spX = cx + math.cos(ba) * r * 0.94;
+          final spY = cy + math.sin(ba) * r * 0.94 * Iso3D.tiltY;
+          final spBase = Offset(spX, spY - r * 0.54 * Iso3D.zScale);
+          final spTip = Offset(spX, spY - r * 0.86 * Iso3D.zScale);
+          Iso3D.drawLineRound(canvas, spBase, spTip, accent, 2.0);
+          Iso3D.fillCircle(canvas, spTip, 1.9, primary);
+        }
+        // Tier 2 octagonal terrace
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 8,
+          radiusBottom: r * 0.88,
+          radiusTop: r * 0.74,
+          zBottom: r * 0.34,
+          zTop: r * 0.68,
+          yaw: _iso45 * 0.5,
+          wallColor: const Color(0xFFE2E8F0),
+          roofColor: const Color(0xFFF8FAFC),
+          rimColor: accent,
+        );
+        // Front deployment ramp with golden alert stripes
         Iso3D.drawHazardRamp3D(
           canvas,
           cx: cx,
           cy: cy,
           yaw: _iso45,
-          startX: r * 0.65,
-          endX: r * 1.25,
+          startX: r * 0.66,
+          endX: r * 1.28,
           offsetY: 0,
-          halfWidth: r * 0.26,
-          zHigh: r * 0.36,
+          halfWidth: r * 0.27,
+          zHigh: r * 0.34,
           stripeColor: accent,
         );
+        // Tier 3 sanctum crown + central pearl-gold noospheric dome
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 8,
-          radiusBottom: r * 0.78,
-          radiusTop: r * 0.64,
-          zBottom: r * 0.42,
-          zTop: r * 0.85,
+          radiusBottom: r * 0.62,
+          radiusTop: r * 0.52,
+          zBottom: r * 0.68,
+          zTop: r * 0.96,
           yaw: _iso45 * 0.5,
-          wallColor: const Color(0xFFE2E8F0),
+          wallColor: const Color(0xFFF8FAFC),
           roofColor: Colors.white,
-          rimColor: accent,
+          rimColor: primary,
         );
         Iso3D.drawDome3D(
           canvas,
           cx: cx,
           cy: cy,
-          zBase: r * 0.85,
-          radius: r * 0.48,
-          domeColor: accent,
-          collarColor: primary,
+          zBase: r * 0.96,
+          radius: r * 0.44,
+          domeColor: const Color(0xFFF8FAFC),
+          collarColor: accent,
         );
-        // Levitating solar halo ring
-        final haloY = cy - r * 1.38 * Iso3D.zScale;
+        // Twin levitating luminous orbital rings at the apex
+        final haloLift = math.sin(visualTime) * 1.2;
+        final haloY = cy - (r * 1.44 + haloLift) * Iso3D.zScale;
+        canvas.save();
+        canvas.translate(cx, haloY);
+        canvas.rotate(0.20 * math.sin(visualTime));
         Iso3D.strokeOval(
           canvas,
           Rect.fromCenter(
-            center: Offset(cx, haloY),
-            width: r * 1.15,
-            height: r * 1.15 * Iso3D.tiltY,
+            center: Offset.zero,
+            width: r * 1.22,
+            height: r * 1.22 * Iso3D.tiltY,
           ),
-          Iso3D.withAlpha(primary, 0.85),
+          Iso3D.withAlpha(primary, 0.88),
           2.0,
         );
+        canvas.rotate(-0.48);
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: r * 0.92,
+            height: r * 0.92 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(accent, 0.90),
+          1.6,
+        );
+        Iso3D.fillCircle(canvas, Offset.zero, 2.5, const Color(0xFFFEF08A));
+        canvas.restore();
 
       case FactionId.axiomMachine:
         // Iconic dark-titanium Triangular Manta Citadel (`gameon_nota-outlive25`)!
@@ -1323,35 +1436,93 @@ class Structures3DModels {
 
     switch (faction) {
       case FactionId.solarHuman:
-        // Twin Hyperbolic Cooling Towers (`7AY3QUFDZVPHZKCJSAODGQ5PJQ.png`) + Photonic Chamber!
-        Iso3D.drawBox3D(
+        // `rea_solar` — Usina Helioprisma de Torres Gêmeas: beveled aerospace platform,
+        // lateral dispatch deck, twin hyperbolic photonic cooling towers interconnected
+        // by an elevated energy skybridge, incandescent cyan throats & soft luminous vapor!
+        Iso3D.drawPrism3D(
           canvas,
           cx: cx,
-          cy: cy + r * 0.16,
-          yaw: _iso45,
+          cy: cy + r * 0.12,
+          sides: 8,
+          radiusBottom: r * 1.10,
+          radiusTop: r * 0.98,
           zBottom: 0,
-          zTop: r * 0.42,
-          halfLenX: r * 0.85,
-          halfWidY: r * 0.65,
-          baseColor: const Color(0xFFCBD5E1),
-          topColor: const Color(0xFFF1F5F9),
+          zTop: r * 0.34,
+          yaw: _iso45 * 0.5,
+          wallColor: const Color(0xFFCBD5E1),
+          roofColor: const Color(0xFFF8FAFC),
           rimColor: primary,
         );
-        for (final txOff in const <double>[-0.44, 0.36]) {
+        // Lateral aerospace dispatch deck on front-right terrace
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx + r * 0.42,
+          cy: cy + r * 0.28,
+          yaw: _iso45,
+          zBottom: r * 0.12,
+          zTop: r * 0.46,
+          halfLenX: r * 0.44,
+          halfWidY: r * 0.36,
+          topTaper: 0.92,
+          baseColor: const Color(0xFFE2E8F0),
+          topColor: Colors.white,
+          rimColor: accent,
+        );
+        final padCenter = Offset(
+          cx + r * 0.42,
+          cy + r * 0.28 - r * 0.46 * Iso3D.zScale,
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: padCenter,
+            width: r * 0.48,
+            height: r * 0.48 * Iso3D.tiltY,
+          ),
+          primary,
+          1.4,
+        );
+        // Twin hyperbolic photonic cooling towers
+        final tLeftX = cx - r * 0.48;
+        final tLeftY = cy - r * 0.14;
+        final tRightX = cx + r * 0.24;
+        final tRightY = cy - r * 0.20;
+        for (var idx = 0; idx < 2; idx++) {
+          final tx = idx == 0 ? tLeftX : tRightX;
+          final ty = idx == 0 ? tLeftY : tRightY;
           Iso3D.drawCoolingTowerOrCylinder3D(
             canvas,
-            cx: cx + txOff * r,
-            cy: cy - r * 0.14,
-            radiusBottom: r * 0.38,
-            radiusTop: r * 0.28,
-            zBottom: r * 0.15,
+            cx: tx,
+            cy: ty,
+            radiusBottom: r * 0.36,
+            radiusTop: r * 0.27,
+            zBottom: r * 0.20,
             zTop: r * 1.28,
-            waistScale: 0.72,
-            bodyColor: const Color(0xFFE2E8F0),
+            waistScale: 0.70,
+            bodyColor: const Color(0xFFF8FAFC),
             bandColor: accent,
             innerCoreColor: primary,
           );
+          // Soft luminous photonic vapor rising from incandescent cyan chimney throat
+          final vPhase =
+              ((visualTime / (2.0 * math.pi)) + idx * 0.5) % 1.0;
+          final vy =
+              ty - (r * 1.30 + vPhase * r * 0.48) * Iso3D.zScale;
+          final vAlpha =
+              ((1.0 - vPhase) * 0.46 * 255.0).round().clamp(0, 255);
+          Iso3D.fillCircle(
+            canvas,
+            Offset(tx + math.sin(visualTime + idx) * 1.8, vy),
+            r * (0.16 + vPhase * 0.14),
+            Color.fromARGB(vAlpha, 165, 243, 252),
+          );
         }
+        // Elevated photonic skybridge interconnecting the twin towers
+        final bridgeZ = r * 0.88 * Iso3D.zScale;
+        final br0 = Offset(tLeftX + r * 0.18, tLeftY - bridgeZ);
+        final br1 = Offset(tRightX - r * 0.18, tRightY - bridgeZ);
+        Iso3D.drawLineRound(canvas, br0, br1, accent, 3.8);
+        Iso3D.drawLineRound(canvas, br0, br1, primary, 1.8);
 
       case FactionId.axiomMachine:
         // Twin Chrome Reactor Spheres (`gameon_nota-outlive25`) + X-Docking Pad (`images (1).jpg`)
@@ -1573,6 +1744,97 @@ class Structures3DModels {
       width: r * 2.0,
       depth: r * 1.9,
     );
+
+    if (faction == FactionId.solarHuman) {
+      // `wep_solar` — Obelisco Refrator Hélio-Sentinela: stepped octagonal pearl-platinum base,
+      // tall prismatic obelisk + 360° rotating refractor head (`turretYaw`) with floating collimator lenses & twin solar beam emitters!
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 8,
+        radiusBottom: r * 0.92,
+        radiusTop: r * 0.74,
+        zBottom: 0,
+        zTop: r * 0.30,
+        yaw: _iso45 * 0.5,
+        wallColor: const Color(0xFFCBD5E1),
+        roofColor: const Color(0xFFE2E8F0),
+        rimColor: accent,
+      );
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 8,
+        radiusBottom: r * 0.68,
+        radiusTop: r * 0.52,
+        zBottom: r * 0.30,
+        zTop: r * 0.56,
+        yaw: _iso45 * 0.5,
+        wallColor: const Color(0xFFE2E8F0),
+        roofColor: const Color(0xFFF8FAFC),
+        rimColor: primary,
+      );
+      // Tall tapered prismatic obelisk column
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 4,
+        radiusBottom: r * 0.44,
+        radiusTop: r * 0.26,
+        zBottom: r * 0.56,
+        zTop: r * 1.12,
+        yaw: _iso45,
+        wallColor: const Color(0xFFF8FAFC),
+        roofColor: Colors.white,
+        rimColor: accent,
+      );
+
+      final c = math.cos(turretYaw);
+      final s = math.sin(turretYaw);
+      final rotHeadZ = r * 1.24;
+      // 360° rotating refractor head + spinning solar crystal
+      Iso3D.drawCrystalOctahedron3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        zCenter: rotHeadZ + r * 0.14,
+        radius: r * 0.38,
+        halfHeight: r * 0.50,
+        spinAngle: turretYaw + visualTime * 0.5,
+        primary: primary,
+        accent: accent,
+      );
+      // Floating collimator lenses along `turretYaw`
+      for (final distScale in const <double>[0.58, 0.92]) {
+        final lensPt =
+            Iso3D.project(cx, cy, r * distScale, 0, rotHeadZ, c, s);
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: lensPt,
+            width: r * 0.42,
+            height: r * 0.30,
+          ),
+          distScale < 0.7 ? accent : primary,
+          1.5,
+        );
+      }
+      // Twin continuous solar beam emitters
+      for (final side in const <double>[-0.22, 0.22]) {
+        final emStart =
+            Iso3D.project(cx, cy, r * 0.26, side * r, rotHeadZ, c, s);
+        final emEnd =
+            Iso3D.project(cx, cy, r * 1.26, side * r, rotHeadZ, c, s);
+        Iso3D.drawLineRound(canvas, emStart, emEnd, const Color(0xFFF8FAFC), 2.8);
+        Iso3D.drawLineRound(canvas, emStart, emEnd, primary, 1.2);
+        Iso3D.fillCircle(canvas, emEnd, 2.2, accent);
+        Iso3D.fillCircle(canvas, emEnd, 1.1, Colors.white);
+      }
+      return;
+    }
 
     // 1. Stationary armored 3D pedestal
     final pedestalWall = switch (faction) {

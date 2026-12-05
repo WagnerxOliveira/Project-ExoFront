@@ -131,7 +131,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
-    expect(find.textContaining('83 Entidades • v4.0.0 • #9768c01e'), findsOneWidget);
+    expect(find.textContaining('83 Entidades • v4.2.0 • #212ebb38'), findsOneWidget);
     for (var s = 0; s < 14; s++) {
       await tester.drag(find.byType(ListView).last, const Offset(0, -420));
       await tester.pump(const Duration(milliseconds: 50));
@@ -1034,5 +1034,232 @@ void main() {
         reason: 'Overflow or exception after switching Sovereign at $viewport',
       );
     }
+  });
+
+  test(
+      'Character 1 — Aurélio Vance (solarHuman) 3D bespoke sculptures: 3 Hero morphological states, all 10 arsenal entities, photonicShieldDome, prj_ult_solar & O(1) Iso3D cache hits',
+      () async {
+    final primary = AppConfig.factionPrimaryColor(FactionId.solarHuman);
+    final accent = AppConfig.factionAccentColor(FactionId.solarHuman);
+    final heroSpec = catalog.byId('hero_solar');
+
+    // Render all 3 morphological states of Aurélio Vance and verify non-empty RGBA pixels
+    for (final state in const <(bool, bool)>[
+      (false, false), // 1. Grounded Archon (greaves, cape, crown)
+      (true, false), // 2. Coupled to Grifo Fotônico Aether-IX
+      (true, true), // 3. Coupled + wielding Lança Orbital "Alvorada-Ω"
+    ]) {
+      final rec = ui.PictureRecorder();
+      final canvas = Canvas(rec, const Rect.fromLTWH(0, 0, 256, 256));
+      Units3DModels.renderUnitOrWeapon3D(
+        canvas,
+        spec: heroSpec,
+        faction: FactionId.solarHuman,
+        cx: 128,
+        cy: 152,
+        radius: 26,
+        yaw: 0.35,
+        primary: primary,
+        accent: accent,
+        visualTime: 0.0,
+        isMoving: true,
+        heroMounted: state.$1,
+        heroHasUltimate: state.$2,
+        abilityReady: true,
+        shieldRatio: 0.90,
+        hpRatio: 1.0,
+        seedSlot: 1,
+      );
+      final pic = rec.endRecording();
+      final img = await pic.toImage(256, 256);
+      final rgba = (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      img.dispose();
+      pic.dispose();
+
+      var litPixels = 0;
+      for (var i = 3; i < rgba.lengthInBytes; i += 4) {
+        if (rgba.getUint8(i) > 20) litPixels++;
+      }
+      expect(
+        litPixels,
+        greaterThan(250),
+        reason: 'Hero state mounted=${state.$1} ult=${state.$2} failed to rasterize!',
+      );
+    }
+
+    // Verify O(1) Iso3D 52-bit cache hit on repeated Aurélio Vance frame
+    final expectedHeroKey = Iso3D.packModelKey(
+      specCode: Iso3D.internSpecId('hero_solar'),
+      radiusPx: 26,
+      yawQ: ((0.35 / (2.0 * math.pi)) * 32.0).round() & 31,
+      turretQ: 0,
+      animQ: ((0.0 * 5.0 + 1 * 4.25).floor()) & 15,
+      flags: 1 | 2 | 4 | 8 | 16,
+      shieldQ: 2,
+      dmgQ: 0,
+      slotPhase: 1,
+      paletteCode: Iso3D.internPalette(FactionId.solarHuman.index, primary, accent),
+    );
+    final hitRec = ui.PictureRecorder();
+    final hitCanvas = Canvas(hitRec, const Rect.fromLTWH(0, 0, 256, 256));
+    expect(Iso3D.drawCachedHit3D(hitCanvas, expectedHeroKey, 128, 152), isTrue);
+    hitRec.endRecording().dispose();
+
+    // Render all 10 `solarHuman` entities + `photonicShieldDome` + `prj_std_solar` & `prj_ult_solar`
+    final recAll = ui.PictureRecorder();
+    final canvasAll = Canvas(recAll, const Rect.fromLTWH(0, 0, 1024, 1024));
+    for (final id in const <String>[
+      'bas_solar',
+      'rea_solar',
+      'str_crystal_solar',
+      'wep_solar',
+    ]) {
+      final spec = catalog.byId(id);
+      Structures3DModels.renderFactionStructure3D(
+        canvasAll,
+        spec: spec,
+        faction: FactionId.solarHuman,
+        cx: 220,
+        cy: 240,
+        radius: 36,
+        turretYaw: 0.6,
+        primary: primary,
+        accent: accent,
+        visualTime: 1.2,
+        isProducing: true,
+        hpRatio: 0.85,
+      );
+    }
+    for (final id in const <String>[
+      'bld_solar',
+      'mnt_solar',
+      'mon_solar',
+      'mac_solar',
+      'air_solar',
+      'ult_solar',
+    ]) {
+      final spec = catalog.byId(id);
+      Units3DModels.renderUnitOrWeapon3D(
+        canvasAll,
+        spec: spec,
+        faction: FactionId.solarHuman,
+        cx: 520,
+        cy: 420,
+        radius: 26,
+        yaw: 0.45,
+        turretYaw: -0.35,
+        primary: primary,
+        accent: accent,
+        visualTime: 1.6,
+        isMoving: true,
+        shieldRatio: 0.85,
+        hpRatio: 0.90,
+      );
+    }
+
+    final domeVfx = Vfx3DModels.fromAbilityPulse(
+      abilityId: 'solar_helioprism_dome',
+      faction: FactionId.solarHuman,
+      worldCell: const Offset(12, 12),
+      radiusCells: 5.2,
+      primary: primary,
+      accent: accent,
+    )..ttl = 0.85;
+    Vfx3DModels.renderVolumetricVfx3D(
+      canvasAll,
+      vfx: domeVfx,
+      cellSize: 32.0,
+      visualTime: 1.0,
+    );
+
+    Vfx3DModels.renderProjectile3D(
+      canvasAll,
+      faction: FactionId.solarHuman,
+      isUltimate: false,
+      isSplash: false,
+      startPx: const Offset(120, 620),
+      currentPx: const Offset(260, 580),
+      primary: primary,
+      accent: accent,
+    );
+    Vfx3DModels.renderProjectile3D(
+      canvasAll,
+      faction: FactionId.solarHuman,
+      isUltimate: true,
+      isSplash: true,
+      startPx: const Offset(120, 700),
+      currentPx: const Offset(360, 640),
+      primary: primary,
+      accent: accent,
+    );
+    // Verify `prj_ult_solar` ignition flare cached into dedicated `_vfxPictureCache`
+    final flareKey = Iso3D.packModelKey(
+      specCode: 920,
+      radiusPx: 14,
+      paletteCode: Iso3D.internPalette(FactionId.solarHuman.index, primary, accent),
+    );
+    expect(Iso3D.drawCachedVfxHit3D(canvasAll, flareKey, 360, 630), isTrue);
+    // Unit model cache entry must remain untouched by VFX cache!
+    expect(Iso3D.drawCachedHit3D(canvasAll, expectedHeroKey, 128, 152), isTrue);
+
+    recAll.endRecording().dispose();
+  });
+
+  testWidgets(
+      'Aurélio Vance BattleScreen HUD at compact 800x360 & 932x430: pt-BR war cry on start, Convergência Helioprisma (Q) ready -> cooldown countdown & zero overflow',
+      (WidgetTester tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(800, 360);
+
+    await tester.pumpWidget(
+      ExoFrontApp(
+        catalog: catalog,
+        updateController: UpdateController(),
+        commanderService: CommanderService(),
+        skipIntro: true,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(tester.takeException(), isNull);
+
+    // Launch battle with default Character 1 (Aurélio Vance • `solarHuman`)
+    final launchBtn = find.byKey(const Key('launch_terra_3021_button'));
+    await tester.ensureVisible(launchBtn);
+    await tester.tap(launchBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(tester.takeException(), isNull);
+
+    // Verify canonical pt-BR war cry subtitle banner on BattleScreen & Convergência Helioprisma (Q) ready state
+    expect(
+      find.text(
+        '🎙️ Aurélio Vance: "Pela mente humana eterna — avante às veias solares!"',
+      ),
+      findsOneWidget,
+    );
+    final abilityReadyBtn = find.text('⚡ Convergência Helioprisma (Q)');
+    expect(abilityReadyBtn, findsOneWidget);
+
+    // Activate Convergência Helioprisma and verify transition to cooldown seconds without overflow
+    await tester.ensureVisible(abilityReadyBtn);
+    await tester.tap(abilityReadyBtn);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('Poder 13s'), findsOneWidget);
+
+    // Resize to 932x430 mobile landscape and verify HUD remains crisp & overflow-free
+    tester.view.physicalSize = const Size(932, 430);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(tester.takeException(), isNull);
   });
 }

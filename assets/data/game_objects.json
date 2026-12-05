@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "4.0.0",
+  "schemaVersion": "4.2.0",
   "gameTitle": "TERRAVEIN: SOVEREIGNS OF 3021",
   "factions": [
     {
@@ -12,7 +12,7 @@
       "accentColorHex": "#FACC15",
       "summary": "Humanos neuro-integrados a IAs éticas solares. Dominam escudos fotônicos regenerativos, artilharia prismática de longo alcance e harmonia energética superior.",
       "purposeSummary": "Sintonizar as TerraVeins na frequência da consciência humana para eternizar o Berço Solar da humanidade na Terra de 3021.",
-      "battleCryPtBr": "Pela mente humana eterna, avante às veias solares!",
+      "battleCryPtBr": "Pela mente humana eterna — avante às veias solares!",
       "voicePitch": 1.02,
       "voiceRate": 1.02,
       "heroSpecId": "hero_solar",
@@ -167,10 +167,10 @@
   "objects": [
     {
       "id": "prj_std_solar",
-      "name": "Pulso Energético (Aurélio Vance)",
+      "name": "Pulso Energético Solar",
       "faction": "solarHuman",
       "category": "projectile",
-      "roleSummary": "Disparo energético tático padrão da facção Ordem Noosférica Helioprisma.",
+      "roleSummary": "Pulso fotônico coerente disparado por Aurélio Vance e pelas forças da Ordem Noosférica Helioprisma.",
       "maxHp": 1,
       "maxShield": 0,
       "armor": 0,
@@ -193,10 +193,10 @@
     },
     {
       "id": "prj_ult_solar",
-      "name": "Disparo Supremo — Lança Orbital \"Alvorada-Ω\"",
+      "name": "Disparo Supremo Orbital \"Alvorada-Ω\"",
       "faction": "solarHuman",
       "category": "projectile",
-      "roleSummary": "Feixe/projétil lendário de destruição em área da Arma Suprema Lança Orbital \"Alvorada-Ω\".",
+      "roleSummary": "Duplo feixe orbital contínuo de alta energia com ponto de ignição solar incandescente da Lança Orbital \"Alvorada-Ω\".",
       "maxHp": 1,
       "maxShield": 0,
       "armor": 0,
@@ -652,13 +652,13 @@
       ],
       "abilityId": "solar_helioprism_dome",
       "abilityName": "Convergência Helioprisma",
-      "abilitySummary": "Explode uma cúpula fotônica que restaura escudos/HP aliados próximos e incinera inimigos com luz coerente.",
+      "abilitySummary": "Ergue uma cúpula fotônica refrativa (5.2 cél.) que restaura escudos/HP aliados, reduz recarga de armas (Sincronia Sináptica) e incinera inimigos com luz coerente — escalonando por Cristais Solares plugados e disparando sobrecarga orbital com a Lança Alvorada-Ω.",
       "abilityCooldownTicks": 260,
       "abilityRadiusMilliCells": 5200,
       "abilityPower": 135,
       "passiveName": "Sinapse Iluminada",
-      "passiveSummary": "Cristais de Energia da Ordem canalizam +15% de eficiência luminosa e regeneram escudos aliados próximos.",
-      "battleCryPtBr": "Pela mente humana eterna, avante às veias solares!",
+      "passiveSummary": "Cristais Solares canalizam +2 Mana/s extras (~+15% de eficiência luminosa) enquanto Aurélio vive, e aliados próximos a Aurélio ou a Cristais Solares concluídos recebem regeneração luminosa adicional de escudos a cada segundo.",
+      "battleCryPtBr": "Pela mente humana eterna — avante às veias solares!",
       "businessRuleRefs": [
         "RN-001",
         "RN-003",

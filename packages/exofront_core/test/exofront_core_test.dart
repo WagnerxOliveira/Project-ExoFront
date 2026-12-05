@@ -12,11 +12,38 @@ void main() {
     catalog = GameCatalog.fromJsonString(jsonText);
   });
 
-  test('Catalog v4.0.0 validates all 6 Playable Sovereign Classes and 83 entities', () {
-    expect(catalog.schemaVersion, equals('4.0.0'));
+  test('Catalog v4.2.0 validates all 6 Playable Sovereign Classes and 83 entities', () {
+    expect(catalog.schemaVersion, equals('4.2.0'));
     expect(catalog.playableFactions.length, equals(6));
     expect(catalog.objects.length, equals(83));
-    expect(catalog.checksumHex, equals('9768c01e'));
+    expect(catalog.checksumHex, equals('212ebb38'));
+
+    final solarFac = catalog.factionById(FactionId.solarHuman);
+    expect(
+      solarFac.battleCryPtBr,
+      equals('Pela mente humana eterna — avante às veias solares!'),
+    );
+    expect(
+      catalog.byId('hero_solar').battleCryPtBr,
+      equals('Pela mente humana eterna — avante às veias solares!'),
+    );
+    for (final solarId in const <String>[
+      'hero_solar',
+      'bas_solar',
+      'rea_solar',
+      'str_crystal_solar',
+      'bld_solar',
+      'mnt_solar',
+      'mon_solar',
+      'mac_solar',
+      'air_solar',
+      'wep_solar',
+      'ult_solar',
+      'prj_std_solar',
+      'prj_ult_solar',
+    ]) {
+      expect(catalog.containsId(solarId), isTrue, reason: 'Missing $solarId');
+    }
 
     for (final f in catalog.playableFactions) {
       expect(f.battleCryPtBr.trim(), isNotEmpty);
@@ -603,5 +630,304 @@ void main() {
     final avgTickMs = sw.elapsedMicroseconds / 1000.0 / ticks;
     expect(avgTickMs, lessThan(4.0));
     expect(world1.stateHashHex, equals(world2.stateHashHex));
+  });
+
+  test(
+      'Character 1 — Aurélio Vance (solarHuman): Sinapse Iluminada shield/Mana aura, Convergência Helioprisma crystal scaling + Sincronia Sináptica + Alvorada-Ω overload, TargetEntity crystal plug, Grifo flight over water & bit-exact Replay',
+      () {
+    SimulationWorld createSolarDuel() {
+      final w = SimulationWorld(
+        catalog: catalog,
+        mapWidth: 64,
+        mapHeight: 42,
+        seed: 30212712,
+        team0Faction: FactionId.solarHuman,
+        team1Faction: FactionId.phageVirus,
+        enableEnemyAi: false,
+      );
+      w.setupScenario();
+      w.teamMinerals[SimulationWorld.team0] = 8000;
+      return w;
+    }
+
+    final world = createSolarDuel();
+    final twin = createSolarDuel();
+
+    int heroId = -1;
+    int socketId = -1;
+    for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+      if (world.active[i] == 0) continue;
+      final spec = catalog.byIndex(world.specIndices[i]);
+      if (world.teamIds[i] == SimulationWorld.team0 && spec.id == 'hero_solar') {
+        heroId = world.entityIds[i];
+      } else if (spec.id == 'res_terravein_node' &&
+          Fix32.fromRaw(world.posXRaw[i]).toIntRound() == 6 &&
+          Fix32.fromRaw(world.posYRaw[i]).toIntRound() == 13) {
+        socketId = world.entityIds[i];
+      }
+    }
+    expect(heroId, greaterThan(0));
+    expect(socketId, greaterThan(0));
+
+    // 1. Smart Context `TargetEntityCommand` on `res_terravein_node` plugs `str_crystal_solar` at 0 Crystals!
+    final cmdPlug1 = TargetEntityCommand(
+      scheduledTick: 1,
+      teamId: SimulationWorld.team0,
+      sequence: 1,
+      entityIds: <int>[heroId],
+      targetEntityId: socketId,
+    );
+    world.enqueueCommand(cmdPlug1);
+    twin.enqueueCommand(cmdPlug1, recordForReplay: false);
+
+    // Spawn two allied `mon_solar` units: one inside Aurélio's 6.5-cell luminous aura, one far outside (>15 cells)
+    final heroSlot = world.findSlotByEntityId(heroId);
+    final heroX = Fix32.fromRaw(world.posXRaw[heroSlot]);
+    final heroY = Fix32.fromRaw(world.posYRaw[heroSlot]);
+
+    int spawnSynced(String specId, int team, Fix32 x, Fix32 y) {
+      final idA = world.spawnEntity(specId: specId, teamId: team, x: x, y: y);
+      final idB = twin.spawnEntity(specId: specId, teamId: team, x: x, y: y);
+      expect(idA, equals(idB));
+      return idA;
+    }
+
+    final nearAllyId = spawnSynced(
+      'mon_solar',
+      SimulationWorld.team0,
+      heroX + Fix32.two,
+      heroY,
+    );
+    final farAllyId = spawnSynced(
+      'mon_solar',
+      SimulationWorld.team0,
+      Fix32.fromInt(34),
+      Fix32.fromInt(36),
+    );
+    final nearSlot = world.findSlotByEntityId(nearAllyId);
+    final farSlot = world.findSlotByEntityId(farAllyId);
+    world.shield[nearSlot] = 100;
+    twin.shield[nearSlot] = 100;
+    world.shield[farSlot] = 100;
+    twin.shield[farSlot] = 100;
+
+    // Advance until currentTick == 20 executes (21 stepTicks from tick 0 -> 21):
+    // verify `Sinapse Iluminada` grants +8 shield near Aurélio vs +3 outside aura!
+    for (var t = 0; t < 21; t++) {
+      world.stepTick();
+      twin.stepTick();
+    }
+    expect(world.shield[nearSlot], equals(108)); // 3 base + 5 Sinapse Iluminada
+    expect(world.shield[farSlot], equals(103)); // 3 base only
+
+    // Finish building 1st crystal via TargetEntityCommand and verify +16 Mana/s per crystal (14 base + 2 Sinapse Iluminada)
+    for (var t = 0; t < 45; t++) {
+      world.stepTick();
+      twin.stepTick();
+    }
+    expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(1));
+    // Base (6/s) + 1 Solar Crystal (14/s) + Sinapse Iluminada (+2/s) = 22 Mana/s!
+    expect(world.teamManaPerSec[SimulationWorld.team0], equals(22));
+
+    // Also verify a completed `str_crystal_solar` projects luminous shield regen to nearby allies!
+    final crystalAllyId = spawnSynced(
+      'wep_solar',
+      SimulationWorld.team0,
+      Fix32.fromInt(8),
+      Fix32.fromInt(13),
+    );
+    final crystalAllySlot = world.findSlotByEntityId(crystalAllyId);
+    world.shield[crystalAllySlot] = 50;
+    twin.shield[crystalAllySlot] = 50;
+    while (world.currentTick == 0 || world.currentTick % 20 != 0) {
+      world.stepTick();
+      twin.stepTick();
+    }
+    // Execute the tick where `currentTick % 20 == 0`
+    world.stepTick();
+    twin.stepTick();
+    expect(world.shield[crystalAllySlot], equals(58));
+
+    // 2. Compare `solar_helioprism_dome` at 1 Crystal (no Ult) vs 4+ Crystals (capped) + Forged `ult_solar`!
+    final curHx = Fix32.fromRaw(world.posXRaw[heroSlot]);
+    final curHy = Fix32.fromRaw(world.posYRaw[heroSlot]);
+    final testTankId = spawnSynced(
+      'mac_solar',
+      SimulationWorld.team0,
+      curHx + Fix32.one,
+      curHy + Fix32.one,
+    );
+    final foeAId = spawnSynced(
+      'mac_virus',
+      SimulationWorld.team1,
+      curHx + Fix32.two,
+      curHy,
+    );
+    final tankSlot = world.findSlotByEntityId(testTankId);
+    final foeASlot = world.findSlotByEntityId(foeAId);
+
+    world.shield[tankSlot] = 10;
+    twin.shield[tankSlot] = 10;
+    world.hp[tankSlot] = 500;
+    twin.hp[tankSlot] = 500;
+    world.cooldownTicks[tankSlot] = 20;
+    twin.cooldownTicks[tankSlot] = 20;
+    // Prevent combat fire during single-tick cast check
+    world.cooldownTicks[heroSlot] = 20;
+    twin.cooldownTicks[heroSlot] = 20;
+    world.cooldownTicks[foeASlot] = 20;
+    twin.cooldownTicks[foeASlot] = 20;
+    final foeInitialShield = world.shield[foeASlot];
+
+    final cast1 = CastAbilityCommand(
+      scheduledTick: world.currentTick,
+      teamId: SimulationWorld.team0,
+      sequence: 20,
+      casterEntityId: heroId,
+    );
+    world.enqueueCommand(cast1);
+    twin.enqueueCommand(cast1, recordForReplay: false);
+    world.stepTick();
+    twin.stepTick();
+
+    // At 1 Crystal, no Ult: shieldRestore = 190 + 25 = 215 -> 10 + 215 = 225;
+    // hpRestore = 130 + 15 = 145 -> 500 + 145 = 645;
+    // Sincronia Sináptica: cooldown 20 -> 19 (tick decrement) or cast before update -> (20 ~/ 2) - 1 = 9!
+    // Enemy damage = 135 + 12 = 147 absorbed by foe shield!
+    expect(world.shield[tankSlot], equals(225));
+    expect(world.hp[tankSlot], equals(645));
+    expect(world.cooldownTicks[tankSlot], equals(9));
+    expect(foeInitialShield - world.shield[foeASlot], equals(147));
+    expect(world.abilityCooldownLeft[heroSlot], equals(259));
+
+    // Attempting to spam CastAbilityCommand while on cooldown must be ignored
+    final spamCast = CastAbilityCommand(
+      scheduledTick: world.currentTick,
+      teamId: SimulationWorld.team0,
+      sequence: 21,
+      casterEntityId: heroId,
+    );
+    world.enqueueCommand(spamCast);
+    twin.enqueueCommand(spamCast, recordForReplay: false);
+    world.stepTick();
+    twin.stepTick();
+    expect(world.abilityCooldownLeft[heroSlot], equals(258));
+
+    // 3. Spawn 5 additional completed Solar Crystals (total 6 -> capped at 4 for competitive balance),
+    // invoke `mnt_solar` (Grifo Fotônico Aether-IX) and forge `ult_solar` (Lança Orbital "Alvorada-Ω")!
+    for (final sock in const <(int, int)>[
+      (6, 29),
+      (16, 9),
+      (16, 33),
+      (27, 19),
+      (37, 23),
+    ]) {
+      spawnSynced(
+        'str_crystal_solar',
+        SimulationWorld.team0,
+        Fix32.fromInt(sock.$1),
+        Fix32.fromInt(sock.$2),
+      );
+    }
+    expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(6));
+
+    final craftMount = ProduceUnitCommand(
+      scheduledTick: world.currentTick,
+      teamId: SimulationWorld.team0,
+      sequence: 30,
+      structureEntityId: heroId,
+      unitSpecId: 'mnt_solar',
+    );
+    final forgeUlt = ProduceUnitCommand(
+      scheduledTick: world.currentTick,
+      teamId: SimulationWorld.team0,
+      sequence: 31,
+      structureEntityId: heroId,
+      unitSpecId: 'ult_solar',
+    );
+    world.enqueueCommand(craftMount);
+    twin.enqueueCommand(craftMount, recordForReplay: false);
+    world.enqueueCommand(forgeUlt);
+    twin.enqueueCommand(forgeUlt, recordForReplay: false);
+
+    for (var t = 0; t < 135; t++) {
+      world.stepTick();
+      twin.stepTick();
+    }
+    expect(world.heroMounted[heroSlot], equals(1));
+    expect(world.heroUltimateEquipped[heroSlot], equals(1));
+
+    // Verify mounted Aurélio Vance flies freely across `obs_crystal_water` blocked terrain!
+    int waterCellX = -1;
+    int waterCellY = -1;
+    for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+      if (world.active[i] != 0 &&
+          catalog.byIndex(world.specIndices[i]).id == 'obs_crystal_water') {
+        waterCellX = Fix32.fromRaw(world.posXRaw[i]).toIntRound();
+        waterCellY = Fix32.fromRaw(world.posYRaw[i]).toIntRound();
+        break;
+      }
+    }
+    expect(waterCellX, greaterThan(0));
+    expect(
+      world.terrainBlocked[waterCellY * world.mapWidth + waterCellX],
+      equals(1),
+    );
+    world.posXRaw[heroSlot] = Fix32.fromInt(waterCellX - 2).raw;
+    world.posYRaw[heroSlot] = Fix32.fromInt(waterCellY).raw;
+    twin.posXRaw[heroSlot] = Fix32.fromInt(waterCellX - 2).raw;
+    twin.posYRaw[heroSlot] = Fix32.fromInt(waterCellY).raw;
+    final flyCmd = MoveUnitsCommand(
+      scheduledTick: world.currentTick,
+      teamId: SimulationWorld.team0,
+      sequence: 40,
+      entityIds: <int>[heroId],
+      targetX: Fix32.fromInt(waterCellX),
+      targetY: Fix32.fromInt(waterCellY),
+    );
+    world.enqueueCommand(flyCmd);
+    twin.enqueueCommand(flyCmd, recordForReplay: false);
+    for (var t = 0; t < 20; t++) {
+      world.stepTick();
+      twin.stepTick();
+    }
+    expect(
+      FixVec2.fromRaw(world.posXRaw[heroSlot], world.posYRaw[heroSlot])
+          .distanceTo(FixVec2.fromInts(waterCellX, waterCellY)),
+      lessThan(Fix32.one),
+    );
+
+    // Wait out cooldown and verify 4-Crystal Cap + Alvorada-Ω Overload on `solar_helioprism_dome`!
+    world.abilityCooldownLeft[heroSlot] = 0;
+    twin.abilityCooldownLeft[heroSlot] = 0;
+    final hx2 = Fix32.fromRaw(world.posXRaw[heroSlot]);
+    final hy2 = Fix32.fromRaw(world.posYRaw[heroSlot]);
+    final foeBId = spawnSynced(
+      'bas_virus',
+      SimulationWorld.team1,
+      hx2 + Fix32.two,
+      hy2,
+    );
+    final foeBSlot = world.findSlotByEntityId(foeBId);
+    world.cooldownTicks[heroSlot] = 30;
+    twin.cooldownTicks[heroSlot] = 30;
+    world.cooldownTicks[foeBSlot] = 30;
+    twin.cooldownTicks[foeBSlot] = 30;
+    final foeBShieldBefore = world.shield[foeBSlot];
+
+    final castOverload = CastAbilityCommand(
+      scheduledTick: world.currentTick,
+      teamId: SimulationWorld.team0,
+      sequence: 50,
+      casterEntityId: heroId,
+    );
+    world.enqueueCommand(castOverload);
+    twin.enqueueCommand(castOverload, recordForReplay: false);
+    world.stepTick();
+    twin.stepTick();
+
+    // Capped at 4 crystals + Alvorada-Ω overload: 135 + (4 * 12) + 35 = 218 photonic damage!
+    expect(foeBShieldBefore - world.shield[foeBSlot], equals(218));
+    expect(world.stateHashHex, equals(twin.stateHashHex));
   });
 }

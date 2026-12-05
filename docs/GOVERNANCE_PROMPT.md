@@ -1,4 +1,4 @@
-# Constituição Técnica e Governança Permanente — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.1.0+11`)
+# Constituição Técnica e Governança Permanente — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.2.0+12`)
 
 > Este documento e o arquivo raiz [`AGENTS.md`](../AGENTS.md) registram de forma permanente a **Constituição Técnica, de Arte 3D, Game Design, Segurança Zero-Trust e Entrega Contínua** aplicada **do começo ao fim do projeto em todas as atualizações**.
 
@@ -20,7 +20,7 @@ Toda evolução do projeto atua simultaneamente nos pilares:
 Nenhuma atualização é considerada concluída sem cumprir integralmente:
 1. `dart analyze` com **zero** erros e **zero** avisos na raiz e em `packages/exofront_core`.
 2. `dart test` em `packages/exofront_core` e `flutter test` na raiz 100% aprovados.
-3. Checksum determinístico `FNV-1a` (`dart run tool/print_catalog_checksum.dart` → `4.0.0|9768c01e|83`) sincronizado com `public.game_catalog_versions` e auditoria de segurança Supabase limpa (`issues: []`).
+3. Checksum determinístico `FNV-1a` (`dart run tool/print_catalog_checksum.dart` → `4.2.0|212ebb38|83`) sincronizado com `public.game_catalog_versions` e auditoria de segurança Supabase limpa (`issues: []`).
 4. Sincronização completa de [`README.md`](../README.md) e de todos os documentos em [`docs/`](./), aprovada por `dart run tool/verify_markdown_links.dart`.
 5. **Entrega Contínua Obrigatória em Todas as Atualizações (Navegador & Celular):** Em 100% das evoluções do projeto, realizar bump de versão, commit + push + tag no GitHub, deploy WebAssembly ativo em produção na **Vercel** (`https://project-exofront.vercel.app`), APKs assinados + IPA + `.sha256` publicados nas **GitHub Releases** e manifesto OTA registrado em `public.app_releases` no Supabase.
 

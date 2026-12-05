@@ -19,12 +19,16 @@ import 'widgets/sovereign_live_backdrop.dart';
 
 enum _ArsenalPreviewSlot {
   hero('Soberano'),
+  heroSolo('Solo'),
   base('Cidadela'),
   reactor('Usina'),
+  crystal('Cristal'),
+  builder('Construtor'),
   mount('Montaria'),
   monster('Monstro'),
   machine('Tank'),
   aircraft('Nave'),
+  turret('Defesa'),
   ultimate('Suprema');
 
   final String shortLabel;
@@ -187,13 +191,19 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
 
   GameObjectSpec _resolvePreviewSpec(FactionSpec fSpec) {
     return switch (_previewSlot) {
-      _ArsenalPreviewSlot.hero => widget.catalog.byId(fSpec.heroSpecId),
+      _ArsenalPreviewSlot.hero ||
+      _ArsenalPreviewSlot.heroSolo =>
+        widget.catalog.byId(fSpec.heroSpecId),
       _ArsenalPreviewSlot.base => widget.catalog.byId(fSpec.baseSpecId),
       _ArsenalPreviewSlot.reactor => widget.catalog.byId(fSpec.reactorSpecId),
+      _ArsenalPreviewSlot.crystal => widget.catalog.byId(fSpec.crystalSpecId),
+      _ArsenalPreviewSlot.builder => widget.catalog.byId(fSpec.builderSpecId),
       _ArsenalPreviewSlot.mount => widget.catalog.byId(fSpec.mountSpecId),
       _ArsenalPreviewSlot.monster => widget.catalog.byId(fSpec.monsterSpecId),
       _ArsenalPreviewSlot.machine => widget.catalog.byId(fSpec.machineSpecId),
       _ArsenalPreviewSlot.aircraft => widget.catalog.byId(fSpec.aircraftSpecId),
+      _ArsenalPreviewSlot.turret =>
+        widget.catalog.byId(fSpec.tacticalWeaponSpecId),
       _ArsenalPreviewSlot.ultimate =>
         widget.catalog.byId(fSpec.ultimateWeaponSpecId),
     };

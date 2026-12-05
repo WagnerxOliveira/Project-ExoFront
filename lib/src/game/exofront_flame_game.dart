@@ -317,8 +317,22 @@ class ExoFrontFlameGame extends FlameGame {
     super.onMount();
     if (!_isPaused && !isReplayMode) {
       audio.startBattleMusic();
+      _speakLocalSovereignVoice(bypassCooldown: true);
     }
     _publishHudTelemetry();
+  }
+
+  void _speakLocalSovereignVoice({required bool bypassCooldown}) {
+    if (isReplayMode) return;
+    final fac = simWorld.factionOfTeam(localTeam);
+    if (!fac.isPlayable) return;
+    final fSpec = catalog.factionById(fac);
+    final heroName = catalog.byId(fSpec.heroSpecId).name;
+    audio.speakHeroBattleCry(
+      fSpec,
+      heroName: heroName,
+      bypassCooldown: bypassCooldown,
+    );
   }
 
   @override
@@ -1212,6 +1226,9 @@ class ExoFrontFlameGame extends FlameGame {
           }
 
         case SimEventType.abilityPulse:
+          if (ev.teamId == localTeam && !isReplayMode) {
+            _speakLocalSovereignVoice(bypassCooldown: false);
+          }
           if (!isVisible) break;
           audio.play(TacticalSfx.abilityNova);
           final fac = simWorld.factionOfTeam(ev.teamId);
@@ -1251,6 +1268,7 @@ class ExoFrontFlameGame extends FlameGame {
         case SimEventType.ultimateForged:
           if (ev.teamId == localTeam) {
             audio.play(TacticalSfx.ultimateForged);
+            _speakLocalSovereignVoice(bypassCooldown: true);
           }
           if (isVisible) {
             _pings.add(OrderPing(

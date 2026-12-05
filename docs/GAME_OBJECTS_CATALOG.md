@@ -1,6 +1,6 @@
-# 🧬 Catálogo Técnico Completo — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.0.0`)
+# 🧬 Catálogo Técnico Completo — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.2.0`)
 
-> Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), checksum FNV-1a `#9768c01e`) contendo **83 entidades modeladas em 3D** distribuídas entre as **6 Classes Jogáveis de Soberano** e o **Ecossistema da Terra 3021**.
+> Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), checksum FNV-1a `#212ebb38`) contendo **83 entidades modeladas em 3D** distribuídas entre as **6 Classes Jogáveis de Soberano** e o **Ecossistema da Terra 3021**.
 
 ---
 
@@ -19,7 +19,7 @@
 
 ## 🎙️ Gritos de Guerra em Português (`pt-BR`)
 
-- **Aurélio Vance** (*Ordem Noosférica Helioprisma*): *"Pela mente humana eterna, avante às veias solares!"*
+- **Aurélio Vance** (*Ordem Noosférica Helioprisma*): *"Pela mente humana eterna — avante às veias solares!"*
 - **AXIOM-0** (*Domínio Soberano Axiom-Zero*): *"Cálculo concluído, a Terra curvar-se-á às máquinas!"*
 - **Valéria Kross** (*Legião Cromo-Valquíria*): *"Sangue quente e aço frio, avancem sem piedade!"*
 - **Zha'Kael** (*Conclave Astral de Veyr*): *"As estrelas reclamam este mundo, marchemos pelo cosmos!"*
@@ -28,12 +28,12 @@
 
 ---
 
-## 📋 Lista Técnica Completa (83 Objetos • Checksum `#9768c01e`)
+## 📋 Lista Técnica Completa (83 Objetos • Checksum `#212ebb38`)
 
 | ID | Nome | Facção | Categoria | Mana | Cristais Req. | HP / Escudo | Dano |
 | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| `prj_std_solar` | **Pulso Energético (Aurélio Vance)** | `solarHuman` | `projectile` | 0 | 0 | 1 / 0 | 0 |
-| `prj_ult_solar` | **Disparo Supremo — Lança Orbital "Alvorada-Ω"** | `solarHuman` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_std_solar` | **Pulso Energético Solar** | `solarHuman` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_ult_solar` | **Disparo Supremo Orbital "Alvorada-Ω"** | `solarHuman` | `projectile` | 0 | 0 | 1 / 0 | 0 |
 | `prj_std_axiom` | **Pulso Energético (AXIOM-0)** | `axiomMachine` | `projectile` | 0 | 0 | 1 / 0 | 0 |
 | `prj_ult_axiom` | **Disparo Supremo — Canhão de Horizonte "Kronos-Null"** | `axiomMachine` | `projectile` | 0 | 0 | 1 / 0 | 0 |
 | `prj_std_cyborg` | **Pulso Energético (Valéria Kross)** | `chromeCyborg` | `projectile` | 0 | 0 | 1 / 0 | 0 |

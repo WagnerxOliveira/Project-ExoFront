@@ -182,7 +182,7 @@ void main() {
   final decoded =
       jsonDecode(jsonFile.readAsStringSync()) as Map<String, dynamic>;
 
-  decoded['schemaVersion'] = '4.0.0';
+  decoded['schemaVersion'] = '4.2.0';
 
   final factions = (decoded['factions'] as List<dynamic>)
       .cast<Map<String, dynamic>>();
@@ -193,6 +193,10 @@ void main() {
       f['reactorSpecId'] = up.reactorId;
       f['aircraftSpecId'] = up.aircraftId;
     }
+    if (fId == 'solarHuman') {
+      f['battleCryPtBr'] =
+          'Pela mente humana eterna — avante às veias solares!';
+    }
   }
 
   final rawObjects = (decoded['objects'] as List<dynamic>)
@@ -200,6 +204,25 @@ void main() {
   final byId = <String, Map<String, dynamic>>{
     for (final o in rawObjects) o['id'] as String: o,
   };
+
+  // Canonical Character 1 — Aurélio Vance (`solarHuman`) & Helioprism Order definitions
+  final heroSolar = byId['hero_solar']!;
+  heroSolar['battleCryPtBr'] =
+      'Pela mente humana eterna — avante às veias solares!';
+  heroSolar['abilitySummary'] =
+      'Ergue uma cúpula fotônica refrativa (5.2 cél.) que restaura escudos/HP aliados, reduz recarga de armas (Sincronia Sináptica) e incinera inimigos com luz coerente — escalonando por Cristais Solares plugados e disparando sobrecarga orbital com a Lança Alvorada-Ω.';
+  heroSolar['passiveSummary'] =
+      'Cristais Solares canalizam +2 Mana/s extras (~+15% de eficiência luminosa) enquanto Aurélio vive, e aliados próximos a Aurélio ou a Cristais Solares concluídos recebem regeneração luminosa adicional de escudos a cada segundo.';
+
+  final prjStdSolar = byId['prj_std_solar']!;
+  prjStdSolar['name'] = 'Pulso Energético Solar';
+  prjStdSolar['roleSummary'] =
+      'Pulso fotônico coerente disparado por Aurélio Vance e pelas forças da Ordem Noosférica Helioprisma.';
+
+  final prjUltSolar = byId['prj_ult_solar']!;
+  prjUltSolar['name'] = 'Disparo Supremo Orbital "Alvorada-Ω"';
+  prjUltSolar['roleSummary'] =
+      'Duplo feixe orbital contínuo de alta energia com ponto de ignição solar incandescente da Lança Orbital "Alvorada-Ω".';
 
   // Refine iconic Chaos spider-mech (`mon_axiom`) & heavy ground viral tank (`mac_virus`)
   final monAxiom = byId['mon_axiom']!;
