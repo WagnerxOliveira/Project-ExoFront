@@ -48,13 +48,13 @@ jobs:
               google()
               maven("https://maven-central.storage-download.googleapis.com/maven2/")
             }
-          }
-          allprojects {
-            buildscript.repositories {
+            dependencyResolutionManagement.repositories {
               google()
               maven("https://maven-central.storage-download.googleapis.com/maven2/")
             }
-            repositories {
+          }
+          allprojects {
+            buildscript.repositories {
               google()
               maven("https://maven-central.storage-download.googleapis.com/maven2/")
             }
