@@ -9,6 +9,16 @@
 
 ![Panorama Integral 3D do Vale da Singularidade Viva (64x42)](./assets/valley_objects/terra_3021_nexus_full_map.png)
 
+**Captura real do motor de jogo (`ExoFrontFlameGame`) — mapa `64×42` inteiro com 6 Cristais plugados e tropas na Ponte:**
+
+![Captura in-engine do mapa inteiro](./assets/valley_objects/terra_3021_nexus_ingame_full.png)
+
+**Captura real do motor de jogo — Ponte Aço-Fotônica e `Cor-Nexus (32, 21)` em zoom tático:**
+
+![Captura in-engine da Ponte Cor-Nexus](./assets/valley_objects/terra_3021_nexus_ingame_bridge.png)
+
+> Regenere as imagens com `REGENERATE_DOCS_ATLAS=true flutter test test/docs_ingame_views_test.dart` (e `test/docs_3d_atlas_and_craters_test.dart` para as pranchas).
+
 No ano **3021**, o **Vale da Singularidade Viva (`terra_3021_nexus`)** é o único anfiteatro geodésico equatorial da Terra onde as três correntes primordiais das **Veias de Tecnologia (*TerraVeins*)** — **Azul-Ciano** (*Noosfera / Cálculo*), **Verde-Esmeralda** (*Biogênese / Mutação*) e **Amarelo-Solar** (*Matéria / Energia Fotônica*) — convergem à flor da pele sob simetria radial perfeita `(x, y) ↔ (64 - x, 42 - y)` em torno do ponto zero **`Cor-Nexus (32, 21)`**.
 
 Sintetizado diretamente em geometria 3D procedural (`lib/src/game/render3d/`) fiel às referências visuais canônicas ([`ambientes_do_mapa.jpg`](../REFERENCIAS/ambientes_do_mapa/ambientes_do_mapa.jpg), [`referencia1.jpg`](../REFERENCIAS/ambientes_do_mapa/referencia1.jpg), [`referencia2.jpg`](../REFERENCIAS/ambientes_do_mapa/referencia2.jpg), [`chao_com_grama_pedra.png`](../REFERENCIAS/ambientes_do_mapa/chao_com_grama_pedra.png) e [`tijolo_pedra_chao.png`](../REFERENCIAS/ambientes_do_mapa/tijolo_pedra_chao.png)), cada elemento ambiental do mapa possui:
