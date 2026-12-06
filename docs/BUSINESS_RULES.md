@@ -1,4 +1,4 @@
-# Regras de Negócio e Regras Operacionais — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.3.2+15`)
+# Regras de Negócio e Regras Operacionais — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.4.0+16`)
 
 > Este documento define de forma clara, objetiva e numerada **todas as regras de negócio, mecânicas táticas 3D, regras de segurança, distribuição Web/Mobile e governança** de **TERRAVEIN: SOVEREIGNS OF 3021**.
 
@@ -47,9 +47,9 @@
 ### `RN-008` — 6 Classes Jogáveis, Poderes Volumétricos e Vozes em `pt-BR`
 - Cada Soberano é único (máximo 1 ativo/em fila por equipe), possui poder ativo volumétrico (Domo Helioprisma, Anel PEM, Impacto Termobárico, Tempestade de Quasar, Erupção Bio-Ácida ou Nuvem Pandêmica Ômega), passiva de facção e grito de guerra falado em português (`pt-BR`).
 
-### `RN-009` — Ranking ELO Autoritativo e Catálogo Verificado (`212ebb38`)
+### `RN-009` — Ranking ELO Autoritativo e Catálogo Verificado (`b1f361fa`)
 - Clientes jamais editam `elo_rating`, `matches_played` ou `matches_won` diretamente.
-- [`assets/data/game_objects.json`](../assets/data/game_objects.json) (`v4.2.0`, **83 entidades**) possui checksum FNV-1a **`212ebb38`**, validado em `public.game_catalog_versions` pelas Edge Functions `submit-match-result` e `matchmaking-lobby`.
+- [`assets/data/game_objects.json`](../assets/data/game_objects.json) (`v4.4.0`, **83 entidades**) possui checksum FNV-1a **`b1f361fa`**, validado em `public.game_catalog_versions` pelas Edge Functions `submit-match-result` e `matchmaking-lobby`.
 
 ### `RN-010` — Arma Suprema Única (`3+💎`)
 - Cada equipe pode forjar no máximo **1 Arma Suprema** por partida, equipada diretamente nas mãos/chassi 3D do Soberano com bônus vitalício de HP, Escudo, alcance e devastação em área.
@@ -62,7 +62,7 @@
 
 ## 3. Distribuição Web (Vercel), Mobile OTA em 1 Toque e Ergonomia
 
-### `RN-013` a `RN-015` — Link Web na Vercel & Atualização Mobile `SHA-256` (`v4.3.2+15`)
+### `RN-013` a `RN-015` — Link Web na Vercel & Atualização Mobile `SHA-256` (`v4.4.0+16`)
 - O jogo está disponível instantaneamente na Web em **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)** (em destaque no `README.md`).
 - No celular, o botão discreto no canto superior direito do Menu Principal consulta `public.app_releases` e GitHub Releases, baixa o APK assinado e aplica validação criptográfica *fail-closed* **`SHA-256`** de 64 caracteres antes de abrir o instalador nativo do Android.
 

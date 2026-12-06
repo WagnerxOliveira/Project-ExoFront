@@ -1,6 +1,6 @@
-# Arquitetura de Software e Modelagem 3D — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.3.2+15`)
+# Arquitetura de Software e Modelagem 3D — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.4.0+16`)
 
-> Explicação clara e completa de como o código de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.3.2+15`)** está estruturado para unir simulação RTS determinística bit a bit (`Fix32`) e modelagem isométrica volumétrica 3D Zero-GC (`render3d`) a `60–144 FPS` no celular e no navegador.
+> Explicação clara e completa de como o código de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.4.0+16`)** está estruturado para unir simulação RTS determinística bit a bit (`Fix32`) e modelagem isométrica volumétrica 3D Zero-GC (`render3d`) a `60–144 FPS` no celular e no navegador.
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [Guia de Instalação e Stack](./SETUP_AND_STACK.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [Catálogo 3D (83 Entidades)](./GAME_OBJECTS_CATALOG.md)
 
@@ -25,7 +25,7 @@ flowchart TD
         Fix32["Matematica Ponto Fixo Fix32 (Q16.16) + DeterministicRng"]
         Flow["FlowFieldGrid (Dijkstra + Vetores 8 Direcoes)"]
         Scenarios["Earth3021MapLayout (terra_3021_nexus) + CampaignActs + MatchReplay"]
-        Catalog["GameCatalog v4.2.0 (83 Entidades 3D + Hash FNV-1a 212ebb38)"]
+        Catalog["GameCatalog v4.4.0 (83 Entidades 3D + Hash FNV-1a b1f361fa)"]
     end
 
     subgraph Cloud["Infraestrutura Cloud & Distribuicao"]
@@ -74,7 +74,7 @@ flowchart TD
 | :--- | :--- |
 | [`AGENTS.md`](../AGENTS.md) | Constituição permanente multidisciplinar ativa em todas as atualizações do projeto. |
 | [`packages/exofront_core/`](../packages/exofront_core) | Motor determinístico puro em Dart (`fix32.dart`, `flow_field.dart`, `game_object_spec.dart`, `map_scenarios.dart`, `replay_data.dart` e `simulation_world.dart`). |
-| [`assets/data/game_objects.json`](../assets/data/game_objects.json) | Fonte única de verdade (`v4.2.0`, checksum `212ebb38`) das **83 entidades 3D** e das 6 classes de Soberanos. |
+| [`assets/data/game_objects.json`](../assets/data/game_objects.json) | Fonte única de verdade (`v4.4.0`, checksum `b1f361fa`) das **83 entidades 3D** e das 6 classes de Soberanos. |
 | [`lib/src/game/render3d/`](../lib/src/game/render3d) | Motor procedural isométrico volumétrico 3D (`iso_volumetric_primitives.dart`, `structures_3d_models.dart`, `units_3d_models.dart`, `vfx_3d_models.dart`). |
 | [`lib/src/game/exofront_flame_game.dart`](../lib/src/game/exofront_flame_game.dart) | Renderizador Flame `60–144 FPS` com ordenação `Y`, *TerraVeins* elétricas, Névoa de Guerra e alertas de raio (`⚡`). |
 | [`lib/src/ui/`](../lib/src/ui) | Intro Cinemática 3D, Console Soberano Centralizado `O(1)` com Gameplay Panorâmico ao Vivo ([`widgets/sovereign_live_backdrop.dart`](../lib/src/ui/widgets/sovereign_live_backdrop.dart)), Wordmark Metálico-Prismática ([`widgets/terravein_title_wordmark.dart`](../lib/src/ui/widgets/terravein_title_wordmark.dart)), Brasões/Ícones Vetoriais `O(1)` ([`widgets/terravein_icons.dart`](../lib/src/ui/widgets/terravein_icons.dart)), HUD de Batalha, Retrato 3D Rotativo ([`widgets/model_3d_preview_widget.dart`](../lib/src/ui/widgets/model_3d_preview_widget.dart)), Minimapa Tático e Códice 3D. |

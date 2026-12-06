@@ -197,8 +197,10 @@ class TacticalAudioService {
     );
     _heroSignatureCache[FactionId.phageVirus] = _buildMultiSegmentWav(
       segments: const <(double, double, int, double)>[
-        (698.46, 932.33, 75, 0.06),
-        (932.33, 1396.91, 115, 0.08),
+        (698.46, 932.33, 68, 0.03),
+        (932.33, 1174.66, 76, 0.04),
+        (1174.66, 1396.91, 92, 0.03),
+        (1396.91, 1760.00, 135, 0.05),
       ],
     );
   }

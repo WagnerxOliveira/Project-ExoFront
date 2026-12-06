@@ -281,10 +281,52 @@ class Vfx3DModels {
         );
 
       case VolumetricVfxKind.bioPandemicCloud:
-        // Billowing volumetric emerald-green & magenta toxic/nanoviral cloud (`outlive-25-4`)!
+        // `virus_omega_outbreak` / `gaia_bio_eruption`: billowing volumetric emerald & magenta
+        // pandemic cloud (`outlive-25-4`) enriched with Transdução Ômega shockwave ring &
+        // ascending quantum double-helix filaments cached in `_vfxPictureCache`!
         final cloudAlpha = math.sin(progress * math.pi).clamp(0.0, 1.0);
         if (cloudAlpha <= 0.01) return;
+
+        // 1. Expanding ground Transdução Ômega shockwave ring + harmonic viral nodes
+        final shockR = maxR * (0.34 + 0.66 * progress);
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: const Offset(cx, cy),
+            width: shockR * 1.94,
+            height: shockR * 1.94 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(vfx.primary, 0.72 * fade),
+          2.2,
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: const Offset(cx, cy),
+            width: shockR * 1.38,
+            height: shockR * 1.38 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(vfx.accent, 0.76 * fade),
+          1.5,
+        );
+        for (var n = 0; n < 6; n++) {
+          final na = progress * 2.4 + n * (math.pi / 3.0);
+          final nx = cx + math.cos(na) * shockR * 0.97;
+          final ny = cy + math.sin(na) * shockR * 0.97 * Iso3D.tiltY;
+          Iso3D.fillCircle(
+            canvas,
+            Offset(nx, ny),
+            2.6 * fade + 0.9,
+            Iso3D.withAlpha(
+              n.isEven ? const Color(0xFF4ADE80) : vfx.primary,
+              0.88 * fade,
+            ),
+          );
+        }
+
+        // 2. Golden-angle spiral volumetric nanoviral cloud puffs
         final shaderPrimary = _unitCloudShader(vfx.primary, cloudAlpha);
+        final shaderAccent = _unitCloudShader(vfx.accent, cloudAlpha);
         final shaderEmerald =
             _unitCloudShader(const Color(0xFF4ADE80), cloudAlpha);
         const puffCount = 16;
@@ -302,10 +344,31 @@ class Vfx3DModels {
           canvas.save();
           canvas.translate(px, py);
           canvas.scale(puffR, puffR);
-          Iso3D.shaderPaint.shader =
-              (k % 3 == 0) ? shaderPrimary : shaderEmerald;
+          Iso3D.shaderPaint.shader = switch (k % 3) {
+            0 => shaderPrimary,
+            1 => shaderAccent,
+            _ => shaderEmerald,
+          };
           canvas.drawCircle(Offset.zero, 1.0, Iso3D.shaderPaint);
           canvas.restore();
+        }
+
+        // 3. Ascending quantum double-helix filaments & spore sparks
+        final colPrim = Iso3D.withAlpha(vfx.primary, 0.80 * fade);
+        final colAcc = Iso3D.withAlpha(vfx.accent, 0.84 * fade);
+        final colSpore = Iso3D.withAlpha(const Color(0xFF4ADE80), 0.90 * fade);
+        for (var h = 0; h < 6; h++) {
+          final ha = h * (math.pi / 3.0) + progress * 1.8;
+          final hx = cx + math.cos(ha) * maxR * 0.52;
+          final hy = cy + math.sin(ha) * maxR * 0.52 * Iso3D.tiltY;
+          final rise = (12.0 + progress * 36.0 + (h % 2) * 8.0) * Iso3D.zScale;
+          final sway = math.sin(progress * 6.0 + h) * 5.0;
+          final pBot = Offset(hx - sway * 0.5, hy - 4.0);
+          final pMid = Offset(hx + sway, hy - rise * 0.55);
+          final pTop = Offset(hx - sway * 0.7, hy - rise);
+          Iso3D.drawLineRound(canvas, pBot, pMid, colPrim, 2.0);
+          Iso3D.drawLineRound(canvas, pMid, pTop, colAcc, 1.8);
+          Iso3D.fillCircle(canvas, pTop, 2.2 * fade + 0.6, colSpore);
         }
 
       case VolumetricVfxKind.quasarBeamStorm:
@@ -481,6 +544,89 @@ class Vfx3DModels {
       return;
     }
 
+    if (faction == FactionId.phageVirus && isUltimate) {
+      // `prj_ult_virus` — Rasgo Molecular "Paciente Zero-Ω": double-helix molecular
+      // filaments + sweeping crescent cleavage wave & capsid rupture point cached in `_vfxPictureCache`!
+      const acidCol = Color(0xFF4ADE80);
+      for (final side in const <double>[-3.4, 3.4]) {
+        final off = perp * side;
+        Iso3D.drawLineRound(
+          canvas,
+          sPt + off,
+          cPt - off * 0.5,
+          Iso3D.withAlpha(side < 0 ? primary : accent, 0.86),
+          3.4,
+        );
+        Iso3D.drawLineButt(
+          canvas,
+          sPt + off,
+          cPt - off * 0.5,
+          const Color(0xD9FFFFFF),
+          1.1,
+        );
+      }
+      Iso3D.drawLineRound(
+        canvas,
+        sPt,
+        cPt,
+        Iso3D.withAlpha(acidCol, 0.72),
+        2.0,
+      );
+
+      final dirAng = dist > 0.5 ? math.atan2(delta.dy, delta.dx) : 0.0;
+      final yawQ = (((dirAng / (2.0 * math.pi)) * 32.0).round() & 31);
+      final phageWaveKey = Iso3D.packModelKey(
+        specCode: 921,
+        radiusPx: 16,
+        yawQ: yawQ,
+        paletteCode: Iso3D.internPalette(faction.index, primary, accent),
+      );
+      if (!Iso3D.drawCachedVfxHit3D(canvas, phageWaveKey, cPt.dx, cPt.dy)) {
+        final qAng = yawQ * 2.0 * math.pi / 32.0;
+        Iso3D.recordAndDrawVfx3D(
+          canvas,
+          cx: cPt.dx,
+          cy: cPt.dy,
+          packedKey: phageWaveKey,
+          recordVfxAtOrigin: (mc) {
+            mc.save();
+            mc.rotate(qAng);
+            // Crescent molecular cleavage wave (`Paciente Zero-Ω`)
+            Iso3D.scratchPath
+              ..reset()
+              ..moveTo(-6.0, -13.5)
+              ..quadraticBezierTo(11.5, 0.0, -6.0, 13.5)
+              ..quadraticBezierTo(3.5, 0.0, -6.0, -13.5)
+              ..close();
+            Iso3D.fillPath(
+              mc,
+              Iso3D.scratchPath,
+              Iso3D.withAlpha(primary, 0.90),
+            );
+            Iso3D.strokePath(mc, Iso3D.scratchPath, accent, 1.8, round: true);
+            Iso3D.scratchPath
+              ..reset()
+              ..moveTo(-5.0, -12.0)
+              ..quadraticBezierTo(10.0, 0.0, -5.0, 12.0);
+            Iso3D.strokePath(mc, Iso3D.scratchPath, acidCol, 2.0, round: true);
+            Iso3D.strokePath(mc, Iso3D.scratchPath, Colors.white, 0.9, round: true);
+            mc.restore();
+
+            // Hexagonal capsid rupture ring & white-acid cleavage core
+            Iso3D.strokeOval(
+              mc,
+              Rect.fromCenter(center: Offset.zero, width: 20.0, height: 13.0),
+              Iso3D.withAlpha(accent, 0.85),
+              1.5,
+            );
+            Iso3D.fillCircle(mc, Offset.zero, 5.2, acidCol);
+            Iso3D.fillCircle(mc, Offset.zero, 2.6, Colors.white);
+          },
+        );
+      }
+      return;
+    }
+
     if (isUltimate ||
         (isSplash &&
             (faction == FactionId.astralAlien ||
@@ -540,8 +686,27 @@ class Vfx3DModels {
       return;
     }
 
-    // Crisp directed plasma bolt with tail streak
+    // Crisp directed plasma bolt / nanoviral quantum spore with tail streak
     final tail = dist > 10.0 ? cPt - (delta / dist) * 9.0 : sPt;
+    if (faction == FactionId.phageVirus) {
+      Iso3D.drawLineRound(
+        canvas,
+        tail,
+        cPt,
+        Iso3D.withAlpha(accent, 0.86),
+        3.2,
+      );
+      Iso3D.drawLineRound(
+        canvas,
+        tail,
+        cPt,
+        Iso3D.withAlpha(primary, 0.92),
+        1.8,
+      );
+      Iso3D.fillCircle(canvas, cPt, 3.0, const Color(0xFF4ADE80));
+      Iso3D.fillCircle(canvas, cPt, 1.5, Colors.white);
+      return;
+    }
     Iso3D.drawLineRound(
       canvas,
       tail,

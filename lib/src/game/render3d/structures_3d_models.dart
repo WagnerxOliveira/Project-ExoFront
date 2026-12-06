@@ -955,19 +955,143 @@ class Structures3DModels {
         );
 
       case FactionId.phageVirus:
-      case FactionId.neutral:
-        // Quantum DNA helix filaments + rotating icosahedral capsid crystal
+        // `str_crystal_virus` — Cristal Nanoviral Cápside-Ω: infected sub-crustal socket
+        // entangling the 3 TerraVein currents transduced by viral filaments, 6 depth-sorted
+        // molecular anchoring claws, orbiting quantum double-helix & levitating capsid crystal!
+        const veinCols = <Color>[
+          Color(0xFF00E5FF),
+          Color(0xFF10B981),
+          Color(0xFFFACC15),
+        ];
+        for (var k = 0; k < 3; k++) {
+          final a = -math.pi / 2 + k * (2 * math.pi / 3);
+          final ex = cx + math.cos(a) * r * 1.24;
+          final ey = cy + math.sin(a) * r * 1.24 * Iso3D.tiltY;
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(cx, cy),
+            Offset(ex, ey),
+            const Color(0xFF31102F),
+            3.4,
+          );
+          Iso3D.drawLineButt(
+            canvas,
+            Offset(cx, cy),
+            Offset(ex, ey),
+            Iso3D.withAlpha(veinCols[k], 0.85),
+            1.6,
+          );
+          Iso3D.fillCircle(canvas, Offset(ex, ey), 3.0, primary);
+          Iso3D.fillCircle(canvas, Offset(ex, ey), 1.4, veinCols[k]);
+        }
+
+        void drawAnchorClaw(double ang) {
+          Iso3D.drawArticulatedLeg3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: ang,
+            hipLx: r * 0.44,
+            hipLy: 0,
+            hipLz: r * 0.36,
+            footLx: r * 0.96,
+            footLy: 0,
+            kneeLiftZ: r * 0.16,
+            femurColor: const Color(0xFF4A1D46),
+            tibiaColor: accent,
+            jointGlow: primary,
+            thickness: 2.1,
+          );
+        }
+
+        // 1. Far-side molecular anchor claws (`sin(ang) < 0`)
+        for (var k = 0; k < 6; k++) {
+          final ang = 0.25 + k * (math.pi / 3.0);
+          if (math.sin(ang) < 0.0) drawAnchorClaw(ang);
+        }
+
+        // 2. Infected hexagonal sub-crustal socket collar
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 6,
-          radiusBottom: r * 0.82,
+          radiusBottom: r * 0.80,
+          radiusTop: r * 0.56,
+          zBottom: 0,
+          zTop: r * 0.36,
+          wallColor: const Color(0xFF31102F),
+          roofColor: const Color(0xFF4A1D46),
+          rimColor: accent,
+        );
+
+        // 3. Levitating Capsid-Ω crystal + orbital double-helix rings & voltaic arcs
+        final crystalZ = r * 1.02 + hoverZ;
+        final crystalCenter = Offset(cx, cy - crystalZ * Iso3D.zScale);
+        for (var ringIdx = 0; ringIdx < 2; ringIdx++) {
+          final tilt =
+              (ringIdx == 0 ? 0.36 : -0.36) + math.sin(visualTime + ringIdx) * 0.16;
+          canvas.save();
+          canvas.translate(crystalCenter.dx, crystalCenter.dy);
+          canvas.rotate(tilt);
+          Iso3D.strokeOval(
+            canvas,
+            Rect.fromCenter(
+              center: Offset.zero,
+              width: r * 1.44,
+              height: r * 1.44 * Iso3D.tiltY * 0.64,
+            ),
+            Iso3D.withAlpha(
+              ringIdx == 0 ? primary : const Color(0xFF4ADE80),
+              0.80,
+            ),
+            1.4,
+          );
+          canvas.restore();
+        }
+        Iso3D.drawCrystalOctahedron3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          zCenter: crystalZ,
+          radius: r * 0.56,
+          halfHeight: r * 0.76,
+          spinAngle: visualTime,
+          primary: primary,
+          accent: accent,
+        );
+        for (var k = 0; k < 3; k++) {
+          final va = visualTime + k * (2.0 * math.pi / 3.0);
+          final vx = cx + math.cos(va) * r * 0.64;
+          final vy =
+              (cy - r * 0.36 * Iso3D.zScale) + math.sin(va) * r * 0.64 * Iso3D.tiltY;
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(vx, vy),
+            crystalCenter,
+            Iso3D.withAlpha(k.isEven ? primary : accent, 0.72),
+            1.1,
+          );
+        }
+
+        // 4. Near-side molecular anchor claws (`sin(ang) >= 0`)
+        for (var k = 0; k < 6; k++) {
+          final ang = 0.25 + k * (math.pi / 3.0);
+          if (math.sin(ang) >= 0.0) drawAnchorClaw(ang);
+        }
+
+      case FactionId.neutral:
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 6,
+          radiusBottom: r * 0.80,
           radiusTop: r * 0.58,
           zBottom: 0,
           zTop: r * 0.34,
-          wallColor: const Color(0xFF31102F),
-          roofColor: const Color(0xFF4A1D46),
+          wallColor: const Color(0xFF1E293B),
+          roofColor: const Color(0xFF334155),
           rimColor: accent,
         );
         Iso3D.drawCrystalOctahedron3D(
@@ -975,9 +1099,9 @@ class Structures3DModels {
           cx: cx,
           cy: cy,
           zCenter: r * 1.0 + hoverZ,
-          radius: r * 0.56,
-          halfHeight: r * 0.76,
-          spinAngle: visualTime * 1.0,
+          radius: r * 0.54,
+          halfHeight: r * 0.74,
+          spinAngle: visualTime,
           primary: primary,
           accent: accent,
         );
@@ -1363,52 +1487,177 @@ class Structures3DModels {
         }
 
       case FactionId.phageVirus:
-      case FactionId.neutral:
-        // Giant Bacteriophage Capsid Core suspended on 6 articulated injector legs!
-        for (var k = 0; k < 6; k++) {
-          final a = 0.25 + k * (math.pi / 3);
+        // `bas_virus` — Núcleo Incubador Cápside-Suprema: infected sub-crustal foundation
+        // rooted into TerraVeins, 6 monumental injector legs depth-sorted (`sin < 0` behind,
+        // `sin >= 0` in front), peripheral gestation pods, central bio-quantum transduction
+        // column with rising energy pulses & giant rotating icosahedral capsid crown!
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 6,
+          radiusBottom: r * 1.04,
+          radiusTop: r * 0.90,
+          zBottom: 0,
+          zTop: r * 0.22,
+          yaw: 0.25,
+          wallColor: const Color(0xFF1A091E),
+          roofColor: const Color(0xFF31102F),
+          rimColor: accent,
+        );
+        // Infected TerraVein root veins radiating onto the ground
+        for (var v = 0; v < 3; v++) {
+          final va = -0.35 + v * (2.0 * math.pi / 3.0);
+          final rx0 = cx + math.cos(va) * r * 0.88;
+          final ry0 = cy + math.sin(va) * r * 0.88 * Iso3D.tiltY;
+          final rx1 = cx + math.cos(va) * r * 1.24;
+          final ry1 = cy + math.sin(va) * r * 1.24 * Iso3D.tiltY;
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(rx0, ry0),
+            Offset(rx1, ry1),
+            v == 0 ? primary : (v == 1 ? const Color(0xFF4ADE80) : accent),
+            2.2,
+          );
+        }
+
+        void drawMonumentalLeg(double ang) {
           Iso3D.drawArticulatedLeg3D(
             canvas,
             cx: cx,
             cy: cy,
-            yaw: a,
-            hipLx: r * 0.45,
+            yaw: ang,
+            hipLx: r * 0.44,
             hipLy: 0,
-            hipLz: r * 0.45,
-            footLx: r * 1.15,
+            hipLz: r * 0.56,
+            footLx: r * 1.18,
             footLy: 0,
-            kneeLiftZ: r * 0.28,
+            kneeLiftZ: r * 0.32,
             femurColor: const Color(0xFF4A1D46),
             tibiaColor: accent,
             jointGlow: primary,
-            thickness: 2.5,
+            thickness: 2.8,
           );
         }
-        // Central bio-reactor tube + elevated icosahedral capsid dome
+
+        void drawIncubatorPod(double pxOff, double pyOff) {
+          Iso3D.drawDome3D(
+            canvas,
+            cx: cx + pxOff * r,
+            cy: cy + pyOff * r * Iso3D.tiltY,
+            zBase: r * 0.22,
+            radius: r * 0.24,
+            fullSphere: true,
+            domeColor: const Color(0xFF4ADE80),
+            collarColor: primary,
+          );
+        }
+
+        // 1. Rear monumental injector legs (`sin < 0`) & rear gestation pods
+        for (var k = 0; k < 6; k++) {
+          final ang = 0.25 + k * (math.pi / 3.0);
+          if (math.sin(ang) < 0.0) drawMonumentalLeg(ang);
+        }
+        drawIncubatorPod(-0.56, -0.44);
+        drawIncubatorPod(0.56, -0.44);
+
+        // 2. Central bio-quantum transduction column + rising energy pulse bubbles
         Iso3D.drawCoolingTowerOrCylinder3D(
           canvas,
           cx: cx,
           cy: cy,
           radiusBottom: r * 0.48,
           radiusTop: r * 0.42,
-          zBottom: 0,
-          zTop: r * 0.65,
+          zBottom: r * 0.20,
+          zTop: r * 0.76,
+          waistScale: 0.88,
           bodyColor: accent,
           bandColor: primary,
-          innerCoreColor: Colors.white,
+          innerCoreColor: const Color(0xFF4ADE80),
+        );
+        for (var b = 0; b < 2; b++) {
+          final bPhase = ((visualTime / (2.0 * math.pi)) + b * 0.5) % 1.0;
+          final bz = r * (0.28 + bPhase * 0.44);
+          final bx = cx + math.sin(visualTime * 2.0 + b * 2.2) * r * 0.16;
+          Iso3D.fillCircle(
+            canvas,
+            Offset(bx, cy - bz * Iso3D.zScale),
+            2.1,
+            const Color(0xFF4ADE80),
+          );
+        }
+
+        // 3. Giant rotating icosahedral capsid upper dome (2-stage faceted crown + specular cap)
+        final spinYaw = visualTime * 0.5;
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 6,
+          radiusBottom: r * 0.80,
+          radiusTop: r * 0.64,
+          zBottom: r * 0.72,
+          zTop: r * 1.08,
+          yaw: spinYaw,
+          wallColor: const Color(0xFF4A1D46),
+          roofColor: primary,
+          rimColor: accent,
         );
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 6,
-          radiusBottom: r * 0.78,
-          radiusTop: r * 0.42,
-          zBottom: r * 0.62,
-          zTop: r * 1.32,
-          yaw: visualTime / 6.0,
+          radiusBottom: r * 0.64,
+          radiusTop: r * 0.30,
+          zBottom: r * 1.08,
+          zTop: r * 1.40,
+          yaw: spinYaw + math.pi / 6.0,
           wallColor: primary,
-          roofColor: Iso3D.tint(primary, Colors.white, 0.35),
+          roofColor: Iso3D.tint(primary, Colors.white, 0.38),
+          rimColor: const Color(0xFF4ADE80),
+        );
+        Iso3D.drawDome3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          zBase: r * 1.40,
+          radius: r * 0.24,
+          domeColor: const Color(0xFF4ADE80),
+          collarColor: Colors.white,
+        );
+
+        // 4. Front gestation pods, hazard bio-ramp & near monumental injector legs (`sin >= 0`)
+        drawIncubatorPod(-0.56, 0.44);
+        Iso3D.drawHazardRamp3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: _iso45,
+          startX: r * 0.64,
+          endX: r * 1.20,
+          offsetY: 0,
+          halfWidth: r * 0.24,
+          zHigh: r * 0.22,
+          stripeColor: accent,
+        );
+        for (var k = 0; k < 6; k++) {
+          final ang = 0.25 + k * (math.pi / 3.0);
+          if (math.sin(ang) >= 0.0) drawMonumentalLeg(ang);
+        }
+
+      case FactionId.neutral:
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 8,
+          radiusBottom: r * 1.08,
+          radiusTop: r * 0.86,
+          zBottom: 0,
+          zTop: r * 0.68,
+          wallColor: const Color(0xFF1E293B),
+          roofColor: const Color(0xFF334155),
           rimColor: accent,
         );
     }
@@ -1685,45 +1934,166 @@ class Structures3DModels {
         }
 
       case FactionId.phageVirus:
+        // `rea_virus` — Silo Pandêmico Nanoviral-Ω: armored subterranean launch silo (`outlive-25-4`)
+        // in strict Painter's depth order: rear pressurized reservoirs -> octagonal blast apron with
+        // alert stripes -> incandescent nanoviral culture pit + retracted hatch -> tall lattice launch
+        // tower with umbilical arms & rising toxic vapor puffs!
+        // 1. Rear-right pressurized nanoviral serum reservoirs (`cy - 0.24r`, farthest north)
+        for (final txOff in const <double>[0.18, 0.56]) {
+          Iso3D.drawDome3D(
+            canvas,
+            cx: cx + txOff * r,
+            cy: cy - r * 0.26,
+            zBase: r * 0.24,
+            radius: r * 0.24,
+            fullSphere: true,
+            domeColor: accent,
+            collarColor: primary,
+          );
+        }
+
+        // 2. Armored octagonal subterranean bunker apron + retracted octagonal hatch door
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy + r * 0.06,
+          sides: 8,
+          radiusBottom: r * 1.08,
+          radiusTop: r * 0.98,
+          zBottom: 0,
+          zTop: r * 0.28,
+          yaw: _iso45 * 0.5,
+          wallColor: const Color(0xFF31102F),
+          roofColor: const Color(0xFF4A1D46),
+          rimColor: primary,
+        );
+        // Hinged-open octagonal blast hatch on upper-right rim (`cy - 0.08r`)
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx + r * 0.66,
+          cy: cy - r * 0.02,
+          yaw: -0.45,
+          zBottom: r * 0.28,
+          zTop: r * 0.72,
+          halfLenX: r * 0.10,
+          halfWidY: r * 0.34,
+          topTaper: 0.92,
+          baseColor: const Color(0xFF3F3F46),
+          topColor: const Color(0xFFFACC15),
+          rimColor: primary,
+        );
+
+        // 3. Incandescent nanoviral culture shaft + alert collar + emerging capsid payload
+        final pitCenter = Offset(
+          cx + r * 0.16,
+          cy + r * 0.10 - r * 0.28 * Iso3D.zScale,
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: pitCenter,
+            width: r * 0.96,
+            height: r * 0.96 * Iso3D.tiltY,
+          ),
+          const Color(0xFFFACC15),
+          2.0,
+        );
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: pitCenter,
+            width: r * 0.84,
+            height: r * 0.84 * Iso3D.tiltY,
+          ),
+          const Color(0xFF1A091E),
+        );
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: pitCenter,
+            width: r * 0.68,
+            height: r * 0.68 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(accent, 0.90),
+        );
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: pitCenter,
+            width: r * 0.42,
+            height: r * 0.42 * Iso3D.tiltY,
+          ),
+          const Color(0xFF4ADE80),
+        );
+        // Emerging nanoviral capsid warhead nosecone inside silo shaft
+        final warheadLift = math.sin(visualTime) * r * 0.06;
+        Iso3D.drawCrystalOctahedron3D(
+          canvas,
+          cx: pitCenter.dx,
+          cy: cy + r * 0.10,
+          zCenter: r * 0.42 + warheadLift,
+          radius: r * 0.20,
+          halfHeight: r * 0.32,
+          spinAngle: visualTime,
+          primary: primary,
+          accent: const Color(0xFF4ADE80),
+        );
+
+        // 4. Tall lattice launch gantry tower (`cx - 0.48r, cy + 0.08r`) + umbilical arms + toxic vapor
+        final gantryX = cx - r * 0.48;
+        final gantryY = cy + r * 0.08;
+        Iso3D.drawBox3D(
+          canvas,
+          cx: gantryX,
+          cy: gantryY,
+          yaw: _iso45,
+          zBottom: r * 0.28,
+          zTop: r * 1.48,
+          halfLenX: r * 0.20,
+          halfWidY: r * 0.20,
+          topTaper: 0.62,
+          baseColor: const Color(0xFF4A1D46),
+          topColor: primary,
+          rimColor: accent,
+        );
+        // Lattice cross-bracing & twin umbilical arms reaching toward the silo shaft
+        for (var tier = 0; tier < 3; tier++) {
+          final z0 = r * (0.42 + tier * 0.32);
+          final z1 = z0 + r * 0.28;
+          final pA = Offset(gantryX - r * 0.14, gantryY - z0 * Iso3D.zScale);
+          final pB = Offset(gantryX + r * 0.14, gantryY - z1 * Iso3D.zScale);
+          Iso3D.drawLineButt(canvas, pA, pB, accent, 1.2);
+        }
+        for (final armZ in const <double>[0.78, 1.12]) {
+          final arm0 = Offset(gantryX + r * 0.12, gantryY - r * armZ * Iso3D.zScale);
+          final arm1 = Offset(pitCenter.dx - r * 0.06, pitCenter.dy - r * (armZ - 0.28) * Iso3D.zScale);
+          Iso3D.drawLineRound(canvas, arm0, arm1, primary, 2.2);
+          Iso3D.fillCircle(canvas, arm1, 1.8, const Color(0xFF4ADE80));
+        }
+        // Rising toxic emerald/magenta vapor puffs above pit & gantry
+        final vPhase = (visualTime / (2.0 * math.pi)) % 1.0;
+        final vaporY = pitCenter.dy - (r * 0.38 + vPhase * r * 0.56) * Iso3D.zScale;
+        final vAlpha = ((1.0 - vPhase) * 0.48 * 255.0).round().clamp(0, 255);
+        Iso3D.fillCircle(
+          canvas,
+          Offset(pitCenter.dx + math.sin(visualTime) * 2.2, vaporY),
+          r * (0.16 + vPhase * 0.16),
+          Color.fromARGB(vAlpha, 74, 222, 128),
+        );
+
       case FactionId.neutral:
-        // Subterranean Silo Hatch + Tall Lattice Launch Tower (`outlive-25-4` ICBM Silo!)
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 8,
-          radiusBottom: r * 1.02,
-          radiusTop: r * 0.94,
+          radiusBottom: r * 1.00,
+          radiusTop: r * 0.90,
           zBottom: 0,
-          zTop: r * 0.28,
+          zTop: r * 0.36,
           wallColor: const Color(0xFF27272A),
           roofColor: const Color(0xFF3F3F46),
           rimColor: primary,
-        );
-        final hatchY = cy - r * 0.28 * Iso3D.zScale;
-        Iso3D.fillOval(
-          canvas,
-          Rect.fromCenter(
-            center: Offset(cx + r * 0.18, hatchY),
-            width: r * 0.76,
-            height: r * 0.76 * Iso3D.tiltY,
-          ),
-          Iso3D.withAlpha(accent, 0.85),
-        );
-        // Tall red/magenta lattice launch gantry on left of hatch
-        Iso3D.drawBox3D(
-          canvas,
-          cx: cx - r * 0.42,
-          cy: cy - r * 0.12,
-          yaw: _iso45,
-          zBottom: r * 0.28,
-          zTop: r * 1.48,
-          halfLenX: r * 0.18,
-          halfWidY: r * 0.18,
-          topTaper: 0.58,
-          baseColor: primary,
-          topColor: Colors.white,
-          rimColor: accent,
         );
     }
   }
@@ -1848,6 +2218,127 @@ class Structures3DModels {
         accent: accent,
       );
       if (s >= 0.0) drawLensesAndEmitters();
+      return;
+    }
+
+    if (faction == FactionId.phageVirus) {
+      // `wep_virus` — Torre Injetora de Nanovírus: armored hexagonal abyssal pedestal
+      // with vertical nanoviral serum ampoules + 360° depth-sorted (`sin(turretYaw)`)
+      // rotating capsid head featuring triple hypodermic energy injectors & quantum sight lens!
+      for (var k = 0; k < 6; k++) {
+        final va = 0.26 + k * (math.pi / 3.0);
+        if (math.sin(va) < 0.0) {
+          final ax = cx + math.cos(va) * r * 0.78;
+          final ay = cy + math.sin(va) * r * 0.78 * Iso3D.tiltY;
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(ax, ay - r * 0.08 * Iso3D.zScale),
+            Offset(ax, ay - r * 0.46 * Iso3D.zScale),
+            const Color(0xFF4ADE80),
+            2.6,
+          );
+        }
+      }
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 6,
+        radiusBottom: r * 0.90,
+        radiusTop: r * 0.64,
+        zBottom: 0,
+        zTop: r * 0.54,
+        yaw: 0.26,
+        wallColor: const Color(0xFF31102F),
+        roofColor: const Color(0xFF4A1D46),
+        rimColor: accent,
+      );
+      for (var k = 0; k < 6; k++) {
+        final va = 0.26 + k * (math.pi / 3.0);
+        if (math.sin(va) >= 0.0) {
+          final ax = cx + math.cos(va) * r * 0.78;
+          final ay = cy + math.sin(va) * r * 0.78 * Iso3D.tiltY;
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(ax, ay - r * 0.08 * Iso3D.zScale),
+            Offset(ax, ay - r * 0.46 * Iso3D.zScale),
+            const Color(0xFF4ADE80),
+            2.6,
+          );
+          Iso3D.fillCircle(
+            canvas,
+            Offset(ax, ay - r * 0.46 * Iso3D.zScale),
+            1.4,
+            primary,
+          );
+        }
+      }
+
+      final c = math.cos(turretYaw);
+      final s = math.sin(turretYaw);
+      final headZ = r * 0.76;
+
+      void drawTripleHypodermicInjectors() {
+        final farNeedle = c >= 0.0 ? -0.24 : 0.24;
+        // Lateral lower hypodermic needles (`far -> near`)
+        for (var pass = 0; pass < 2; pass++) {
+          final side = pass == 0 ? farNeedle : -farNeedle;
+          final n0 =
+              Iso3D.project(cx, cy, r * 0.28, side * r, headZ - r * 0.04, c, s);
+          final n1 =
+              Iso3D.project(cx, cy, r * 1.30, side * r, headZ - r * 0.04, c, s);
+          Iso3D.drawLineRound(canvas, n0, n1, accent, 2.7);
+          Iso3D.drawLineRound(canvas, n0, n1, const Color(0xFF4ADE80), 1.1);
+          Iso3D.fillCircle(canvas, n1, 1.9, primary);
+        }
+        // Central elevated dorsal hypodermic needle + quantum targeting lens ring
+        final top0 =
+            Iso3D.project(cx, cy, r * 0.30, 0, headZ + r * 0.14, c, s);
+        final top1 =
+            Iso3D.project(cx, cy, r * 1.40, 0, headZ + r * 0.14, c, s);
+        final lensPt =
+            Iso3D.project(cx, cy, r * 0.78, 0, headZ + r * 0.04, c, s);
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(center: lensPt, width: r * 0.42, height: r * 0.30),
+          primary,
+          1.4,
+        );
+        Iso3D.drawLineRound(canvas, top0, top1, primary, 2.8);
+        Iso3D.drawLineRound(canvas, top0, top1, Colors.white, 1.1);
+        Iso3D.fillCircle(canvas, top1, 2.1, const Color(0xFF4ADE80));
+      }
+
+      if (s < 0.0) drawTripleHypodermicInjectors();
+
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 6,
+        radiusBottom: r * 0.54,
+        radiusTop: r * 0.40,
+        zBottom: r * 0.54,
+        zTop: r * 0.96,
+        yaw: turretYaw,
+        stretchX: 1.18,
+        wallColor: const Color(0xFF4A1D46),
+        roofColor: primary,
+        rimColor: accent,
+      );
+      Iso3D.drawCrystalOctahedron3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        zCenter: r * 1.14,
+        radius: r * 0.26,
+        halfHeight: r * 0.34,
+        spinAngle: turretYaw + visualTime * 0.5,
+        primary: primary,
+        accent: const Color(0xFF4ADE80),
+      );
+
+      if (s >= 0.0) drawTripleHypodermicInjectors();
       return;
     }
 

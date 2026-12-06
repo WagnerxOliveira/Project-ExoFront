@@ -12,6 +12,7 @@ import 'package:exofront/src/services/apk_installer_io.dart';
 import 'package:exofront/src/services/commander_service.dart';
 import 'package:exofront/src/services/screen_orientation_service.dart';
 import 'package:exofront/src/services/update_service.dart';
+import 'package:exofront/src/ui/codex_dialog.dart';
 import 'package:exofront/src/ui/widgets/sovereign_live_backdrop.dart';
 import 'package:exofront/src/ui/widgets/terravein_icons.dart';
 import 'package:exofront/src/ui/widgets/terravein_title_wordmark.dart';
@@ -133,7 +134,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
-    expect(find.textContaining('83 Entidades • v4.2.0 • #212ebb38'), findsOneWidget);
+    expect(find.textContaining('83 Entidades • v4.4.0 • #b1f361fa'), findsOneWidget);
     for (var s = 0; s < 14; s++) {
       await tester.drag(find.byType(ListView).last, const Offset(0, -420));
       await tester.pump(const Duration(milliseconds: 50));
@@ -1853,5 +1854,309 @@ void main() {
     expect(find.textContaining('🐎'), findsNothing);
     expect(find.textContaining('👑'), findsNothing);
     expect(find.textContaining('⚔️'), findsNothing);
+  });
+
+  test(
+      'Character 6 — Nyx-Phage (phageVirus) 360-degree 3D sweep across all 11 entities + 4 morph states + VFX prj_ult_virus/virus_omega_outbreak & unclipped 108x108 turntable bounds',
+      () async {
+    // 1. Verify O(1) CodexDialog steed morphological labels across all 6 Sovereigns
+    expect(CodexDialog.mountMorphLabelFor(FactionId.solarHuman), equals('Grifo'));
+    expect(CodexDialog.mountMorphLabelFor(FactionId.axiomMachine), equals('Corcel'));
+    expect(CodexDialog.mountMorphLabelFor(FactionId.chromeCyborg), equals('Fenrir'));
+    expect(CodexDialog.mountMorphLabelFor(FactionId.astralAlien), equals('Arraia'));
+    expect(CodexDialog.mountMorphLabelFor(FactionId.gaiaMonster), equals('Behemoth'));
+    expect(CodexDialog.mountMorphLabelFor(FactionId.phageVirus), equals('Serpente'));
+
+    final primary = AppConfig.factionPrimaryColor(FactionId.phageVirus);
+    final accent = AppConfig.factionAccentColor(FactionId.phageVirus);
+    const phageIds = <String>[
+      'hero_virus',
+      'bas_virus',
+      'rea_virus',
+      'str_crystal_virus',
+      'bld_virus',
+      'mnt_virus',
+      'mon_virus',
+      'mac_virus',
+      'air_virus',
+      'wep_virus',
+      'ult_virus',
+    ];
+
+    // 2. Sweep all 32 yaw/turretYaw buckets across all 11 phageVirus 3D sculptures + 4 Hero morphs + VFX
+    final sweepRec = ui.PictureRecorder();
+    final sweepCanvas = Canvas(sweepRec, const Rect.fromLTWH(0, 0, 512, 512));
+    for (var bucket = 0; bucket < 32; bucket++) {
+      final yaw = (bucket / 32.0) * 2.0 * math.pi;
+      final tYaw = yaw - math.pi * 0.55;
+      for (final id in phageIds) {
+        final spec = catalog.byId(id);
+        if (spec.isStructure) {
+          Structures3DModels.renderFactionStructure3D(
+            sweepCanvas,
+            spec: spec,
+            faction: FactionId.phageVirus,
+            cx: 256,
+            cy: 280,
+            radius: 34,
+            turretYaw: tYaw,
+            primary: primary,
+            accent: accent,
+            visualTime: bucket * 0.25,
+            isProducing: bucket.isEven,
+            hpRatio: bucket % 3 == 0 ? 0.22 : 1.0,
+          );
+        } else if (spec.isCommander) {
+          for (final morph in const <(bool, bool)>[
+            (false, false),
+            (true, false),
+            (false, true),
+            (true, true),
+          ]) {
+            Units3DModels.renderUnitOrWeapon3D(
+              sweepCanvas,
+              spec: spec,
+              faction: FactionId.phageVirus,
+              cx: 256,
+              cy: 280,
+              radius: 26,
+              yaw: yaw,
+              primary: primary,
+              accent: accent,
+              visualTime: bucket * 0.2,
+              isMoving: true,
+              heroMounted: morph.$1,
+              heroHasUltimate: morph.$2,
+              abilityReady: true,
+              shieldRatio: 0.85,
+              hpRatio: bucket % 4 == 0 ? 0.25 : 1.0,
+            );
+          }
+        } else {
+          Units3DModels.renderUnitOrWeapon3D(
+            sweepCanvas,
+            spec: spec,
+            faction: FactionId.phageVirus,
+            cx: 256,
+            cy: 280,
+            radius: 26,
+            yaw: yaw,
+            turretYaw: tYaw,
+            primary: primary,
+            accent: accent,
+            visualTime: bucket * 0.2,
+            isMoving: true,
+            shieldRatio: spec.maxShield > 0 ? 0.80 : 0.0,
+            hpRatio: bucket % 5 == 0 ? 0.40 : 1.0,
+          );
+        }
+      }
+
+      // Render `prj_std_virus` & `prj_ult_virus` across all 32 angles (including zero-length safety)
+      final targetPt = Offset(
+        256 + math.cos(yaw) * (bucket == 0 ? 0.0 : 92.0),
+        256 + math.sin(yaw) * (bucket == 0 ? 0.0 : 64.0),
+      );
+      for (final isUlt in const <bool>[false, true]) {
+        Vfx3DModels.renderProjectile3D(
+          sweepCanvas,
+          faction: FactionId.phageVirus,
+          isUltimate: isUlt,
+          isSplash: isUlt,
+          startPx: const Offset(256, 256),
+          currentPx: targetPt,
+          primary: primary,
+          accent: accent,
+        );
+      }
+    }
+
+    // Render `virus_omega_outbreak` (`bioPandemicCloud` + Transdução Ômega) across lifecycle
+    for (var p = 0; p < 10; p++) {
+      final outbreak = Vfx3DModels.fromAbilityPulse(
+        abilityId: 'virus_omega_outbreak',
+        faction: FactionId.phageVirus,
+        worldCell: const Offset(8, 8),
+        radiusCells: 5.4,
+        primary: primary,
+        accent: accent,
+      )..ttl = 2.2 * (1.0 - (p + 0.5) / 10.0);
+      Vfx3DModels.renderVolumetricVfx3D(
+        sweepCanvas,
+        vfx: outbreak,
+        cellSize: 30.0,
+        visualTime: p * 0.3,
+      );
+    }
+    sweepRec.endRecording().dispose();
+    Iso3D.flushDeferredPictures();
+
+    // 3. Verify pixel-level RGBA unclipped turntable framing (108x108) for Nyx-Phage wielding Paciente Zero-Ω
+    final heroVirus = catalog.byId('hero_virus');
+    for (final mounted in const <bool>[false, true]) {
+      for (final phase in const <double>[0.0, 1.57, 3.14, 4.71]) {
+        const boxSize = 108;
+        final rec = ui.PictureRecorder();
+        final c = Canvas(
+          rec,
+          Rect.fromLTWH(0, 0, boxSize.toDouble(), boxSize.toDouble()),
+        );
+        final yaw = math.pi * 0.22 + math.sin(phase * 0.9) * 0.42;
+        final unitScale = mounted ? 0.176 : 0.182;
+        final estR = boxSize * unitScale;
+        final cy = mounted
+            ? (boxSize * 0.50 + 11.4 + estR * 0.64)
+                .clamp(boxSize * 0.60, boxSize * 0.87)
+            : boxSize * 0.72;
+        Units3DModels.renderUnitOrWeapon3D(
+          c,
+          spec: heroVirus,
+          faction: FactionId.phageVirus,
+          cx: boxSize * 0.455,
+          cy: cy,
+          radius: estR,
+          yaw: yaw,
+          primary: primary,
+          accent: accent,
+          visualTime: phase,
+          isMoving: true,
+          heroMounted: mounted,
+          heroHasUltimate: true,
+          abilityReady: true,
+          shieldRatio: 0.9,
+          drawGroundShadow: !mounted,
+        );
+        final pic = rec.endRecording();
+        final img = await pic.toImage(boxSize, boxSize);
+        final rgba =
+            (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        img.dispose();
+        pic.dispose();
+
+        var borderTouches = 0;
+        for (var i = 0; i < boxSize; i++) {
+          if (rgba.getUint8(i * 4 + 3) > 20) borderTouches++;
+          if (rgba.getUint8(((boxSize - 1) * boxSize + i) * 4 + 3) > 20) {
+            borderTouches++;
+          }
+          if (rgba.getUint8((i * boxSize) * 4 + 3) > 20) {
+            borderTouches++;
+          }
+          if (rgba.getUint8((i * boxSize + (boxSize - 1)) * 4 + 3) > 20) {
+            borderTouches++;
+          }
+        }
+        expect(
+          borderTouches,
+          equals(0),
+          reason:
+              'Nyx-Phage preview clipped border at mounted=$mounted phase=$phase!',
+        );
+      }
+    }
+  });
+
+  testWidgets(
+      'Nyx-Phage (phageVirus) at compact 800x360: all 11 3D slots + 3 morph states, Codex "Serpente" badge & BattleScreen pt-BR war cry + Surto Nano-Viral Ômega zero overflow',
+      (WidgetTester tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async => null);
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    tester.view.physicalSize = const Size(800, 360);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ExoFrontApp(
+        catalog: catalog,
+        updateController: UpdateController(),
+        commanderService: CommanderService(),
+        skipIntro: true,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+
+    // Select Character 6 — Nyx-Phage (`phageVirus`)
+    await tester.tap(find.byKey(const Key('sovereign_card_phageVirus')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    expect(
+      find.textContaining('Nós somos o código vivo — espalhem a infecção perfeita!'),
+      findsOneWidget,
+    );
+
+    // Cycle all 3 morph modes + all 11 3D arsenal slots at 800x360 with zero overflow
+    for (final morphKey in const <String>[
+      'hero_morph_solo',
+      'hero_morph_mounted',
+      'hero_morph_supreme',
+    ]) {
+      await tester.tap(find.byKey(Key(morphKey)));
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.takeException(), isNull);
+    }
+    for (final slotLabel in const <String>[
+      '3D Cidadela',
+      '3D Usina',
+      '3D Cristal',
+      '3D Construtor',
+      '3D Montaria',
+      '3D Monstro',
+      '3D Tank',
+      '3D Nave',
+      '3D Defesa',
+      '3D Suprema',
+      '3D Soberano',
+    ]) {
+      final slotFinder = find.text(slotLabel);
+      await tester.ensureVisible(slotFinder);
+      await tester.pump();
+      await tester.tap(slotFinder);
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.takeException(), isNull);
+    }
+
+    // Open CodexDialog, filter by `Enxame Consciente Phage-Omega`, and verify `'Serpente'` badge!
+    final codexBtn = find.text('Códice (83 Entidades)');
+    await tester.ensureVisible(codexBtn);
+    await tester.pump();
+    await tester.tap(codexBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final phageChip = find.widgetWithText(
+      ChoiceChip,
+      'Enxame Consciente Phage-Omega',
+    );
+    await tester.ensureVisible(phageChip);
+    await tester.pump();
+    await tester.tap(phageChip);
+    await tester.pump(const Duration(milliseconds: 100));
+    // Scroll past `prj_std_virus` & `prj_ult_virus` at 360px height to bring `hero_virus` into view
+    await tester.drag(find.byType(ListView).last, const Offset(0, -240));
+    await tester.pump(const Duration(milliseconds: 100));
+    final serpenteBadge = find.text('Serpente');
+    await tester.ensureVisible(serpenteBadge);
+    await tester.pump();
+    expect(serpenteBadge, findsOneWidget);
+    await tester.tap(serpenteBadge);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Launch BattleScreen with Nyx-Phage at 800x360 and verify HUD + Active Power
+    await tester.tap(find.byKey(const Key('launch_terra_3021_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('Nyx-Phage'), findsWidgets);
+    expect(find.textContaining('Surto Nano-Viral Ômega'), findsWidgets);
   });
 }

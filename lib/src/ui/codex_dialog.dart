@@ -11,6 +11,20 @@ class CodexDialog extends StatefulWidget {
 
   const CodexDialog({super.key, required this.catalog});
 
+  /// Direct `O(1)` steed morphological badge label indexed by `FactionId.index`.
+  static const List<String> _mountMorphLabelByFactionIndex = <String>[
+    'Grifo', // 0: solarHuman
+    'Corcel', // 1: axiomMachine
+    'Fenrir', // 2: chromeCyborg
+    'Arraia', // 3: astralAlien
+    'Behemoth', // 4: gaiaMonster
+    'Serpente', // 5: phageVirus
+    'Montado', // 6: neutral
+  ];
+
+  static String mountMorphLabelFor(FactionId faction) =>
+      _mountMorphLabelByFactionIndex[faction.index];
+
   @override
   State<CodexDialog> createState() => _CodexDialogState();
 }
@@ -183,9 +197,14 @@ class _CodexDialogState extends State<CodexDialog>
                                 Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    for (final m in const <(int, String)>[
+                                    for (final m in <(int, String)>[
                                       (0, 'Solo'),
-                                      (1, 'Montado'),
+                                      (
+                                        1,
+                                        CodexDialog.mountMorphLabelFor(
+                                          obj.faction,
+                                        ),
+                                      ),
                                       (2, 'Ω'),
                                     ])
                                       Padding(

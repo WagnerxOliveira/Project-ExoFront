@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:exofront_core/exofront_core.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +17,34 @@ class Units3DModels {
   static const Color _solarGold = Color(0xFFFACC15);
   static const Color _solarCyan = Color(0xFF00E5FF);
   static const Color _solarCore = Color(0xFFFEF08A);
+
+  // Canonical Phage-Omega (`phageVirus` — Nyx-Phage) Bio-Quantum Capsid & Helix Palette
+  static const Color _phageObsidian = Color(0xFF1A091E);
+  static const Color _phageAbyss = Color(0xFF31102F);
+  static const Color _phageChitin = Color(0xFF4A1D46);
+  static const Color _phageMagenta = Color(0xFFEC4899);
+  static const Color _phageRoseCore = Color(0xFFF9A8D4);
+  static const Color _phageTeal = Color(0xFF14B8A6);
+  static const Color _phageAcid = Color(0xFF4ADE80);
+
+  // Pre-allocated Zero-GC O(1) Painter depth-sorting buffers for multi-limb 360° ordering
+  static final Int32List _depthIdx = Int32List(8);
+  static final Float64List _depthVal = Float64List(8);
+
+  static void _sortDepthIndicesAsc(int count) {
+    for (var i = 1; i < count; i++) {
+      final idx = _depthIdx[i];
+      final d = _depthVal[i];
+      var j = i - 1;
+      while (j >= 0 && _depthVal[j] > d) {
+        _depthIdx[j + 1] = _depthIdx[j];
+        _depthVal[j + 1] = _depthVal[j];
+        j--;
+      }
+      _depthIdx[j + 1] = idx;
+      _depthVal[j + 1] = d;
+    }
+  }
   /// Renders only the displaced `Z = 0` ground shadow of an airborne unit, mount,
   /// or flying-mounted Hero so ground structures/units can occlude the ground shadow
   /// naturally before the aviation pass draws aircraft hulls above roofs!
@@ -104,11 +133,14 @@ class Units3DModels {
     final animatesIdle = spec.isFlying ||
         heroMounted ||
         spec.isUltimateWeapon ||
-        (spec.isCommander && faction == FactionId.solarHuman) ||
+        (spec.isCommander &&
+            (faction == FactionId.solarHuman ||
+                faction == FactionId.phageVirus)) ||
         (spec.isHarvester &&
             (faction == FactionId.solarHuman ||
                 faction == FactionId.axiomMachine ||
-                faction == FactionId.astralAlien)) ||
+                faction == FactionId.astralAlien ||
+                faction == FactionId.phageVirus)) ||
         (spec.isMonster &&
             (faction == FactionId.solarHuman ||
                 faction == FactionId.astralAlien ||
@@ -1353,6 +1385,976 @@ class Units3DModels {
       );
     }
   }
+  static void _drawPhageSerpentStinger3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double r,
+    required double alt,
+    required double visualTime,
+    required double c,
+    required double s,
+  }) {
+    final whip = math.sin(visualTime * 2.0 + 2.4) * r * 0.24;
+    final basePt =
+        Iso3D.project(cx, cy, -r * 1.12, whip * 0.5, alt + r * 0.16, c, s);
+    final tipPt =
+        Iso3D.project(cx, cy, -r * 1.56, whip, alt + r * 0.08, c, s);
+    Iso3D.drawLineRound(canvas, basePt, tipPt, _phageTeal, 3.0);
+    Iso3D.drawLineRound(canvas, basePt, tipPt, _phageAcid, 1.3);
+    Iso3D.fillCircle(canvas, tipPt, 2.2, _phageMagenta);
+    Iso3D.fillCircle(canvas, tipPt, 1.1, Colors.white);
+  }
+
+  static void _drawPhageSerpentHead3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double r,
+    required double yaw,
+    required double alt,
+    required double c,
+    required double s,
+  }) {
+    final farSide = c >= 0.0 ? -1.0 : 1.0;
+
+    void drawMandible(double side) {
+      final jawRoot = Iso3D.project(
+        cx,
+        cy,
+        r * 0.96,
+        side * r * 0.24,
+        alt + r * 0.26,
+        c,
+        s,
+      );
+      final jawMid = Iso3D.project(
+        cx,
+        cy,
+        r * 1.28,
+        side * r * 0.36,
+        alt + r * 0.24,
+        c,
+        s,
+      );
+      final jawTip = Iso3D.project(
+        cx,
+        cy,
+        r * 1.48,
+        side * r * 0.18,
+        alt + r * 0.18,
+        c,
+        s,
+      );
+      Iso3D.drawLineRound(canvas, jawRoot, jawMid, _phageTeal, 2.5);
+      Iso3D.drawLineRound(canvas, jawMid, jawTip, _phageAcid, 2.0);
+      Iso3D.fillCircle(canvas, jawTip, 1.4, Colors.white);
+    }
+
+    drawMandible(farSide);
+
+    final headCenter =
+        Iso3D.project(cx, cy, r * 0.96, 0, alt + r * 0.16, c, s);
+    Iso3D.drawPrism3D(
+      canvas,
+      cx: headCenter.dx,
+      cy: headCenter.dy,
+      sides: 6,
+      radiusBottom: r * 0.42,
+      radiusTop: r * 0.28,
+      zBottom: 0,
+      zTop: r * 0.36,
+      yaw: yaw,
+      stretchX: 1.25,
+      wallColor: _phageAbyss,
+      roofColor: _phageChitin,
+      rimColor: _phageMagenta,
+    );
+    final coreEye =
+        Iso3D.project(cx, cy, r * 1.10, 0, alt + r * 0.38, c, s);
+    Iso3D.fillCircle(canvas, coreEye, r * 0.15, _phageMagenta);
+    Iso3D.fillCircle(canvas, coreEye, r * 0.08, _phageAcid);
+    Iso3D.fillCircle(canvas, coreEye, r * 0.04, Colors.white);
+
+    drawMandible(-farSide);
+  }
+
+  /// Shared bespoke 3D sculpture of `mnt_virus` (*Serpente Quântica Helicoide*):
+  /// Counter-rotating double-helix body with nucleotide bridges, lateral holographic bio-fins,
+  /// nanoviral tail stinger & armored Capsid-Viper head — strictly ordered `back-to-front`
+  /// by `sin(yaw)` & `cos(yaw)` across all `360°`!
+  static void _drawPhageHelixSerpentBody3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double r,
+    required double yaw,
+    required double alt,
+    required Color primary,
+    required Color accent,
+    required double visualTime,
+    required bool ridden,
+    bool drawHead = true,
+  }) {
+    final c = math.cos(yaw);
+    final s = math.sin(yaw);
+    final farSide = c >= 0.0 ? -1.0 : 1.0;
+
+    // Longitudinal Painter's order (`wy = lx * s`):
+    // `s >= 0` -> tail (`lx < 0`) is far, head (`lx > 0`) is near (`seg = 5..1`).
+    // `s < 0`  -> head (`lx > 0`) is far, tail (`lx < 0`) is near (`seg = 1..5`).
+    if (s >= 0.0) {
+      _drawPhageSerpentStinger3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r,
+        alt: alt,
+        visualTime: visualTime,
+        c: c,
+        s: s,
+      );
+    } else if (drawHead) {
+      _drawPhageSerpentHead3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r,
+        yaw: yaw,
+        alt: alt,
+        c: c,
+        s: s,
+      );
+    }
+
+    const bodySegs = 5;
+    for (var step = 0; step < bodySegs; step++) {
+      final seg = s >= 0.0 ? (bodySegs - 1 - step) : step; // 0 = front neck, 4 = rear
+      final t = seg / (bodySegs - 1);
+      final lx = r * (0.72 - t * 1.72);
+      final nextSeg = s >= 0.0 ? (seg - 1) : (seg + 1);
+      final phase = visualTime * 2.0 + seg * 1.08;
+      final amp = r * (0.46 - t * 0.12);
+      final lyA = math.sin(phase) * amp;
+      final lzOffA = math.cos(phase) * r * 0.24;
+      final zMid = alt + r * (0.28 - t * 0.06);
+
+      // Lateral holographic bio-fins on central segments (`seg = 1, 2, 3`)
+      void drawBioFin(double side) {
+        if (seg < 1 || seg > 3) return;
+        final finFlap = math.sin(visualTime * 2.0 + seg * 0.9) * r * 0.18;
+        final fRoot =
+            Iso3D.project(cx, cy, lx + r * 0.14, side * r * 0.24, zMid, c, s);
+        final fTip = Iso3D.project(
+          cx,
+          cy,
+          lx - r * 0.16,
+          side * r * (1.16 - seg * 0.12),
+          zMid + r * 0.22 + finFlap,
+          c,
+          s,
+        );
+        final fTrail = Iso3D.project(
+          cx,
+          cy,
+          lx - r * 0.36,
+          side * r * 0.28,
+          zMid - r * 0.04,
+          c,
+          s,
+        );
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(fRoot.dx, fRoot.dy)
+          ..lineTo(fTip.dx, fTip.dy)
+          ..lineTo(fTrail.dx, fTrail.dy)
+          ..close();
+        Iso3D.fillPath(
+          canvas,
+          Iso3D.scratchPath,
+          Iso3D.withAlpha(seg.isOdd ? _phageTeal : _phageMagenta, 0.56),
+        );
+        Iso3D.drawLineRound(canvas, fRoot, fTip, _phageAcid, 1.1);
+      }
+
+      drawBioFin(farSide);
+
+      final corePt = Iso3D.project(cx, cy, lx, 0, zMid, c, s);
+      final ptA = Iso3D.project(cx, cy, lx, lyA, zMid + lzOffA, c, s);
+      final ptB = Iso3D.project(cx, cy, lx, -lyA, zMid - lzOffA, c, s);
+
+      // Connect helix strands to adjacent segment toward camera
+      if (nextSeg >= 0 && nextSeg < bodySegs) {
+        final nt = nextSeg / (bodySegs - 1);
+        final nlx = r * (0.72 - nt * 1.72);
+        final nPhase = visualTime * 2.0 + nextSeg * 1.08;
+        final nAmp = r * (0.46 - nt * 0.12);
+        final nlyA = math.sin(nPhase) * nAmp;
+        final nlzOffA = math.cos(nPhase) * r * 0.24;
+        final nzMid = alt + r * (0.28 - nt * 0.06);
+        final nPtA = Iso3D.project(cx, cy, nlx, nlyA, nzMid + nlzOffA, c, s);
+        final nPtB = Iso3D.project(cx, cy, nlx, -nlyA, nzMid - nlzOffA, c, s);
+        final nCore = Iso3D.project(cx, cy, nlx, 0, nzMid, c, s);
+
+        Iso3D.drawLineRound(canvas, corePt, nCore, _phageAbyss, 4.2);
+        final aIsFar = (lyA * c) <= (-lyA * c);
+        if (aIsFar) {
+          Iso3D.drawLineRound(canvas, ptA, nPtA, primary, 2.8);
+          Iso3D.drawLineRound(canvas, ptB, nPtB, accent, 2.6);
+        } else {
+          Iso3D.drawLineRound(canvas, ptB, nPtB, accent, 2.6);
+          Iso3D.drawLineRound(canvas, ptA, nPtA, primary, 2.8);
+        }
+      }
+
+      // Quantum nucleotide base-pair bridge across the double helix!
+      Iso3D.drawLineRound(
+        canvas,
+        ptA,
+        ptB,
+        Iso3D.withAlpha(_phageAcid, 0.80),
+        1.5,
+      );
+      Iso3D.fillCircle(canvas, corePt, r * (0.20 - t * 0.05), _phageChitin);
+      final aNodeFar = (lyA * c) <= (-lyA * c);
+      if (aNodeFar) {
+        Iso3D.fillCircle(canvas, ptA, 2.1, _phageRoseCore);
+        Iso3D.fillCircle(canvas, ptB, 2.1, _phageAcid);
+      } else {
+        Iso3D.fillCircle(canvas, ptB, 2.1, _phageAcid);
+        Iso3D.fillCircle(canvas, ptA, 2.1, _phageRoseCore);
+      }
+
+      if (!ridden && seg == 1) {
+        Iso3D.drawCrystalOctahedron3D(
+          canvas,
+          cx: corePt.dx,
+          cy: corePt.dy,
+          zCenter: r * 0.24,
+          radius: r * 0.20,
+          halfHeight: r * 0.26,
+          spinAngle: yaw + visualTime,
+          primary: _phageMagenta,
+          accent: _phageTeal,
+        );
+      }
+
+      drawBioFin(-farSide);
+    }
+
+    if (s < 0.0) {
+      _drawPhageSerpentStinger3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r,
+        alt: alt,
+        visualTime: visualTime,
+        c: c,
+        s: s,
+      );
+    } else if (drawHead) {
+      _drawPhageSerpentHead3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r,
+        yaw: yaw,
+        alt: alt,
+        c: c,
+        s: s,
+      );
+    }
+  }
+
+  static void _drawPhageDorsalTentacle3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double r,
+    required double torsoZ0,
+    required double torsoZ1,
+    required int idx,
+    required double visualTime,
+    required double c,
+    required double s,
+  }) {
+    final side = idx < 2 ? -1.0 : 1.0;
+    final isUpper = idx.isOdd;
+    final sway = math.sin(visualTime * 2.0 + idx * 1.45) * r * 0.14;
+    final root = Iso3D.project(
+      cx,
+      cy,
+      -r * 0.24,
+      side * r * (isUpper ? 0.26 : 0.34),
+      isUpper ? torsoZ1 - r * 0.12 : torsoZ0 + r * 0.32,
+      c,
+      s,
+    );
+    final mid = Iso3D.project(
+      cx,
+      cy,
+      -r * 0.62,
+      side * r * (isUpper ? 0.86 : 1.02) + sway,
+      isUpper ? torsoZ1 + r * 0.34 : torsoZ0 + r * 0.56,
+      c,
+      s,
+    );
+    final claw = Iso3D.project(
+      cx,
+      cy,
+      r * (isUpper ? 0.12 : -0.18),
+      side * r * (isUpper ? 1.08 : 1.18) + sway * 0.7,
+      isUpper ? torsoZ1 + r * 0.48 : torsoZ0 + r * 0.38,
+      c,
+      s,
+    );
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(root.dx, root.dy)
+      ..quadraticBezierTo(mid.dx, mid.dy, claw.dx, claw.dy);
+    Iso3D.strokePath(
+      canvas,
+      Iso3D.scratchPath,
+      isUpper ? _phageMagenta : _phageChitin,
+      2.4,
+      round: true,
+    );
+    Iso3D.strokePath(
+      canvas,
+      Iso3D.scratchPath,
+      _phageTeal,
+      1.0,
+      round: true,
+    );
+    Iso3D.fillCircle(canvas, claw, 2.0, _phageAcid);
+    Iso3D.fillCircle(canvas, claw, 1.0, Colors.white);
+  }
+
+  static void _drawPhageOmegaLimbSide3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double r,
+    required double yaw,
+    required double torsoZ0,
+    required double torsoZ1,
+    required double side,
+    required bool hasUlt,
+    required double visualTime,
+    required double c,
+    required double s,
+  }) {
+    // Faceted bio-capsid shoulder pauldron + injector spine
+    final pSide = side * 0.68;
+    Iso3D.drawPrism3D(
+      canvas,
+      cx: cx + (-pSide * r * s),
+      cy: cy + (pSide * r * c) * Iso3D.tiltY,
+      sides: 6,
+      radiusBottom: r * 0.28,
+      radiusTop: r * 0.20,
+      zBottom: torsoZ1 - r * 0.24,
+      zTop: torsoZ1 + r * 0.10,
+      yaw: yaw,
+      wallColor: _phageAbyss,
+      roofColor: _phageMagenta,
+      rimColor: _phageTeal,
+    );
+
+    if (side < 0.0) {
+      // Left arm + pulsing nanoviral emitter focus
+      final lShoulder = Iso3D.project(
+        cx,
+        cy,
+        r * 0.06,
+        -r * 0.70,
+        torsoZ1 - r * 0.16,
+        c,
+        s,
+      );
+      final lEmitter = Iso3D.project(
+        cx,
+        cy,
+        r * 0.52,
+        -r * 0.76,
+        torsoZ0 + r * 0.38,
+        c,
+        s,
+      );
+      Iso3D.drawLineRound(canvas, lShoulder, lEmitter, _phageChitin, 2.7);
+      Iso3D.strokeCircle(canvas, lEmitter, r * 0.22, _phageMagenta, 1.1);
+      Iso3D.fillCircle(canvas, lEmitter, 2.5, _phageTeal);
+      Iso3D.fillCircle(canvas, lEmitter, 1.3, _phageAcid);
+      return;
+    }
+
+    // Right arm + Wielded Weapon (`Foice Molecular "Paciente Zero-Ω"` when `hasUlt`)
+    final rShoulder = Iso3D.project(
+      cx,
+      cy,
+      r * 0.06,
+      r * 0.70,
+      torsoZ1 - r * 0.16,
+      c,
+      s,
+    );
+    final rGauntlet = Iso3D.project(
+      cx,
+      cy,
+      r * 0.44,
+      r * 0.72,
+      torsoZ0 + r * 0.42,
+      c,
+      s,
+    );
+    Iso3D.drawLineRound(canvas, rShoulder, rGauntlet, _phageChitin, 2.7);
+    Iso3D.fillCircle(canvas, rGauntlet, 2.2, _phageMagenta);
+
+    if (hasUlt) {
+      final shaftButt = Iso3D.project(
+        cx,
+        cy,
+        -r * 0.52,
+        r * 0.80,
+        torsoZ0 + r * 0.18,
+        c,
+        s,
+      );
+      final hubPt = Iso3D.project(
+        cx,
+        cy,
+        r * 1.26,
+        r * 0.56,
+        torsoZ0 + r * 0.70,
+        c,
+        s,
+      );
+      final hornBack = Iso3D.project(
+        cx,
+        cy,
+        r * 1.02,
+        r * 0.90,
+        torsoZ0 + r * 0.94,
+        c,
+        s,
+      );
+      final bladeApex = Iso3D.project(
+        cx,
+        cy,
+        r * 2.04,
+        r * 0.40,
+        torsoZ0 + r * 0.82,
+        c,
+        s,
+      );
+      final bladeBeak = Iso3D.project(
+        cx,
+        cy,
+        r * 1.72,
+        -r * 0.20,
+        torsoZ0 + r * 0.58,
+        c,
+        s,
+      );
+      final innerCurve = Iso3D.project(
+        cx,
+        cy,
+        r * 1.48,
+        r * 0.26,
+        torsoZ0 + r * 0.68,
+        c,
+        s,
+      );
+
+      void drawScytheCrescent() {
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(hornBack.dx, hornBack.dy)
+          ..quadraticBezierTo(
+            bladeApex.dx,
+            bladeApex.dy,
+            bladeBeak.dx,
+            bladeBeak.dy,
+          )
+          ..quadraticBezierTo(
+            innerCurve.dx,
+            innerCurve.dy,
+            hubPt.dx,
+            hubPt.dy,
+          )
+          ..close();
+        Iso3D.fillPath(
+          canvas,
+          Iso3D.scratchPath,
+          Iso3D.withAlpha(_phageMagenta, 0.88),
+        );
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageTeal, 1.8, round: true);
+        // Incandescent white-emerald atomic cleavage edge along outer arc
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(hornBack.dx, hornBack.dy)
+          ..quadraticBezierTo(
+            bladeApex.dx,
+            bladeApex.dy,
+            bladeBeak.dx,
+            bladeBeak.dy,
+          );
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageAcid, 2.2, round: true);
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, Colors.white, 1.0, round: true);
+        Iso3D.fillCircle(canvas, bladeBeak, 2.4, _phageAcid);
+        Iso3D.fillCircle(canvas, bladeBeak, 1.2, Colors.white);
+      }
+
+      if (s < 0.0) drawScytheCrescent();
+
+      // Helical bio-quantum shaft + capsid collar crystal
+      Iso3D.drawLineRound(canvas, shaftButt, hubPt, _phageAbyss, 3.8);
+      Iso3D.drawLineRound(canvas, shaftButt, hubPt, _phageTeal, 1.8);
+      for (var h = 1; h <= 3; h++) {
+        final ht = h * 0.25;
+        final hx = shaftButt.dx + (hubPt.dx - shaftButt.dx) * ht;
+        final hy = shaftButt.dy + (hubPt.dy - shaftButt.dy) * ht;
+        Iso3D.fillCircle(
+          canvas,
+          Offset(hx, hy),
+          1.6,
+          h.isOdd ? _phageMagenta : _phageAcid,
+        );
+      }
+      Iso3D.drawCrystalOctahedron3D(
+        canvas,
+        cx: hubPt.dx,
+        cy: hubPt.dy,
+        zCenter: 0,
+        radius: r * 0.22,
+        halfHeight: r * 0.28,
+        spinAngle: yaw + visualTime,
+        primary: _phageMagenta,
+        accent: _phageTeal,
+      );
+
+      if (s >= 0.0) drawScytheCrescent();
+    } else {
+      final injectorTip = Iso3D.project(
+        cx,
+        cy,
+        r * 0.92,
+        r * 0.66,
+        torsoZ0 + r * 0.46,
+        c,
+        s,
+      );
+      Iso3D.drawLineRound(canvas, rGauntlet, injectorTip, _phageMagenta, 2.4);
+      Iso3D.fillCircle(canvas, injectorTip, 1.8, _phageAcid);
+    }
+  }
+
+  /// Bespoke 3D volumetric model for **Character 6 — Nyx-Phage** (`hero_virus`):
+  /// 0) `Solo`: Hovering bio-quantum Sovereign with segmented dark/magenta capsid mantle,
+  ///    translucent thoracic chamber housing a glowing double-helix, 4 depth-sorted dorsal
+  ///    synaptic tentacles (`360°`), crowned icosahedral cranium with triple quantum visor & nanoviral emitter;
+  /// 1) `Montado`: Anatomically coupled onto the flying *Serpente Quântica Helicoide* (`mounted == true`)
+  ///    with viral sync rings and back-to-front ordering across `0..2π`;
+  /// 2) `Supremo`: Surrounded by an expanded Omega Bio-Quantum Halo and wielding the curved crescent
+  ///    *Foice Molecular "Paciente Zero-Ω"* (`hasUlt == true`)!
+  static void _renderPhageOmegaHero3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double r,
+    required double yaw,
+    required Color primary,
+    required Color accent,
+    required double visualTime,
+    required double walkPhase,
+    required bool mounted,
+    required bool hasUlt,
+    required bool abilityReady,
+    required double shieldRatio,
+    required bool drawGroundShadow,
+  }) {
+    final baseAlt = mounted
+        ? Iso3D.flyingHeroBaseAltitude + math.sin(visualTime) * 2.2
+        : 2.0 + math.sin(visualTime) * 0.8;
+
+    if (drawGroundShadow || !mounted) {
+      Iso3D.drawGroundShadow3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        width: r * (mounted ? 2.20 : 2.00),
+        depth: r * (mounted ? 1.88 : 1.80),
+        altitudeZ: baseAlt,
+      );
+    }
+
+    final auraY = cy - baseAlt * Iso3D.zScale;
+    if (abilityReady || hasUlt) {
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(
+          center: Offset(cx, auraY),
+          width: r * (hasUlt ? 2.54 : 2.38),
+          height: r * (hasUlt ? 2.54 : 2.38) * Iso3D.tiltY,
+        ),
+        Iso3D.withAlpha(_phageMagenta, hasUlt ? 0.72 : 0.56),
+        1.8,
+      );
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(
+          center: Offset(cx, auraY),
+          width: r * 1.98,
+          height: r * 1.98 * Iso3D.tiltY,
+        ),
+        Iso3D.withAlpha(_phageTeal, 0.54),
+        1.2,
+      );
+      if (hasUlt) {
+        for (var k = 0; k < 4; k++) {
+          final oa = yaw + visualTime + k * (math.pi * 0.5);
+          final ox = cx + math.cos(oa) * r * 1.24;
+          final oy = auraY + math.sin(oa) * r * 1.24 * Iso3D.tiltY;
+          Iso3D.fillCircle(
+            canvas,
+            Offset(ox, oy),
+            1.8,
+            k.isEven ? _phageAcid : _phageRoseCore,
+          );
+        }
+      }
+    }
+
+    final c = math.cos(yaw);
+    final s = math.sin(yaw);
+    final farSide = c >= 0.0 ? -1.0 : 1.0;
+    final nearSide = -farSide;
+
+    if (mounted) {
+      final serpR = r * 1.02;
+      final serpAlt = baseAlt - r * 0.18;
+      _drawPhageHelixSerpentBody3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: serpR,
+        yaw: yaw,
+        alt: serpAlt,
+        primary: primary,
+        accent: accent,
+        visualTime: visualTime,
+        ridden: true,
+        drawHead: s < 0.0,
+      );
+      // Viral sync ring + rider carapace greaves coupled to the Serpent's dorsal nodes
+      final syncCenter = Offset(cx, cy - (baseAlt + r * 0.16) * Iso3D.zScale);
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(
+          center: syncCenter,
+          width: r * 1.26,
+          height: r * 1.26 * Iso3D.tiltY,
+        ),
+        Iso3D.withAlpha(_phageAcid, 0.70),
+        1.3,
+      );
+      for (var pass = 0; pass < 2; pass++) {
+        final side = pass == 0 ? farSide : nearSide;
+        final hip = Iso3D.project(
+          cx,
+          cy,
+          -r * 0.04,
+          side * r * 0.30,
+          baseAlt + r * 0.34,
+          c,
+          s,
+        );
+        final clampPt = Iso3D.project(
+          cx,
+          cy,
+          r * 0.18,
+          side * r * 0.48,
+          baseAlt + r * 0.10,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, hip, clampPt, _phageAbyss, 2.8);
+        Iso3D.fillCircle(canvas, clampPt, 1.8, _phageTeal);
+      }
+      if (s >= 0.0) {
+        _drawPhageSerpentHead3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          r: serpR,
+          yaw: yaw,
+          alt: serpAlt,
+          c: c,
+          s: s,
+        );
+      }
+    } else {
+      // State 0 (Solo): Segmented dark/magenta capsid mantle skirt & articulated bio-legs
+      for (var pass = 0; pass < 2; pass++) {
+        final side = pass == 0 ? farSide : nearSide;
+        final stride =
+            math.sin(walkPhase + (side < 0 ? 0.0 : math.pi)) * r * 0.24;
+        final hip = Iso3D.project(
+          cx,
+          cy,
+          0,
+          side * r * 0.26,
+          baseAlt + r * 0.36,
+          c,
+          s,
+        );
+        final knee = Iso3D.project(
+          cx,
+          cy,
+          stride * 0.6 + r * 0.08,
+          side * r * 0.34,
+          baseAlt + r * 0.18,
+          c,
+          s,
+        );
+        final foot = Iso3D.project(
+          cx,
+          cy,
+          stride,
+          side * r * 0.28,
+          baseAlt * 0.35,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, hip, knee, _phageAbyss, 2.8);
+        Iso3D.drawLineRound(canvas, knee, foot, _phageTeal, 2.2);
+        Iso3D.fillCircle(canvas, knee, 1.5, _phageMagenta);
+      }
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 6,
+        radiusBottom: r * 0.58,
+        radiusTop: r * 0.40,
+        zBottom: baseAlt + r * 0.14,
+        zTop: baseAlt + r * 0.46,
+        yaw: yaw,
+        wallColor: _phageObsidian,
+        roofColor: _phageAbyss,
+        rimColor: _phageMagenta,
+      );
+    }
+
+    final torsoZ0 = baseAlt + (mounted ? r * 0.32 : r * 0.40);
+    final torsoZ1 = torsoZ0 + r * 0.76;
+
+    // Sort 4 dorsal synaptic tentacles by exact screen depth `wy = lx * s + ly * c`
+    for (var k = 0; k < 4; k++) {
+      final side = k < 2 ? -1.0 : 1.0;
+      final ly = side * r * (k.isOdd ? 0.62 : 0.74);
+      const lxFactor = -0.34;
+      _depthIdx[k] = k;
+      _depthVal[k] = (lxFactor * r) * s + ly * c;
+    }
+    _sortDepthIndicesAsc(4);
+
+    // 1. Dorsal tentacles behind torso (`wy < 0`)
+    for (var n = 0; n < 4; n++) {
+      if (_depthVal[n] < 0.0) {
+        _drawPhageDorsalTentacle3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          r: r,
+          torsoZ0: torsoZ0,
+          torsoZ1: torsoZ1,
+          idx: _depthIdx[n],
+          visualTime: visualTime,
+          c: c,
+          s: s,
+        );
+      }
+    }
+
+    // 2. Far-side pauldron, arm & weapon (occluded behind chest/back)
+    _drawPhageOmegaLimbSide3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      r: r,
+      yaw: yaw,
+      torsoZ0: torsoZ0,
+      torsoZ1: torsoZ1,
+      side: farSide,
+      hasUlt: hasUlt,
+      visualTime: visualTime,
+      c: c,
+      s: s,
+    );
+
+    // 3. Faceted hexagonal bio-quantum torso + translucent thoracic double-helix chamber
+    Iso3D.drawPrism3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      sides: 6,
+      radiusBottom: r * 0.48,
+      radiusTop: r * 0.58,
+      zBottom: torsoZ0,
+      zTop: torsoZ1,
+      yaw: yaw,
+      stretchX: 0.90,
+      stretchY: 1.06,
+      wallColor: _phageAbyss,
+      roofColor: _phageChitin,
+      rimColor: _phageMagenta,
+    );
+    if (s >= -0.06) {
+      final chestBottom =
+          Iso3D.project(cx, cy, r * 0.44, 0, torsoZ0 + r * 0.18, c, s);
+      final chestTop =
+          Iso3D.project(cx, cy, r * 0.46, 0, torsoZ1 - r * 0.14, c, s);
+      final chestMid = Offset(
+        (chestBottom.dx + chestTop.dx) * 0.5,
+        (chestBottom.dy + chestTop.dy) * 0.5,
+      );
+      Iso3D.fillOval(
+        canvas,
+        Rect.fromCenter(
+          center: chestMid,
+          width: r * 0.42,
+          height: r * 0.52,
+        ),
+        Iso3D.withAlpha(_phageTeal, 0.34),
+      );
+      // Glowing miniature double-helix inside thoracic core!
+      final hL0 =
+          Iso3D.project(cx, cy, r * 0.46, -r * 0.12, torsoZ0 + r * 0.22, c, s);
+      final hR1 =
+          Iso3D.project(cx, cy, r * 0.47, r * 0.12, torsoZ1 - r * 0.18, c, s);
+      final hR0 =
+          Iso3D.project(cx, cy, r * 0.46, r * 0.12, torsoZ0 + r * 0.22, c, s);
+      final hL1 =
+          Iso3D.project(cx, cy, r * 0.47, -r * 0.12, torsoZ1 - r * 0.18, c, s);
+      Iso3D.drawLineRound(canvas, hL0, hR1, _phageMagenta, 1.5);
+      Iso3D.drawLineRound(canvas, hR0, hL1, _phageAcid, 1.4);
+      Iso3D.fillCircle(canvas, chestMid, r * 0.08, Colors.white);
+    }
+
+    // 4. Dorsal tentacles in front of torso (`wy >= 0` when viewed from rear)
+    for (var n = 0; n < 4; n++) {
+      if (_depthVal[n] >= 0.0) {
+        _drawPhageDorsalTentacle3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          r: r,
+          torsoZ0: torsoZ0,
+          torsoZ1: torsoZ1,
+          idx: _depthIdx[n],
+          visualTime: visualTime,
+          c: c,
+          s: s,
+        );
+      }
+    }
+
+    // 5. Crowned Icosahedral Capsid Head + Triple Quantum Visor
+    final headZ = torsoZ1 + r * 0.02;
+    final headBase = Iso3D.project(cx, cy, r * 0.06, 0, headZ, c, s);
+    Iso3D.drawPrism3D(
+      canvas,
+      cx: headBase.dx,
+      cy: headBase.dy,
+      sides: 6,
+      radiusBottom: r * 0.34,
+      radiusTop: r * 0.24,
+      zBottom: 0,
+      zTop: r * 0.42,
+      yaw: yaw,
+      wallColor: _phageChitin,
+      roofColor: _phageMagenta,
+      rimColor: _phageTeal,
+    );
+    if (s >= -0.08) {
+      for (final vy in const <double>[-0.15, 0.0, 0.15]) {
+        final eyePt = Iso3D.project(
+          cx,
+          cy,
+          r * 0.36,
+          vy * r,
+          headZ + r * (vy == 0.0 ? 0.26 : 0.21),
+          c,
+          s,
+        );
+        Iso3D.fillCircle(
+          canvas,
+          eyePt,
+          vy == 0.0 ? 1.6 : 1.2,
+          vy == 0.0 ? _phageAcid : _phageTeal,
+        );
+      }
+    }
+
+    // 6. Near-side pauldron, arm & weapon (in front of torso!)
+    _drawPhageOmegaLimbSide3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      r: r,
+      yaw: yaw,
+      torsoZ0: torsoZ0,
+      torsoZ1: torsoZ1,
+      side: nearSide,
+      hasUlt: hasUlt,
+      visualTime: visualTime,
+      c: c,
+      s: s,
+    );
+
+    // 7. Levitating Icosahedral Quantum Crown (expanded in Supreme State 2!)
+    final crownZ = headZ + r * (hasUlt ? 0.68 : 0.60) + math.sin(visualTime) * 0.8;
+    final crownCenter = Iso3D.project(cx, cy, r * 0.04, 0, crownZ, c, s);
+    Iso3D.strokeOval(
+      canvas,
+      Rect.fromCenter(
+        center: crownCenter,
+        width: r * (hasUlt ? 1.00 : 0.82),
+        height: r * (hasUlt ? 1.00 : 0.82) * Iso3D.tiltY,
+      ),
+      _phageMagenta,
+      1.6,
+    );
+    if (hasUlt) {
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(
+          center: crownCenter,
+          width: r * 0.72,
+          height: r * 0.72 * Iso3D.tiltY,
+        ),
+        _phageAcid,
+        1.2,
+      );
+    }
+    Iso3D.fillCircle(canvas, crownCenter, 1.9, _phageTeal);
+    Iso3D.fillCircle(canvas, crownCenter, 1.0, Colors.white);
+
+    if (shieldRatio > 0.05) {
+      Iso3D.drawEnergyShieldSphere3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        zCenter: torsoZ0 + r * 0.36,
+        radius: r * 1.48,
+        shieldColor: primary,
+        intensity: (0.45 + shieldRatio * 0.45).clamp(0.35, 0.9),
+      );
+    }
+  }
+
   static void _renderSovereignHero3D(
     Canvas canvas, {
     required FactionId faction,
@@ -1372,6 +2374,25 @@ class Units3DModels {
   }) {
     if (faction == FactionId.solarHuman) {
       _renderSolarArchonHero3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r,
+        yaw: yaw,
+        primary: primary,
+        accent: accent,
+        visualTime: visualTime,
+        walkPhase: walkPhase,
+        mounted: mounted,
+        hasUlt: hasUlt,
+        abilityReady: abilityReady,
+        shieldRatio: shieldRatio,
+        drawGroundShadow: drawGroundShadow,
+      );
+      return;
+    }
+    if (faction == FactionId.phageVirus) {
+      _renderPhageOmegaHero3D(
         canvas,
         cx: cx,
         cy: cy,
@@ -1773,8 +2794,94 @@ class Units3DModels {
           Iso3D.drawLineButt(canvas, p0, p1, accent, 2.0);
         }
 
-      case FactionId.gaiaMonster:
       case FactionId.phageVirus:
+        // `bld_virus` — Vetor Replicante Cápside-Alfa: T4 Bacteriophage constructor with
+        // 6 articulated injector legs sorted back-to-front in 360°, metallic cervical collar,
+        // faceted icosahedral capsid head housing visible quantum DNA & forward replicator beam!
+        for (var k = 0; k < 6; k++) {
+          final la = yaw + 0.32 + k * (math.pi / 3.0);
+          _depthIdx[k] = k;
+          _depthVal[k] = math.sin(la); // exact `wy` ordering on unit circle!
+        }
+        _sortDepthIndicesAsc(6);
+
+        void drawPhageLeg(int idx) {
+          final la = yaw + 0.32 + idx * (math.pi / 3.0);
+          final step = math.sin(walkPhase + idx * 1.15) * r * 0.14;
+          Iso3D.drawArticulatedLeg3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: la,
+            hipLx: r * 0.28,
+            hipLy: 0,
+            hipLz: r * 0.40,
+            footLx: r * 1.06 + step,
+            footLy: 0,
+            kneeLiftZ: r * 0.30,
+            femurColor: _phageChitin,
+            tibiaColor: _phageTeal,
+            jointGlow: _phageMagenta,
+            thickness: 2.0,
+          );
+        }
+
+        void drawReplicatorProbe() {
+          final pBase = Iso3D.project(cx, cy, r * 0.34, 0, r * 0.42, c, s);
+          final pTip = Iso3D.project(cx, cy, r * 1.32, 0, r * 0.32, c, s);
+          Iso3D.drawLineRound(canvas, pBase, pTip, _phageTeal, 2.4);
+          Iso3D.drawLineRound(canvas, pBase, pTip, _phageAcid, 1.0);
+          Iso3D.fillCircle(canvas, pTip, 2.3, _phageMagenta);
+          Iso3D.fillCircle(canvas, pTip, 1.1, Colors.white);
+        }
+
+        // 1. Far bacteriophage legs (`wy < 0`)
+        for (var n = 0; n < 6; n++) {
+          if (_depthVal[n] < 0.0) drawPhageLeg(_depthIdx[n]);
+        }
+        if (s < 0.0) drawReplicatorProbe();
+
+        // 2. Contractile tail sheath + metallic cervical collar + faceted icosahedral capsid head
+        Iso3D.drawCoolingTowerOrCylinder3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          radiusBottom: r * 0.28,
+          radiusTop: r * 0.24,
+          zBottom: r * 0.18,
+          zTop: r * 0.64,
+          waistScale: 0.86,
+          bodyColor: _phageAbyss,
+          bandColor: _phageTeal,
+          innerCoreColor: _phageAcid,
+        );
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 6,
+          radiusBottom: r * 0.62,
+          radiusTop: r * 0.44,
+          zBottom: r * 0.62,
+          zTop: r * 1.24,
+          yaw: yaw,
+          wallColor: _phageChitin,
+          roofColor: _phageMagenta,
+          rimColor: _phageTeal,
+        );
+        // Visible quantum DNA spark inside translucent capsid window
+        final dnaCenter = Offset(cx, cy - r * 0.94 * Iso3D.zScale);
+        Iso3D.fillCircle(canvas, dnaCenter, r * 0.20, Iso3D.withAlpha(_phageTeal, 0.72));
+        Iso3D.fillCircle(canvas, dnaCenter, r * 0.11, _phageAcid);
+        Iso3D.fillCircle(canvas, dnaCenter, r * 0.05, Colors.white);
+
+        // 3. Near bacteriophage legs (`wy >= 0`) & forward replicator needle
+        if (s >= 0.0) drawReplicatorProbe();
+        for (var n = 0; n < 6; n++) {
+          if (_depthVal[n] >= 0.0) drawPhageLeg(_depthIdx[n]);
+        }
+
+      case FactionId.gaiaMonster:
       case FactionId.neutral:
         // 6-legged Scarab Symbiote / Bacteriophage Replicator Nanobot
         for (var leg = 0; leg < 3; leg++) {
@@ -1909,33 +3016,20 @@ class Units3DModels {
           Iso3D.fillCircle(canvas, tailTip, 2.5, Colors.white);
 
         case FactionId.phageVirus:
-          // `mnt_virus` — Serpente Quântica Helicoide: counter-rotating double-helix floating serpent!
-          Offset? prevA;
-          Offset? prevB;
-          for (var seg = 0; seg < 6; seg++) {
-            final t = seg / 5.0;
-            final lx = r * (1.15 - t * 2.35);
-            final phase = visualTime * 2.0 + seg * 1.05;
-            final lyA = math.sin(phase) * r * 0.48;
-            final lzA = alt + 3.0 + math.cos(phase) * r * 0.28;
-            final ptA = Iso3D.project(cx, cy, lx, lyA, lzA, c, s);
-            final ptB = Iso3D.project(
-              cx,
-              cy,
-              lx,
-              -lyA,
-              alt + 3.0 - math.cos(phase) * r * 0.28,
-              c,
-              s,
-            );
-            if (prevA != null && prevB != null) {
-              Iso3D.drawLineRound(canvas, prevA, ptA, primary, 2.6);
-              Iso3D.drawLineRound(canvas, prevB, ptB, accent, 2.4);
-            }
-            Iso3D.fillCircle(canvas, ptA, seg == 0 ? 3.4 : 2.0, Colors.white);
-            prevA = ptA;
-            prevB = ptB;
-          }
+          // `mnt_virus` — Serpente Quântica Helicoide: counter-rotating double-helix floating serpent
+          // with nucleotide bridges, lateral holographic bio-fins, stinger & Capsid-Viper head!
+          _drawPhageHelixSerpentBody3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            r: r,
+            yaw: yaw,
+            alt: alt,
+            primary: primary,
+            accent: accent,
+            visualTime: visualTime,
+            ridden: false,
+          );
 
         case FactionId.solarHuman:
         default:
@@ -2239,7 +3333,160 @@ class Units3DModels {
       return;
     }
 
-    // Articulated bio/cyber/viral assault predators (`cyborg`, `gaia`, `virus`)
+    if (faction == FactionId.phageVirus) {
+      // `mon_virus` — Aberração Polimórfica Phage-X: polymorphic chimera of assimilated matter
+      // with depth-sorted articulated limbs, asymmetric beveled carapace, infected cyber-blades,
+      // whipping magenta/emerald tentacles & pulsing bioluminescent energy pustules!
+      const legLx = <double>[-0.50, -0.50, 0.48, 0.48];
+      const legSide = <double>[-1.0, 1.0, -1.0, 1.0];
+      for (var k = 0; k < 4; k++) {
+        _depthIdx[k] = k;
+        _depthVal[k] = (legLx[k] * r) * s + (legSide[k] * r * 0.65) * c;
+      }
+      _sortDepthIndicesAsc(4);
+
+      void drawAberrationLimb(int idx) {
+        final lx = legLx[idx] * r;
+        final side = legSide[idx];
+        final step = math.sin(walkPhase + idx * 1.35) * r * 0.22;
+        Iso3D.drawArticulatedLeg3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          hipLx: lx,
+          hipLy: side * r * 0.42,
+          hipLz: r * 0.40,
+          footLx: lx + step,
+          footLy: side * r * 0.98,
+          kneeLiftZ: r * 0.28,
+          femurColor: _phageAbyss,
+          tibiaColor: idx.isEven ? _phageTeal : _phageMagenta,
+          jointGlow: _phageAcid,
+          thickness: 2.5,
+        );
+      }
+
+      final farSide = c >= 0.0 ? -1.0 : 1.0;
+      void drawAssimilatedBladeAndTentacle(double side) {
+        // Infected cyber-blade arm extending forward
+        final bShoulder =
+            Iso3D.project(cx, cy, r * 0.56, side * r * 0.52, r * 0.56, c, s);
+        final bElbow =
+            Iso3D.project(cx, cy, r * 0.96, side * r * 0.72, r * 0.48, c, s);
+        final bTip =
+            Iso3D.project(cx, cy, r * 1.44, side * r * 0.36, r * 0.38, c, s);
+        Iso3D.drawLineRound(canvas, bShoulder, bElbow, _phageChitin, 2.6);
+        Iso3D.drawLineRound(
+          canvas,
+          bElbow,
+          bTip,
+          side < 0 ? _phageTeal : _phageMagenta,
+          2.4,
+        );
+        Iso3D.fillCircle(canvas, bTip, 1.5, _phageAcid);
+
+        // Whipping dorsal tentacle
+        final lash = math.sin(visualTime * 2.0 + side * 1.4) * r * 0.28;
+        final tRoot =
+            Iso3D.project(cx, cy, -r * 0.24, side * r * 0.36, r * 0.84, c, s);
+        final tMid = Iso3D.project(
+          cx,
+          cy,
+          r * 0.28,
+          side * r * 0.96 + lash,
+          r * 1.18,
+          c,
+          s,
+        );
+        final tTip = Iso3D.project(
+          cx,
+          cy,
+          r * 1.08,
+          side * r * 0.84 + lash * 0.6,
+          r * 0.96,
+          c,
+          s,
+        );
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(tRoot.dx, tRoot.dy)
+          ..quadraticBezierTo(tMid.dx, tMid.dy, tTip.dx, tTip.dy);
+        Iso3D.strokePath(
+          canvas,
+          Iso3D.scratchPath,
+          side < 0 ? _phageMagenta : _phageTeal,
+          2.1,
+          round: true,
+        );
+        Iso3D.fillCircle(canvas, tTip, 1.8, _phageAcid);
+      }
+
+      for (var n = 0; n < 4; n++) {
+        if (_depthVal[n] < 0.0) drawAberrationLimb(_depthIdx[n]);
+      }
+      drawAssimilatedBladeAndTentacle(farSide);
+
+      // Asymmetric polymorphic carapace + mutated dorsal shoulder hump
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 6,
+        radiusBottom: r * 0.86,
+        radiusTop: r * 0.58,
+        zBottom: r * 0.28,
+        zTop: r * 0.88,
+        yaw: yaw + 0.18,
+        stretchX: 1.18,
+        wallColor: _phageAbyss,
+        roofColor: _phageChitin,
+        rimColor: _phageMagenta,
+      );
+      Iso3D.drawBox3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        yaw: yaw - 0.14,
+        bx: r * 0.18,
+        by: -r * 0.16,
+        zBottom: r * 0.66,
+        zTop: r * 1.06,
+        halfLenX: r * 0.44,
+        halfWidY: r * 0.34,
+        topTaper: 0.72,
+        baseColor: _phageChitin,
+        topColor: _phageMagenta,
+        rimColor: _phageTeal,
+      );
+      // Pulsing bioluminescent viral pustules across dorsal carapace
+      final pustulePulse = 0.78 + 0.22 * math.sin(visualTime * 2.0);
+      for (final pOff in const <(double, double, double)>[
+        (-0.36, 0.22, 0.86),
+        (0.14, 0.26, 0.92),
+        (0.56, 0.0, 0.74),
+      ]) {
+        final pPt = Iso3D.project(
+          cx,
+          cy,
+          pOff.$1 * r,
+          pOff.$2 * r,
+          pOff.$3 * r,
+          c,
+          s,
+        );
+        Iso3D.fillCircle(canvas, pPt, 2.3 * pustulePulse, _phageAcid);
+        Iso3D.fillCircle(canvas, pPt, 1.1, Colors.white);
+      }
+
+      drawAssimilatedBladeAndTentacle(-farSide);
+      for (var n = 0; n < 4; n++) {
+        if (_depthVal[n] >= 0.0) drawAberrationLimb(_depthIdx[n]);
+      }
+      return;
+    }
+
+    // Articulated bio/cyber assault predators (`cyborg`, `gaia`, `neutral`)
     for (final lx in <double>[-r * 0.45, r * 0.45]) {
       for (final side in const <double>[-1.0, 1.0]) {
         final step = math.sin(walkPhase + lx + side) * r * 0.22;
@@ -2300,29 +3547,6 @@ class Units3DModels {
         final j1 =
             Iso3D.project(cx, cy, r * 1.36, side * r * 0.35, r * 0.48, c, s);
         Iso3D.drawLineButt(canvas, j0, j1, Colors.white, 2.0);
-      }
-    } else {
-      // `mon_virus` — Aberração Polimórfica Phage-X: assimilated cyber-blades & viral tentacles!
-      for (final side in const <double>[-1.0, 1.0]) {
-        final lash = math.sin(visualTime * 3.0 + side) * r * 0.35;
-        final t0 =
-            Iso3D.project(cx, cy, -r * 0.2, side * r * 0.5, r * 0.78, c, s);
-        final t1 = Iso3D.project(
-          cx,
-          cy,
-          r * 1.25,
-          side * r * 1.05 + lash,
-          r * 0.95,
-          c,
-          s,
-        );
-        Iso3D.drawLineRound(
-          canvas,
-          t0,
-          t1,
-          side < 0 ? accent : Colors.white,
-          2.2,
-        );
       }
     }
   }
@@ -2706,8 +3930,9 @@ class Units3DModels {
         }
 
       case FactionId.phageVirus:
-      case FactionId.neutral:
-        // Heavy Double-Tracked 3D Chemical Siege Tank (`Devastador Químico Cápside-Pesada`)!
+        // `mac_virus` — Devastador Químico Cápside-Pesada: heavy double-tracked chemical-viral tank
+        // with infected side skirts, titanium-purple containment hull, twin pressurized acid/teal
+        // molecular cylinders (`far -> near`) & independent 360° `turretYaw` twin chemical cannon turret!
         _drawWheelsOrTracks3D(
           canvas,
           cx: cx,
@@ -2718,7 +3943,28 @@ class Units3DModels {
           wheelPairs: 4,
           isTracked: true,
         );
-        const hullCol = Color(0xFF3F1D38);
+        final farSkirt = c >= 0.0 ? -0.80 : 0.80;
+        void drawInfectedSkirt(double side) {
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: yaw,
+            bx: 0,
+            by: side * r,
+            zBottom: r * 0.14,
+            zTop: r * 0.44,
+            halfLenX: r * 1.08,
+            halfWidY: r * 0.13,
+            topTaper: 0.86,
+            baseColor: _phageObsidian,
+            topColor: _phageChitin,
+            rimColor: _phageTeal,
+          );
+        }
+
+        drawInfectedSkirt(farSkirt);
+
         Iso3D.drawBox3D(
           canvas,
           cx: cx,
@@ -2726,50 +3972,116 @@ class Units3DModels {
           yaw: yaw,
           zBottom: r * 0.20,
           zTop: r * 0.66,
-          halfLenX: r * 1.05,
+          halfLenX: r * 1.06,
           halfWidY: r * 0.68,
           topTaper: 0.86,
-          baseColor: hullCol,
-          topColor: Iso3D.tint(hullCol, primary, 0.38),
-          rimColor: primary,
+          baseColor: _phageAbyss,
+          topColor: _phageChitin,
+          rimColor: _phageMagenta,
         );
-        for (final side in const <double>[-0.38, 0.38]) {
-          final cylPt =
-              Iso3D.project(cx, cy, -r * 0.48, side * r, r * 0.66, c, s);
-          Iso3D.drawDome3D(
-            canvas,
-            cx: cylPt.dx,
-            cy: cylPt.dy,
-            zBase: 0,
-            radius: r * 0.28,
-            fullSphere: true,
-            domeColor: accent,
-            collarColor: primary,
-          );
+
+        drawInfectedSkirt(-farSkirt);
+
+        void drawTwinDissolutionCylinders() {
+          final farCyl = c >= 0.0 ? -0.38 : 0.38;
+          for (var pass = 0; pass < 2; pass++) {
+            final side = pass == 0 ? farCyl : -farCyl;
+            final cylBase =
+                Iso3D.project(cx, cy, -r * 0.56, side * r, r * 0.66, c, s);
+            Iso3D.drawCoolingTowerOrCylinder3D(
+              canvas,
+              cx: cylBase.dx,
+              cy: cylBase.dy,
+              radiusBottom: r * 0.23,
+              radiusTop: r * 0.21,
+              zBottom: 0,
+              zTop: r * 0.44,
+              bodyColor: _phageTeal,
+              bandColor: _phageMagenta,
+              innerCoreColor: _phageAcid,
+            );
+            // Containment arch over pressurized cylinder
+            final archTop =
+                Offset(cylBase.dx, cylBase.dy - r * 0.48 * Iso3D.zScale);
+            Iso3D.fillCircle(canvas, archTop, r * 0.11, _phageAcid);
+          }
         }
+
+        void drawChemicalCannons() {
+          final farBarrel = tc >= 0.0 ? -0.23 : 0.23;
+          for (var pass = 0; pass < 2; pass++) {
+            final side = pass == 0 ? farBarrel : -farBarrel;
+            final b0 =
+                Iso3D.project(cx, cy, r * 0.42, side * r, r * 0.86, tc, ts);
+            final bRing =
+                Iso3D.project(cx, cy, r * 1.04, side * r, r * 0.86, tc, ts);
+            final b1 =
+                Iso3D.project(cx, cy, r * 1.62, side * r, r * 0.86, tc, ts);
+            Iso3D.drawLineRound(canvas, b0, b1, _phageChitin, 3.6);
+            Iso3D.drawLineRound(canvas, b0, b1, _phageTeal, 1.6);
+            Iso3D.fillCircle(canvas, bRing, 2.2, _phageMagenta);
+            Iso3D.fillCircle(canvas, b1, 2.5, _phageAcid);
+            Iso3D.fillCircle(canvas, b1, 1.2, Colors.white);
+          }
+        }
+
+        void drawChemicalTurret() {
+          if (ts < 0.0) drawChemicalCannons();
+          final turCenter =
+              Iso3D.project(cx, cy, r * 0.10, 0, r * 0.66, tc, ts);
+          Iso3D.drawPrism3D(
+            canvas,
+            cx: turCenter.dx,
+            cy: turCenter.dy,
+            sides: 6,
+            radiusBottom: r * 0.56,
+            radiusTop: r * 0.42,
+            zBottom: 0,
+            zTop: r * 0.38,
+            yaw: turretYaw,
+            stretchX: 1.16,
+            wallColor: _phageChitin,
+            roofColor: _phageMagenta,
+            rimColor: _phageTeal,
+          );
+          final capCore =
+              Iso3D.project(cx, cy, r * 0.08, 0, r * 1.06, tc, ts);
+          Iso3D.fillCircle(canvas, capCore, r * 0.16, _phageAcid);
+          Iso3D.fillCircle(canvas, capCore, r * 0.08, Colors.white);
+          if (ts >= 0.0) drawChemicalCannons();
+        }
+
+        if (s >= -0.15) {
+          drawTwinDissolutionCylinders();
+          drawChemicalTurret();
+        } else {
+          drawChemicalTurret();
+          drawTwinDissolutionCylinders();
+        }
+
+      case FactionId.neutral:
+        _drawWheelsOrTracks3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          halfLen: r * 1.08,
+          halfWid: r * 0.74,
+          wheelPairs: 4,
+          isTracked: true,
+        );
         Iso3D.drawBox3D(
           canvas,
           cx: cx,
           cy: cy,
-          yaw: turretYaw,
-          bx: r * 0.05,
-          zBottom: r * 0.66,
-          zTop: r * 1.02,
-          halfLenX: r * 0.56,
-          halfWidY: r * 0.48,
-          topTaper: 0.82,
-          baseColor: primary,
-          topColor: Iso3D.tint(primary, Colors.white, 0.35),
-          rimColor: accent,
+          yaw: yaw,
+          zBottom: r * 0.20,
+          zTop: r * 0.66,
+          halfLenX: r * 1.02,
+          halfWidY: r * 0.66,
+          baseColor: const Color(0xFF334155),
+          rimColor: primary,
         );
-        for (final side in const <double>[-0.22, 0.22]) {
-          final b0 =
-              Iso3D.project(cx, cy, r * 0.45, side * r, r * 0.84, tc, ts);
-          final b1 =
-              Iso3D.project(cx, cy, r * 1.55, side * r, r * 0.84, tc, ts);
-          Iso3D.drawLineRound(canvas, b0, b1, Colors.white, 2.8);
-          Iso3D.fillCircle(canvas, b1, 2.0, accent);
-        }
     }
   }
 
@@ -3157,48 +4469,173 @@ class Units3DModels {
         Iso3D.fillCircle(canvas, tailWhip, 2.3, const Color(0xFFFEF08A));
 
       case FactionId.phageVirus:
-      case FactionId.neutral:
-        // `air_virus` — Dispersor Aéreo Nuvem-Negra: icosahedral capsid carrier dispersing nanoviral mist!
-        for (var p = 1; p <= 3; p++) {
-          final mistPt = Iso3D.project(
+        // `air_virus` — Dispersor Aéreo Nuvem-Negra: bio-synthetic swarm carrier with
+        // faceted capsid core, beveled bio-membranous delta wings, lateral aerosolizer pods
+        // (`far -> fuselage -> near`), ventral injector nozzles & rear-ordered nanoviral mist trail!
+        final farPodSide = c >= 0.0 ? -1.0 : 1.0;
+
+        void drawNanoviralMistTrail() {
+          for (var p = 3; p >= 1; p--) {
+            final mistPt = Iso3D.project(
+              cx,
+              cy,
+              -r * (0.78 + p * 0.34),
+              math.sin(visualTime * 2.0 + p) * r * 0.22,
+              alt - p * 1.3,
+              c,
+              s,
+            );
+            Iso3D.fillCircle(
+              canvas,
+              mistPt,
+              r * (0.44 - p * 0.07),
+              Iso3D.withAlpha(
+                p.isOdd ? _phageAcid : _phageMagenta,
+                0.36 - p * 0.07,
+              ),
+            );
+          }
+        }
+
+        void drawWingAndAerosolPod(double side) {
+          final wRoot = Iso3D.project(
             cx,
             cy,
-            -r * (0.55 + p * 0.42),
-            math.sin(visualTime * 2.0 + p) * r * 0.25,
-            alt - p * 1.8,
+            r * 0.56,
+            side * r * 0.26,
+            alt + r * 0.18,
             c,
             s,
           );
-          Iso3D.fillCircle(
-            canvas,
-            mistPt,
-            r * (0.48 - p * 0.08),
-            Iso3D.withAlpha(
-              p.isOdd ? const Color(0xFF4ADE80) : primary,
-              0.36 - p * 0.07,
-            ),
+          final wLead = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.12,
+            side * r * 1.52,
+            alt + r * 0.14,
+            c,
+            s,
           );
+          final wNotch = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.78,
+            side * r * 0.96,
+            alt + r * 0.10,
+            c,
+            s,
+          );
+          final wTrail = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.64,
+            side * r * 0.30,
+            alt + r * 0.16,
+            c,
+            s,
+          );
+          Iso3D.scratchPath
+            ..reset()
+            ..moveTo(wRoot.dx, wRoot.dy)
+            ..lineTo(wLead.dx, wLead.dy)
+            ..lineTo(wNotch.dx, wNotch.dy)
+            ..lineTo(wTrail.dx, wTrail.dy)
+            ..close();
+          Iso3D.fillPath(
+            canvas,
+            Iso3D.scratchPath,
+            Iso3D.withAlpha(_phageAbyss, 0.92),
+          );
+          Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageMagenta, 1.3);
+          Iso3D.drawLineRound(canvas, wRoot, wLead, _phageTeal, 1.4);
+
+          // Ventral injector nozzle + lateral aerosolizer capsule pod
+          final nozzleTop = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.18,
+            side * r * 0.78,
+            alt + r * 0.18,
+            c,
+            s,
+          );
+          final nozzleBot = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.22,
+            side * r * 0.78,
+            alt - r * 0.16,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, nozzleTop, nozzleBot, _phageTeal, 2.2);
+          Iso3D.fillCircle(canvas, nozzleBot, 1.6, _phageAcid);
+          Iso3D.drawDome3D(
+            canvas,
+            cx: nozzleTop.dx,
+            cy: nozzleTop.dy,
+            zBase: 0,
+            radius: r * 0.24,
+            fullSphere: true,
+            domeColor: _phageTeal,
+            collarColor: _phageMagenta,
+          );
+        }
+
+        // `s >= 0` => stern (`lx < 0`) is farther back than nose => draw mist trail FIRST!
+        if (s >= 0.0) drawNanoviralMistTrail();
+        drawWingAndAerosolPod(farPodSide);
+
+        // Central faceted capsid core + forward quantum injector prow
+        final prowTip =
+            Iso3D.project(cx, cy, r * 1.44, 0, alt + r * 0.24, c, s);
+        final prowBase =
+            Iso3D.project(cx, cy, r * 0.62, 0, alt + r * 0.28, c, s);
+        if (s < 0.0) {
+          Iso3D.drawLineRound(canvas, prowBase, prowTip, _phageMagenta, 3.0);
+          Iso3D.fillCircle(canvas, prowTip, 2.0, _phageAcid);
         }
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 6,
-          radiusBottom: r * 0.88,
-          radiusTop: r * 0.52,
+          radiusBottom: r * 0.80,
+          radiusTop: r * 0.46,
           zBottom: alt,
-          zTop: alt + r * 0.64,
+          zTop: alt + r * 0.62,
           yaw: yaw,
-          stretchX: 1.22,
+          stretchX: 1.32,
+          wallColor: _phageChitin,
+          roofColor: _phageMagenta,
+          rimColor: _phageTeal,
+        );
+        final dorsalEye =
+            Iso3D.project(cx, cy, r * 0.20, 0, alt + r * 0.64, c, s);
+        Iso3D.fillCircle(canvas, dorsalEye, r * 0.18, _phageAcid);
+        Iso3D.fillCircle(canvas, dorsalEye, r * 0.09, Colors.white);
+        if (s >= 0.0) {
+          Iso3D.drawLineRound(canvas, prowBase, prowTip, _phageMagenta, 3.0);
+          Iso3D.fillCircle(canvas, prowTip, 2.0, _phageAcid);
+        }
+
+        drawWingAndAerosolPod(-farPodSide);
+        if (s < 0.0) drawNanoviralMistTrail();
+
+      case FactionId.neutral:
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 6,
+          radiusBottom: r * 0.84,
+          radiusTop: r * 0.48,
+          zBottom: alt,
+          zTop: alt + r * 0.58,
+          yaw: yaw,
           wallColor: primary,
-          roofColor: Iso3D.tint(primary, Colors.white, 0.32),
           rimColor: accent,
         );
-        for (final side in const <double>[-0.85, 0.85]) {
-          final pod =
-              Iso3D.project(cx, cy, -r * 0.1, side * r, alt + r * 0.25, c, s);
-          Iso3D.fillCircle(canvas, pod, r * 0.24, accent);
-        }
     }
   }
 
@@ -3269,6 +4706,115 @@ class Units3DModels {
       }
       Iso3D.fillCircle(canvas, tip, 4.8, _solarCyan);
       Iso3D.fillCircle(canvas, tip, 2.5, Colors.white);
+      return;
+    }
+
+    if (faction == FactionId.phageVirus) {
+      // `ult_virus` — Foice Molecular "Paciente Zero-Ω": levitating apocalyptic scythe
+      // with gyroscopic containment rings, quantum double-helix spine, central capsid crystal
+      // & immense crescent atomic-cleavage plasma blade (`Iso3D.scratchPath`) oriented in `yaw`!
+      final zMid = hover + r * 0.56;
+      final centerScreen = Offset(cx, cy - zMid * Iso3D.zScale);
+      for (var k = 0; k < 2; k++) {
+        final tilt = (k == 0 ? 0.46 : -0.46) + math.sin(visualTime + k) * 0.22;
+        canvas.save();
+        canvas.translate(centerScreen.dx, centerScreen.dy);
+        canvas.rotate(tilt);
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: r * (1.52 - k * 0.18),
+            height: r * (1.52 - k * 0.18) * Iso3D.tiltY * 0.62,
+          ),
+          Iso3D.withAlpha(k == 0 ? _phageMagenta : _phageTeal, 0.86),
+          k == 0 ? 1.8 : 1.4,
+        );
+        canvas.restore();
+      }
+
+      final c = math.cos(yaw);
+      final s = math.sin(yaw);
+      final butt = Iso3D.project(cx, cy, -r * 1.16, 0, zMid - r * 0.10, c, s);
+      final headHub = Iso3D.project(cx, cy, r * 0.76, 0, zMid + r * 0.12, c, s);
+      final hornBack =
+          Iso3D.project(cx, cy, r * 0.48, r * 0.78, zMid + r * 0.42, c, s);
+      final bladeApex =
+          Iso3D.project(cx, cy, r * 1.54, r * 0.22, zMid + r * 0.26, c, s);
+      final bladeBeak =
+          Iso3D.project(cx, cy, r * 1.24, -r * 0.78, zMid - r * 0.04, c, s);
+      final innerArc =
+          Iso3D.project(cx, cy, r * 0.98, -r * 0.14, zMid + r * 0.12, c, s);
+
+      void drawCrescentBlade() {
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(hornBack.dx, hornBack.dy)
+          ..quadraticBezierTo(
+            bladeApex.dx,
+            bladeApex.dy,
+            bladeBeak.dx,
+            bladeBeak.dy,
+          )
+          ..quadraticBezierTo(
+            innerArc.dx,
+            innerArc.dy,
+            headHub.dx,
+            headHub.dy,
+          )
+          ..close();
+        Iso3D.fillPath(
+          canvas,
+          Iso3D.scratchPath,
+          Iso3D.withAlpha(_phageMagenta, 0.90),
+        );
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageTeal, 2.0, round: true);
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(hornBack.dx, hornBack.dy)
+          ..quadraticBezierTo(
+            bladeApex.dx,
+            bladeApex.dy,
+            bladeBeak.dx,
+            bladeBeak.dy,
+          );
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageAcid, 2.6, round: true);
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, Colors.white, 1.2, round: true);
+        Iso3D.fillCircle(canvas, bladeBeak, 3.0, _phageAcid);
+        Iso3D.fillCircle(canvas, bladeBeak, 1.5, Colors.white);
+      }
+
+      if (s < 0.0) drawCrescentBlade();
+
+      // Quantum double-helix spine + central spinning capsid crystal
+      Iso3D.drawLineRound(canvas, butt, headHub, _phageAbyss, 4.2);
+      for (var seg = 0; seg < 4; seg++) {
+        final t0 = seg / 4.0;
+        final t1 = (seg + 1) / 4.0;
+        final lx0 = -r * 1.12 + (r * 1.84) * t0;
+        final lx1 = -r * 1.12 + (r * 1.84) * t1;
+        final ly0 = (seg.isEven ? 1.0 : -1.0) * r * 0.18;
+        final ly1 = -ly0;
+        final a0 = Iso3D.project(cx, cy, lx0, ly0, zMid, c, s);
+        final a1 = Iso3D.project(cx, cy, lx1, ly1, zMid + r * 0.06, c, s);
+        final b0 = Iso3D.project(cx, cy, lx0, -ly0, zMid, c, s);
+        final b1 = Iso3D.project(cx, cy, lx1, -ly1, zMid - r * 0.06, c, s);
+        Iso3D.drawLineRound(canvas, a0, a1, _phageMagenta, 1.8);
+        Iso3D.drawLineRound(canvas, b0, b1, _phageTeal, 1.6);
+      }
+      Iso3D.drawCrystalOctahedron3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        zCenter: zMid,
+        radius: r * 0.46,
+        halfHeight: r * 0.64,
+        spinAngle: yaw + visualTime,
+        primary: _phageMagenta,
+        accent: _phageTeal,
+      );
+
+      if (s >= 0.0) drawCrescentBlade();
       return;
     }
 

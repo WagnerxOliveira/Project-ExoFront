@@ -1,8 +1,8 @@
-# Segurança Cibernética, Red Team e Blindagem Extrema do Supabase (`v4.3.1+14`)
+# Segurança Cibernética, Red Team e Blindagem Extrema do Supabase (`v4.4.0+16`)
 
 > Documento técnico detalhando todas as camadas de proteção **Zero-Trust** aplicadas ao banco PostgreSQL 17 no **Supabase**, às **Edge Functions autoritativas** (`submit-match-result` e `matchmaking-lobby`), às salas privadas **Realtime Lockstep** e ao **auto-atualizador mobile OTA**.
 
-**Navegação rápida:** [Voltar ao README](../README.md) • [Migração Inicial](../supabase/migrations/20261129130000_exofront_initial_schema.sql) • [Migração v4.0.0 3D](../supabase/migrations/20261205173000_terravein_3021_v4_3d_catalog.sql) • [Migração OTA v4.3.2+15](../supabase/migrations/20261206004000_terravein_3021_v4_3_2_ota_release.sql) • [Regras de Negócio](./BUSINESS_RULES.md)
+**Navegação rápida:** [Voltar ao README](../README.md) • [Migração Inicial](../supabase/migrations/20261129130000_exofront_initial_schema.sql) • [Migração v4.0.0 3D](../supabase/migrations/20261205173000_terravein_3021_v4_3d_catalog.sql) • [Migração Catálogo v4.4.0](../supabase/migrations/20261206010500_terravein_3021_v4_4_0_phage_catalog.sql) • [Regras de Negócio](./BUSINESS_RULES.md)
 
 ---
 
@@ -20,7 +20,7 @@ Todo aplicativo cliente (APK no Android, IPA no iOS ou WebAssembly no navegador)
 | :--- | :---: | :--- | :--- | :--- |
 | `public.profiles` | Sim (`FORCE`) | `SELECT` | `SELECT` + `UPDATE (callsign, preferred_faction, updated_at)` | Bloqueio por coluna impede alteração direta de `elo_rating`, `matches_played` ou `matches_won`. Políticas `UPDATE` validam `USING` e `WITH CHECK` com `(SELECT auth.uid()) = id`. |
 | `public.app_releases` | Sim (`FORCE`) | `SELECT` | `SELECT` | Somente leitura. *Constraints* `CHECK` exigem URLs oficiais `https://github.com/WagnerxOliveira/Project-ExoFront/releases/download/%` e hashes `SHA-256` de 64 hexadecimais. |
-| `public.game_catalog_versions` | Sim (`FORCE`) | `SELECT` (ativos) | `SELECT` (ativos) | Somente leitura. Registra o checksum canônico (`212ebb38` na `v4.2.0` com 83 entidades, mantendo retrocompatibilidade controlada durante transição) contra adulteração de atributos JSON. |
+| `public.game_catalog_versions` | Sim (`FORCE`) | `SELECT` (ativos) | `SELECT` (ativos) | Somente leitura. Registra o checksum canônico (`b1f361fa` na `v4.4.0` com 83 entidades, mantendo retrocompatibilidade controlada durante transição) contra adulteração de atributos JSON. |
 | `public.matches` | Sim (`FORCE`) | Bloqueado | `SELECT` (participantes ou concluídas) | Zero escrita direta pelo cliente. Criação de salas e encerramento ocorrem apenas nas Edge Functions com validação estrita de modos e mapas oficiais (`terra_3021_nexus`). |
 | `public.match_players` | Sim (`FORCE`) | Bloqueado | `SELECT` (participantes) | Zero escrita direta. Autoriza participantes legítimos das 6 facções soberanas em salas privadas Realtime. |
 | `public.security_audit_logs` | Sim (`FORCE`) | Bloqueado (`false`) | Bloqueado (`false`) | 100% inacessível a clientes. Registra auditoria anti-cheat, rate limiting e chaves únicas `idempotency_key`. |

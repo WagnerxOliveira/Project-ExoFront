@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "4.2.0",
+  "schemaVersion": "4.4.0",
   "gameTitle": "TERRAVEIN: SOVEREIGNS OF 3021",
   "factions": [
     {
@@ -137,7 +137,7 @@
       "accentColorHex": "#14B8A6",
       "summary": "Enxame hiper-veloz de nanovírus conscientes, aberrações polimórficas, nuvens aéreas naníticas e corrosão molecular.",
       "purposeSummary": "Propagar a Transdução Ômega pelas TerraVeins, fundindo máquinas, humanos, alienígenas e feras numa única mente imortal.",
-      "battleCryPtBr": "Nós somos o código vivo, espalhem a infecção perfeita!",
+      "battleCryPtBr": "Nós somos o código vivo — espalhem a infecção perfeita!",
       "voicePitch": 1.28,
       "voiceRate": 1.06,
       "heroSpecId": "hero_virus",
@@ -432,10 +432,10 @@
     },
     {
       "id": "prj_std_virus",
-      "name": "Pulso Energético (Nyx-Phage)",
+      "name": "Esporo Quântico Nanoviral",
       "faction": "phageVirus",
       "category": "projectile",
-      "roleSummary": "Disparo energético tático padrão da facção Enxame Consciente Phage-Omega.",
+      "roleSummary": "Cápsula molecular bioluminescente disparada por Nyx-Phage e pelas forças do Enxame Consciente Phage-Omega.",
       "maxHp": 1,
       "maxShield": 0,
       "armor": 0,
@@ -458,10 +458,10 @@
     },
     {
       "id": "prj_ult_virus",
-      "name": "Disparo Supremo — Foice Molecular \"Paciente Zero-Ω\"",
+      "name": "Rasgo Molecular \"Paciente Zero-Ω\"",
       "faction": "phageVirus",
       "category": "projectile",
-      "roleSummary": "Feixe/projétil lendário de destruição em área da Arma Suprema Foice Molecular \"Paciente Zero-Ω\".",
+      "roleSummary": "Onda crescente helicoidal de clivagem atômica com filamentos magenta-esmeralda e ponto de ruptura cápside da Foice Molecular \"Paciente Zero-Ω\".",
       "maxHp": 1,
       "maxShield": 0,
       "armor": 0,
@@ -2492,13 +2492,13 @@
       ],
       "abilityId": "virus_omega_outbreak",
       "abilityName": "Surto Nano-Viral Ômega",
-      "abilitySummary": "Libera nuvem pandêmica quântica que corrói inimigos em grande raio, restaura escudos virais e sintetiza Mana extra.",
+      "abilitySummary": "Libera nuvem pandêmica quântica de Transdução Ômega (5.4 cél.) que restaura escudos/HP aliados, corrói inimigos e retarda recarga de armas inimigas, além de sintetizar Mana extra e regenerar Nyx-Phage — escalonando por Cristais Virais plugados e disparando sobrecarga atômica com a Foice Paciente Zero-Ω.",
       "abilityCooldownTicks": 240,
       "abilityRadiusMilliCells": 5400,
       "abilityPower": 142,
       "passiveName": "Replicação Exponencial",
-      "passiveSummary": "Cada Cristal viral plugado amplifica o metabolismo de Mana e a mobilidade da colmeia quântica.",
-      "battleCryPtBr": "Nós somos o código vivo, espalhem a infecção perfeita!",
+      "passiveSummary": "Cada Cristal viral plugado canaliza +2 Mana/s extras enquanto Nyx-Phage vive (ou com 2+ Cristais ativos na colmeia), amplia a velocidade da colmeia quântica (+4% por Cristal até +16%) e projeta homeostase nanoviral (+5 escudo e +6 HP/s) aos aliados próximos a Nyx-Phage ou a Cristais Virais concluídos.",
+      "battleCryPtBr": "Nós somos o código vivo — espalhem a infecção perfeita!",
       "businessRuleRefs": [
         "RN-001",
         "RN-003",

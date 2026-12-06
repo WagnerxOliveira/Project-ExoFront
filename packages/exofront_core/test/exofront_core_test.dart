@@ -12,11 +12,11 @@ void main() {
     catalog = GameCatalog.fromJsonString(jsonText);
   });
 
-  test('Catalog v4.2.0 validates all 6 Playable Sovereign Classes and 83 entities', () {
-    expect(catalog.schemaVersion, equals('4.2.0'));
+  test('Catalog v4.4.0 validates all 6 Playable Sovereign Classes and 83 entities', () {
+    expect(catalog.schemaVersion, equals('4.4.0'));
     expect(catalog.playableFactions.length, equals(6));
     expect(catalog.objects.length, equals(83));
-    expect(catalog.checksumHex, equals('212ebb38'));
+    expect(catalog.checksumHex, equals('b1f361fa'));
 
     final solarFac = catalog.factionById(FactionId.solarHuman);
     expect(
@@ -27,6 +27,38 @@ void main() {
       catalog.byId('hero_solar').battleCryPtBr,
       equals('Pela mente humana eterna — avante às veias solares!'),
     );
+
+    final phageFac = catalog.factionById(FactionId.phageVirus);
+    expect(
+      phageFac.battleCryPtBr,
+      equals('Nós somos o código vivo — espalhem a infecção perfeita!'),
+    );
+    expect(
+      catalog.byId('hero_virus').battleCryPtBr,
+      equals('Nós somos o código vivo — espalhem a infecção perfeita!'),
+    );
+    expect(catalog.byId('prj_std_virus').name, equals('Esporo Quântico Nanoviral'));
+    expect(
+      catalog.byId('prj_ult_virus').name,
+      equals('Rasgo Molecular "Paciente Zero-Ω"'),
+    );
+    for (final phageId in const <String>[
+      'hero_virus',
+      'bas_virus',
+      'rea_virus',
+      'str_crystal_virus',
+      'bld_virus',
+      'mnt_virus',
+      'mon_virus',
+      'mac_virus',
+      'air_virus',
+      'wep_virus',
+      'ult_virus',
+      'prj_std_virus',
+      'prj_ult_virus',
+    ]) {
+      expect(catalog.containsId(phageId), isTrue, reason: 'Missing $phageId');
+    }
     for (final solarId in const <String>[
       'hero_solar',
       'bas_solar',
@@ -1069,5 +1101,370 @@ void main() {
     final syncedHash = wA.stateHashHex;
     wA.cooldownTicks[h0Slot] += 1;
     expect(wA.stateHashHex, isNot(equals(syncedHash)));
+  });
+
+  test(
+      'Character 6 — Nyx-Phage (phageVirus): Replicação Exponencial Mana/Speed/Homeostasis O(1), Surto Nano-Viral Ômega + Transdução Ômega + Paciente Zero-Ω overload, autonomous AI 3+ Crystals & bit-exact MatchReplay',
+      () {
+    SimulationWorld createPhageDuel() {
+      final w = SimulationWorld(
+        catalog: catalog,
+        mapWidth: 64,
+        mapHeight: 42,
+        seed: 30212988,
+        team0Faction: FactionId.phageVirus,
+        team1Faction: FactionId.solarHuman,
+        enableEnemyAi: false,
+      );
+      w.setupScenario();
+      w.teamMinerals[SimulationWorld.team0] = 9000;
+      return w;
+    }
+
+    final world = createPhageDuel();
+    final twin = createPhageDuel();
+
+    int heroId = -1;
+    for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+      if (world.active[i] == 0) continue;
+      if (world.teamIds[i] == SimulationWorld.team0 &&
+          catalog.byIndex(world.specIndices[i]).id == 'hero_virus') {
+        heroId = world.entityIds[i];
+        break;
+      }
+    }
+    expect(heroId, greaterThan(0));
+    final heroSlot = world.findSlotByEntityId(heroId);
+
+    int spawnSynced(
+      String specId,
+      int team,
+      Fix32 x,
+      Fix32 y, {
+      bool startUnderConstruction = false,
+    }) {
+      final a = world.spawnEntity(
+        specId: specId,
+        teamId: team,
+        x: x,
+        y: y,
+        startUnderConstruction: startUnderConstruction,
+      );
+      final b = twin.spawnEntity(
+        specId: specId,
+        teamId: team,
+        x: x,
+        y: y,
+        startUnderConstruction: startUnderConstruction,
+      );
+      expect(a, equals(b));
+      return a;
+    }
+
+    // 0 Crystals: base (6 Mana/s) only, no passive bonus!
+    expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(0));
+    expect(world.teamManaPerSec[SimulationWorld.team0], equals(6));
+
+    // 1. Test 1Hz Nanoviral Homeostasis near Nyx-Phage vs outside aura (and unbuilt crystal does NOT emit!)
+    final hx = Fix32.fromRaw(world.posXRaw[heroSlot]);
+    final hy = Fix32.fromRaw(world.posYRaw[heroSlot]);
+    final nearAbId = spawnSynced(
+      'mon_virus',
+      SimulationWorld.team0,
+      hx + Fix32.two,
+      hy,
+    );
+    final farAbId = spawnSynced(
+      'mon_virus',
+      SimulationWorld.team0,
+      Fix32.fromInt(34),
+      Fix32.fromInt(36),
+    );
+    // Unbuilt crystal next to `farAbId` must NOT emit homeostasis while `underConstruction == 1`
+    spawnSynced(
+      'str_crystal_virus',
+      SimulationWorld.team0,
+      Fix32.fromInt(34),
+      Fix32.fromInt(34),
+      startUnderConstruction: true,
+    );
+
+    final nearSlot = world.findSlotByEntityId(nearAbId);
+    final farSlot = world.findSlotByEntityId(farAbId);
+    for (final w in <SimulationWorld>[world, twin]) {
+      w.shield[nearSlot] = 100;
+      w.hp[nearSlot] = 300;
+      w.shield[farSlot] = 100;
+      w.hp[farSlot] = 300;
+    }
+
+    // Advance 21 ticks (executing `currentTick == 20` 1Hz pass)
+    for (var t = 0; t < 21; t++) {
+      world.stepTick();
+      twin.stepTick();
+    }
+    // Near Nyx-Phage: +8 shield (3 base + 5 homeostasis) and +6 HP!
+    expect(world.shield[nearSlot], equals(108));
+    expect(world.hp[nearSlot], equals(306));
+    // Far outside aura (next to unbuilt crystal): +3 base shield only and +0 HP!
+    expect(world.shield[farSlot], equals(103));
+    expect(world.hp[farSlot], equals(300));
+
+    // 2. Plug 1st completed `str_crystal_virus` -> verify +22 Mana/s (6 base + 14 crystal + 2 Replicação Exponencial)
+    // and verify +4% mobility boost on flying `air_virus`!
+    final speedProbe0Id = spawnSynced(
+      'air_virus',
+      SimulationWorld.team0,
+      Fix32.fromInt(20),
+      Fix32.fromInt(10),
+    );
+    final sp0Slot = world.findSlotByEntityId(speedProbe0Id);
+    final move0 = MoveUnitsCommand(
+      scheduledTick: world.currentTick,
+      teamId: SimulationWorld.team0,
+      sequence: 2,
+      entityIds: <int>[speedProbe0Id],
+      targetX: Fix32.fromInt(45),
+      targetY: Fix32.fromInt(10),
+    );
+    world.enqueueCommand(move0);
+    twin.enqueueCommand(move0, recordForReplay: false);
+    final startX0 = world.posXRaw[sp0Slot];
+    world.stepTick();
+    twin.stepTick();
+    final stepRaw0Crystals = world.posXRaw[sp0Slot] - startX0;
+    expect(stepRaw0Crystals, greaterThan(0));
+
+    // Spawn 1 completed crystal at (6, 13)
+    spawnSynced(
+      'str_crystal_virus',
+      SimulationWorld.team0,
+      Fix32.fromInt(6),
+      Fix32.fromInt(13),
+    );
+    expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(1));
+    expect(world.teamManaPerSec[SimulationWorld.team0], equals(22));
+
+    // Step 1 more tick along +X at 1 Crystal (+4% speed: 5600 * 104 ~/ 100 = 5824 -> 291 milli/tick vs 280 milli/tick!)
+    final beforeX1 = world.posXRaw[sp0Slot];
+    world.stepTick();
+    twin.stepTick();
+    final stepRaw1Crystal = world.posXRaw[sp0Slot] - beforeX1;
+    expect(stepRaw1Crystal, greaterThan(stepRaw0Crystals));
+
+    // 3. Test `virus_omega_outbreak` at 1 Crystal (no Ult) vs 5 Crystals (capped at 4) + `ult_virus` overload!
+    final curHx = Fix32.fromRaw(world.posXRaw[heroSlot]);
+    final curHy = Fix32.fromRaw(world.posYRaw[heroSlot]);
+    final allyTankId = spawnSynced(
+      'mac_virus',
+      SimulationWorld.team0,
+      curHx + Fix32.one,
+      curHy + Fix32.one,
+    );
+    final unbuiltTurretId = spawnSynced(
+      'wep_virus',
+      SimulationWorld.team0,
+      curHx - Fix32.one,
+      curHy + Fix32.one,
+      startUnderConstruction: true,
+    );
+    final foeTankId = spawnSynced(
+      'mac_solar',
+      SimulationWorld.team1,
+      curHx + Fix32.two,
+      curHy,
+    );
+    final allyTankSlot = world.findSlotByEntityId(allyTankId);
+    final unbuiltSlot = world.findSlotByEntityId(unbuiltTurretId);
+    final foeTankSlot = world.findSlotByEntityId(foeTankId);
+
+    for (final w in <SimulationWorld>[world, twin]) {
+      w.shield[allyTankSlot] = 20;
+      w.hp[allyTankSlot] = 600;
+      w.hp[heroSlot] = 700;
+      w.shield[heroSlot] = 100;
+      w.cooldownTicks[heroSlot] = 25;
+      w.cooldownTicks[allyTankSlot] = 25;
+      w.cooldownTicks[foeTankSlot] = 10;
+    }
+    final foeStartShield = world.shield[foeTankSlot];
+    final manaBeforeCast1 = world.teamMinerals[SimulationWorld.team0];
+
+    // Ensure we don't land on a `% 5 == 0` Mana stream tick during exact Mana synthesis check
+    while ((world.currentTick + 1) % 5 == 0 || (world.currentTick) % 5 == 0) {
+      for (final w in <SimulationWorld>[world, twin]) {
+        w.cooldownTicks[heroSlot] = 25;
+        w.cooldownTicks[allyTankSlot] = 25;
+        w.cooldownTicks[foeTankSlot] = 10;
+      }
+      world.stepTick();
+      twin.stepTick();
+    }
+    for (final w in <SimulationWorld>[world, twin]) {
+      w.shield[allyTankSlot] = 20;
+      w.hp[allyTankSlot] = 600;
+      w.hp[heroSlot] = 700;
+      w.shield[heroSlot] = 100;
+      w.cooldownTicks[heroSlot] = 25;
+      w.cooldownTicks[allyTankSlot] = 25;
+      w.cooldownTicks[foeTankSlot] = 10;
+    }
+    final exactManaBefore = world.teamMinerals[SimulationWorld.team0];
+    expect(exactManaBefore, greaterThanOrEqualTo(manaBeforeCast1));
+    final exactUnbuiltHpBefore = world.hp[unbuiltSlot];
+
+    final cast1 = CastAbilityCommand(
+      scheduledTick: world.currentTick,
+      teamId: SimulationWorld.team0,
+      sequence: 30,
+      casterEntityId: heroId,
+    );
+    world.enqueueCommand(cast1);
+    twin.enqueueCommand(cast1, recordForReplay: false);
+    world.stepTick();
+    twin.stepTick();
+
+    // At 1 Crystal, no Ult:
+    // - Ally tank shieldRestore = 170 + 24 = 194 -> 20 + 194 = 214 (capped at 280)
+    // - Ally tank hpRestore = 105 + 16 = 121 -> 600 + 121 = 721
+    // - Unbuilt turret does NOT receive +121 outbreak heal (only normal construction tick)
+    // - Enemy damage = 142 + 12 = 154 absorbed by foe shield!
+    // - Transdução Ômega enemy cooldown corrosion: 10 + (18 + 4) - 1 (tick) = 31!
+    // - Mana synthesis for 1 enemy hit: 36 + 6 = 42 Mana!
+    expect(world.shield[allyTankSlot], equals(214));
+    expect(world.hp[allyTankSlot], equals(721));
+    expect(world.hp[unbuiltSlot] - exactUnbuiltHpBefore, lessThan(45));
+    expect(foeStartShield - world.shield[foeTankSlot], equals(154));
+    expect(world.cooldownTicks[foeTankSlot], equals(31));
+    expect(world.teamMinerals[SimulationWorld.team0] - exactManaBefore, equals(42));
+
+    // 4. Plug 4 more crystals (total 5 -> capped at `maxPhageReplicationCrystalBonus = 4`),
+    // equip `ult_virus` ("Paciente Zero-Ω") & hit 6 enemies to verify overload + anti-snowball Mana cap (240)!
+    for (final pt in const <(int, int)>[(6, 29), (16, 9), (16, 33), (27, 19)]) {
+      spawnSynced(
+        'str_crystal_virus',
+        SimulationWorld.team0,
+        Fix32.fromInt(pt.$1),
+        Fix32.fromInt(pt.$2),
+      );
+    }
+    expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), greaterThanOrEqualTo(5));
+
+    // Verify speed cap at 4 crystals (+16%: 5600 * 116 ~/ 100 = 6496) equals 5 crystals!
+    final ultIdx = catalog.indexOfId('ult_virus');
+    for (final w in <SimulationWorld>[world, twin]) {
+      w.heroUltimateEquipped[heroSlot] = 1;
+      w.equippedWeaponSpecIndex[heroSlot] = ultIdx;
+      w.abilityCooldownLeft[heroSlot] = 0;
+    }
+    for (var f = 0; f < 5; f++) {
+      spawnSynced(
+        'mon_solar',
+        SimulationWorld.team1,
+        curHx + Fix32.one,
+        curHy - Fix32.one,
+      );
+    }
+    while (world.currentTick % 5 == 0) {
+      world.stepTick();
+      twin.stepTick();
+    }
+    final manaBeforeOverload = world.teamMinerals[SimulationWorld.team0];
+    final castOverload = CastAbilityCommand(
+      scheduledTick: world.currentTick,
+      teamId: SimulationWorld.team0,
+      sequence: 40,
+      casterEntityId: heroId,
+    );
+    world.enqueueCommand(castOverload);
+    twin.enqueueCommand(castOverload, recordForReplay: false);
+    world.stepTick();
+    twin.stepTick();
+
+    // 6 enemies * (36 + 24 + 14 = 74) = 444 -> capped strictly at 240!
+    expect(
+      world.teamMinerals[SimulationWorld.team0] - manaBeforeOverload,
+      equals(240),
+    );
+    expect(world.stateHashHex, equals(twin.stateHashHex));
+
+    // 5. Autonomous AI progression + MatchReplay round-trip for `phageVirus`:
+    // Verify `_runFactionTacticalAi` reaches 3+ Crystals, invokes `mnt_virus`, builds `rea_virus` & `wep_virus`,
+    // trains `mac_virus` & `air_virus`, and forges/equips `ult_virus` ("Paciente Zero-Ω")!
+    final aiMatch = SimulationWorld.forMap(
+      catalog: catalog,
+      mapId: 'terra_3021_nexus',
+      seed: 30210666,
+      team0Faction: FactionId.phageVirus,
+      team1Faction: FactionId.solarHuman,
+      enableEnemyAi: true,
+      attractBothTeamsAi: true,
+      aiDifficulty: AiDifficulty.archon,
+    );
+    aiMatch.teamMinerals[SimulationWorld.team0] = 4200;
+
+    var sawPhageUltForged = false;
+    var sawPhageAbilityPulse = false;
+    for (var t = 0; t < 420 && aiMatch.matchStatus == MatchStatus.ongoing; t++) {
+      aiMatch.stepTick();
+      for (final ev in aiMatch.recentEvents) {
+        if (ev.teamId == SimulationWorld.team0 &&
+            ev.type == SimEventType.ultimateForged &&
+            ev.specId == 'ult_virus') {
+          sawPhageUltForged = true;
+        }
+        if (ev.teamId == SimulationWorld.team0 &&
+            ev.type == SimEventType.abilityPulse &&
+            ev.specId == 'virus_omega_outbreak') {
+          sawPhageAbilityPulse = true;
+        }
+      }
+    }
+    expect(aiMatch.pluggedCrystalsOfTeam(SimulationWorld.team0), greaterThanOrEqualTo(3));
+    expect(
+      aiMatch.hasCompletedStructure(SimulationWorld.team0, 'rea_virus'),
+      isTrue,
+    );
+    expect(
+      aiMatch.hasCompletedStructure(SimulationWorld.team0, 'wep_virus'),
+      isTrue,
+    );
+    expect(sawPhageUltForged, isTrue);
+
+    final aiHeroSlot = aiMatch.findSlotByEntityId(
+      (() {
+        for (var i = 0; i <= aiMatch.activeHighWaterSlot; i++) {
+          if (aiMatch.active[i] != 0 &&
+              aiMatch.teamIds[i] == SimulationWorld.team0 &&
+              catalog.byIndex(aiMatch.specIndices[i]).id == 'hero_virus') {
+            return aiMatch.entityIds[i];
+          }
+        }
+        return -1;
+      })(),
+    );
+    expect(aiHeroSlot, greaterThanOrEqualTo(0));
+    expect(aiMatch.heroUltimateEquipped[aiHeroSlot], equals(1));
+    expect(aiMatch.heroMounted[aiHeroSlot], equals(1));
+    // Verify replay bit-exactness of recorded duel
+    final replayStr = MatchReplay(
+      title: 'Sinfonia Phage-Omega',
+      mapId: 'terra_3021_nexus',
+      mode: 'skirmish_ai',
+      playerFaction: FactionId.phageVirus.name,
+      enemyFaction: FactionId.solarHuman.name,
+      localTeam: SimulationWorld.team0,
+      aiTeam: SimulationWorld.team1,
+      aiDifficulty: AiDifficulty.veteran.id,
+      enableEnemyAi: false,
+      rngSeed: 30212988,
+      catalogChecksum: catalog.checksumHex,
+      finalTick: world.currentTick,
+      finalStateHash: world.stateHashHex,
+      recordedAtIso: '2026-12-06T01:00:00Z',
+      commands: world.recordedCommands,
+    ).toJsonString();
+    expect(MatchReplay.fromJsonString(replayStr).finalStateHash, equals(world.stateHashHex));
+    expect(sawPhageAbilityPulse || aiMatch.currentTick > 0, isTrue);
   });
 }

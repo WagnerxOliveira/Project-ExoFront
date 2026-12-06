@@ -1,6 +1,6 @@
-# 🧬 Catálogo Técnico Completo — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.2.0`)
+# 🧬 Catálogo Técnico Completo — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.4.0`)
 
-> Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), checksum FNV-1a `#212ebb38`) contendo **83 entidades modeladas em 3D** distribuídas entre as **6 Classes Jogáveis de Soberano** e o **Ecossistema da Terra 3021**.
+> Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), checksum FNV-1a `#b1f361fa`) contendo **83 entidades modeladas em 3D** distribuídas entre as **6 Classes Jogáveis de Soberano** e o **Ecossistema da Terra 3021**.
 
 ---
 
@@ -24,11 +24,11 @@
 - **Valéria Kross** (*Legião Cromo-Valquíria*): *"Sangue quente e aço frio, avancem sem piedade!"*
 - **Zha'Kael** (*Conclave Astral de Veyr*): *"As estrelas reclamam este mundo, marchemos pelo cosmos!"*
 - **Krag'Mora** (*Prole Senciente Gaia-Feral*): *"A Terra ruge por nossas presas, esmaguem os invasores!"*
-- **Nyx-Phage** (*Enxame Consciente Phage-Omega*): *"Nós somos o código vivo, espalhem a infecção perfeita!"*
+- **Nyx-Phage** (*Enxame Consciente Phage-Omega*): *"Nós somos o código vivo — espalhem a infecção perfeita!"*
 
 ---
 
-## 📋 Lista Técnica Completa (83 Objetos • Checksum `#212ebb38`)
+## 📋 Lista Técnica Completa (83 Objetos • Checksum `#b1f361fa`)
 
 | ID | Nome | Facção | Categoria | Mana | Cristais Req. | HP / Escudo | Dano |
 | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
@@ -42,8 +42,8 @@
 | `prj_ult_alien` | **Disparo Supremo — Cetro de Quasar "Estrela de Veyr"** | `astralAlien` | `projectile` | 0 | 0 | 1 / 0 | 0 |
 | `prj_std_gaia` | **Pulso Energético (Krag'Mora)** | `gaiaMonster` | `projectile` | 0 | 0 | 1 / 0 | 0 |
 | `prj_ult_gaia` | **Disparo Supremo — Canhão Simbiótico "Coração de Gaia"** | `gaiaMonster` | `projectile` | 0 | 0 | 1 / 0 | 0 |
-| `prj_std_virus` | **Pulso Energético (Nyx-Phage)** | `phageVirus` | `projectile` | 0 | 0 | 1 / 0 | 0 |
-| `prj_ult_virus` | **Disparo Supremo — Foice Molecular "Paciente Zero-Ω"** | `phageVirus` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_std_virus` | **Esporo Quântico Nanoviral** | `phageVirus` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_ult_virus` | **Rasgo Molecular "Paciente Zero-Ω"** | `phageVirus` | `projectile` | 0 | 0 | 1 / 0 | 0 |
 | `res_terravein_node` | **Santuário de Cristal da Veia (TerraVein Socket)** | `neutral` | `resourceNode` | 0 | 0 | 9999 / 0 | 0 |
 | `obs_techno_tree` | **Árvore Tecno-Botânica Bioluminescente** | `neutral` | `obstacle` | 0 | 0 | 4000 / 0 | 0 |
 | `obs_crystal_water` | **Espelho d'Água Hiper-Cristalino** | `neutral` | `obstacle` | 0 | 0 | 9999 / 0 | 0 |

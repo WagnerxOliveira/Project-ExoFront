@@ -182,7 +182,7 @@ void main() {
   final decoded =
       jsonDecode(jsonFile.readAsStringSync()) as Map<String, dynamic>;
 
-  decoded['schemaVersion'] = '4.2.0';
+  decoded['schemaVersion'] = '4.4.0';
 
   final factions = (decoded['factions'] as List<dynamic>)
       .cast<Map<String, dynamic>>();
@@ -196,6 +196,9 @@ void main() {
     if (fId == 'solarHuman') {
       f['battleCryPtBr'] =
           'Pela mente humana eterna — avante às veias solares!';
+    } else if (fId == 'phageVirus') {
+      f['battleCryPtBr'] =
+          'Nós somos o código vivo — espalhem a infecção perfeita!';
     }
   }
 
@@ -223,6 +226,25 @@ void main() {
   prjUltSolar['name'] = 'Disparo Supremo Orbital "Alvorada-Ω"';
   prjUltSolar['roleSummary'] =
       'Duplo feixe orbital contínuo de alta energia com ponto de ignição solar incandescente da Lança Orbital "Alvorada-Ω".';
+
+  // Canonical Character 6 — Nyx-Phage (`phageVirus`) & Phage-Omega Conscious Swarm definitions
+  final heroVirus = byId['hero_virus']!;
+  heroVirus['battleCryPtBr'] =
+      'Nós somos o código vivo — espalhem a infecção perfeita!';
+  heroVirus['abilitySummary'] =
+      'Libera nuvem pandêmica quântica de Transdução Ômega (5.4 cél.) que restaura escudos/HP aliados, corrói inimigos e retarda recarga de armas inimigas, além de sintetizar Mana extra e regenerar Nyx-Phage — escalonando por Cristais Virais plugados e disparando sobrecarga atômica com a Foice Paciente Zero-Ω.';
+  heroVirus['passiveSummary'] =
+      'Cada Cristal viral plugado canaliza +2 Mana/s extras enquanto Nyx-Phage vive (ou com 2+ Cristais ativos na colmeia), amplia a velocidade da colmeia quântica (+4% por Cristal até +16%) e projeta homeostase nanoviral (+5 escudo e +6 HP/s) aos aliados próximos a Nyx-Phage ou a Cristais Virais concluídos.';
+
+  final prjStdVirus = byId['prj_std_virus']!;
+  prjStdVirus['name'] = 'Esporo Quântico Nanoviral';
+  prjStdVirus['roleSummary'] =
+      'Cápsula molecular bioluminescente disparada por Nyx-Phage e pelas forças do Enxame Consciente Phage-Omega.';
+
+  final prjUltVirus = byId['prj_ult_virus']!;
+  prjUltVirus['name'] = 'Rasgo Molecular "Paciente Zero-Ω"';
+  prjUltVirus['roleSummary'] =
+      'Onda crescente helicoidal de clivagem atômica com filamentos magenta-esmeralda e ponto de ruptura cápside da Foice Molecular "Paciente Zero-Ω".';
 
   // Refine iconic Chaos spider-mech (`mon_axiom`) & heavy ground viral tank (`mac_virus`)
   final monAxiom = byId['mon_axiom']!;
