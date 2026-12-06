@@ -1,4 +1,4 @@
-# Dossiê Oficial da Facção — Krag'Mora & Prole Senciente de Gaia-Feral (`gaiaMonster` • `v4.8.0+23`)
+# Dossiê Oficial da Facção — Krag'Mora & Prole Senciente de Gaia-Feral (`gaiaMonster` • `v4.8.1+24`)
 
 > **Soberano:** Krag'Mora (*O Titã Simbiótico da Terra Viva • Patriarca Alfa Bio-Senciente*)
 > **Facção:** Prole Senciente Gaia-Feral (`gaiaMonster`)

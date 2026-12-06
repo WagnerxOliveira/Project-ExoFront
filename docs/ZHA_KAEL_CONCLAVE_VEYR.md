@@ -1,6 +1,6 @@
 # 🌌 Dossiê Oficial Soberano — Zha'Kael & Conclave Astral de Veyr (`astralAlien`)
 
-> **Documento Canônico de Personagem, Lore, Galeria Isolada & Engenharia Tática (`v4.8.0+23`)**  
+> **Documento Canônico de Personagem, Lore, Galeria Isolada & Engenharia Tática (`v4.8.1+24`)**  
 > **Facção:** `FactionId.astralAlien` • **Conclave Astral de Veyr**  
 > **Classe Soberana:** *Soberano Dimensional (Alienígena — Civilização Extraterrestre de Áuriga)*  
 > **Lema Oficial:** *"As Estrelas Reivindicam Este Berço Quântico."*  

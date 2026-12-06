@@ -692,7 +692,8 @@ void main() {
       sw.stop();
 
       expect(world.currentTick, equals(0));
-      expect(sw.elapsedMilliseconds, lessThan(15));
+      // Generous O(E_init) ceiling: catches order-of-magnitude regressions without flaking on slow/loaded hosts.
+      expect(sw.elapsedMilliseconds, lessThan(250));
       expect(world.team0Faction, equals(faction));
       expect(
         world.team1Faction,

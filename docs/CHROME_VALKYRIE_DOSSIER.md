@@ -1,4 +1,4 @@
-# Dossiê Oficial da Facção — Valéria Kross & Legião Cromo-Valquíria (`chromeCyborg` • `v4.8.0+23`)
+# Dossiê Oficial da Facção — Valéria Kross & Legião Cromo-Valquíria (`chromeCyborg` • `v4.8.1+24`)
 
 > **Soberana:** Valéria Kross (*A Valquíria Biomecânica*)
 > **Facção:** Legião Cromo-Valquíria (`chromeCyborg`)

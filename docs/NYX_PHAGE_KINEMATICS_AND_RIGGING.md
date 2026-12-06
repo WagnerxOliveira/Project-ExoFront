@@ -1,4 +1,4 @@
-# 🦴 Engenharia de Esqueleto 3D, Movimentação Procedural e Programação Dinâmica `O(1)` — Nyx-Phage & Enxame Phage-Omega (`v4.8.0+23`)
+# 🦴 Engenharia de Esqueleto 3D, Movimentação Procedural e Programação Dinâmica `O(1)` — Nyx-Phage & Enxame Phage-Omega (`v4.8.1+24`)
 
 > **Módulos de Referência:**
 > - [`lib/src/game/render3d/phage_omega_skeleton_rig.dart`](../lib/src/game/render3d/phage_omega_skeleton_rig.dart)

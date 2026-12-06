@@ -6,7 +6,7 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v4.8.0%2B23-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v4.8.1%2B24-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v4.8.0+23`):**
-  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v4.8.0`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v4.8.0+23`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v4.8.1+24`):**
+  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v4.8.1`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v4.8.1+24`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,7 +30,7 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v4.8.0+23`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v4.8.1+24`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
 
@@ -70,7 +70,7 @@ Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial 
 | **[🦕 Esqueleto 3D & Programação Dinâmica `O(1)` Gaia-Feral (`KRAG_MORA_KINEMATICS_AND_SKELETON.md`)](./docs/KRAG_MORA_KINEMATICS_AND_SKELETON.md)** | Árvores ósseas (`Mermaid`), `GaiaFeralSkeletonRig` (`9` arquétipos, `16` fases `animQ`, `Float64List` Zero-GC), trípode hexápode, cauda em S, asas multi-falange e provas `O(1)`. |
 | **[🦠 Enciclopédia Nyx-Phage & Enxame Phage-Omega (`NYX_PHAGE_CHARACTER_AND_TROOPS.md`)](./docs/NYX_PHAGE_CHARACTER_AND_TROOPS.md)** | História completa (2988–3021), 13 imagens isoladas `.png`, os 3 estados morfológicos, poderes e atributos 1:1 de todas as tropas e estruturas virais. |
 | **[🦴 Rigging Esquelético 3D & Programação Dinâmica `O(1)` (`NYX_PHAGE_KINEMATICS_AND_RIGGING.md`)](./docs/NYX_PHAGE_KINEMATICS_AND_RIGGING.md)** | Árvores ósseas (`Mermaid`), cinemática direta topológica `O(B)` sem recursão, LUTs harmônicas `O(1)` Zero-GC e prova formal de complexidade. |
-| **[📖 História do Projeto (`PROJECT_HISTORY.md`)](./docs/PROJECT_HISTORY.md)** | Evolução completa de engenharia desde o protótipo inicial até o motor 3D Zero-GC, Console Soberano Centralizado `O(1)`, os 6 Soberanos Bespoke `360°`, Dossiê `terra_3021_nexus` e `v4.8.0+23`. |
+| **[📖 História do Projeto (`PROJECT_HISTORY.md`)](./docs/PROJECT_HISTORY.md)** | Evolução completa de engenharia desde o protótipo inicial até o motor 3D Zero-GC, Console Soberano Centralizado `O(1)`, os 6 Soberanos Bespoke `360°`, Dossiê `terra_3021_nexus` e `v4.8.1+24`. |
 | **[📲 Tutorial Mobile (`MOBILE_INSTALL_AND_UPDATES.md`)](./docs/MOBILE_INSTALL_AND_UPDATES.md)** | Instalação e atualização em 1 toque em Android e iOS. |
 | **[🛠️ Stack & Ferramentas (`SETUP_AND_STACK.md`)](./docs/SETUP_AND_STACK.md)** | Guia de configuração de Flutter `3.47.5`, Dart, `render3d`, WebAssembly e Supabase. |
 | **[⚖️ Regras de Negócio (`BUSINESS_RULES.md`)](./docs/BUSINESS_RULES.md)** | Regras de Mana, Cristais, construção recursiva, aviação, Fog of War, Lockstep e segurança. |

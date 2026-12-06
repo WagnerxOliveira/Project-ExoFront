@@ -1,4 +1,4 @@
-# Esqueleto Cinemático 3D, Movimentação `60–144 FPS`, Complexidade `O(1)` e Programação Dinâmica — Legião Cromo-Valquíria (`chromeCyborg` • `v4.8.0+23`)
+# Esqueleto Cinemático 3D, Movimentação `60–144 FPS`, Complexidade `O(1)` e Programação Dinâmica — Legião Cromo-Valquíria (`chromeCyborg` • `v4.8.1+24`)
 
 > **Módulo de Engenharia:** [`lib/src/game/render3d/cyborg_skeletal_rig_3d.dart`](../lib/src/game/render3d/cyborg_skeletal_rig_3d.dart)
 > **Integração 3D & Cliente:** [`units_3d_models.dart`](../lib/src/game/render3d/units_3d_models.dart) • [`structures_3d_models.dart`](../lib/src/game/render3d/structures_3d_models.dart) • [`vfx_3d_models.dart`](../lib/src/game/render3d/vfx_3d_models.dart) • [`exofront_flame_game.dart`](../lib/src/game/exofront_flame_game.dart)

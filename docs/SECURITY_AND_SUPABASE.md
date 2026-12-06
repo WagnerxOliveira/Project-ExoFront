@@ -1,8 +1,8 @@
-# Segurança Cibernética, Red Team e Blindagem Extrema do Supabase (`v4.8.0+23`)
+# Segurança Cibernética, Red Team e Blindagem Extrema do Supabase (`v4.8.1+24`)
 
 > Documento técnico detalhando todas as camadas de proteção **Zero-Trust** aplicadas ao banco PostgreSQL 17 no **Supabase**, às **Edge Functions autoritativas** (`submit-match-result` e `matchmaking-lobby`), às salas privadas **Realtime Lockstep** e ao **auto-atualizador mobile OTA**.
 
-**Navegação rápida:** [Voltar ao README](../README.md) • [Dossiê do Vale (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md) • [Dossiê AXIOM-0 (`AXIOM_0_DOSSIER_AND_TROOPS.md`)](./AXIOM_0_DOSSIER_AND_TROOPS.md) • [Esqueleto & DP AXIOM-0 (`AXIOM_0_SKELETON_AND_MOVEMENT.md`)](./AXIOM_0_SKELETON_AND_MOVEMENT.md) • [Migração Inicial](../supabase/migrations/20261129130000_exofront_initial_schema.sql) • [Migração v4.0.0 3D](../supabase/migrations/20261205173000_terravein_3021_v4_3d_catalog.sql) • [Migração OTA v4.8.0+23](../supabase/migrations/20261206143000_terravein_3021_v4_8_0_ota_release.sql) • [Regras de Negócio](./BUSINESS_RULES.md)
+**Navegação rápida:** [Voltar ao README](../README.md) • [Dossiê do Vale (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md) • [Dossiê AXIOM-0 (`AXIOM_0_DOSSIER_AND_TROOPS.md`)](./AXIOM_0_DOSSIER_AND_TROOPS.md) • [Esqueleto & DP AXIOM-0 (`AXIOM_0_SKELETON_AND_MOVEMENT.md`)](./AXIOM_0_SKELETON_AND_MOVEMENT.md) • [Migração Inicial](../supabase/migrations/20261129130000_exofront_initial_schema.sql) • [Migração v4.0.0 3D](../supabase/migrations/20261205173000_terravein_3021_v4_3d_catalog.sql) • [Migração OTA v4.8.1+24](../supabase/migrations/20261206143000_terravein_3021_v4_8_0_ota_release.sql) • [Regras de Negócio](./BUSINESS_RULES.md)
 
 ---
 
@@ -50,4 +50,4 @@ Provisiona e conecta salas PvP 1v1 sem expor permissões de escrita nas tabelas:
 ## 4. Segurança OTA Mobile e Status do Auditor
 
 - [`apk_installer_io.dart`](../lib/src/services/apk_installer_io.dart) restringe downloads exclusivamente aos domínios oficiais do GitHub e aplica validação criptográfica *fail-closed* `SHA-256` de 64 hexadecimais (incluindo extração do `digest: sha256:...` oficial da API do GitHub em [`update_service.dart`](../lib/src/services/update_service.dart)) antes de acionar o instalador do Android.
-- **Status do Auditor Oficial Supabase (`db advisors` — Segurança & Performance):** Auditado em `v4.8.0+23` com **`0` vulnerabilidades e `0` alertas (`results: []`)**.
+- **Status do Auditor Oficial Supabase (`db advisors` — Segurança & Performance):** Auditado em `v4.8.1+24` com **`0` vulnerabilidades e `0` alertas (`results: []`)**.

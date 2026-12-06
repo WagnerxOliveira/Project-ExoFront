@@ -1,4 +1,4 @@
-# 🏛️ 4. O Teatro Decisivo: Vale da Singularidade Viva (`terra_3021_nexus`) — Dossiê Canônico, Psicológico e Arquitetural (`v4.8.0+23`)
+# 🏛️ 4. O Teatro Decisivo: Vale da Singularidade Viva (`terra_3021_nexus`) — Dossiê Canônico, Psicológico e Arquitetural (`v4.8.1+24`)
 
 > **Tratado Oficial de Lore, Psicologia de Apego, Topologia Competitiva RTS (`64×42`), Modelagem Volumétrica 3D (`render3d`) & Engenharia Determinística `O(1)`**  
 > **Coordenada Planetária:** Antiga Cicatriz Equatorial Sul-Americana Reconfigurada • Planeta Terra • Ano **3021**  

@@ -1,7 +1,7 @@
 # 🧬 Catálogo Técnico Completo — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.4.0`)
 
 > Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), checksum FNV-1a `#b1f361fa`) contendo **83 entidades modeladas em 3D** distribuídas entre as **6 Classes Jogáveis de Soberano** e o **Ecossistema da Terra 3021**.  
-> **Enciclopédias Ilustradas 3D (`v4.8.0+23`):** [Objetos 3D do Mapa, Colisão DP `O(1)`, Ventos & Crateras (`MAP_OBJECTS_AND_DESTRUCTION.md`)](./MAP_OBJECTS_AND_DESTRUCTION.md) • [Construções Únicas & Cristais dos 6 Soberanos (`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`)](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md)
+> **Enciclopédias Ilustradas 3D (`v4.8.1+24`):** [Objetos 3D do Mapa, Colisão DP `O(1)`, Ventos & Crateras (`MAP_OBJECTS_AND_DESTRUCTION.md`)](./MAP_OBJECTS_AND_DESTRUCTION.md) • [Construções Únicas & Cristais dos 6 Soberanos (`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`)](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md)
 
 ---
 

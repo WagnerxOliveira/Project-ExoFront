@@ -1,6 +1,6 @@
 # ☀️ Dossiê Oficial — Personagem 1: Aurélio Vance & Ordem Noosférica Helioprisma (`solarHuman`)
 
-> **Enciclopédia Canônica de Lore, Arte Isolada 1:1 & Atributos Determinísticos (`v4.8.0+23` • `assets/data/game_objects.json` • `b1f361fa`)**  
+> **Enciclopédia Canônica de Lore, Arte Isolada 1:1 & Atributos Determinísticos (`v4.8.1+24` • `assets/data/game_objects.json` • `b1f361fa`)**  
 > **Facção:** `solarHuman` — *Ordem Noosférica Helioprisma*  
 > **Arquétipo:** Humanos Neuro-Iluminados + Inteligência Artificial Solar Simbiótica  
 > **Paleta Oficial:** Ciano Noosférico (`#00E5FF`) • Ouro Helioprisma (`#FACC15`) • Platina Perolada (`#E2E8F0`) • Branco-Solar (`#F8FAFC`)  

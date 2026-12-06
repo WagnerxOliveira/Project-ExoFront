@@ -1,6 +1,6 @@
 # 🦴 Arquitetura do Esqueleto 3D, Cinemática & Programação Dinâmica (`O(1)` / Zero-GC) — Aurélio Vance (`solarHuman`)
 
-> **Tratado Técnico Oficial de Rigging Procedural, Locomoção 3D e Interpolação Sub-Tick `20 Hz -> 60–144 FPS` (`v4.8.0+23`)**  
+> **Tratado Técnico Oficial de Rigging Procedural, Locomoção 3D e Interpolação Sub-Tick `20 Hz -> 60–144 FPS` (`v4.8.1+24`)**  
 > **Módulos de Código:** [`solar_skeletal_rig.dart`](../lib/src/game/render3d/solar_skeletal_rig.dart) • [`units_3d_models.dart`](../lib/src/game/render3d/units_3d_models.dart) • [`structures_3d_models.dart`](../lib/src/game/render3d/structures_3d_models.dart) • [`exofront_flame_game.dart`](../lib/src/game/exofront_flame_game.dart) • [`sovereign_live_backdrop.dart`](../lib/src/ui/widgets/sovereign_live_backdrop.dart)  
 > **Navegação Rápida:** [Portal Principal (`README.md`)](../README.md) • [Dossiê de Aurélio Vance (`AURELIO_VANCE_DOSSIER.md`)](./AURELIO_VANCE_DOSSIER.md) • [Arquitetura Geral (`ARCHITECTURE.md`)](./ARCHITECTURE.md)
 

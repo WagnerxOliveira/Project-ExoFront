@@ -1,6 +1,6 @@
 # ⚙️ Dossiê Oficial do Personagem 2 — AXIOM-0 & Arsenal do Domínio Soberano Axiom-Zero (`axiomMachine`)
 
-> **Documento Canônico de Personagem, Crônica Pós-Singularidade, Galeria Isolada & Engenharia Tática (`v4.8.0+23`)**  
+> **Documento Canônico de Personagem, Crônica Pós-Singularidade, Galeria Isolada & Engenharia Tática (`v4.8.1+24`)**  
 > **Facção:** `FactionId.axiomMachine` • **Domínio Soberano Axiom-Zero**  
 > **Classe Soberana:** *Demiurgo Sintético (Máquina com Inteligência Artificial Super-Recursiva)*  
 > **Lema Oficial:** *"Ordem Geométrica. Compilação Planetária Absoluta."*  

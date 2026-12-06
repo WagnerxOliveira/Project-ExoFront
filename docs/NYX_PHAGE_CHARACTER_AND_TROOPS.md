@@ -1,4 +1,4 @@
-# 🧬 Enciclopédia Oficial: Nyx-Phage & Enxame Consciente Phage-Omega (`v4.8.0+23`)
+# 🧬 Enciclopédia Oficial: Nyx-Phage & Enxame Consciente Phage-Omega (`v4.8.1+24`)
 
 > **Facção Jogável #6:** `FactionId.phageVirus` — **Enxame Consciente Phage-Omega**  
 > **Classe Soberana:** *Consciência Pandêmica (Vírus Quântico-Biológico Senciente)*  
