@@ -1355,6 +1355,7 @@ class SimulationWorld {
     final id = _nextEntityId++;
     active[slot] = 1;
     entityIds[slot] = id;
+    _entityIdSlotHint[id & 4095] = slot;
     specIndices[slot] = specIdx;
     teamIds[slot] = teamId;
     posXRaw[slot] = clampedX.raw;

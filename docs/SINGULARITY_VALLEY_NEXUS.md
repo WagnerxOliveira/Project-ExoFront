@@ -4,7 +4,7 @@
 > **Coordenada Planetária:** Antiga Cicatriz Equatorial Sul-Americana Reconfigurada • Planeta Terra • Ano **3021**  
 > **Identificador Canônico de Motor & Banco Zero-Trust:** `map_id = 'terra_3021_nexus'` • Catálogo Determinístico de **83 Entidades 3D** (`FNV-1a` em `public.game_catalog_versions`: `v4.4.0` `#b1f361fa`, mantendo `v4.2.0` `#212ebb38` em transição OTA)
 
-**Navegação rápida:** [Portal Principal (`README.md`)](../README.md) • [Bíblia da Terra 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md) • [Linha do Tempo & Crônicas (`GAME_LORE.md`)](./GAME_LORE.md) • [Catálogo 3D (`GAME_OBJECTS_CATALOG.md`)](./GAME_OBJECTS_CATALOG.md) • [Arquitetura 3D & ECS (`ARCHITECTURE.md`)](./ARCHITECTURE.md) • [Regras de Negócio (`BUSINESS_RULES.md`)](./BUSINESS_RULES.md) • [Segurança & Supabase (`SECURITY_AND_SUPABASE.md`)](./SECURITY_AND_SUPABASE.md) • [Governança Permanente (`GOVERNANCE_PROMPT.md`)](./GOVERNANCE_PROMPT.md)
+**Navegação rápida:** [Portal Principal (`README.md`)](../README.md) • [Objetos 3D, Ventos DP & Crateras (`MAP_OBJECTS_AND_DESTRUCTION.md`)](./MAP_OBJECTS_AND_DESTRUCTION.md) • [Construções & Cristais dos 6 Soberanos (`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`)](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md) • [Bíblia da Terra 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md) • [Linha do Tempo & Crônicas (`GAME_LORE.md`)](./GAME_LORE.md) • [Catálogo 3D (`GAME_OBJECTS_CATALOG.md`)](./GAME_OBJECTS_CATALOG.md) • [Arquitetura 3D & ECS (`ARCHITECTURE.md`)](./ARCHITECTURE.md) • [Regras de Negócio (`BUSINESS_RULES.md`)](./BUSINESS_RULES.md) • [Segurança & Supabase (`SECURITY_AND_SUPABASE.md`)](./SECURITY_AND_SUPABASE.md) • [Governança Permanente (`GOVERNANCE_PROMPT.md`)](./GOVERNANCE_PROMPT.md)
 
 ---
 

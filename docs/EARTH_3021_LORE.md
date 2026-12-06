@@ -2,7 +2,7 @@
 
 > **Documento Oficial de Lore & Worldbuilding (`v4.8.0+23`)**
 > **Cenário:** Planeta Terra • Ano **3021** (*Era da Tecno-Gênese*)  
-> **Teatro Principal:** *[Vale da Singularidade Viva (`terra_3021_nexus`)](./SINGULARITY_VALLEY_NEXUS.md)* • *[Dossiê Aurélio Vance (`AURELIO_VANCE_DOSSIER.md`)](./AURELIO_VANCE_DOSSIER.md)* • *[Enciclopédia Nyx-Phage (`NYX_PHAGE_CHARACTER_AND_TROOPS.md`)](./NYX_PHAGE_CHARACTER_AND_TROOPS.md)*
+> **Teatro Principal:** *[Vale da Singularidade Viva (`terra_3021_nexus`)](./SINGULARITY_VALLEY_NEXUS.md)* • *[Objetos 3D, Ventos & Crateras (`MAP_OBJECTS_AND_DESTRUCTION.md`)](./MAP_OBJECTS_AND_DESTRUCTION.md)* • *[Construções & Cristais dos 6 Soberanos (`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`)](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md)* • *[Dossiê Aurélio Vance (`AURELIO_VANCE_DOSSIER.md`)](./AURELIO_VANCE_DOSSIER.md)* • *[Dossiê Krag'Mora (`KRAG_MORA_DOSSIER.md`)](./KRAG_MORA_DOSSIER.md)* • *[Enciclopédia Nyx-Phage (`NYX_PHAGE_CHARACTER_AND_TROOPS.md`)](./NYX_PHAGE_CHARACTER_AND_TROOPS.md)*
 
 ---
 
@@ -125,6 +125,7 @@ Em 3021, seis formas distintas de inteligência superior coexistem e colidem sob
   - *Arma Tática:* **Espinho Cuspidor Neuro-Ácido**
   - *Arma Suprema de Krag'Mora:* **Canhão Simbiótico "Coração de Gaia"**
   - *Grito de Guerra (PT-BR):* *"A Terra ruge por nossas presas — esmaguem os invasores!"*
+  - *Dossiê Oficial & Cinemática 3D:* [`KRAG_MORA_DOSSIER.md`](./KRAG_MORA_DOSSIER.md) • [`KRAG_MORA_KINEMATICS_AND_SKELETON.md`](./KRAG_MORA_KINEMATICS_AND_SKELETON.md)
 
 ---
 

@@ -53,9 +53,12 @@ class FlowFieldGrid {
   /// Precomputed 1 / sqrt(2) in Q16.16 (46341 / 65536 = 0.7071075).
   static const int diagRaw = 46341;
 
-  static const List<int> _dx8 = [0, 1, 0, -1, 1, 1, -1, -1];
-  static const List<int> _dy8 = [-1, 0, 1, 0, -1, 1, 1, -1];
-  static const List<int> _stepCost8 = [10, 10, 10, 10, 14, 14, 14, 14];
+  static final Int32List _dx8 =
+      Int32List.fromList(const <int>[0, 1, 0, -1, 1, 1, -1, -1]);
+  static final Int32List _dy8 =
+      Int32List.fromList(const <int>[-1, 0, 1, 0, -1, 1, 1, -1]);
+  static final Int32List _stepCost8 =
+      Int32List.fromList(const <int>[10, 10, 10, 10, 14, 14, 14, 14]);
   static final Int32List _emptyDirs = Int32List(0);
 
   final int width;
@@ -128,7 +131,9 @@ class FlowFieldGrid {
     targetCellX = gx;
     targetCellY = gy;
 
-    final total = width * height;
+    final w = width;
+    final h = height;
+    final total = w * h;
     if (dirXRaw.length < total) {
       dirXRaw = Int32List(total);
       dirYRaw = Int32List(total);
@@ -139,14 +144,21 @@ class FlowFieldGrid {
 
     if (isBlocked(gx, gy)) return;
 
+    final localCosts = costs;
+    final localDirX = dirXRaw;
+    final localDirY = dirYRaw;
+    final dx8 = _dx8;
+    final dy8 = _dy8;
+    final stepCost8 = _stepCost8;
+
     final stamp = _scratch.nextStampFor(total);
     final integration = _scratch.integration;
     integration.fillRange(0, total, unreachableIntegration);
     final queue = _scratch.queue;
     final inQueueStamp = _scratch.inQueueStamp;
-    final qLen = queue.length;
+    final qMask = queue.length - 1;
 
-    final goalIdx = index(gx, gy);
+    final goalIdx = gy * w + gx;
     integration[goalIdx] = 0;
 
     var head = 0;
@@ -155,35 +167,39 @@ class FlowFieldGrid {
     inQueueStamp[goalIdx] = stamp;
 
     while (head < tail) {
-      final current = queue[head % qLen];
+      final current = queue[head & qMask];
       head++;
       inQueueStamp[current] = 0;
-      final cx = current % width;
-      final cy = current ~/ width;
+      final cy = current ~/ w;
+      final cx = current - cy * w;
+      final rowOff = cy * w;
       final baseScore = integration[current];
 
       for (var dir = 0; dir < 8; dir++) {
-        final nx = cx + _dx8[dir];
-        final ny = cy + _dy8[dir];
-        if (!inBounds(nx, ny)) continue;
+        final dx = dx8[dir];
+        final dy = dy8[dir];
+        final nx = cx + dx;
+        final ny = cy + dy;
+        if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
 
-        final nIdx = index(nx, ny);
-        final terrainCost = costs[nIdx];
+        final nIdx = ny * w + nx;
+        final terrainCost = localCosts[nIdx];
         if (terrainCost == impassableCost) continue;
 
         // Prevent diagonal corner cutting around solid obstacles
         if (dir >= 4) {
-          if (isBlocked(cx + _dx8[dir], cy) || isBlocked(cx, cy + _dy8[dir])) {
+          if (localCosts[rowOff + nx] == impassableCost ||
+              localCosts[ny * w + cx] == impassableCost) {
             continue;
           }
         }
 
-        final candidate = baseScore + terrainCost * _stepCost8[dir];
+        final candidate = baseScore + terrainCost * stepCost8[dir];
         if (candidate < integration[nIdx]) {
           integration[nIdx] = candidate;
           if (inQueueStamp[nIdx] != stamp) {
             inQueueStamp[nIdx] = stamp;
-            queue[tail % qLen] = nIdx;
+            queue[tail & qMask] = nIdx;
             tail++;
           }
         }
@@ -191,24 +207,27 @@ class FlowFieldGrid {
     }
 
     // Build flow direction vectors toward the lowest-integration neighbor
-    for (var cy = 0; cy < height; cy++) {
-      for (var cx = 0; cx < width; cx++) {
-        final idx = index(cx, cy);
+    for (var cy = 0; cy < h; cy++) {
+      final rowOff = cy * w;
+      for (var cx = 0; cx < w; cx++) {
+        final idx = rowOff + cx;
         final myScore = integration[idx];
         if (myScore == 0 || myScore == unreachableIntegration) continue;
 
         var bestScore = myScore;
         var bestDir = -1;
         for (var dir = 0; dir < 8; dir++) {
-          final nx = cx + _dx8[dir];
-          final ny = cy + _dy8[dir];
-          if (!inBounds(nx, ny)) continue;
+          final dx = dx8[dir];
+          final dy = dy8[dir];
+          final nx = cx + dx;
+          final ny = cy + dy;
+          if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
           if (dir >= 4 &&
-              (isBlocked(cx + _dx8[dir], cy) ||
-                  isBlocked(cx, cy + _dy8[dir]))) {
+              (localCosts[rowOff + nx] == impassableCost ||
+                  localCosts[ny * w + cx] == impassableCost)) {
             continue;
           }
-          final nScore = integration[index(nx, ny)];
+          final nScore = integration[ny * w + nx];
           if (nScore < bestScore) {
             bestScore = nScore;
             bestDir = dir;
@@ -216,14 +235,14 @@ class FlowFieldGrid {
         }
 
         if (bestDir >= 0) {
-          final dx = _dx8[bestDir];
-          final dy = _dy8[bestDir];
+          final dx = dx8[bestDir];
+          final dy = dy8[bestDir];
           if (dx != 0 && dy != 0) {
-            dirXRaw[idx] = dx * diagRaw;
-            dirYRaw[idx] = dy * diagRaw;
+            localDirX[idx] = dx * diagRaw;
+            localDirY[idx] = dy * diagRaw;
           } else {
-            dirXRaw[idx] = dx * Fix32.scaleFactor;
-            dirYRaw[idx] = dy * Fix32.scaleFactor;
+            localDirX[idx] = dx * Fix32.scaleFactor;
+            localDirY[idx] = dy * Fix32.scaleFactor;
           }
         }
       }

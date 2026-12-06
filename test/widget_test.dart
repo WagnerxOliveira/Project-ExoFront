@@ -5280,4 +5280,445 @@ void main() {
       }
     },
   );
+
+  test(
+    'v4.8.0 Character 5 — Krag\'Mora (gaiaMonster) GaiaFeralSkeletonRig DP tabulation, periodic 0<->15 closure, idle vs stride differentiation, O(1) sub-microsecond 100k lookup benchmark, 32-angle 108x108 zero-clipping RGBA sweep & 15 isolated PNGs + KRAG_MORA_DOSSIER.md verification',
+    () async {
+      expect(catalog.checksumHex, equals('b1f361fa'));
+
+      // 1. Verify all 15 isolated PNG plates exist, have valid PNG IHDR non-zero dimensions, and are referenced in docs/KRAG_MORA_DOSSIER.md
+      const expectedGaiaPngs = <String>[
+        'hero_gaia_solo.png',
+        'hero_gaia_montado.png',
+        'hero_gaia_supremo.png',
+        'bld_gaia_larva_mestre.png',
+        'mnt_gaia_behemoth_escama_trovao.png',
+        'mon_gaia_carnifex_draconico.png',
+        'mac_gaia_morteiro_carapaca_tita.png',
+        'air_gaia_wyvern_trovao_verde.png',
+        'ult_gaia_coracao_de_gaia.png',
+        'bas_gaia_catedral_ninho.png',
+        'rea_gaia_abobada_incubadora.png',
+        'str_crystal_gaia_bio_esmeralda.png',
+        'wep_gaia_espinho_neuro_acido.png',
+        'prj_std_gaia_espinho.png',
+        'prj_ult_gaia_meteoro.png',
+      ];
+      const gaiaIsoladosDir =
+          'REFERENCIAS/personagens_e_tropas/krag_mora_personagem/isolados';
+      expect(Directory(gaiaIsoladosDir).existsSync(), isTrue);
+
+      final dossierFile = File('docs/KRAG_MORA_DOSSIER.md');
+      final skeletonDocFile = File('docs/KRAG_MORA_KINEMATICS_AND_SKELETON.md');
+      expect(dossierFile.existsSync(), isTrue);
+      expect(skeletonDocFile.existsSync(), isTrue);
+      final dossierText = dossierFile.readAsStringSync();
+      final skeletonDocText = skeletonDocFile.readAsStringSync();
+      expect(skeletonDocText, contains('GaiaFeralSkeletonRig'));
+      expect(skeletonDocText, contains('```mermaid'));
+
+      for (final fileName in expectedGaiaPngs) {
+        final file = File('$gaiaIsoladosDir/$fileName');
+        expect(
+          file.existsSync(),
+          isTrue,
+          reason: 'Missing isolated gaiaMonster PNG: ${file.path}',
+        );
+        final bytes = file.readAsBytesSync();
+        expect(bytes.length, greaterThan(4000));
+        expect(
+          bytes.sublist(0, 8),
+          equals(const <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+        );
+        expect(String.fromCharCodes(bytes.sublist(12, 16)), equals('IHDR'));
+        final bd = ByteData.sublistView(bytes);
+        final widthPx = bd.getUint32(16, Endian.big);
+        final heightPx = bd.getUint32(20, Endian.big);
+        expect(widthPx, greaterThan(100));
+        expect(heightPx, greaterThan(80));
+        expect(
+          dossierText,
+          contains(
+            '../REFERENCIAS/personagens_e_tropas/krag_mora_personagem/isolados/$fileName',
+          ),
+          reason: 'docs/KRAG_MORA_DOSSIER.md must reference $fileName',
+        );
+      }
+
+      // 2. Verify GaiaFeralSkeletonRig DP table finiteness, boundary phase wrapping, and periodic 0 <-> 15 continuity
+      expect(GaiaFeralSkeletonRig.totalTableDoubles, equals(9 * 2 * 16 * 32));
+      for (final vt in const <double>[
+        -1e5,
+        -2.0 * math.pi,
+        -0.01,
+        0.0,
+        math.pi,
+        2.0 * math.pi,
+        1e5,
+      ]) {
+        final p = GaiaFeralSkeletonRig.phaseFromVisualTime(vt);
+        expect(p, inInclusiveRange(0, 15));
+      }
+      expect(
+        GaiaFeralSkeletonRig.phaseFromVisualTime(0.0),
+        equals(GaiaFeralSkeletonRig.phaseFromVisualTime(2.0 * math.pi)),
+      );
+      expect(
+        GaiaFeralSkeletonRig.poseBase(
+          GaiaRigArchetype.kragMoraBiped,
+          isMoving: true,
+          phase: -1,
+        ),
+        equals(
+          GaiaFeralSkeletonRig.poseBase(
+            GaiaRigArchetype.kragMoraBiped,
+            isMoving: true,
+            phase: 15,
+          ),
+        ),
+      );
+
+      for (final arch in GaiaRigArchetype.values) {
+        for (final moving in const <bool>[false, true]) {
+          for (var ch = 0; ch < GaiaFeralSkeletonRig.channelsPerPose; ch++) {
+            var maxStepAdjacent = 0.0;
+            for (var p = 0; p < 15; p++) {
+              final v0 = GaiaFeralSkeletonRig.sample(
+                arch,
+                isMoving: moving,
+                phase: p,
+                channel: ch,
+              );
+              final v1 = GaiaFeralSkeletonRig.sample(
+                arch,
+                isMoving: moving,
+                phase: p + 1,
+                channel: ch,
+              );
+              expect(
+                v0.isFinite,
+                isTrue,
+                reason: 'Non-finite DP entry at $arch moving=$moving p=$p ch=$ch',
+              );
+              final step = (v1 - v0).abs();
+              if (step > maxStepAdjacent) maxStepAdjacent = step;
+            }
+            // Verify wrap-around step `phase 15 -> phase 0` is smooth & bounded (exempt monotonic spin channel 30 on symbioticHeartOrgan)
+            if (!(arch == GaiaRigArchetype.symbioticHeartOrgan &&
+                ch == GaiaFeralSkeletonRig.chCoreSpinOffset)) {
+              final v15 = GaiaFeralSkeletonRig.sample(
+                arch,
+                isMoving: moving,
+                phase: 15,
+                channel: ch,
+              );
+              final v0 = GaiaFeralSkeletonRig.sample(
+                arch,
+                isMoving: moving,
+                phase: 0,
+                channel: ch,
+              );
+              expect(v15.isFinite, isTrue);
+              expect(
+                (v0 - v15).abs(),
+                lessThanOrEqualTo(maxStepAdjacent * 1.35 + 1e-6),
+                reason:
+                    'Periodic seam jump between phase 15 and 0 at $arch moving=$moving ch=$ch',
+              );
+            }
+          }
+        }
+      }
+
+      // 3. Verify clear biomechanical distinction between Idle (`isMoving: false`) and Stride (`isMoving: true`) + Tripod/Wing/Mounted invariants
+      for (final mobileArch in const <GaiaRigArchetype>[
+        GaiaRigArchetype.kragMoraBiped,
+        GaiaRigArchetype.kragMoraMounted,
+        GaiaRigArchetype.larvaHexapod,
+        GaiaRigArchetype.behemothQuadruped,
+        GaiaRigArchetype.carnifexTheropod,
+        GaiaRigArchetype.carapaceMortarQuad,
+        GaiaRigArchetype.wyvernWinged,
+      ]) {
+        var totalDiff = 0.0;
+        for (var p = 0; p < 16; p++) {
+          final bIdle = GaiaFeralSkeletonRig.poseBase(
+            mobileArch,
+            isMoving: false,
+            phase: p,
+          );
+          final bMove = GaiaFeralSkeletonRig.poseBase(
+            mobileArch,
+            isMoving: true,
+            phase: p,
+          );
+          for (var ch = 0; ch < GaiaFeralSkeletonRig.channelsPerPose; ch++) {
+            totalDiff +=
+                (GaiaFeralSkeletonRig.at(bMove, ch) -
+                        GaiaFeralSkeletonRig.at(bIdle, ch))
+                    .abs();
+          }
+        }
+        expect(
+          totalDiff,
+          greaterThan(0.5),
+          reason: '$mobileArch must differentiate idle vs moving DP regimes!',
+        );
+      }
+      // Alternating hexapod tripod anti-phase (`p=0` TripodA == `p=8` TripodB)
+      expect(
+        (GaiaFeralSkeletonRig.sample(
+                  GaiaRigArchetype.larvaHexapod,
+                  isMoving: true,
+                  phase: 0,
+                  channel: GaiaFeralSkeletonRig.chTripodAStrideX,
+                ) -
+                GaiaFeralSkeletonRig.sample(
+                  GaiaRigArchetype.larvaHexapod,
+                  isMoving: true,
+                  phase: 8,
+                  channel: GaiaFeralSkeletonRig.chTripodBStrideX,
+                ))
+            .abs(),
+        lessThan(1e-12),
+      );
+      // Wyvern multi-phalanx elastic lag (`wingTipZ` differs in phase from `wingShoulderZ`)
+      final shAt0 = GaiaFeralSkeletonRig.sample(
+        GaiaRigArchetype.wyvernWinged,
+        isMoving: true,
+        phase: 0,
+        channel: GaiaFeralSkeletonRig.chWingShoulderZ,
+      );
+      final tipAt0 = GaiaFeralSkeletonRig.sample(
+        GaiaRigArchetype.wyvernWinged,
+        isMoving: true,
+        phase: 0,
+        channel: GaiaFeralSkeletonRig.chWingTipZ,
+      );
+      expect((tipAt0 - shAt0).abs(), greaterThan(0.02));
+
+      // 4. O(1) sub-microsecond benchmark: 100,000 consecutive DP pose queries (< 100 ms total => < 1 us/query)
+      var sink = 0.0;
+      final sw = Stopwatch()..start();
+      for (var i = 0; i < 100000; i++) {
+        final arch = GaiaRigArchetype.values[i % GaiaRigArchetype.values.length];
+        final base = GaiaFeralSkeletonRig.poseBase(
+          arch,
+          isMoving: (i & 1) == 0,
+          phase: i,
+        );
+        sink += GaiaFeralSkeletonRig.at(base, i & 31);
+      }
+      sw.stop();
+      expect(sink.isFinite, isTrue);
+      expect(
+        sw.elapsedMicroseconds,
+        lessThan(100000),
+        reason:
+            '100k GaiaFeralSkeletonRig O(1) queries must stay sub-microsecond per query (took ${sw.elapsedMicroseconds} us)',
+      );
+
+      // 5. Full 32-angle (`0..31`) 108x108 RGBA zero-clipping verification across ALL 13 `gaiaMonster` specs & 4 `hero_gaia` morph states!
+      const boxSize = 108;
+      final primary = AppConfig.factionPrimaryColor(FactionId.gaiaMonster);
+      final accent = AppConfig.factionAccentColor(FactionId.gaiaMonster);
+
+      Future<(int nonEmpty, int borderHits)> renderGaiaIn108({
+        required GameObjectSpec spec,
+        required double yaw,
+        required double turretYaw,
+        required double phase,
+        required bool isMoving,
+        bool mounted = false,
+        bool hasUlt = false,
+      }) async {
+        final sz = boxSize.toDouble();
+        final rec = ui.PictureRecorder();
+        final c = Canvas(rec, Rect.fromLTWH(0, 0, sz, sz));
+
+        if (spec.category == ObjectCategory.projectile) {
+          final startPt = Offset(
+            sz * 0.50 - math.cos(yaw) * sz * 0.28,
+            sz * 0.54 - math.sin(yaw) * sz * 0.22,
+          );
+          final curPt = Offset(
+            sz * 0.50 + math.cos(yaw) * sz * 0.28,
+            sz * 0.54 + math.sin(yaw) * sz * 0.22,
+          );
+          Vfx3DModels.renderProjectile3D(
+            c,
+            faction: FactionId.gaiaMonster,
+            isUltimate: spec.id == 'prj_ult_gaia',
+            isSplash: spec.id == 'prj_ult_gaia',
+            startPx: startPt,
+            currentPx: curPt,
+            primary: primary,
+            accent: accent,
+          );
+        } else if (spec.isStructure) {
+          Structures3DModels.renderFactionStructure3D(
+            c,
+            spec: spec,
+            faction: FactionId.gaiaMonster,
+            cx: sz * 0.50,
+            cy: sz * 0.72,
+            radius: sz * (spec.isMainBase ? 0.25 : 0.23),
+            turretYaw: turretYaw,
+            primary: primary,
+            accent: accent,
+            visualTime: phase,
+            recoilProgress: spec.canAttack ? 0.35 : 0.0,
+          );
+        } else {
+          final isAir = spec.isFlying;
+          final isGroundMountedCommander = spec.isCommander && mounted && !isAir;
+          final double unitScale;
+          if (spec.isCommander && hasUlt) {
+            unitScale = isGroundMountedCommander ? 0.178 : 0.182;
+          } else if (isGroundMountedCommander) {
+            unitScale = 0.186;
+          } else if (spec.isUltimateWeapon) {
+            unitScale = 0.186;
+          } else if (spec.isMount || spec.isAircraft) {
+            unitScale = 0.188;
+          } else if (spec.isMachine) {
+            unitScale = 0.204;
+          } else if (spec.isCommander || spec.isMonster) {
+            unitScale = 0.198;
+          } else {
+            unitScale = 0.212;
+          }
+          final estR = sz * unitScale;
+          final double cy;
+          if (isAir) {
+            cy = (sz * 0.49 + 15.8 + estR * 0.28)
+                .clamp(sz * 0.60, sz * 0.87);
+          } else if (spec.isUltimateWeapon) {
+            cy = (sz * 0.52 + 7.0 + estR * 0.48)
+                .clamp(sz * 0.62, sz * 0.85);
+          } else if (isGroundMountedCommander) {
+            cy = sz * 0.74;
+          } else if (spec.isCommander) {
+            cy = sz * 0.72;
+          } else {
+            cy = sz * 0.65;
+          }
+          Units3DModels.renderUnitOrWeapon3D(
+            c,
+            spec: spec,
+            faction: FactionId.gaiaMonster,
+            cx: sz * (spec.isCommander && hasUlt ? 0.475 : 0.50),
+            cy: cy,
+            radius: estR,
+            yaw: yaw,
+            turretYaw: turretYaw,
+            primary: primary,
+            accent: accent,
+            visualTime: phase,
+            isMoving: isMoving,
+            heroMounted: mounted,
+            heroHasUltimate: hasUlt,
+            abilityReady: true,
+            shieldRatio: spec.maxShield > 0 ? 0.88 : 0.0,
+            drawGroundShadow: !isAir,
+          );
+        }
+
+        final pic = rec.endRecording();
+        final img = await pic.toImage(boxSize, boxSize);
+        final rgba = (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        img.dispose();
+        pic.dispose();
+
+        var nonEmpty = 0;
+        for (var p = 3; p < rgba.lengthInBytes; p += 4) {
+          if (rgba.getUint8(p) > 20) nonEmpty++;
+        }
+        var borderHits = 0;
+        for (var i = 0; i < boxSize; i++) {
+          if (rgba.getUint8(i * 4 + 3) > 20) borderHits++;
+          if (rgba.getUint8(((boxSize - 1) * boxSize + i) * 4 + 3) > 20) {
+            borderHits++;
+          }
+          if (rgba.getUint8((i * boxSize) * 4 + 3) > 20) borderHits++;
+          if (rgba.getUint8((i * boxSize + (boxSize - 1)) * 4 + 3) > 20) {
+            borderHits++;
+          }
+        }
+        return (nonEmpty, borderHits);
+      }
+
+      final heroSpec = catalog.byId('hero_gaia');
+      for (final morph in const <(String, bool, bool)>[
+        ('Solo', false, false),
+        ('Montado', true, false),
+        ('Supremo', false, true),
+        ('MontadoSupremo', true, true),
+      ]) {
+        for (var q = 0; q < 32; q++) {
+          final yaw = (q / 32.0) * 2.0 * math.pi;
+          final (nonEmpty, borderHits) = await renderGaiaIn108(
+            spec: heroSpec,
+            yaw: yaw,
+            turretYaw: yaw,
+            phase: (q % 16) * (2.0 * math.pi / 16.0),
+            isMoving: q.isEven,
+            mounted: morph.$2,
+            hasUlt: morph.$3,
+          );
+          expect(
+            nonEmpty,
+            greaterThan(90),
+            reason: 'hero_gaia (${morph.$1}) empty at yawQ=$q!',
+          );
+          expect(
+            borderHits,
+            equals(0),
+            reason:
+                'hero_gaia (${morph.$1}) touched 108x108 border at yawQ=$q!',
+          );
+        }
+      }
+
+      const otherGaiaSpecIds = <String>[
+        'bld_gaia',
+        'mnt_gaia',
+        'mon_gaia',
+        'mac_gaia',
+        'air_gaia',
+        'ult_gaia',
+        'bas_gaia',
+        'rea_gaia',
+        'str_crystal_gaia',
+        'wep_gaia',
+        'prj_std_gaia',
+        'prj_ult_gaia',
+      ];
+      for (final id in otherGaiaSpecIds) {
+        final spec = catalog.byId(id);
+        for (var q = 0; q < 32; q++) {
+          final yaw = (q / 32.0) * 2.0 * math.pi;
+          final tYaw = (((q + 9) & 31) / 32.0) * 2.0 * math.pi;
+          final (nonEmpty, borderHits) = await renderGaiaIn108(
+            spec: spec,
+            yaw: yaw,
+            turretYaw: tYaw,
+            phase: (q % 16) * (2.0 * math.pi / 16.0),
+            isMoving: q.isEven,
+          );
+          expect(
+            nonEmpty,
+            greaterThan(25),
+            reason: '$id rendered empty RGBA at q=$q!',
+          );
+          expect(
+            borderHits,
+            equals(0),
+            reason: '$id touched 108x108 border at q=$q!',
+          );
+        }
+      }
+      Iso3D.flushDeferredPictures();
+    },
+  );
 }

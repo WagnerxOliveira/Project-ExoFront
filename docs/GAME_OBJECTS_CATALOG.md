@@ -1,6 +1,7 @@
 # 🧬 Catálogo Técnico Completo — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.4.0`)
 
-> Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), checksum FNV-1a `#b1f361fa`) contendo **83 entidades modeladas em 3D** distribuídas entre as **6 Classes Jogáveis de Soberano** e o **Ecossistema da Terra 3021**.
+> Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), checksum FNV-1a `#b1f361fa`) contendo **83 entidades modeladas em 3D** distribuídas entre as **6 Classes Jogáveis de Soberano** e o **Ecossistema da Terra 3021**.  
+> **Enciclopédias Ilustradas 3D (`v4.8.0+23`):** [Objetos 3D do Mapa, Colisão DP `O(1)`, Ventos & Crateras (`MAP_OBJECTS_AND_DESTRUCTION.md`)](./MAP_OBJECTS_AND_DESTRUCTION.md) • [Construções Únicas & Cristais dos 6 Soberanos (`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`)](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md)
 
 ---
 
@@ -12,8 +13,8 @@
 | **Demiurgo Sintético (Máquina com IA)** | **AXIOM-0** | Forja Matricial Omni-Core / Reator Quântico de Esferas Duplas | Drone Arquimedes-X | Corcel Mag-Lev Tesseract | Aracno-Chaos Polimórfico | Aniquilador Hexa-Goliath | Bombardeiro Manta Cálculo-Zero | **Canhão de Horizonte "Kronos-Null"** |
 | **Valquíria Biomecânica (Ciborgue com IA)** | **[Valéria Kross](./CHROME_VALKYRIE_DOSSIER.md)** ([Rig 3D DP](./CHROME_VALKYRIE_KINEMATICS_AND_RIGGING.md)) | Bastião Biomecânico Valhala-Prime / Heliporto Termo-Nuclear Valquíria-H | Tecno-Forjador Vulcano-7 | Lobo Blindado Fenrir-V8 | Quimera Cromo-Carniceira | Mecha Assaltante Centurião-Valkyr | Gunship Rotor-Duplo Valquíria-H | **Alabarda Termo-Cinética "Ragnarok-Prime"** |
 | **Soberano Dimensional (Alienígena)** | **[Zha'Kael](./ZHA_KAEL_CONCLAVE_VEYR.md)** ([Rig 3D DP](./ZHA_KAEL_SKELETAL_KINEMATICS_AND_DP.md)) | Pináculo Dimensional Zênite-Veyr / Matriz Anelar de Plasma-Veyr | Tecelão Astral Acólito-9 | Arraia Celeste Nebulosa-X | Leviatã do Vácuo Estelar | Trípode Gravitacional Arconte-Veyr | Cruzador de Dobra Áuriga-IX | **Cetro de Quasar "Estrela de Veyr"** |
-| **Titã Bio-Senciente (Monstro Inteligente)** | **Krag'Mora** | Catedral-Ninho Bio-Gênese / Abóbada Incubadora Trovão-Vivo | Simbionte Construtor Larva-Mestre | Behemoth Escama-Trovão | Carnifex Dracônico Esmeralda | Morteiro Vivo Carapaça-Titã | Wyvern Bio-Elétrico Trovão-Verde | **Canhão Simbiótico "Coração de Gaia"** |
-| **Consciência Pandêmica (Vírus Quântico)** | **Nyx-Phage** | Núcleo Incubador Cápside-Suprema / Silo Pandêmico Nanoviral-Ω | Vetor Replicante Cápside-Alfa | Serpente Quântica Helicoide | Aberração Polimórfica Phage-X | Devastador Químico Cápside-Pesada | Dispersor Aéreo Nuvem-Negra | **Foice Molecular "Paciente Zero-Ω"** |
+| **Titã Bio-Senciente (Monstro Inteligente)** | **[Krag'Mora](./KRAG_MORA_DOSSIER.md)** ([Rig 3D DP](./KRAG_MORA_KINEMATICS_AND_SKELETON.md)) | Catedral-Ninho Bio-Gênese / Abóbada Incubadora Trovão-Vivo | Simbionte Construtor Larva-Mestre | Behemoth Escama-Trovão | Carnifex Dracônico Esmeralda | Morteiro Vivo Carapaça-Titã | Wyvern Bio-Elétrico Trovão-Verde | **Canhão Simbiótico "Coração de Gaia"** |
+| **Consciência Pandêmica (Vírus Quântico)** | **[Nyx-Phage](./NYX_PHAGE_CHARACTER_AND_TROOPS.md)** ([Rig 3D DP](./NYX_PHAGE_KINEMATICS_AND_RIGGING.md)) | Núcleo Incubador Cápside-Suprema / Silo Pandêmico Nanoviral-Ω | Vetor Replicante Cápside-Alfa | Serpente Quântica Helicoide | Aberração Polimórfica Phage-X | Devastador Químico Cápside-Pesada | Dispersor Aéreo Nuvem-Negra | **Foice Molecular "Paciente Zero-Ω"** |
 
 ---
 

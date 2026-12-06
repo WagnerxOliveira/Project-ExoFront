@@ -30,7 +30,7 @@ jobs:
 
       - name: Deterministic RTS Core Unit Tests
         working-directory: packages/exofront_core
-        run: dart test
+        run: dart test -j 1 -j 1
 
       - name: Flutter Widget Tests
         run: flutter test
