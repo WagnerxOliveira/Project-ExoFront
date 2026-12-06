@@ -233,6 +233,7 @@ class AppConfig {
     );
 
     return base.copyWith(
+      splashFactory: InkRipple.splashFactory,
       scaffoldBackgroundColor: bgVoid,
       colorScheme: const ColorScheme.dark(
         primary: cyanTactical,

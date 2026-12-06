@@ -30,12 +30,12 @@ void playPlatformTone({
   required Uint8List wavBytes,
   required bool heavy,
 }) {
+  if (_isHeadlessTest) return;
   if (heavy) {
     HapticFeedback.mediumImpact();
   } else {
     HapticFeedback.selectionClick();
   }
-  if (_isHeadlessTest) return;
 
   try {
     if (_sfxPool.length < 4) {
