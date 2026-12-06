@@ -93,40 +93,36 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    subgraph Drone["bld_axiom — Drone Arquimedes-X (13 Ossos)"]
+    subgraph Drone["bld_axiom — Drone Arquimedes-X (droneBuilder • 16 Ossos)"]
         D0["0: RootHover"] --> D1["1: OctagonalHull (+dpDroneHoverZ)"]
-        D1 --> D2["2: OpticLensFront"] & D3["3..4: Thrusters R/L"] & D5["5..6: VentralLasers R/L"]
-        D1 --> D7["7: ManipShoulderR -> 8: ElbowR -> 9: PincerWristR"]
-        D1 --> D10["10: ManipShoulderL -> 11: ElbowL -> 12: PincerWristL"]
+        D1 --> D2["2: OpticEye"] & D3["3: Antenna"] & D4["4..5: Thrusters L/R"] & D5["6..7: VentralLasers L/R"]
+        D1 --> D7["8: ShoulderL -> 9: ElbowL -> 10: WristL -> 11: PincerTipL"]
+        D1 --> D10["12: ShoulderR -> 13: ElbowR -> 14: WristR -> 15: PincerTipR"]
     end
 
-    subgraph Chaos["mon_axiom — Aracno-Chaos Polimórfico (24 Ossos • Marcha 2+2)"]
-        C0["0: RootGround"] --> C1["1: CephalothoraxCarapace (+swayY)"]
-        C1 --> C2["2: QuadOpticVisor"]
-        C1 --> C3["3: GaussPodR -> 4: MuzzleR"] & C5["5: GaussPodL -> 6: MuzzleL"]
-        C1 --> C7["7..10: LegFR (Coxa->Femur->Knee->Tarsus, Par A φ)"]
-        C1 --> C11["11..14: LegRR (Coxa->Femur->Knee->Tarsus, Par B φ+π)"]
-        C1 --> C15["15..18: LegFL (Coxa->Femur->Knee->Tarsus, Par B φ+π)"]
-        C1 --> C19["19..22: LegRL (Coxa->Femur->Knee->Tarsus, Par A φ)"]
-        C1 --> C23["23: VentralCore"]
+    subgraph Chaos["mon_axiom — Aracno-Chaos Polimórfico (arachnoChaos • 24 Ossos • Marcha 2+2)"]
+        C0["0: RootGround"] --> C1["1: Pelvis (+swayY) -> 2: Cephalothorax -> 3: QuadOpticVisor"]
+        C1 --> C3["4..5: GaussPodL -> BarrelL"] & C5["6..7: GaussPodR -> BarrelR"]
+        C1 --> C7["8..11: Leg0 Front-Left (Coxa->Knee->Tibia->Tarsus, Par A φ)"]
+        C1 --> C11["12..15: Leg1 Front-Right (Coxa->Knee->Tibia->Tarsus, Par B φ+π)"]
+        C1 --> C15["16..19: Leg2 Rear-Left (Coxa->Knee->Tibia->Tarsus, Par B φ+π)"]
+        C1 --> C19["20..23: Leg3 Rear-Right (Coxa->Knee->Tibia->Tarsus, Par A φ)"]
     end
 
-    subgraph Goliath["mac_axiom — Aniquilador Hexa-Goliath (26 Ossos • Trípode 3+3)"]
-        G0["0: RootGround"] --> G1["1: HexPelvicRing"]
-        G1 --> G2["2..19: 6x Legs (Hip->ShinPiston->PadFoot: Trípode A [R0,L1,R2] vs B [L0,R1,L2])"]
-        G1 --> G20["20: TurretRingYaw (360° Independente)"]
-        G20 --> G21["21: TurretHousing"]
-        G21 --> G22["22..23: CapacitorBlocks R/L"] & G24["24..25: TwinRailgunBarrels R/L"]
+    subgraph Goliath["mac_axiom — Aniquilador Hexa-Goliath (hexaGoliath • 26 Ossos • Trípode 3+3)"]
+        G0["0: RootGround"] --> G1["1: PelvicRing -> 2: TurretBase (360°) -> 3: TurretCradle"]
+        G1 --> G22["4: CapacitorPod & 5..6: TwinRailguns L/R & 7: Optic"]
+        G1 --> G2["8..25: 6x Legs (Hip->Knee->Footpad: Trípode A [L0,R1,L2] vs B [R0,L1,R2])"]
     end
 
-    subgraph Manta["air_axiom — Bombardeiro Manta Cálculo-Zero (11 Ossos)"]
-        A0["0: RootAir"] --> A1["1: StealthDiamondFuselage (+liftZ)"]
-        A1 --> A2["2: VVisorNose"] & A3["3..4: SweptWings R/L (+bankRoll)"]
-        A1 --> A5["5..6: Wingtips R/L"] & A7["7..8: DorsalIntakes R/L"] & A9["9..10: IonPlumes R/L"]
+    subgraph Manta["air_axiom — Bombardeiro Manta Cálculo-Zero (mantaBomber • 14 Ossos)"]
+        A0["0: RootAir"] --> A1["1: StealthDiamondFuselage (+liftZ, +bankRoll)"]
+        A1 --> A2["2..3: VVisorNose & Core"] & A3["4..7: SweptWings L/R + Wingtips L/R"]
+        A1 --> A5["8..13: DorsalIntakes L/R + IonPlumes L/R + VentralBays"]
     end
 ```
 
-*(Nota: `mnt_axiom` isolado utiliza `AxiomRigArchetype.magLevSteed` de `11` ossos correspondentes ao subgrafo `0..9 + 26` do Corcel Mag-Lev acima.)*
+*(Nota: `mnt_axiom` isolado utiliza `AxiomRigArchetype.steedMount` de `14` ossos `0..13`.)*
 
 ---
 
@@ -134,19 +130,17 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    subgraph Reliquia["ult_axiom — Artefato Kronos-Null (6 Ossos)"]
+    subgraph Reliquia["ult_axiom — Artefato Kronos-Null (kronosArtifact • 10 Ossos)"]
         U0["0: RootPedestal -> 1: SingularityCoreSphere"]
-        U1 --> U2["2: GimbalRingOuter (+dpGimbalTiltA)"]
-        U2 --> U3["3: GimbalRingMiddle (+dpGimbalTiltB)"]
-        U3 --> U4["4: GimbalRingInner (+dpGimbalTiltC)"]
-        U1 --> U5["5: HorizonRayEmitter"]
+        U1 --> U2["2..4: GimbalRings A/B/C (+dpGimbalTilt A/B/C)"]
+        U1 --> U5["5..9: HorizonRayEmitters & ContainmentNodes"]
     end
 
     subgraph Estruturas["Infraestrutura Tesselada (wep / bas / rea / str_crystal)"]
-        W0["wep_axiom (7 Ossos): OctagonalBunker -> CyanMoat -> TessellatedWell -> TurretYaw360 -> TwinGaussBarrels"]
-        F0["bas_axiom (8 Ossos): SteppedBastion -> 3x ReactorSpheres (L/R/Front) -> 2x HazardRamps -> HoloPedestal -> Tesseract4D"]
-        R0["rea_axiom (9 Ossos): XRunwayPad -> SphereL (c/ Dish) & SphereR -> 3x VoltaicArcNodes (+dpVoltaicArcJitter)"]
-        X0["str_crystal_axiom (11 Ossos): 4x LowerStabilizerLegsX -> CentralSocket -> 4x UpperCollectorProngs -> Tesseract4D"]
+        W0["wep_axiom (gaussTurret • 10 Ossos): OctagonalBunker -> CyanMoat -> TessellatedWell -> TurretYaw360 -> TwinGaussBarrels"]
+        F0["bas_axiom (omniCoreCitadel • 12 Ossos): SteppedBastion -> 3x ReactorSpheres (L/R/Front) -> 2x HazardRamps -> HoloPedestal -> Tesseract4D"]
+        R0["rea_axiom (twinSphereReactor • 10 Ossos): XRunwayPad -> SphereL (c/ Dish) & SphereR -> VoltaicArcNodes (+dpVoltaicArcJitter)"]
+        X0["str_crystal_axiom (tesseractCrystal • 12 Ossos): 4x LowerStabilizerLegsX -> CentralSocket -> 4x UpperCollectorProngs -> Tesseract4D"]
     end
 ```
 
@@ -176,11 +170,11 @@ flowchart TD
 ### Teorema 1 (Subestrutura Ótima do `Forward Kinematics Tree-DP`)
 Seja $T = (V, E)$ a árvore esquelética enraizada em $v_0$ com $|V| = B \le 28$ ordenada topologicamente ($\text{parent}(v_i) = v_p \implies p < i$). A transformação afim acumulada no espaço do modelo $M(v_i)$ satisfaz a recorrência:
 $$M(v_0) = L(v_0), \qquad M(v_i) = M(\text{parent}(v_i)) \oplus R_z(\psi_{\text{parent}(v_i)}) \cdot \Delta\mathbf{p}_i(\phi)$$
-Como $p < i$, quando a iteração atinge o índice $i$, o subproblema ótimo $M(v_p)$ já está memoizado em `out.jx[p], out.jy[p], out.jz[p], out.jyaw[p]`. Logo, `solvePoseDP` computa a solução exata de todos os ossos sem recomputação de ancestrais.
+Como $p < i$, quando a iteração atinge o índice $i$, o subproblema ótimo $M(v_p)$ já está memoizado em `out.worldX[p], out.worldY[p], out.worldZ[p], out.localYaw[p]`. Logo, `solvePoseDP` computa a solução exata de todos os ossos sem recomputação de ancestrais.
 
 ### Teorema 2 (Complexidade Temporal `O(1)` e Espacial `O(1)` Zero-GC)
 - **Tabulação Nível 1:** Cada leitura `table[idx & 63]` executa 1 operação bitwise + 1 acesso indexado em `Float64List` $\implies \Theta(1)$.
-- **Tree-DP Nível 2:** Para qualquer unidade de `axiomMachine`, $B \le 28$ é uma constante estrita independente do número de entidades $E$ no mapa. O laço executa exatamente $B$ passos aritméticos sobre `AxiomPoseBuffer.shared` pré-alocado $\implies T_{\text{pose}} \le c \cdot 28 = O(1)$, com **alocação dinâmica de memória igual a `0 bytes/frame`**.
+- **Tree-DP Nível 2:** Para qualquer unidade de `axiomMachine`, $B \le 28$ é uma constante estrita independente do número de entidades $E$ no mapa. O laço executa exatamente $B$ passos aritméticos sobre `AxiomSkeletalRig.sharedPose` pré-alocado $\implies T_{\text{pose}} \le c \cdot 28 = O(1)$, com **alocação dinâmica de memória igual a `0 bytes/frame`**.
 - **Cache Volumétrico no Combate Massivo:** `quantizedAnimSlot` mapeia a fase em `16` estados discretos (`animQ = 0..15`) empacotados na chave inteira de `Iso3D.packModelKey`, atingindo **`O(1)` no melhor caso** por reuso direto de `ui.Picture` pré-gravada!
 
 ### Teorema 3 (Invariante de Determinismo Lockstep `Fix32` / `b1f361fa`)

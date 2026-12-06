@@ -2,7 +2,7 @@
 
 > Guia passo a passo para jogar na Web ou instalar **TERRAVEIN: SOVEREIGNS OF 3021** no seu celular (Android ou iPhone/iOS) e atualizar em **1 único toque** sempre que sair uma nova versão.
 
-**Navegação rápida:** [Voltar ao README](../README.md) • [Dossiê do Vale (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md) • [Jogar Agora na Web (Vercel)](https://project-exofront.vercel.app) • [Baixar Última Versão nas Releases do GitHub](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+**Navegação rápida:** [Voltar ao README](../README.md) • [Dossiê do Vale (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md) • [Dossiê AXIOM-0 (`AXIOM_0_DOSSIER_AND_TROOPS.md`)](./AXIOM_0_DOSSIER_AND_TROOPS.md) • [Esqueleto & DP AXIOM-0 (`AXIOM_0_SKELETON_AND_MOVEMENT.md`)](./AXIOM_0_SKELETON_AND_MOVEMENT.md) • [Jogar Agora na Web (Vercel)](https://project-exofront.vercel.app) • [Baixar Última Versão nas Releases do GitHub](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
 ---
 

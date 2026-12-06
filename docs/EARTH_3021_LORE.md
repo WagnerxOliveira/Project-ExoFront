@@ -2,7 +2,7 @@
 
 > **Documento Oficial de Lore & Worldbuilding (`v4.8.0+23`)**
 > **Cenário:** Planeta Terra • Ano **3021** (*Era da Tecno-Gênese*)  
-> **Teatro Principal:** *[Vale da Singularidade Viva (`terra_3021_nexus`)](./SINGULARITY_VALLEY_NEXUS.md)* • *[Objetos 3D, Ventos & Crateras (`MAP_OBJECTS_AND_DESTRUCTION.md`)](./MAP_OBJECTS_AND_DESTRUCTION.md)* • *[Construções & Cristais dos 6 Soberanos (`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`)](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md)* • *[Dossiê Aurélio Vance (`AURELIO_VANCE_DOSSIER.md`)](./AURELIO_VANCE_DOSSIER.md)* • *[Dossiê Krag'Mora (`KRAG_MORA_DOSSIER.md`)](./KRAG_MORA_DOSSIER.md)* • *[Enciclopédia Nyx-Phage (`NYX_PHAGE_CHARACTER_AND_TROOPS.md`)](./NYX_PHAGE_CHARACTER_AND_TROOPS.md)*
+> **Teatro Principal:** *[Vale da Singularidade Viva (`terra_3021_nexus`)](./SINGULARITY_VALLEY_NEXUS.md)* • *[Objetos 3D, Ventos & Crateras (`MAP_OBJECTS_AND_DESTRUCTION.md`)](./MAP_OBJECTS_AND_DESTRUCTION.md)* • *[Construções & Cristais dos 6 Soberanos (`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`)](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md)* • *[Dossiê Aurélio Vance (`AURELIO_VANCE_DOSSIER.md`)](./AURELIO_VANCE_DOSSIER.md)* • *[Dossiê AXIOM-0 (`AXIOM_0_DOSSIER_AND_TROOPS.md`)](./AXIOM_0_DOSSIER_AND_TROOPS.md)* • *[Dossiê Krag'Mora (`KRAG_MORA_DOSSIER.md`)](./KRAG_MORA_DOSSIER.md)* • *[Enciclopédia Nyx-Phage (`NYX_PHAGE_CHARACTER_AND_TROOPS.md`)](./NYX_PHAGE_CHARACTER_AND_TROOPS.md)*
 
 ---
 
@@ -75,6 +75,7 @@ Em 3021, seis formas distintas de inteligência superior coexistem e colidem sob
   - *Arma Tática:* **Torre Gauss Tesselada MK-XII**
   - *Arma Suprema de AXIOM-0:* **Canhão de Horizonte "Kronos-Null"**
   - *Grito de Guerra (PT-BR):* *"Cálculo concluído — a Terra curvar-se-á às máquinas!"*
+  - *Dossiê Oficial & Cinemática 3D:* [`AXIOM_0_DOSSIER_AND_TROOPS.md`](./AXIOM_0_DOSSIER_AND_TROOPS.md) • [`AXIOM_0_SKELETON_AND_MOVEMENT.md`](./AXIOM_0_SKELETON_AND_MOVEMENT.md)
 
 ---
 

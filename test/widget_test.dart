@@ -5721,4 +5721,385 @@ void main() {
       Iso3D.flushDeferredPictures();
     },
   );
+
+  test(
+    'AXIOM-0 (v4.8.0+23): AxiomSkeletalRig topological DAG, C2 periodic DP tables, 2+2 diagonal & 3+3 tripod anti-phase invariants, O(1) bounds & 14 isolated PNGs',
+    () {
+      // 1. Verify topological DAG ordering (`parent[0] == -1`, `0 <= parent[b] < b`) across all 13 archetypes
+      expect(AxiomRigArchetype.values.length, equals(13));
+      final pose = AxiomPoseBuffer();
+      for (final arch in AxiomRigArchetype.values) {
+        final count = AxiomSkeletalRig.boneCountOf(arch);
+        expect(count, greaterThanOrEqualTo(10));
+        expect(count, lessThanOrEqualTo(AxiomPoseBuffer.maxBones));
+        expect(AxiomSkeletalRig.parentIndexOf(arch, 0), equals(-1));
+        for (var b = 1; b < count; b++) {
+          final p = AxiomSkeletalRig.parentIndexOf(arch, b);
+          expect(
+            p >= 0 && p < b,
+            isTrue,
+            reason: 'Archetype $arch bone $b has non-topological parent $p!',
+          );
+        }
+
+        // Boundary / negative / huge phases must solve in O(1) with finite coordinates
+        for (final edgePhase in const <double>[
+          -1000.0 * math.pi,
+          -0.0001,
+          0.0,
+          0.5 * math.pi,
+          math.pi,
+          2.0 * math.pi,
+          1e6,
+        ]) {
+          AxiomSkeletalRig.solvePoseDP(
+            archetype: arch,
+            visualTime: edgePhase,
+            walkPhase: edgePhase,
+            isMoving: true,
+            relativeTurretYaw: edgePhase * 0.37,
+            targetBuffer: pose,
+          );
+          expect(pose.solvedBoneCount, equals(count));
+          expect(pose.solvedArchetype, equals(arch));
+          for (var b = 0; b < count; b++) {
+            expect(pose.worldX[b].isFinite, isTrue);
+            expect(pose.worldY[b].isFinite, isTrue);
+            expect(pose.worldZ[b].isFinite, isTrue);
+            expect(pose.localYaw[b].isFinite, isTrue);
+          }
+        }
+      }
+
+      // 2. Periodic C2 wrap-around continuity (`phase = 0` === `phase = 2π`) across Level-1 DP tables
+      final dpTables = <Float64List>[
+        AxiomSkeletalRig.dpHeroFootSwingX,
+        AxiomSkeletalRig.dpHeroFootLiftZ,
+        AxiomSkeletalRig.dpMagLevHoverZ,
+        AxiomSkeletalRig.dpSupremoRecoilX,
+        AxiomSkeletalRig.dpDroneHoverZ,
+        AxiomSkeletalRig.dpChaosFootStrideX,
+        AxiomSkeletalRig.dpChaosFootLiftZ,
+        AxiomSkeletalRig.dpGoliathFootStrideX,
+        AxiomSkeletalRig.dpGoliathFootLiftZ,
+        AxiomSkeletalRig.dpMantaLiftZ,
+        AxiomSkeletalRig.dpMantaBankRoll,
+        AxiomSkeletalRig.dpGimbalTiltA,
+      ];
+      for (final tbl in dpTables) {
+        final v0 = AxiomSkeletalRig.sampleContinuous(tbl, 0.0);
+        final v2Pi = AxiomSkeletalRig.sampleContinuous(tbl, 2.0 * math.pi);
+        final vNeg2Pi = AxiomSkeletalRig.sampleContinuous(tbl, -2.0 * math.pi);
+        expect((v0 - v2Pi).abs(), lessThan(1e-12));
+        expect((v0 - vNeg2Pi).abs(), lessThan(1e-12));
+
+        // Smoothness across seam `2π - ε -> 0 -> +ε`
+        const eps = 1e-3;
+        final left = AxiomSkeletalRig.sampleContinuous(tbl, 2.0 * math.pi - eps);
+        final right = AxiomSkeletalRig.sampleContinuous(tbl, eps);
+        expect(((right - v0) - (v0 - left)).abs(), lessThan(1e-3));
+      }
+
+      // 3. Bipedal plantar lock (`>= 55%` of 64 phase bins have `dpHeroFootLiftZ == 0.0`)
+      var heroGroundedBins = 0;
+      for (var i = 0; i < AxiomSkeletalRig.phaseSteps; i++) {
+        if (AxiomSkeletalRig.dpHeroFootLiftZ[i] <= 1e-9) {
+          heroGroundedBins++;
+        }
+      }
+      expect(heroGroundedBins, greaterThanOrEqualTo(35));
+
+      // 4. Exact `2+2` diagonal opposition (`mon_axiom`) & `3+3` alternating tripod (`mac_axiom`)
+      final poseA = AxiomPoseBuffer();
+      final poseB = AxiomPoseBuffer();
+      for (var i = 0; i < AxiomSkeletalRig.phaseSteps; i++) {
+        // Sample at bin center `i + 0.25` so `+π` lands cleanly inside `(i + 32) & 63` without IEEE-754 boundary rounding
+        final phi = ((i + 0.25) / AxiomSkeletalRig.phaseSteps) * 2.0 * math.pi;
+        final phiOpp = phi + math.pi;
+
+        // `mon_axiom` (`arachnoChaos`): Leg0 (FL) & Leg3 (RR) are Pair A; Leg1 (FR) & Leg2 (RL) are Pair B
+        AxiomSkeletalRig.solvePoseDP(
+          archetype: AxiomRigArchetype.arachnoChaos,
+          visualTime: phi,
+          walkPhase: phi,
+          isMoving: true,
+          targetBuffer: poseA,
+        );
+        AxiomSkeletalRig.solvePoseDP(
+          archetype: AxiomRigArchetype.arachnoChaos,
+          visualTime: phiOpp,
+          walkPhase: phiOpp,
+          isMoving: true,
+          targetBuffer: poseB,
+        );
+        final zFL = poseA.worldZ[AxiomSkeletalRig.chaosLegTarsus(0)];
+        final zRR = poseA.worldZ[AxiomSkeletalRig.chaosLegTarsus(3)];
+        final zFR = poseA.worldZ[AxiomSkeletalRig.chaosLegTarsus(1)];
+        final zRL = poseA.worldZ[AxiomSkeletalRig.chaosLegTarsus(2)];
+        expect((zFL - zRR).abs(), lessThan(1e-9));
+        expect((zFR - zRL).abs(), lessThan(1e-9));
+        // Shifting phase by +π swaps Pair A lift into Pair B lift!
+        final zFROpp = poseB.worldZ[AxiomSkeletalRig.chaosLegTarsus(1)];
+        expect((zFL - zFROpp).abs(), lessThan(1e-9));
+
+        // `mac_axiom` (`hexaGoliath`): Tripod A = {0, 4, 2}, Tripod B = {3, 1, 5}
+        AxiomSkeletalRig.solvePoseDP(
+          archetype: AxiomRigArchetype.hexaGoliath,
+          visualTime: phi,
+          walkPhase: phi,
+          isMoving: true,
+          relativeTurretYaw: 1.1,
+          targetBuffer: poseA,
+        );
+        var plantedFeet = 0;
+        for (var leg = 0; leg < 6; leg++) {
+          if (poseA.worldZ[AxiomSkeletalRig.goliathLegFoot(leg)] <= 1e-6) {
+            plantedFeet++;
+          }
+        }
+        expect(
+          plantedFeet,
+          greaterThanOrEqualTo(3),
+          reason: 'Hexa-Goliath must keep >= 3 hydraulic feet planted at bin $i!',
+        );
+      }
+
+      // 5. Shortest-arc angle smoothing across the ±π seam without wrap jump
+      final smoothed = AxiomSkeletalRig.smoothAngleShortestArc(
+        math.pi - 0.08,
+        -math.pi + 0.08,
+        1.0 / 60.0,
+      );
+      expect(smoothed.abs(), greaterThan(math.pi - 0.10));
+
+      // 6. Verify all 14 isolated PNG sprites in `REFERENCIAS/personagens_e_tropas/AXIOM_0_personagem/isolados/`
+      const expectedSprites = <String>[
+        '01_axiom_0_estado_solo.png',
+        '02_axiom_0_estado_montado.png',
+        '03_axiom_0_estado_supremo_kronos_null.png',
+        '04_bld_axiom_drone_arquimedes_x.png',
+        '05_mnt_axiom_corcel_mag_lev_tesseract.png',
+        '06_mon_axiom_aracno_chaos_polimorfico.png',
+        '07_mac_axiom_aniquilador_hexa_goliath.png',
+        '08_air_axiom_bombardeiro_manta_calculo_zero.png',
+        '09_ult_axiom_canhao_kronos_null.png',
+        '10_wep_axiom_torre_gauss_modulo.png',
+        '11_wep_axiom_torre_gauss_mk_xii.png',
+        '12_bas_axiom_forja_matricial_omni_core.png',
+        '13_rea_axiom_reator_esferas_duplas.png',
+        '14_str_crystal_axiom_cristal_tesseract.png',
+      ];
+      for (final name in expectedSprites) {
+        final f = File(
+          'REFERENCIAS/personagens_e_tropas/AXIOM_0_personagem/isolados/$name',
+        );
+        expect(f.existsSync(), isTrue, reason: 'Missing isolated sprite $name');
+        final bytes = f.readAsBytesSync();
+        expect(bytes.length, greaterThan(8192), reason: 'Truncated PNG $name');
+        // PNG magic signature `89 50 4E 47 0D 0A 1A 0A` + IHDR width/height + RGBA colorType (6)
+        expect(bytes.sublist(0, 8), equals(<int>[137, 80, 78, 71, 13, 10, 26, 10]));
+        final bd = ByteData.sublistView(bytes);
+        final w = bd.getUint32(16);
+        final h = bd.getUint32(20);
+        final colorType = bytes[25];
+        expect(w, inInclusiveRange(200, 1200));
+        expect(h, inInclusiveRange(200, 1200));
+        expect(colorType, equals(6), reason: '$name must be RGBA with alpha channel');
+      }
+    },
+  );
+
+  testWidgets(
+    'AXIOM-0 (v4.8.0+23): 360-degree (32 yawQ) RGBA verification for all 3 hero_axiom states & all axiomMachine entities + 800x360 zero-overflow UI',
+    (WidgetTester tester) async {
+      const boxSize = 128;
+      final sz = boxSize.toDouble();
+      final primary = AppConfig.factionPrimaryColor(FactionId.axiomMachine);
+      final accent = AppConfig.factionAccentColor(FactionId.axiomMachine);
+
+      Future<int> renderAxiomRgba({
+        required GameObjectSpec spec,
+        required double yaw,
+        required double turretYaw,
+        required double phase,
+        required bool isMoving,
+        bool mounted = false,
+        bool hasUlt = false,
+      }) async {
+        final rec = ui.PictureRecorder();
+        final c = Canvas(rec, Rect.fromLTWH(0, 0, sz, sz));
+
+        if (spec.isStructure) {
+          Structures3DModels.renderFactionStructure3D(
+            c,
+            spec: spec,
+            faction: FactionId.axiomMachine,
+            cx: sz * 0.50,
+            cy: sz * 0.72,
+            radius: sz * (spec.isMainBase ? 0.25 : 0.23),
+            primary: primary,
+            accent: accent,
+            turretYaw: turretYaw,
+            visualTime: phase,
+            recoilProgress: spec.canAttack ? 0.35 : 0.0,
+          );
+        } else if (spec.category == ObjectCategory.projectile) {
+          final startPt = Offset(
+            sz * 0.50 - math.cos(yaw) * sz * 0.28,
+            sz * 0.54 - math.sin(yaw) * sz * 0.22,
+          );
+          final curPt = Offset(
+            sz * 0.50 + math.cos(yaw) * sz * 0.28,
+            sz * 0.54 + math.sin(yaw) * sz * 0.22,
+          );
+          Vfx3DModels.renderProjectile3D(
+            c,
+            faction: FactionId.axiomMachine,
+            isUltimate: spec.id == 'prj_ult_axiom',
+            isSplash: spec.id == 'prj_ult_axiom',
+            startPx: startPt,
+            currentPx: curPt,
+            primary: primary,
+            accent: accent,
+          );
+        } else {
+          final isAir = spec.isAircraft || spec.isMount || mounted;
+          Units3DModels.renderUnitOrWeapon3D(
+            c,
+            spec: spec,
+            faction: FactionId.axiomMachine,
+            cx: sz * 0.50,
+            cy: sz * (isAir ? 0.68 : 0.70),
+            radius: sz * (spec.isCommander ? 0.16 : 0.20),
+            yaw: yaw,
+            turretYaw: turretYaw,
+            primary: primary,
+            accent: accent,
+            visualTime: phase,
+            isMoving: isMoving,
+            heroMounted: mounted,
+            heroHasUltimate: hasUlt,
+            abilityReady: true,
+            shieldRatio: spec.maxShield > 0 ? 0.85 : 0.0,
+            drawGroundShadow: !isAir,
+          );
+        }
+
+        final pic = rec.endRecording();
+        late final ByteData rgba;
+        await tester.runAsync(() async {
+          final img = await pic.toImage(boxSize, boxSize);
+          rgba = (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+          img.dispose();
+        });
+        pic.dispose();
+
+        var nonEmpty = 0;
+        for (var p = 3; p < rgba.lengthInBytes; p += 4) {
+          if (rgba.getUint8(p) > 20) nonEmpty++;
+        }
+        return nonEmpty;
+      }
+
+      // 1. All morphological states of `hero_axiom` across all 32 yawQ angles (`0..31`)
+      final heroAxiom = catalog.byId('hero_axiom');
+      for (final state in const <(String, bool, bool)>[
+        ('Solo', false, false),
+        ('Montado', true, false),
+        ('Supremo', false, true),
+        ('MontadoSupremo', true, true),
+      ]) {
+        for (var q = 0; q < 32; q++) {
+          final yaw = (q / 32.0) * 2.0 * math.pi;
+          final pixels = await renderAxiomRgba(
+            spec: heroAxiom,
+            yaw: yaw,
+            turretYaw: yaw,
+            phase: (q % 16) * (2.0 * math.pi / 16.0),
+            isMoving: q.isEven,
+            mounted: state.$2,
+            hasUlt: state.$3,
+          );
+          expect(
+            pixels,
+            greaterThan(90),
+            reason: 'hero_axiom (${state.$1}) rendered empty at yawQ=$q!',
+          );
+        }
+      }
+
+      // 2. All remaining `axiomMachine` troops, structures, artifact & projectiles across 32 angles
+      const axiomIds = <String>[
+        'bld_axiom',
+        'mnt_axiom',
+        'mon_axiom',
+        'mac_axiom',
+        'air_axiom',
+        'ult_axiom',
+        'wep_axiom',
+        'bas_axiom',
+        'rea_axiom',
+        'str_crystal_axiom',
+        'prj_std_axiom',
+        'prj_ult_axiom',
+      ];
+      for (final id in axiomIds) {
+        final spec = catalog.byId(id);
+        for (var q = 0; q < 32; q++) {
+          final yaw = (q / 32.0) * 2.0 * math.pi;
+          final tYaw = (((q + 7) & 31) / 32.0) * 2.0 * math.pi;
+          final pixels = await renderAxiomRgba(
+            spec: spec,
+            yaw: yaw,
+            turretYaw: tYaw,
+            phase: (q % 16) * (2.0 * math.pi / 16.0),
+            isMoving: q.isEven,
+          );
+          expect(
+            pixels,
+            greaterThan(25),
+            reason: '$id rendered empty RGBA at yawQ=$q!',
+          );
+        }
+      }
+      Iso3D.flushDeferredPictures();
+
+      // 3. Compact landscape 800x360 responsiveness with AXIOM-0 selected (zero overflow!)
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        return null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+
+      tester.view.physicalSize = const Size(800, 360);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await ScreenOrientationService.instance.enforceLandscapeGameMode();
+
+      await tester.pumpWidget(
+        ExoFrontApp(
+          catalog: catalog,
+          updateController: UpdateController(),
+          commanderService: CommanderService(),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const Key('skip_intro_button')));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.byKey(const Key('exofront_start_button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.takeException(), isNull);
+      expect(find.text('AXIOM-0'), findsOneWidget);
+      await tester.tap(find.text('AXIOM-0'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

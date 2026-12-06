@@ -37,3 +37,4 @@ Nenhuma atualização é considerada concluída sem cumprir integralmente:
 - [Arquitetura 3D & ECS (`ARCHITECTURE.md`)](./ARCHITECTURE.md)
 - [Segurança e Supabase (`SECURITY_AND_SUPABASE.md`)](./SECURITY_AND_SUPABASE.md)
 - [Design System e Controles (`UX_UI_DESIGN_SYSTEM.md`)](./UX_UI_DESIGN_SYSTEM.md)
+- [Dossiê Oficial AXIOM-0 & Arsenal (`AXIOM_0_DOSSIER_AND_TROOPS.md`)](./AXIOM_0_DOSSIER_AND_TROOPS.md) • [Esqueleto 3D & Programação Dinâmica `O(1)` (`AXIOM_0_SKELETON_AND_MOVEMENT.md`)](./AXIOM_0_SKELETON_AND_MOVEMENT.md)

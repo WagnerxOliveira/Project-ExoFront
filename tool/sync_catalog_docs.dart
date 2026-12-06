@@ -550,8 +550,16 @@ void main() {
     final heroCell = switch (f.id) {
       FactionId.solarHuman =>
         '**[$hero](./AURELIO_VANCE_DOSSIER.md)** ([Rig 3D DP](./AURELIO_VANCE_SKELETON_AND_MOVEMENT.md))',
+      FactionId.axiomMachine =>
+        '**[$hero](./AXIOM_0_DOSSIER_AND_TROOPS.md)** ([Rig 3D DP](./AXIOM_0_SKELETON_AND_MOVEMENT.md))',
       FactionId.chromeCyborg =>
         '**[$hero](./CHROME_VALKYRIE_DOSSIER.md)** ([Rig 3D DP](./CHROME_VALKYRIE_KINEMATICS_AND_RIGGING.md))',
+      FactionId.astralAlien =>
+        '**[$hero](./ZHA_KAEL_CONCLAVE_VEYR.md)** ([Rig 3D DP](./ZHA_KAEL_SKELETAL_KINEMATICS_AND_DP.md))',
+      FactionId.gaiaMonster =>
+        '**[$hero](./KRAG_MORA_DOSSIER.md)** ([Rig 3D DP](./KRAG_MORA_KINEMATICS_AND_SKELETON.md))',
+      FactionId.phageVirus =>
+        '**[$hero](./NYX_PHAGE_CHARACTER_AND_TROOPS.md)** ([Rig 3D DP](./NYX_PHAGE_KINEMATICS_AND_RIGGING.md))',
       _ => '**$hero**',
     };
     final base = catalog.byId(f.baseSpecId).name;

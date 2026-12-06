@@ -33,4 +33,5 @@ Todas as operações táticas atuais concentram-se no mapa-prima **[Vale da Sing
 - [Dossiê Canônico do Vale da Singularidade Viva (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md)
 - [Bíblia Completa da Terra 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md)
 - [Catálogo Técnico das 6 Classes e Entidades (`GAME_OBJECTS_CATALOG.md`)](./GAME_OBJECTS_CATALOG.md)
+- [Dossiê Oficial AXIOM-0 (`AXIOM_0_DOSSIER_AND_TROOPS.md`)](./AXIOM_0_DOSSIER_AND_TROOPS.md) • [Esqueleto 3D & Programação Dinâmica `O(1)` (`AXIOM_0_SKELETON_AND_MOVEMENT.md`)](./AXIOM_0_SKELETON_AND_MOVEMENT.md)
 - [Portal Principal (`README.md`)](../README.md)
