@@ -39,8 +39,14 @@ class Structures3DModels {
     ],
   ).createShader(const Rect.fromLTRB(-1.0, -1.0, 1.0, 1.0));
 
+  static const double _refBridgeWidthPx = 322.0; // 11.5 * 28.0
+  static const double _refBridgeHeightPx = 145.6; // 5.2 * 28.0
+
   /// Renders the central 3D segmented steel-and-photon tactical bridge across the
   /// Crystal Lakes (inspired directly by the wooden/steel bridge in `REFERENCIAS/7AY3QUFDZVPHZKCJSAODGQ5PJQ.png`).
+  /// Records at canonical `322px` scale inside `_modelRecordBounds` (`±512px`) and replays
+  /// at exact `(sx, sy)` scale so all zoom levels (`14..56+`) share 8 display lists in `O(1)`
+  /// without riverbank detachment, `511px` clamping collisions, or degenerate `(0, 0)` cache poisoning.
   static void renderBridge3D(
     Canvas canvas, {
     required double cx,
@@ -49,27 +55,35 @@ class Structures3DModels {
     required double heightPx,
     required double visualTime,
   }) {
-    final wPx = widthPx.round().clamp(8, 511);
-    final hQ = (heightPx * 0.25).round().clamp(1, 31);
+    if (widthPx <= 0.5 || heightPx <= 0.5) return;
+    final aspect = (heightPx / widthPx).clamp(0.12, 2.0);
+    final aspectQ = (aspect * 32.0).round().clamp(4, 63);
+    const refW = _refBridgeWidthPx;
+    final refH = aspectQ == 14 ? _refBridgeHeightPx : refW * (aspectQ / 32.0);
+    final sx = widthPx / refW;
+    final sy = heightPx / refH;
     final animQ = ((visualTime * 4.0).floor()) & 7;
     final packedKey = Iso3D.packModelKey(
       specCode: 950,
-      radiusPx: wPx,
-      yawQ: hQ,
+      radiusPx: 322,
+      yawQ: aspectQ & 31,
+      turretQ: (aspectQ >> 5) & 31,
       animQ: animQ,
     );
-    if (Iso3D.drawCachedHit3D(canvas, packedKey, cx, cy)) return;
+    if (Iso3D.drawCachedScaledHit3D(canvas, packedKey, cx, cy, sx, sy)) return;
 
     final cycleRad = (animQ / 8.0) * (2.0 * math.pi);
-    Iso3D.recordAndDrawModel3D(
+    Iso3D.recordAndDrawScaledModel3D(
       canvas,
       cx: cx,
       cy: cy,
+      sx: sx,
+      sy: sy,
       packedKey: packedKey,
       recordModelAtOrigin: (mc) => _recordBridge3DAtOrigin(
         mc,
-        widthPx: widthPx,
-        heightPx: heightPx,
+        widthPx: refW,
+        heightPx: refH,
         cycleRad: cycleRad,
       ),
     );
@@ -303,7 +317,10 @@ class Structures3DModels {
     required double visualTime,
   }) {
     if (radius <= 0.05) return;
-    final radiusPx = radius.round().clamp(4, 511);
+    // Cap recorded display-list radius at 180px so Sanctuary holo-grids (`r * 1.62 = 291.6px`)
+    // remain strictly inside `Iso3D._modelRecordBounds` (`±512px`), scaling cleanly above 180px.
+    final radiusPx = radius.round().clamp(4, 180);
+    final scale = radius > 180.0 ? (radius / radiusPx) : 1.0;
     final spatialPhase = ((cx * 0.05 + cy * 0.05).round()) & 3;
     // Staggered fractional phase prevents synchronized cache rebuilds across the map
     final animQ = specId == 'obs_habitat_dome_3021'
@@ -314,13 +331,17 @@ class Structures3DModels {
       radiusPx: radiusPx,
       animQ: animQ,
     );
-    if (Iso3D.drawCachedHit3D(canvas, packedKey, cx, cy)) return;
+    if (Iso3D.drawCachedScaledHit3D(canvas, packedKey, cx, cy, scale, scale)) {
+      return;
+    }
 
     final cycleRad = (animQ / 16.0) * (2.0 * math.pi);
-    Iso3D.recordAndDrawModel3D(
+    Iso3D.recordAndDrawScaledModel3D(
       canvas,
       cx: cx,
       cy: cy,
+      sx: scale,
+      sy: scale,
       packedKey: packedKey,
       recordModelAtOrigin: (mc) => _recordNeutralObject3DAtOrigin(
         mc,

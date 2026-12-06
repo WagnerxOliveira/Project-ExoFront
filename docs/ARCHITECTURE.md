@@ -1,6 +1,6 @@
-# Arquitetura de Software e Modelagem 3D — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.7.2+21`)
+# Arquitetura de Software e Modelagem 3D — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.7.3+22`)
 
-> Explicação clara e completa de como o código de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.7.2+21`)** está estruturado para unir simulação RTS determinística bit a bit (`Fix32`) e modelagem isométrica volumétrica 3D Zero-GC (`render3d`) a `60–144 FPS` no celular e no navegador.
+> Explicação clara e completa de como o código de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.7.3+22`)** está estruturado para unir simulação RTS determinística bit a bit (`Fix32`) e modelagem isométrica volumétrica 3D Zero-GC (`render3d`) a `60–144 FPS` no celular e no navegador.
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [Dossiê do Vale (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md) • [Guia de Instalação e Stack](./SETUP_AND_STACK.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [Catálogo 3D (83 Entidades)](./GAME_OBJECTS_CATALOG.md)
 

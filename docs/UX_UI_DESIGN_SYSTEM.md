@@ -1,6 +1,6 @@
-# UX, UI, Tipografia Offline AAA, Iconografia Vetorial `O(1)`, Console Soberano Centralizado e Controles (`v4.7.2+21`)
+# UX, UI, Tipografia Offline AAA, Iconografia Vetorial `O(1)`, Console Soberano Centralizado e Controles (`v4.7.3+22`)
 
-> Guia visual e ergonômico oficial de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.7.2+21`)**, detalhando a tipografia sci-fi offline (`Orbitron`, `Rajdhani`, `JetBrainsMono`), a wordmark metálico-prismática (`TerraVeinTitleWordmark`), os 6 Brasões Heráldicos Vetoriais (`SovereignCrestWidget`), os 24 Ícones Táticos Vetoriais (`TerraVeinIcon` / `TacticalIconBox`), o **Console Holográfico Octogonal Centralizado** cercado por gameplay 3D ao vivo em 360°, os controles híbridos e a atualização em 1 toque.
+> Guia visual e ergonômico oficial de **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.7.3+22`)**, detalhando a tipografia sci-fi offline (`Orbitron`, `Rajdhani`, `JetBrainsMono`), a wordmark metálico-prismática (`TerraVeinTitleWordmark`), os 6 Brasões Heráldicos Vetoriais (`SovereignCrestWidget`), os 24 Ícones Táticos Vetoriais (`TerraVeinIcon` / `TacticalIconBox`), o **Console Holográfico Octogonal Centralizado** cercado por gameplay 3D ao vivo em 360°, os controles híbridos e a atualização em 1 toque.
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [Dossiê do Vale (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md) • [Wordmark (`terravein_title_wordmark.dart`)](../lib/src/ui/widgets/terravein_title_wordmark.dart) • [Ícones & Brasões (`terravein_icons.dart`)](../lib/src/ui/widgets/terravein_icons.dart) • [Retrato 3D (`model_3d_preview_widget.dart`)](../lib/src/ui/widgets/model_3d_preview_widget.dart) • [Minimapa Tático (`tactical_minimap.dart`)](../lib/src/ui/widgets/tactical_minimap.dart) • [Tutorial Mobile](./MOBILE_INSTALL_AND_UPDATES.md)
 
@@ -48,4 +48,4 @@
 ## 4. Orientação Paisagem Automática & Atualização Discreta em 1 Toque
 
 - **Modo Paisagem Automático:** Força `sensorLandscape` + `immersiveSticky` nativamente em Android/iOS, `Fullscreen + Orientation Lock` na Web e Guarda Tática no Safari iOS, mantendo zero *overflow* em alturas compactas (`360px–430px`).
-- **Botão Discreto de Atualização (`discrete_update_badge.dart`):** Integrado no topo direito da barra de comando principal, exibe **`Atualizar v4.7.2`** quando há nova versão em `public.app_releases` ou GitHub Releases e valida o `SHA-256` *fail-closed* antes de acionar o instalador.
+- **Botão Discreto de Atualização (`discrete_update_badge.dart`):** Integrado no topo direito da barra de comando principal, exibe **`Atualizar v4.7.3`** quando há nova versão em `public.app_releases` ou GitHub Releases e valida o `SHA-256` *fail-closed* antes de acionar o instalador.

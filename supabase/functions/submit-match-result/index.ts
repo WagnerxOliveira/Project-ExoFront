@@ -99,7 +99,31 @@ Deno.serve(async (req: Request) => {
   const rawMapId = (body.map_id ?? "").trim();
   const mapId = rawMapId !== "" ? rawMapId : "terra_3021_nexus";
 
-  // 1. Validate mathematical & anti-cheat invariants
+  // 1. Pre-insert Rate Limiting (15s cooldown across submissions AND rejected/tampered probes to block log-flood DoS)
+  const fifteenSecAgo = new Date(Date.now() - 15_000).toISOString();
+  const { data: recentLogs } = await adminClient
+    .from("security_audit_logs")
+    .select("id")
+    .eq("user_id", user.id)
+    .in("event_type", [
+      "match_submitted",
+      "rejected_match_bounds",
+      "tampered_catalog_checksum",
+    ])
+    .gte("created_at", fifteenSecAgo)
+    .limit(1);
+
+  if (recentLogs && recentLogs.length > 0) {
+    return new Response(
+      JSON.stringify({ error: "Rate limit exceeded. Try again shortly." }),
+      {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      },
+    );
+  }
+
+  // 2. Validate mathematical & anti-cheat invariants
   const hex8 = /^[a-f0-9]{8}$/;
   if (
     !VALID_MODES.has(body.mode) ||
@@ -136,26 +160,6 @@ Deno.serve(async (req: Request) => {
       }),
       {
         status: 422,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      },
-    );
-  }
-
-  // 2. Rate limiting (minimum 15s cooldown between match completions per user)
-  const fifteenSecAgo = new Date(Date.now() - 15_000).toISOString();
-  const { data: recentLogs } = await adminClient
-    .from("security_audit_logs")
-    .select("id")
-    .eq("user_id", user.id)
-    .eq("event_type", "match_submitted")
-    .gte("created_at", fifteenSecAgo)
-    .limit(1);
-
-  if (recentLogs && recentLogs.length > 0) {
-    return new Response(
-      JSON.stringify({ error: "Rate limit exceeded. Try again shortly." }),
-      {
-        status: 429,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       },
     );

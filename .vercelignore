@@ -1,6 +1,8 @@
 android/
 ios/
 REFERENCIAS/
+supabase/
+.build/
 .dart_tool/
 packages/exofront_core/.dart_tool/
 symbols/

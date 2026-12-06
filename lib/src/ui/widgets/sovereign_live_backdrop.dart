@@ -428,7 +428,11 @@ class SovereignShowcaseController extends ChangeNotifier {
     null,
     growable: false,
   );
+  int _cachedBiomeMapW = -1;
+  int _cachedBiomeMapH = -1;
   ui.Picture? _veinGroovesPicture;
+  int _cachedVeinMapW = -1;
+  int _cachedVeinMapH = -1;
 
   /// Shared zero-GC turntable phase for 3D Sovereign/Unit portraits on the Command Deck.
   final ValueNotifier<double> turntablePhase = ValueNotifier<double>(0.65);
@@ -558,6 +562,14 @@ class SovereignShowcaseController extends ChangeNotifier {
   }
 
   ui.Picture ensureBiomeGroundPicture(FactionId faction, int mapW, int mapH) {
+    if (_cachedBiomeMapW != mapW || _cachedBiomeMapH != mapH) {
+      for (var i = 0; i < _biomePictures.length; i++) {
+        _biomePictures[i]?.dispose();
+        _biomePictures[i] = null;
+      }
+      _cachedBiomeMapW = mapW;
+      _cachedBiomeMapH = mapH;
+    }
     final idx = faction.index;
     final cached = _biomePictures[idx];
     if (cached != null) return cached;
@@ -565,8 +577,12 @@ class SovereignShowcaseController extends ChangeNotifier {
     const refCell = SovereignLiveBackdropPainter.refCellSize;
     final refW = mapW * refCell;
     final refH = mapH * refCell;
+    final sxScale = mapW / 64.0;
+    final syScale = mapH / 42.0;
+    final srScale = math.min(sxScale, syScale);
     final mapRect = Rect.fromLTWH(0, 0, refW, refH);
     final theme = SovereignBiomeTheme.of(faction);
+    final factionPrimary = AppConfig.factionPrimaryColor(faction);
 
     final rec = ui.PictureRecorder();
     final c = Canvas(rec, mapRect);
@@ -589,13 +605,233 @@ class SovereignShowcaseController extends ChangeNotifier {
       (48, 10, 6.4),
       (48, 33, 6.4),
     ]) {
-      final center = Offset(glade.$1 * refCell, glade.$2 * refCell);
-      c.drawCircle(center, glade.$3 * refCell, outerPaint);
-      c.drawCircle(center, glade.$3 * refCell * 0.58, innerPaint);
+      final center =
+          Offset(glade.$1 * sxScale * refCell, glade.$2 * syScale * refCell);
+      c.drawCircle(center, glade.$3 * srScale * refCell, outerPaint);
+      c.drawCircle(center, glade.$3 * srScale * refCell * 0.58, innerPaint);
+    }
+
+    // 1A. Point-reflection symmetric Compacted Dirt Roads & Tire-Track Ruts (`ambientes_do_mapa.jpg`)
+    final roadShoulder = Paint()
+      ..color = const Color(0x883F3124)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = refCell * 1.50 * srScale
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final roadCrown = Paint()
+      ..color = Color.lerp(const Color(0x9965503A), factionPrimary, 0.08)!
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = refCell * 1.04 * srScale
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final roadTrack = Paint()
+      ..color = const Color(0x5A302419)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round;
+    const roadPolylines = <List<(double, double)>>[
+      <(double, double)>[(9.0, 21.0), (18.0, 21.0), (26.2, 21.0)],
+      <(double, double)>[(55.0, 21.0), (46.0, 21.0), (37.8, 21.0)],
+      <(double, double)>[(16.0, 9.5), (18.0, 16.0), (18.0, 26.0), (16.0, 32.5)],
+      <(double, double)>[(48.0, 9.5), (46.0, 16.0), (46.0, 26.0), (48.0, 32.5)],
+      <(double, double)>[(18.0, 16.0), (26.5, 19.0)],
+      <(double, double)>[(46.0, 26.0), (37.5, 23.0)],
+    ];
+    final roadPath = Path();
+    for (final poly in roadPolylines) {
+      roadPath
+        ..reset()
+        ..moveTo(
+          poly.first.$1 * sxScale * refCell,
+          poly.first.$2 * syScale * refCell,
+        );
+      for (var i = 1; i < poly.length; i++) {
+        roadPath.lineTo(
+          poly[i].$1 * sxScale * refCell,
+          poly[i].$2 * syScale * refCell,
+        );
+      }
+      c.drawPath(roadPath, roadShoulder);
+      c.drawPath(roadPath, roadCrown);
+      for (final rutOff in const <double>[-3.0, 3.0]) {
+        c.save();
+        c.translate(rutOff * srScale, rutOff * 0.5 * srScale);
+        c.drawPath(roadPath, roadTrack);
+        c.restore();
+      }
+    }
+
+    // 1B. Interlocking Beveled Dark-Basalt Cobblestone Plazas (`tijolo_pedra_chao.png`)
+    final mortarPaint = Paint()..color = const Color(0xC8141820);
+    final cobbleStonePaint = Paint();
+    final cobbleBorderPaint = Paint()
+      ..color = Color.lerp(const Color(0x88475569), factionPrimary, 0.22)!
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    final cobbleBevelPaint = Paint()
+      ..color = const Color(0x70525E70)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.85;
+    const cobbleShades = <Color>[
+      Color(0xD8262C35),
+      Color(0xD82F3742),
+      Color(0xD837404D),
+      Color(0xD8222830),
+    ];
+    void drawCobblePlaza(
+      double cxCell,
+      double cyCell,
+      double halfWCell,
+      double halfHCell,
+    ) {
+      final pRect = Rect.fromCenter(
+        center: Offset(cxCell * sxScale * refCell, cyCell * syScale * refCell),
+        width: halfWCell * 2.0 * sxScale * refCell,
+        height: halfHCell * 2.0 * syScale * refCell,
+      );
+      c.drawRRect(
+        RRect.fromRectAndRadius(pRect, const Radius.circular(8)),
+        mortarPaint,
+      );
+      const stoneH = 6.5;
+      const stoneW = 10.5;
+      var row = 0;
+      for (var y = pRect.top + 2.0; y < pRect.bottom - 3.5; y += stoneH) {
+        final rowShift = row.isOdd ? stoneW * 0.5 : 0.0;
+        var col = 0;
+        for (var x = pRect.left + 2.0 + rowShift;
+            x < pRect.right - 5.0;
+            x += stoneW) {
+          final hMix = (row * 31 + col * 17) & 3;
+          final wVar = stoneW - 1.4 - (hMix == 2 ? 1.2 : 0.0);
+          if (x + wVar > pRect.right - 1.5) break;
+          final sRect = Rect.fromLTWH(x, y, wVar, stoneH - 1.2);
+          cobbleStonePaint.color = cobbleShades[hMix];
+          c.drawRRect(
+            RRect.fromRectAndRadius(sRect, const Radius.circular(1.4)),
+            cobbleStonePaint,
+          );
+          c.drawLine(
+            Offset(sRect.left + 0.8, sRect.top + 0.6),
+            Offset(sRect.right - 0.8, sRect.top + 0.6),
+            cobbleBevelPaint,
+          );
+          col++;
+        }
+        row++;
+      }
+      c.drawRRect(
+        RRect.fromRectAndRadius(pRect, const Radius.circular(8)),
+        cobbleBorderPaint,
+      );
+    }
+
+    drawCobblePlaza(9.5, 21.0, 2.8, 2.6);
+    drawCobblePlaza(54.5, 21.0, 2.8, 2.6);
+    drawCobblePlaza(24.8, 21.0, 1.5, 1.8);
+    drawCobblePlaza(39.2, 21.0, 1.5, 1.8);
+
+    // 1C. Meadow Field Stones, Wildflowers, Crystal Escarpments & Road Beacon Pylons
+    final stoneShadow = Paint()..color = const Color(0x50060D14);
+    final stoneDark = Paint()..color = const Color(0xC6333B45);
+    final stoneMid = Paint()..color = const Color(0xD64B5563);
+    final stoneLight = Paint()..color = const Color(0xD66B7280);
+    final flowerPetal = Paint()..color = const Color(0xC8F8FAFC);
+    final flowerCore = Paint()..color = const Color(0xD8FACC15);
+    final stonePath = Path();
+    final riverMinX = (27.0 * sxScale).floor();
+    final riverMaxX = (37.0 * sxScale).ceil();
+    final westPlazaMaxX = (13.0 * sxScale).ceil();
+    final eastPlazaMinX = (51.0 * sxScale).floor();
+    final plazaMinY = (18.0 * syScale).floor();
+    final plazaMaxY = (24.0 * syScale).ceil();
+    for (var gy = 4; gy <= mapH - 5; gy += 3) {
+      for (var gx = 4; gx <= mapW - 5; gx += 3) {
+        if (gx >= riverMinX && gx <= riverMaxX) continue;
+        if ((gx <= westPlazaMaxX || gx >= eastPlazaMinX) &&
+            (gy >= plazaMinY && gy <= plazaMaxY)) {
+          continue;
+        }
+        final h = ((gx * 92837111) ^ (gy * 689287499)) & 0xFFFF;
+        if (h % 5 == 0) {
+          final sx = (gx + ((h & 0xFF) / 255.0 - 0.5) * 1.4) * refCell;
+          final sy = (gy + (((h >> 8) & 0xFF) / 255.0 - 0.5) * 1.4) * refCell;
+          final sr = 2.5 + (h % 3) * 1.05;
+          c.drawOval(
+            Rect.fromCenter(
+              center: Offset(sx + 1.3, sy + 1.1),
+              width: sr * 2.2,
+              height: sr * 1.35,
+            ),
+            stoneShadow,
+          );
+          stonePath
+            ..reset()
+            ..moveTo(sx - sr, sy + sr * 0.2)
+            ..lineTo(sx - sr * 0.35, sy - sr * 0.85)
+            ..lineTo(sx + sr * 0.65, sy - sr * 0.65)
+            ..lineTo(sx + sr, sy + sr * 0.15)
+            ..lineTo(sx + sr * 0.25, sy + sr * 0.68)
+            ..close();
+          c.drawPath(stonePath, stoneDark);
+          stonePath
+            ..reset()
+            ..moveTo(sx - sr, sy + sr * 0.2)
+            ..lineTo(sx - sr * 0.35, sy - sr * 0.85)
+            ..lineTo(sx + sr * 0.25, sy - sr * 0.15)
+            ..close();
+          c.drawPath(stonePath, stoneLight);
+          stonePath
+            ..reset()
+            ..moveTo(sx - sr * 0.35, sy - sr * 0.85)
+            ..lineTo(sx + sr * 0.65, sy - sr * 0.65)
+            ..lineTo(sx + sr * 0.25, sy - sr * 0.15)
+            ..close();
+          c.drawPath(stonePath, stoneMid);
+        } else if (h % 7 == 0) {
+          final fx = (gx + ((h & 0x7F) / 127.0 - 0.5) * 1.3) * refCell;
+          final fy = (gy + (((h >> 7) & 0x7F) / 127.0 - 0.5) * 1.3) * refCell;
+          for (final off in const <(double, double)>[
+            (-2.0, -1.0),
+            (2.2, -0.6),
+            (0.2, 1.8),
+          ]) {
+            final p = Offset(fx + off.$1, fy + off.$2);
+            c.drawCircle(p, 1.2, flowerPetal);
+            c.drawCircle(p, 0.52, flowerCore);
+          }
+        }
+      }
+    }
+
+    final postPaint = Paint()
+      ..color = const Color(0xFF1E293B)
+      ..strokeWidth = 2.1
+      ..strokeCap = StrokeCap.round;
+    final lampBeamPaint = Paint()
+      ..color = const Color(0xEEFEF08A)
+      ..strokeWidth = 1.35
+      ..strokeCap = StrokeCap.round;
+    final lampHaloPaint = Paint()..color = const Color(0x24FACC15);
+    for (final lamp in const <(double, double)>[
+      (18.0, 19.6),
+      (46.0, 22.4),
+      (23.2, 19.6),
+      (40.8, 22.4),
+      (18.8, 14.5),
+      (45.2, 27.5),
+      (18.8, 27.5),
+      (45.2, 14.5),
+    ]) {
+      final lx = lamp.$1 * sxScale * refCell;
+      final ly = lamp.$2 * syScale * refCell;
+      c.drawCircle(Offset(lx, ly), 7.0, lampHaloPaint);
+      c.drawLine(Offset(lx, ly), Offset(lx, ly - 10.0), postPaint);
+      c.drawLine(Offset(lx, ly - 5.2), Offset(lx, ly - 10.0), lampBeamPaint);
     }
 
     // Faction-tinted tactical sub-grid
-    final gridCol = AppConfig.factionPrimaryColor(faction).withValues(
+    final gridCol = factionPrimary.withValues(
       alpha: faction == FactionId.axiomMachine ? 0.11 : 0.06,
     );
     final gridPaint = Paint()
@@ -616,41 +852,103 @@ class SovereignShowcaseController extends ChangeNotifier {
   }
 
   ui.Picture ensureVeinGroovesPicture(int mapW, int mapH) {
-    if (_veinGroovesPicture != null) return _veinGroovesPicture!;
+    if (_veinGroovesPicture != null &&
+        _cachedVeinMapW == mapW &&
+        _cachedVeinMapH == mapH) {
+      return _veinGroovesPicture!;
+    }
+    _veinGroovesPicture?.dispose();
+    _cachedVeinMapW = mapW;
+    _cachedVeinMapH = mapH;
+
     const refCell = SovereignLiveBackdropPainter.refCellSize;
+    final sxScale = mapW / 64.0;
+    final syScale = mapH / 42.0;
+    final srScale = math.min(sxScale, syScale);
     final mapRect = Rect.fromLTWH(0, 0, mapW * refCell, mapH * refCell);
     final rec = ui.PictureRecorder();
     final c = Canvas(rec, mapRect);
 
-    final groovePaint = Paint()
-      ..color = const Color(0x5A05101A)
+    final grooveRimPaint = Paint()
+      ..color = const Color(0x6C040C16)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.6
+      ..strokeWidth = 6.0
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final groovePaint = Paint()
+      ..color = const Color(0x9806131F)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.8
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final glowPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.9
+      ..strokeWidth = 2.0
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
+    final branchRimPaint = Paint()
+      ..color = const Color(0x5A040C16)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round;
+    final branchGlowPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1
+      ..strokeCap = StrokeCap.round;
     final path = Path();
 
-    for (final seg in Earth3021MapLayout.veinSegments) {
+    for (var segIdx = 0;
+        segIdx < Earth3021MapLayout.veinSegments.length;
+        segIdx++) {
+      final seg = Earth3021MapLayout.veinSegments[segIdx];
       final pts = seg.waypoints;
       if (pts.length < 2) continue;
-      glowPaint.color = switch (seg.channel) {
-        VeinCurrentChannel.cyanNoosphere => const Color(0x3800E5FF),
-        VeinCurrentChannel.emeraldBiogenesis => const Color(0x3810B981),
-        VeinCurrentChannel.solarMatter => const Color(0x38FACC15),
+      final veinCol = switch (seg.channel) {
+        VeinCurrentChannel.cyanNoosphere => const Color(0x4600E5FF),
+        VeinCurrentChannel.emeraldBiogenesis => const Color(0x4610B981),
+        VeinCurrentChannel.solarMatter => const Color(0x46FACC15),
       };
+      glowPaint.color = veinCol;
+      branchGlowPaint.color = veinCol;
       path
         ..reset()
-        ..moveTo(pts.first.$1 * refCell, pts.first.$2 * refCell);
+        ..moveTo(
+          pts.first.$1 * sxScale * refCell,
+          pts.first.$2 * syScale * refCell,
+        );
       for (var i = 1; i < pts.length; i++) {
-        path.lineTo(pts[i].$1 * refCell, pts[i].$2 * refCell);
+        path.lineTo(
+          pts[i].$1 * sxScale * refCell,
+          pts[i].$2 * syScale * refCell,
+        );
       }
+      c.drawPath(path, grooveRimPaint);
       c.drawPath(path, groovePaint);
       c.drawPath(path, glowPaint);
+
+      for (var i = 0; i < pts.length - 1; i++) {
+        final x0 = pts[i].$1 * sxScale * refCell;
+        final y0 = pts[i].$2 * syScale * refCell;
+        final x1 = pts[i + 1].$1 * sxScale * refCell;
+        final y1 = pts[i + 1].$2 * syScale * refCell;
+        final dx = x1 - x0;
+        final dy = y1 - y0;
+        final segLen = math.sqrt(dx * dx + dy * dy);
+        if (segLen < refCell * 2.0 * srScale) continue;
+        final nx = -dy / segLen;
+        final ny = dx / segLen;
+        for (var b = 1; b <= 2; b++) {
+          final t = b * 0.34;
+          final bx = x0 + dx * t;
+          final by = y0 + dy * t;
+          final sign = (segIdx + i + b).isEven ? 1.0 : -1.0;
+          final bLen = refCell * (0.55 + (b & 1) * 0.25) * srScale;
+          final ex = bx + (dx / segLen) * bLen * 0.55 + nx * sign * bLen;
+          final ey = by + (dy / segLen) * bLen * 0.55 + ny * sign * bLen;
+          c.drawLine(Offset(bx, by), Offset(ex, ey), branchRimPaint);
+          c.drawLine(Offset(bx, by), Offset(ex, ey), branchGlowPaint);
+        }
+      }
     }
     _veinGroovesPicture = rec.endRecording();
     return _veinGroovesPicture!;
@@ -662,8 +960,12 @@ class SovereignShowcaseController extends ChangeNotifier {
       _biomePictures[i]?.dispose();
       _biomePictures[i] = null;
     }
+    _cachedBiomeMapW = -1;
+    _cachedBiomeMapH = -1;
     _veinGroovesPicture?.dispose();
     _veinGroovesPicture = null;
+    _cachedVeinMapW = -1;
+    _cachedVeinMapH = -1;
     turntablePhase.dispose();
     super.dispose();
   }
@@ -777,12 +1079,15 @@ class _SovereignLiveBackdropState extends State<SovereignLiveBackdrop>
 class SovereignLiveBackdropPainter extends CustomPainter {
   static const double refCellSize = 28.0;
   static const int _yBuckets = 256;
+  static const List<int> _ciuraGaps = <int>[132, 57, 23, 10, 4, 1];
 
-  // Static zero-GC scratch arrays for `O(V)` Bucket-Insertion Painter's Algorithm
+  // Static zero-GC scratch arrays for `O(V)` Bucket + Ciura-Shell Painter's Algorithm
   static final Int32List _groundBucketHead = Int32List(_yBuckets);
   static final Int32List _groundBucketTail = Int32List(_yBuckets);
+  static final Int32List _groundBucketCount = Int32List(_yBuckets);
   static final Int32List _airBucketHead = Int32List(_yBuckets);
   static final Int32List _airBucketTail = Int32List(_yBuckets);
+  static final Int32List _airBucketCount = Int32List(_yBuckets);
   static final Int32List _bucketNext = Int32List(SimulationWorld.maxEntities);
   static final Int32List _sortedGround = Int32List(SimulationWorld.maxEntities);
   static final Int32List _sortedAir = Int32List(SimulationWorld.maxEntities);
@@ -976,12 +1281,14 @@ class SovereignLiveBackdropPainter extends CustomPainter {
 
     // 1. Pre-recorded `O(1)` Faction Biome Terrain & Singularity Bridge
     _drawScaledPicture(canvas, groundPic, cellSize);
+    final sxScale = world.mapWidth / 64.0;
+    final syScale = world.mapHeight / 42.0;
     Structures3DModels.renderBridge3D(
       canvas,
-      cx: 32 * cellSize,
-      cy: 21 * cellSize,
-      widthPx: 11.5 * cellSize,
-      heightPx: 5.2 * cellSize,
+      cx: (world.mapWidth * 0.5) * cellSize,
+      cy: (world.mapHeight * 0.5) * cellSize,
+      widthPx: 11.5 * sxScale * cellSize,
+      heightPx: 5.2 * syScale * cellSize,
       visualTime: visualTime,
     );
 
@@ -1001,6 +1308,7 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     _drawScaledPicture(canvas, veinPic, cellSize);
     _paintLiveTerraVeinSparks(
       canvas,
+      world,
       biomeTheme.faction,
       cellSize,
       visualTime,
@@ -1010,10 +1318,14 @@ class SovereignLiveBackdropPainter extends CustomPainter {
       cullBottom,
     );
 
-    // 4. `O(V)` Bucket-Insertion Painter's Algorithm Depth Partition (`0..activeHighWaterSlot`)
+    // 4. `O(V)` 256-Bucket + Ciura-Shell Painter's Algorithm Depth Partition (`0..activeHighWaterSlot`)
     _groundBucketHead.fillRange(0, _yBuckets, -1);
+    _groundBucketCount.fillRange(0, _yBuckets, 0);
     _airBucketHead.fillRange(0, _yBuckets, -1);
+    _airBucketCount.fillRange(0, _yBuckets, 0);
     final invYSpan = 1.0 / math.max(1.0, cullBottom - cullTop);
+    var maxGroundBucket = 0;
+    var maxAirBucket = 0;
     final maxSlot = world.activeHighWaterSlot;
 
     for (var i = 0; i <= maxSlot; i++) {
@@ -1038,6 +1350,8 @@ class SovereignLiveBackdropPainter extends CustomPainter {
           _bucketNext[_airBucketTail[b]] = i;
           _airBucketTail[b] = i;
         }
+        final c = ++_airBucketCount[b];
+        if (c > maxAirBucket) maxAirBucket = c;
       } else {
         if (_groundBucketHead[b] < 0) {
           _groundBucketHead[b] = i;
@@ -1046,6 +1360,8 @@ class SovereignLiveBackdropPainter extends CustomPainter {
           _bucketNext[_groundBucketTail[b]] = i;
           _groundBucketTail[b] = i;
         }
+        final c = ++_groundBucketCount[b];
+        if (c > maxGroundBucket) maxGroundBucket = c;
       }
     }
 
@@ -1060,27 +1376,21 @@ class SovereignLiveBackdropPainter extends CustomPainter {
       }
     }
 
-    // Exact sub-bucket Y refinement (`O(V)` linear pass over pre-bucketed sequence)
-    for (var a = 1; a < groundCount; a++) {
-      final keySlot = _sortedGround[a];
-      final keyY = world.posYRaw[keySlot];
-      var b = a - 1;
-      while (b >= 0 && world.posYRaw[_sortedGround[b]] > keyY) {
-        _sortedGround[b + 1] = _sortedGround[b];
-        b--;
-      }
-      _sortedGround[b + 1] = keySlot;
-    }
-    for (var a = 1; a < airCount; a++) {
-      final keySlot = _sortedAir[a];
-      final keyY = world.posYRaw[keySlot];
-      var b = a - 1;
-      while (b >= 0 && world.posYRaw[_sortedAir[b]] > keyY) {
-        _sortedAir[b + 1] = _sortedAir[b];
-        b--;
-      }
-      _sortedAir[b + 1] = keySlot;
-    }
+    // Exact sub-bucket Y + socket-under-crystal refinement (`O(V)` linear when sparse, Ciura-Shell on dense bridge chokes)
+    _refinePainterDepthOrder(
+      world,
+      catalog,
+      _sortedGround,
+      groundCount,
+      maxGroundBucket,
+    );
+    _refinePainterDepthOrder(
+      world,
+      catalog,
+      _sortedAir,
+      airCount,
+      maxAirBucket,
+    );
 
     // 4.1. Airborne `Z = 0` Ground Shadows
     for (var k = 0; k < airCount; k++) {
@@ -1292,8 +1602,49 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     }
   }
 
+  static bool _comesAfterInPainterOrder(
+    SimulationWorld world,
+    GameCatalog catalog,
+    int slotA,
+    int slotB,
+  ) {
+    final yA = world.posYRaw[slotA];
+    final yB = world.posYRaw[slotB];
+    if (yA != yB) return yA > yB;
+    final layerA = catalog.byIndex(world.specIndices[slotA]).isResource ? 0 : 1;
+    final layerB = catalog.byIndex(world.specIndices[slotB]).isResource ? 0 : 1;
+    if (layerA != layerB) return layerA > layerB;
+    return slotA > slotB;
+  }
+
+  static void _refinePainterDepthOrder(
+    SimulationWorld world,
+    GameCatalog catalog,
+    Int32List slots,
+    int count,
+    int maxBucketLen,
+  ) {
+    if (count <= 1) return;
+    final startGapIdx = maxBucketLen > 24 ? 0 : _ciuraGaps.length - 1;
+    for (var gIdx = startGapIdx; gIdx < _ciuraGaps.length; gIdx++) {
+      final gap = _ciuraGaps[gIdx];
+      if (gap >= count) continue;
+      for (var a = gap; a < count; a++) {
+        final keySlot = slots[a];
+        var b = a - gap;
+        while (b >= 0 &&
+            _comesAfterInPainterOrder(world, catalog, slots[b], keySlot)) {
+          slots[b + gap] = slots[b];
+          b -= gap;
+        }
+        slots[b + gap] = keySlot;
+      }
+    }
+  }
+
   static void _paintLiveTerraVeinSparks(
     Canvas canvas,
+    SimulationWorld world,
     FactionId faction,
     double cellSize,
     double visualTime,
@@ -1308,6 +1659,8 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     _sparkHeadsPath.reset();
     var anySparkHeads = false;
     final factionTint = AppConfig.factionPrimaryColor(faction);
+    final sxScale = world.mapWidth / 64.0;
+    final syScale = world.mapHeight / 42.0;
 
     for (final channel in VeinCurrentChannel.values) {
       final (Color baseHalo, Color baseCore) = switch (channel) {
@@ -1337,10 +1690,10 @@ class SovereignLiveBackdropPainter extends CustomPainter {
         if (seg.channel != channel) continue;
         final pts = seg.waypoints;
         for (var i = 0; i < pts.length - 1; i++) {
-          final ax = pts[i].$1 * cellSize;
-          final ay = pts[i].$2 * cellSize;
-          final bx = pts[i + 1].$1 * cellSize;
-          final by = pts[i + 1].$2 * cellSize;
+          final ax = pts[i].$1 * sxScale * cellSize;
+          final ay = pts[i].$2 * syScale * cellSize;
+          final bx = pts[i + 1].$1 * sxScale * cellSize;
+          final by = pts[i + 1].$2 * syScale * cellSize;
           if ((ax < cullLeft && bx < cullLeft) ||
               (ax > cullRight && bx > cullRight) ||
               (ay < cullTop && by < cullTop) ||
@@ -1425,8 +1778,10 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     if (spec.isMount && spec.isFlying) {
       return Iso3D.flyingMountBaseAltitude * Iso3D.zScale;
     }
-    if (_isSlotAirborne(world, catalog, slot, spec)) {
-      return Iso3D.flyingHeroBaseAltitude * Iso3D.zScale;
+    if (spec.isCommander && world.heroMounted[slot] != 0) {
+      return _isSlotAirborne(world, catalog, slot, spec)
+          ? Iso3D.flyingHeroBaseAltitude * Iso3D.zScale
+          : 6.5 * Iso3D.zScale;
     }
     return 0.0;
   }
@@ -1552,12 +1907,18 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     if (spec.isCommander || world.hp[i] < world.maxHp[i]) {
       final barW = math.max(22.0, radius * 1.95);
       final barX = px - barW * 0.5;
+      final isGroundMountedHero =
+          !isAir && spec.isCommander && world.heroMounted[i] != 0;
       final barY = py -
           (isAir
               ? (spec.isCommander ? radius * 1.80 + 19.0 : radius + 25.0)
               : (spec.isStructure
                   ? radius * 1.36 + 7.0
-                  : (spec.isCommander ? radius * 1.68 + 9.0 : radius * 1.2 + 8.0)));
+                  : (isGroundMountedHero
+                      ? radius * 2.04 + 12.0
+                      : (spec.isCommander
+                          ? radius * 1.68 + 9.0
+                          : radius * 1.2 + 8.0))));
       if (world.maxShield[i] > 0) {
         canvas.drawRect(Rect.fromLTWH(barX, barY - 3.2, barW, 2.3), _hpBgPaint);
         canvas.drawRect(

@@ -119,7 +119,8 @@ class Iso3D {
   static int internSpecId(String id) {
     final existing = _specIds[id];
     if (existing != null) return existing;
-    final next = (_specIds.length + 1) & 0x3FF;
+    // Reserve 900..1023 for dedicated procedural display-list codes (e.g. VFX & Bridge 950).
+    final next = (_specIds.length % 899) + 1;
     _specIds[id] = next;
     return next;
   }
@@ -227,6 +228,32 @@ class Iso3D {
     return true;
   }
 
+  /// Replays a cached canonical `ui.Picture` at `(cx, cy)` with non-uniform scale `(sx, sy)`,
+  /// taking the pure-translation fast path whenever `(sx, sy) ≈ (1, 1)`.
+  static bool drawCachedScaledHit3D(
+    Canvas canvas,
+    int packedKey,
+    double cx,
+    double cy,
+    double sx,
+    double sy,
+  ) {
+    final pic = _modelPictureCache[packedKey];
+    if (pic == null) return false;
+    if ((sx - 1.0).abs() <= 1e-4 && (sy - 1.0).abs() <= 1e-4) {
+      canvas.translate(cx, cy);
+      canvas.drawPicture(pic);
+      canvas.translate(-cx, -cy);
+    } else {
+      canvas.save();
+      canvas.translate(cx, cy);
+      canvas.scale(sx, sy);
+      canvas.drawPicture(pic);
+      canvas.restore();
+    }
+    return true;
+  }
+
   /// Records a cache-missed 3D model at origin `(0, 0)` and replays it via pure translation.
   static void recordAndDrawModel3D(
     Canvas canvas, {
@@ -244,6 +271,36 @@ class Iso3D {
     canvas.translate(cx, cy);
     canvas.drawPicture(pic);
     canvas.translate(-cx, -cy);
+  }
+
+  /// Records a canonical-scale 3D model inside `_modelRecordBounds` (`±512px`) and replays it
+  /// at exact `(sx, sy)` scale so arbitrary zoom/world sizes never collide or clip.
+  static void recordAndDrawScaledModel3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double sx,
+    required double sy,
+    required int packedKey,
+    required void Function(Canvas modelCanvas) recordModelAtOrigin,
+  }) {
+    _evictOldestFrom(_modelPictureCache, _maxCachedPictures);
+    final recorder = ui.PictureRecorder();
+    final modelCanvas = Canvas(recorder, _modelRecordBounds);
+    recordModelAtOrigin(modelCanvas);
+    final pic = recorder.endRecording();
+    _modelPictureCache[packedKey] = pic;
+    if ((sx - 1.0).abs() <= 1e-4 && (sy - 1.0).abs() <= 1e-4) {
+      canvas.translate(cx, cy);
+      canvas.drawPicture(pic);
+      canvas.translate(-cx, -cy);
+    } else {
+      canvas.save();
+      canvas.translate(cx, cy);
+      canvas.scale(sx, sy);
+      canvas.drawPicture(pic);
+      canvas.restore();
+    }
   }
 
   /// Dedicated separate display-list cache for volumetric VFX so transient blasts
