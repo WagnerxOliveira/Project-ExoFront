@@ -2317,10 +2317,10 @@ class ExoFrontFlameGame extends FlameGame {
       final barW = math.max(24.0, radius * 2.05);
       final barX = px - barW * 0.5;
       final heightOffset = isAir
-          ? (radius + 26.0)
+          ? (spec.isCommander ? radius * 1.82 + 20.0 : radius + 26.0)
           : (spec.isStructure
               ? radius * 1.38 + 8.0
-              : (spec.isCommander ? radius * 1.35 + 11.0 : radius * 1.15 + 8.0));
+              : (spec.isCommander ? radius * 1.70 + 10.0 : radius * 1.15 + 8.0));
       final barY = py - heightOffset;
 
       if (simWorld.maxShield[i] > 0) {

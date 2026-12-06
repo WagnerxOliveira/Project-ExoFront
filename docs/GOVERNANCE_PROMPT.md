@@ -1,4 +1,4 @@
-# Constituição Técnica e Governança Permanente — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.3.0+13`)
+# Constituição Técnica e Governança Permanente — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.3.1+14`)
 
 > Este documento e o arquivo raiz [`AGENTS.md`](../AGENTS.md) registram de forma permanente a **Constituição Técnica, de Arte 3D, Game Design, Segurança Zero-Trust e Entrega Contínua** aplicada **do começo ao fim do projeto em todas as atualizações**.
 

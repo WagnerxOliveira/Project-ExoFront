@@ -23,14 +23,32 @@ enum _ArsenalPreviewSlot {
   hero('Soberano'),
   base('Cidadela'),
   reactor('Usina'),
+  crystal('Cristal'),
+  builder('Construtor'),
   mount('Montaria'),
   monster('Monstro'),
   machine('Tank'),
   aircraft('Nave'),
+  turret('Defesa'),
   ultimate('Suprema');
 
   final String shortLabel;
   const _ArsenalPreviewSlot(this.shortLabel);
+}
+
+enum _HeroMorphPreviewMode {
+  solo('Solo', isMounted: false, hasUlt: false),
+  mounted('Montado', isMounted: true, hasUlt: false),
+  supreme('Supremo', isMounted: true, hasUlt: true);
+
+  final String label;
+  final bool isMounted;
+  final bool hasUlt;
+  const _HeroMorphPreviewMode(
+    this.label, {
+    required this.isMounted,
+    required this.hasUlt,
+  });
 }
 
 class _TacticalAttributeSpec {
@@ -72,6 +90,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   FactionId _selectedFaction = FactionId.solarHuman;
   FactionId _selectedEnemyFaction = FactionId.phageVirus;
   _ArsenalPreviewSlot _previewSlot = _ArsenalPreviewSlot.hero;
+  _HeroMorphPreviewMode _heroMorphMode = _HeroMorphPreviewMode.supreme;
 
   CommanderProfile? _profile;
   List<CommanderProfile> _leaderboard = const <CommanderProfile>[];
@@ -204,10 +223,14 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
       _ArsenalPreviewSlot.hero => widget.catalog.byId(fSpec.heroSpecId),
       _ArsenalPreviewSlot.base => widget.catalog.byId(fSpec.baseSpecId),
       _ArsenalPreviewSlot.reactor => widget.catalog.byId(fSpec.reactorSpecId),
+      _ArsenalPreviewSlot.crystal => widget.catalog.byId(fSpec.crystalSpecId),
+      _ArsenalPreviewSlot.builder => widget.catalog.byId(fSpec.builderSpecId),
       _ArsenalPreviewSlot.mount => widget.catalog.byId(fSpec.mountSpecId),
       _ArsenalPreviewSlot.monster => widget.catalog.byId(fSpec.monsterSpecId),
       _ArsenalPreviewSlot.machine => widget.catalog.byId(fSpec.machineSpecId),
       _ArsenalPreviewSlot.aircraft => widget.catalog.byId(fSpec.aircraftSpecId),
+      _ArsenalPreviewSlot.turret =>
+        widget.catalog.byId(fSpec.tacticalWeaponSpecId),
       _ArsenalPreviewSlot.ultimate =>
         widget.catalog.byId(fSpec.ultimateWeaponSpecId),
     };
@@ -1438,8 +1461,10 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 spec: previewSpec,
                 size: turntableSize,
                 phaseListenable: _showcaseController.turntablePhase,
-                heroMounted: _previewSlot == _ArsenalPreviewSlot.hero,
-                heroHasUltimate: _previewSlot == _ArsenalPreviewSlot.hero,
+                heroMounted: _previewSlot == _ArsenalPreviewSlot.hero &&
+                    _heroMorphMode.isMounted,
+                heroHasUltimate: _previewSlot == _ArsenalPreviewSlot.hero &&
+                    _heroMorphMode.hasUlt,
                 shieldRatio: previewSpec.maxShield > 0 ? 1.0 : 0.0,
               ),
               if (ultraCompact) ...[
@@ -1487,10 +1512,53 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
               ),
             ),
           ],
-          SizedBox(height: ultraCompact ? 5 : 7),
+          if (_previewSlot == _ArsenalPreviewSlot.hero) ...[
+            SizedBox(height: ultraCompact ? 3 : 4),
+            Wrap(
+              spacing: 4,
+              runSpacing: 3,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final mode in _HeroMorphPreviewMode.values)
+                  InkWell(
+                    key: Key('hero_morph_${mode.name}'),
+                    borderRadius: BorderRadius.circular(5),
+                    onTap: () => setState(() => _heroMorphMode = mode),
+                    child: Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: ultraCompact ? 5.0 : 6.5,
+                        vertical: ultraCompact ? 1.5 : 2.2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _heroMorphMode == mode
+                            ? AppConfig.amberCore.withValues(alpha: 0.24)
+                            : AppConfig.bgPanel.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(5),
+                        border: Border.all(
+                          color: _heroMorphMode == mode
+                              ? AppConfig.amberCore
+                              : Colors.white12,
+                        ),
+                      ),
+                      child: Text(
+                        mode.label,
+                        style: AppConfig.monoStyle(
+                          fontSize: ultraCompact ? 8.2 : 8.9,
+                          fontWeight: FontWeight.w700,
+                          color: _heroMorphMode == mode
+                              ? AppConfig.amberCore
+                              : AppConfig.textMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          SizedBox(height: ultraCompact ? 4 : 6),
           Wrap(
-            spacing: 4,
-            runSpacing: 4,
+            spacing: 3.5,
+            runSpacing: 3.5,
             alignment: WrapAlignment.center,
             children: [
               for (final slot in _ArsenalPreviewSlot.values)
@@ -1499,8 +1567,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                   onTap: () => setState(() => _previewSlot = slot),
                   child: Container(
                     padding: EdgeInsets.symmetric(
-                      horizontal: ultraCompact ? 5.5 : 7.0,
-                      vertical: ultraCompact ? 2.2 : 3.5,
+                      horizontal: ultraCompact ? 4.8 : 6.0,
+                      vertical: ultraCompact ? 1.8 : 2.8,
                     ),
                     decoration: BoxDecoration(
                       color: _previewSlot == slot
@@ -1514,11 +1582,11 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                     child: Text(
                       '3D ${slot.shortLabel}',
                       style: AppConfig.uiStyle(
-                        fontSize: ultraCompact ? 9.8 : (compact ? 10.6 : 11.4),
+                        fontSize: ultraCompact ? 9.2 : (compact ? 10.0 : 10.8),
                         fontWeight: _previewSlot == slot
                             ? FontWeight.w700
                             : FontWeight.w600,
-                        letterSpacing: 0.35,
+                        letterSpacing: 0.30,
                         height: 1.15,
                         color: _previewSlot == slot
                             ? AppConfig.textPrimary

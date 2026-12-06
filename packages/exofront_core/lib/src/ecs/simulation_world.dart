@@ -477,8 +477,8 @@ class SimulationWorld {
     ..fillRange(0, maxEntities, -1);
   final Int32List _socketSlots = Int32List(32)..fillRange(0, 32, -1);
   int _socketCount = 0;
-  final Int32List _solarEmitterSlots0 = Int32List(32);
-  final Int32List _solarEmitterSlots1 = Int32List(32);
+  final Int32List _solarEmitterSlots0 = Int32List(maxEntities);
+  final Int32List _solarEmitterSlots1 = Int32List(maxEntities);
 
   int _activeHighWater = -1;
   int _firstFreeSlot = 0;
@@ -1518,7 +1518,8 @@ class SimulationWorld {
           }
         }
       }
-      final solarAuraRad = Fix32.fromMilli(solarSynapseAuraMilliCells);
+      final solarAuraRaw = Fix32.fromMilli(solarSynapseAuraMilliCells).raw;
+      final solarAuraBoxRaw = solarAuraRaw + 256;
 
       for (var i = 0; i <= _activeHighWater; i++) {
         if (active[i] == 0 || underConstruction[i] != 0) continue;
@@ -1536,14 +1537,19 @@ class SimulationWorld {
             if (emitCount > 0) {
               final emitSlots =
                   t == team0 ? _solarEmitterSlots0 : _solarEmitterSlots1;
-              final myPos = FixVec2.fromRaw(posXRaw[i], posYRaw[i]);
+              final px = posXRaw[i];
+              final py = posYRaw[i];
               for (var k = 0; k < emitCount; k++) {
                 final eSlot = emitSlots[k];
-                if (eSlot == i ||
-                    myPos.distanceTo(
-                          FixVec2.fromRaw(posXRaw[eSlot], posYRaw[eSlot]),
-                        ) <=
-                        solarAuraRad) {
+                if (eSlot == i) {
+                  boost += solarSynapseExtraShieldRegen;
+                  break;
+                }
+                final ex = posXRaw[eSlot];
+                if ((px - ex).abs() > solarAuraBoxRaw) continue;
+                final ey = posYRaw[eSlot];
+                if ((py - ey).abs() > solarAuraBoxRaw) continue;
+                if (FixVec2.distanceRaw(px, py, ex, ey) <= solarAuraRaw) {
                   boost += solarSynapseExtraShieldRegen;
                   break;
                 }
@@ -1802,8 +1808,12 @@ class SimulationWorld {
         if (!spec.hasActiveAbility) return;
 
         abilityCooldownLeft[slot] = spec.abilityCooldownTicks;
-        final center = FixVec2.fromRaw(posXRaw[slot], posYRaw[slot]);
+        final cxRaw = posXRaw[slot];
+        final cyRaw = posYRaw[slot];
+        final center = FixVec2.fromRaw(cxRaw, cyRaw);
         final radius = Fix32.fromMilli(spec.abilityRadiusMilliCells);
+        final radiusRaw = radius.raw;
+        final radiusBoxRaw = radiusRaw + 256;
         final abilityId = spec.abilityId ?? '';
         final isSolarDome = abilityId == 'solar_helioprism_dome';
         // Projeto Berço Eterno: deterministic scaling per plugged Solar Crystal,
@@ -1820,9 +1830,13 @@ class SimulationWorld {
           if (active[j] == 0) continue;
           final otherTeam = teamIds[j];
           if (otherTeam == teamNeutral) continue;
-          final dist =
-              center.distanceTo(FixVec2.fromRaw(posXRaw[j], posYRaw[j]));
-          if (dist > radius) continue;
+          final jxRaw = posXRaw[j];
+          if ((jxRaw - cxRaw).abs() > radiusBoxRaw) continue;
+          final jyRaw = posYRaw[j];
+          if ((jyRaw - cyRaw).abs() > radiusBoxRaw) continue;
+          if (FixVec2.distanceRaw(cxRaw, cyRaw, jxRaw, jyRaw) > radiusRaw) {
+            continue;
+          }
 
           if (otherTeam == cmd.teamId) {
             // Unique Faction Support Effects
@@ -1843,13 +1857,15 @@ class SimulationWorld {
               'cyborg_adrenal_impact' => 120,
               _ => 80,
             };
-            if (maxShield[j] > 0 && underConstruction[j] == 0) {
-              final nextS = shield[j] + shieldRestore;
-              shield[j] = nextS > maxShield[j] ? maxShield[j] : nextS;
-            }
-            if (hp[j] < maxHp[j]) {
-              final nextH = hp[j] + hpRestore;
-              hp[j] = nextH > maxHp[j] ? maxHp[j] : nextH;
+            if (underConstruction[j] == 0) {
+              if (maxShield[j] > 0) {
+                final nextS = shield[j] + shieldRestore;
+                shield[j] = nextS > maxShield[j] ? maxShield[j] : nextS;
+              }
+              if (hp[j] < maxHp[j]) {
+                final nextH = hp[j] + hpRestore;
+                hp[j] = nextH > maxHp[j] ? maxHp[j] : nextH;
+              }
             }
             // Sincronia Sináptica: partially accelerates allied weapon readiness inside dome
             if (isSolarDome &&
@@ -3052,7 +3068,10 @@ class SimulationWorld {
       mix(equippedWeaponSpecIndex[i]);
       mix(underConstruction[i]);
       mix(constructionTicksLeft[i]);
+      mix(cooldownTicks[i]);
       mix(abilityCooldownLeft[i]);
+      mix(producingSpecIndex[i]);
+      mix(productionTicksLeft[i]);
       mix(prodQueueCount[i]);
       mix(resourceRemaining[i]);
     }

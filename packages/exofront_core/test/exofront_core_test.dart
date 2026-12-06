@@ -930,4 +930,144 @@ void main() {
     expect(foeBShieldBefore - world.shield[foeBSlot], equals(218));
     expect(world.stateHashHex, equals(twin.stateHashHex));
   });
+
+  test(
+      'solarHuman vs solarHuman mirror-match lockstep: >32 crystal emitters without truncation, simultaneous overlapping domes, scaffold heal guard & cooldown hash sensitivity',
+      () {
+    SimulationWorld buildMirrorWorld() {
+      final w = SimulationWorld(
+        catalog: catalog,
+        mapWidth: 64,
+        mapHeight: 42,
+        seed: 30219999,
+        team0Faction: FactionId.solarHuman,
+        team1Faction: FactionId.solarHuman,
+        enableEnemyAi: false,
+      );
+      w.setupScenario();
+      w.teamMinerals[SimulationWorld.team0] = 9000;
+      w.teamMinerals[SimulationWorld.team1] = 9000;
+      return w;
+    }
+
+    final wA = buildMirrorWorld();
+    final wB = buildMirrorWorld();
+
+    // 1. Spawn 38 completed `str_crystal_solar` for Team 0 (> 32!) far from crystal #38 at (58, 38)
+    for (var k = 0; k < 38; k++) {
+      final x = k == 37 ? Fix32.fromInt(58) : Fix32.fromInt(4 + (k % 10) * 2);
+      final y = k == 37 ? Fix32.fromInt(38) : Fix32.fromInt(4 + (k ~/ 10) * 3);
+      wA.spawnEntity(
+        specId: 'str_crystal_solar',
+        teamId: SimulationWorld.team0,
+        x: x,
+        y: y,
+      );
+      wB.spawnEntity(
+        specId: 'str_crystal_solar',
+        teamId: SimulationWorld.team0,
+        x: x,
+        y: y,
+      );
+    }
+    final remoteUnitA = wA.spawnEntity(
+      specId: 'mon_solar',
+      teamId: SimulationWorld.team0,
+      x: Fix32.fromInt(59),
+      y: Fix32.fromInt(38),
+    );
+    final remoteUnitB = wB.spawnEntity(
+      specId: 'mon_solar',
+      teamId: SimulationWorld.team0,
+      x: Fix32.fromInt(59),
+      y: Fix32.fromInt(38),
+    );
+    expect(remoteUnitA, equals(remoteUnitB));
+    final rSlot = wA.findSlotByEntityId(remoteUnitA);
+    wA.shield[rSlot] = 100;
+    wB.shield[rSlot] = 100;
+
+    // 2. Place both Heroes within 3 cells of each other + an unbuilt `bas_solar` scaffold next to Team 0 Hero
+    int hero0Id = -1;
+    int hero1Id = -1;
+    for (var i = 0; i <= wA.activeHighWaterSlot; i++) {
+      if (wA.active[i] == 0) continue;
+      if (catalog.byIndex(wA.specIndices[i]).id == 'hero_solar') {
+        if (wA.teamIds[i] == SimulationWorld.team0) hero0Id = wA.entityIds[i];
+        if (wA.teamIds[i] == SimulationWorld.team1) hero1Id = wA.entityIds[i];
+      }
+    }
+    final h0Slot = wA.findSlotByEntityId(hero0Id);
+    final h1Slot = wA.findSlotByEntityId(hero1Id);
+    for (final w in <SimulationWorld>[wA, wB]) {
+      w.posXRaw[h0Slot] = Fix32.fromInt(31).raw;
+      w.posYRaw[h0Slot] = Fix32.fromInt(21).raw;
+      w.posXRaw[h1Slot] = Fix32.fromInt(33).raw;
+      w.posYRaw[h1Slot] = Fix32.fromInt(21).raw;
+      w.cooldownTicks[h0Slot] = 30;
+      w.cooldownTicks[h1Slot] = 30;
+    }
+
+    final scaffoldIdA = wA.spawnEntity(
+      specId: 'bas_solar',
+      teamId: SimulationWorld.team0,
+      x: Fix32.fromInt(29),
+      y: Fix32.fromInt(21),
+      startUnderConstruction: true,
+    );
+    wB.spawnEntity(
+      specId: 'bas_solar',
+      teamId: SimulationWorld.team0,
+      x: Fix32.fromInt(29),
+      y: Fix32.fromInt(21),
+      startUnderConstruction: true,
+    );
+    final scafSlot = wA.findSlotByEntityId(scaffoldIdA);
+    final scafInitialHp = wA.hp[scafSlot];
+
+    // Advance to tick 20 and trigger simultaneous overlapping `solar_helioprism_dome` from both teams!
+    for (var t = 0; t < 20; t++) {
+      wA.stepTick();
+      wB.stepTick();
+    }
+    final scafHpAt20 = wA.hp[scafSlot];
+    expect(scafHpAt20, greaterThanOrEqualTo(scafInitialHp));
+
+    for (final w in <SimulationWorld>[wA, wB]) {
+      w.cooldownTicks[h0Slot] = 24;
+      w.cooldownTicks[h1Slot] = 24;
+      w.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: 20,
+          teamId: SimulationWorld.team0,
+          sequence: 1,
+          casterEntityId: hero0Id,
+        ),
+      );
+      w.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: 20,
+          teamId: SimulationWorld.team1,
+          sequence: 1,
+          casterEntityId: hero1Id,
+        ),
+      );
+    }
+
+    // Execute tick 20 (`currentTick == 20` runs both CastAbilityCommands AND 1Hz Sinapse Iluminada!)
+    wA.stepTick();
+    wB.stepTick();
+
+    // Emitter #38 (>32!) must grant +8 shield (100 -> 108) with zero truncation!
+    expect(wA.shield[rSlot], equals(108));
+    // Unbuilt scaffold must only gain normal 1-tick construction HP (~15-30), NOT +190 dome instant heal!
+    expect(wA.hp[scafSlot] - scafHpAt20, lessThan(45));
+    // Twin mirror lockstep stateHashHex must match bit-for-bit
+    expect(wA.stateHashHex, equals(wB.stateHashHex));
+
+    // Verify `computeStateHash` immediately detects a 1-tick `cooldownTicks` divergence (Sincronia Sináptica anti-desync)
+    final syncedHash = wA.stateHashHex;
+    wA.cooldownTicks[h0Slot] += 1;
+    expect(wA.stateHashHex, isNot(equals(syncedHash)));
+  });
 }

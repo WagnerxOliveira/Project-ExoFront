@@ -1,5 +1,6 @@
 import 'package:exofront_core/exofront_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../config/app_config.dart';
 import 'widgets/model_3d_preview_widget.dart';
@@ -14,8 +15,45 @@ class CodexDialog extends StatefulWidget {
   State<CodexDialog> createState() => _CodexDialogState();
 }
 
-class _CodexDialogState extends State<CodexDialog> {
+class _CodexDialogState extends State<CodexDialog>
+    with SingleTickerProviderStateMixin {
   FactionId? _filterFaction;
+  int _heroMorphState = 2; // 0 = Solo, 1 = Montado, 2 = Supremo
+  late final Ticker _ticker;
+  final ValueNotifier<double> _turntablePhase = ValueNotifier<double>(0.65);
+  Duration? _lastTick;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker((elapsed) {
+      final prev = _lastTick;
+      _lastTick = elapsed;
+      if (prev == null) return;
+      final dt = ((elapsed - prev).inMicroseconds / 1000000.0).clamp(0.0, 0.1);
+      _turntablePhase.value += dt * 1.15;
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final shouldRun = TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (shouldRun && !_ticker.isActive) {
+      _lastTick = null;
+      _ticker.start();
+    } else if (!shouldRun && _ticker.isActive) {
+      _ticker.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _turntablePhase.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -127,12 +165,73 @@ class _CodexDialogState extends State<CodexDialog> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Model3DPreviewWidget(
-                            spec: obj,
-                            size: compactH ? 52 : 66,
-                            heroMounted: obj.isCommander,
-                            heroHasUltimate: obj.isCommander,
-                            shieldRatio: obj.maxShield > 0 ? 0.85 : 0.0,
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Model3DPreviewWidget(
+                                spec: obj,
+                                size: compactH ? 52 : 66,
+                                phaseListenable: _turntablePhase,
+                                heroMounted:
+                                    obj.isCommander && _heroMorphState >= 1,
+                                heroHasUltimate:
+                                    obj.isCommander && _heroMorphState == 2,
+                                shieldRatio: obj.maxShield > 0 ? 0.85 : 0.0,
+                              ),
+                              if (obj.isCommander) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    for (final m in const <(int, String)>[
+                                      (0, 'Solo'),
+                                      (1, 'Grifo'),
+                                      (2, 'Ω'),
+                                    ])
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 1.5,
+                                        ),
+                                        child: InkWell(
+                                          onTap: () => setState(
+                                            () => _heroMorphState = m.$1,
+                                          ),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 4.5,
+                                              vertical: 1.5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: _heroMorphState == m.$1
+                                                  ? badgeColor.withValues(
+                                                      alpha: 0.24,
+                                                    )
+                                                  : Colors.white10,
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                              border: Border.all(
+                                                color: _heroMorphState == m.$1
+                                                    ? badgeColor
+                                                    : Colors.white12,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              m.$2,
+                                              style: AppConfig.monoStyle(
+                                                fontSize: 8.2,
+                                                fontWeight: FontWeight.w700,
+                                                color: _heroMorphState == m.$1
+                                                    ? badgeColor
+                                                    : AppConfig.textMuted,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ],
                           ),
                           const SizedBox(width: 12),
                           Expanded(

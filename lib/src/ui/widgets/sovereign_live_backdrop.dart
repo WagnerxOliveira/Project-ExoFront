@@ -1553,8 +1553,10 @@ class SovereignLiveBackdropPainter extends CustomPainter {
       final barX = px - barW * 0.5;
       final barY = py -
           (isAir
-              ? (radius + 25.0)
-              : (spec.isStructure ? radius * 1.36 + 7.0 : radius * 1.2 + 8.0));
+              ? (spec.isCommander ? radius * 1.80 + 19.0 : radius + 25.0)
+              : (spec.isStructure
+                  ? radius * 1.36 + 7.0
+                  : (spec.isCommander ? radius * 1.68 + 9.0 : radius * 1.2 + 8.0)));
       if (world.maxShield[i] > 0) {
         canvas.drawRect(Rect.fromLTWH(barX, barY - 3.2, barW, 2.3), _hpBgPaint);
         canvas.drawRect(

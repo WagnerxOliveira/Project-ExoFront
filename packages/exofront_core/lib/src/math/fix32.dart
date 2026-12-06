@@ -131,6 +131,14 @@ class FixVec2 {
 
   Fix32 distanceTo(FixVec2 other) => (this - other).length();
 
+  /// Zero-allocation bit-exact Q16.16 Euclidean distance between two raw coordinate pairs.
+  /// Produces the exact same raw integer as `FixVec2.fromRaw(rawX0, rawY0).distanceTo(FixVec2.fromRaw(rawX1, rawY1)).raw`.
+  static int distanceRaw(int rawX0, int rawY0, int rawX1, int rawY1) {
+    final int dx = (rawX0 - rawX1) ~/ 256;
+    final int dy = (rawY0 - rawY1) ~/ 256;
+    return Fix32.isqrt(dx * dx + dy * dy) * 256;
+  }
+
   FixVec2 normalized() {
     final len = length();
     if (len.raw == 0) return zero;

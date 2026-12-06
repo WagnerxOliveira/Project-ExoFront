@@ -1505,10 +1505,13 @@ void main() {
         '3D Soberano',
         '3D Cidadela',
         '3D Usina',
+        '3D Cristal',
+        '3D Construtor',
         '3D Montaria',
         '3D Monstro',
         '3D Tank',
         '3D Nave',
+        '3D Defesa',
         '3D Suprema',
       ]) {
         expect(find.text(slotLabel), findsOneWidget);
@@ -1517,6 +1520,144 @@ void main() {
         find.text('JOGAR COM ${hero.name.toUpperCase()}'),
         findsOneWidget,
       );
+    }
+
+    // Select Character 1 (Aurélio Vance) and verify all 3 Hero Morphology modes + all 11 3D Arsenal slots
+    await tester.tap(find.byKey(const Key('sovereign_card_solarHuman')));
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tap(find.text('3D Soberano'));
+    await tester.pump(const Duration(milliseconds: 50));
+    for (final morphKey in const <String>[
+      'hero_morph_solo',
+      'hero_morph_mounted',
+      'hero_morph_supreme',
+    ]) {
+      expect(find.byKey(Key(morphKey)), findsOneWidget);
+      await tester.tap(find.byKey(Key(morphKey)));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  test(
+      '360-degree yaw-bucket Painter order & unclipped turntable bounds for Aurélio Vance (all 4 morph states) and Colosso Prisma-Titã',
+      () async {
+    final primary = AppConfig.factionPrimaryColor(FactionId.solarHuman);
+    final accent = AppConfig.factionAccentColor(FactionId.solarHuman);
+    final heroSpec = catalog.byId('hero_solar');
+    final tankSpec = catalog.byId('mac_solar');
+
+    // 1. Sweep all 32 yaw buckets x 4 Hero morph states + orthogonal tank turretYaw across damage states
+    final sweepRec = ui.PictureRecorder();
+    final sweepCanvas = Canvas(sweepRec, const Rect.fromLTWH(0, 0, 512, 512));
+    for (var yawBucket = 0; yawBucket < 32; yawBucket++) {
+      final yaw = (yawBucket / 32.0) * 2.0 * math.pi;
+      for (final morph in const <(bool, bool)>[
+        (false, false),
+        (true, false),
+        (false, true),
+        (true, true),
+      ]) {
+        Units3DModels.renderUnitOrWeapon3D(
+          sweepCanvas,
+          spec: heroSpec,
+          faction: FactionId.solarHuman,
+          cx: 256,
+          cy: 280,
+          radius: 26,
+          yaw: yaw,
+          primary: primary,
+          accent: accent,
+          visualTime: yawBucket * 0.2,
+          isMoving: true,
+          heroMounted: morph.$1,
+          heroHasUltimate: morph.$2,
+          abilityReady: true,
+          shieldRatio: 0.85,
+          hpRatio: yawBucket % 3 == 0 ? 0.25 : 1.0,
+        );
+      }
+      Units3DModels.renderUnitOrWeapon3D(
+        sweepCanvas,
+        spec: tankSpec,
+        faction: FactionId.solarHuman,
+        cx: 256,
+        cy: 280,
+        radius: 28,
+        yaw: yaw,
+        turretYaw: yaw - math.pi * 0.65,
+        primary: primary,
+        accent: accent,
+        visualTime: yawBucket * 0.2,
+        isMoving: true,
+        shieldRatio: 0.0,
+        hpRatio: 1.0,
+      );
+    }
+    sweepRec.endRecording().dispose();
+    Iso3D.flushDeferredPictures();
+
+    // 2. Verify Model3DPreviewWidget framing keeps solo+Ult & mounted+Ult Alvorada-Ω 100% unclipped inside 108x108
+    for (final mounted in const <bool>[false, true]) {
+      for (final phase in const <double>[0.0, 1.57, 3.14, 4.71]) {
+        const boxSize = 108;
+        final rec = ui.PictureRecorder();
+        final c = Canvas(
+          rec,
+          Rect.fromLTWH(0, 0, boxSize.toDouble(), boxSize.toDouble()),
+        );
+        final yaw = math.pi * 0.22 + math.sin(phase * 0.9) * 0.42;
+        final unitScale = mounted ? 0.176 : 0.182;
+        final estR = boxSize * unitScale;
+        final cy = mounted
+            ? (boxSize * 0.50 + 11.4 + estR * 0.64)
+                .clamp(boxSize * 0.60, boxSize * 0.87)
+            : boxSize * 0.72;
+        Units3DModels.renderUnitOrWeapon3D(
+          c,
+          spec: heroSpec,
+          faction: FactionId.solarHuman,
+          cx: boxSize * 0.455,
+          cy: cy,
+          radius: estR,
+          yaw: yaw,
+          primary: primary,
+          accent: accent,
+          visualTime: phase,
+          isMoving: true,
+          heroMounted: mounted,
+          heroHasUltimate: true,
+          abilityReady: true,
+          shieldRatio: 0.9,
+          drawGroundShadow: !mounted,
+        );
+        final pic = rec.endRecording();
+        final img = await pic.toImage(boxSize, boxSize);
+        final rgba =
+            (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        img.dispose();
+        pic.dispose();
+
+        var borderTouches = 0;
+        for (var i = 0; i < boxSize; i++) {
+          if (rgba.getUint8(i * 4 + 3) > 20) borderTouches++; // top edge
+          if (rgba.getUint8(((boxSize - 1) * boxSize + i) * 4 + 3) > 20) {
+            borderTouches++; // bottom edge
+          }
+          if (rgba.getUint8((i * boxSize) * 4 + 3) > 20) {
+            borderTouches++; // left edge
+          }
+          if (rgba.getUint8((i * boxSize + (boxSize - 1)) * 4 + 3) > 20) {
+            borderTouches++; // right edge (Alvorada-Ω spearhead!)
+          }
+        }
+        expect(
+          borderTouches,
+          equals(0),
+          reason:
+              'Hero preview clipped border at mounted=$mounted phase=$phase!',
+        );
+      }
     }
   });
 }

@@ -99,7 +99,6 @@ class _Model3DPreviewPainter extends CustomPainter {
     final effectivePhase = phaseListenable?.value ?? phase;
     final primary = AppConfig.factionPrimaryColor(spec.faction);
     final accent = AppConfig.factionAccentColor(spec.faction);
-    final cx = size.width * 0.5;
     final isAir = spec.isFlying ||
         (spec.isCommander &&
             heroMounted &&
@@ -111,17 +110,40 @@ class _Model3DPreviewPainter extends CustomPainter {
         (spec.isMonster &&
             (spec.faction == FactionId.solarHuman ||
                 spec.faction == FactionId.astralAlien));
-    final cy = isAir
-        ? (spec.isCommander ? size.height * 0.82 : size.height * 0.80)
-        : (levitatesLow
-            ? size.height * 0.74
-            : (spec.isCommander ? size.height * 0.70 : size.height * 0.65));
+    final cx = size.width *
+        (spec.isCommander && heroHasUltimate ? 0.455 : 0.50);
+    final unitScale = (spec.isCommander && heroHasUltimate)
+        ? (isAir ? 0.176 : 0.182)
+        : ((isAir && spec.isCommander)
+            ? 0.190
+            : (spec.isMachine ? 0.220 : 0.212));
+    final estRadius = size.width * unitScale;
+    final double cy;
+    if (isAir) {
+      if (spec.isCommander) {
+        cy = (size.height * 0.50 + 11.4 + estRadius * 0.64)
+            .clamp(size.height * 0.60, size.height * 0.87);
+      } else if (spec.isAircraft) {
+        cy = (size.height * 0.49 + 15.8 + estRadius * 0.28)
+            .clamp(size.height * 0.60, size.height * 0.87);
+      } else {
+        cy = (size.height * 0.49 + 12.3 + estRadius * 0.42)
+            .clamp(size.height * 0.60, size.height * 0.87);
+      }
+    } else if (levitatesLow) {
+      cy = (size.height * 0.52 + 7.0 + estRadius * 0.48)
+          .clamp(size.height * 0.62, size.height * 0.84);
+    } else if (spec.isCommander) {
+      cy = size.height * 0.72;
+    } else {
+      cy = size.height * 0.65;
+    }
 
     // Subtle holographic turntable platform ring
     Iso3D.strokeOval(
       canvas,
       Rect.fromCenter(
-        center: Offset(cx, size.height * 0.74),
+        center: Offset(size.width * 0.5, size.height * 0.74),
         width: size.width * 0.74,
         height: size.width * 0.74 * Iso3D.tiltY * 0.68,
       ),
@@ -156,6 +178,9 @@ class _Model3DPreviewPainter extends CustomPainter {
     }
 
     final yaw = math.pi * 0.22 + math.sin(effectivePhase * 0.9) * 0.42;
+    final turretYaw = spec.isMachine
+        ? yaw + math.sin(effectivePhase * 1.75) * 0.52
+        : yaw;
 
     if (spec.isStructure) {
       Structures3DModels.renderFactionStructure3D(
@@ -174,17 +199,15 @@ class _Model3DPreviewPainter extends CustomPainter {
       return;
     }
 
-    final unitScale = (isAir && spec.isCommander)
-        ? 0.195
-        : (spec.isMachine ? 0.225 : 0.215);
     Units3DModels.renderUnitOrWeapon3D(
       canvas,
       spec: spec,
       faction: spec.faction,
       cx: cx,
       cy: cy,
-      radius: size.width * unitScale,
+      radius: estRadius,
       yaw: yaw,
+      turretYaw: turretYaw,
       primary: primary,
       accent: accent,
       visualTime: effectivePhase,
@@ -194,6 +217,7 @@ class _Model3DPreviewPainter extends CustomPainter {
       abilityReady: true,
       hpRatio: hpRatio,
       shieldRatio: shieldRatio,
+      drawGroundShadow: !isAir,
     );
   }
 

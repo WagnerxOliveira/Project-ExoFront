@@ -1438,7 +1438,7 @@ class Structures3DModels {
       case FactionId.solarHuman:
         // `rea_solar` — Usina Helioprisma de Torres Gêmeas: beveled aerospace platform,
         // lateral dispatch deck, twin hyperbolic photonic cooling towers interconnected
-        // by an elevated energy skybridge, incandescent cyan throats & soft luminous vapor!
+        // by an elevated energy skybridge, incandescent cyan throats & soft luminous vapor (`Y`-sorted)!
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
@@ -1453,7 +1453,51 @@ class Structures3DModels {
           roofColor: const Color(0xFFF8FAFC),
           rimColor: primary,
         );
-        // Lateral aerospace dispatch deck on front-right terrace
+        final tLeftX = cx - r * 0.48;
+        final tLeftY = cy - r * 0.14;
+        final tRightX = cx + r * 0.24;
+        final tRightY = cy - r * 0.20;
+
+        void drawPhotonicTower(double tx, double ty, int idx) {
+          Iso3D.drawCoolingTowerOrCylinder3D(
+            canvas,
+            cx: tx,
+            cy: ty,
+            radiusBottom: r * 0.36,
+            radiusTop: r * 0.27,
+            zBottom: r * 0.20,
+            zTop: r * 1.28,
+            waistScale: 0.70,
+            bodyColor: const Color(0xFFF8FAFC),
+            bandColor: accent,
+            innerCoreColor: primary,
+          );
+          final vPhase = ((visualTime / (2.0 * math.pi)) + idx * 0.5) % 1.0;
+          final vy = ty - (r * 1.30 + vPhase * r * 0.48) * Iso3D.zScale;
+          final vAlpha =
+              ((1.0 - vPhase) * 0.46 * 255.0).round().clamp(0, 255);
+          Iso3D.fillCircle(
+            canvas,
+            Offset(tx + math.sin(visualTime + idx) * 1.8, vy),
+            r * (0.16 + vPhase * 0.14),
+            Color.fromARGB(vAlpha, 165, 243, 252),
+          );
+        }
+
+        // 1. Rear-right hyperbolic cooling tower (`tRightY = cy - 0.20r`, farther north)
+        drawPhotonicTower(tRightX, tRightY, 1);
+
+        // 2. Elevated photonic skybridge interconnecting the twin towers (`z = 0.88r`)
+        final bridgeZ = r * 0.88 * Iso3D.zScale;
+        final br0 = Offset(tLeftX + r * 0.18, tLeftY - bridgeZ);
+        final br1 = Offset(tRightX - r * 0.18, tRightY - bridgeZ);
+        Iso3D.drawLineRound(canvas, br0, br1, accent, 3.8);
+        Iso3D.drawLineRound(canvas, br0, br1, primary, 1.8);
+
+        // 3. Front-left hyperbolic cooling tower (`tLeftY = cy - 0.14r`, closer south)
+        drawPhotonicTower(tLeftX, tLeftY, 0);
+
+        // 4. Front-right lateral aerospace dispatch deck (`cy + 0.28r`, closest south!)
         Iso3D.drawBox3D(
           canvas,
           cx: cx + r * 0.42,
@@ -1482,47 +1526,6 @@ class Structures3DModels {
           primary,
           1.4,
         );
-        // Twin hyperbolic photonic cooling towers
-        final tLeftX = cx - r * 0.48;
-        final tLeftY = cy - r * 0.14;
-        final tRightX = cx + r * 0.24;
-        final tRightY = cy - r * 0.20;
-        for (var idx = 0; idx < 2; idx++) {
-          final tx = idx == 0 ? tLeftX : tRightX;
-          final ty = idx == 0 ? tLeftY : tRightY;
-          Iso3D.drawCoolingTowerOrCylinder3D(
-            canvas,
-            cx: tx,
-            cy: ty,
-            radiusBottom: r * 0.36,
-            radiusTop: r * 0.27,
-            zBottom: r * 0.20,
-            zTop: r * 1.28,
-            waistScale: 0.70,
-            bodyColor: const Color(0xFFF8FAFC),
-            bandColor: accent,
-            innerCoreColor: primary,
-          );
-          // Soft luminous photonic vapor rising from incandescent cyan chimney throat
-          final vPhase =
-              ((visualTime / (2.0 * math.pi)) + idx * 0.5) % 1.0;
-          final vy =
-              ty - (r * 1.30 + vPhase * r * 0.48) * Iso3D.zScale;
-          final vAlpha =
-              ((1.0 - vPhase) * 0.46 * 255.0).round().clamp(0, 255);
-          Iso3D.fillCircle(
-            canvas,
-            Offset(tx + math.sin(visualTime + idx) * 1.8, vy),
-            r * (0.16 + vPhase * 0.14),
-            Color.fromARGB(vAlpha, 165, 243, 252),
-          );
-        }
-        // Elevated photonic skybridge interconnecting the twin towers
-        final bridgeZ = r * 0.88 * Iso3D.zScale;
-        final br0 = Offset(tLeftX + r * 0.18, tLeftY - bridgeZ);
-        final br1 = Offset(tRightX - r * 0.18, tRightY - bridgeZ);
-        Iso3D.drawLineRound(canvas, br0, br1, accent, 3.8);
-        Iso3D.drawLineRound(canvas, br0, br1, primary, 1.8);
 
       case FactionId.axiomMachine:
         // Twin Chrome Reactor Spheres (`gameon_nota-outlive25`) + X-Docking Pad (`images (1).jpg`)
@@ -1795,6 +1798,43 @@ class Structures3DModels {
       final c = math.cos(turretYaw);
       final s = math.sin(turretYaw);
       final rotHeadZ = r * 1.24;
+
+      void drawLensesAndEmitters() {
+        final farSide = c >= 0.0 ? -0.22 : 0.22;
+        for (var pass = 0; pass < 2; pass++) {
+          final side = pass == 0 ? farSide : -farSide;
+          final emStart =
+              Iso3D.project(cx, cy, r * 0.26, side * r, rotHeadZ, c, s);
+          final emEnd =
+              Iso3D.project(cx, cy, r * 1.26, side * r, rotHeadZ, c, s);
+          Iso3D.drawLineRound(
+            canvas,
+            emStart,
+            emEnd,
+            const Color(0xFFF8FAFC),
+            2.8,
+          );
+          Iso3D.drawLineRound(canvas, emStart, emEnd, primary, 1.2);
+          Iso3D.fillCircle(canvas, emEnd, 2.2, accent);
+          Iso3D.fillCircle(canvas, emEnd, 1.1, Colors.white);
+        }
+        for (final distScale in const <double>[0.58, 0.92]) {
+          final lensPt =
+              Iso3D.project(cx, cy, r * distScale, 0, rotHeadZ, c, s);
+          Iso3D.strokeOval(
+            canvas,
+            Rect.fromCenter(
+              center: lensPt,
+              width: r * 0.42,
+              height: r * 0.30,
+            ),
+            distScale < 0.7 ? accent : primary,
+            1.5,
+          );
+        }
+      }
+
+      if (s < 0.0) drawLensesAndEmitters();
       // 360° rotating refractor head + spinning solar crystal
       Iso3D.drawCrystalOctahedron3D(
         canvas,
@@ -1807,38 +1847,12 @@ class Structures3DModels {
         primary: primary,
         accent: accent,
       );
-      // Floating collimator lenses along `turretYaw`
-      for (final distScale in const <double>[0.58, 0.92]) {
-        final lensPt =
-            Iso3D.project(cx, cy, r * distScale, 0, rotHeadZ, c, s);
-        Iso3D.strokeOval(
-          canvas,
-          Rect.fromCenter(
-            center: lensPt,
-            width: r * 0.42,
-            height: r * 0.30,
-          ),
-          distScale < 0.7 ? accent : primary,
-          1.5,
-        );
-      }
-      // Twin continuous solar beam emitters
-      for (final side in const <double>[-0.22, 0.22]) {
-        final emStart =
-            Iso3D.project(cx, cy, r * 0.26, side * r, rotHeadZ, c, s);
-        final emEnd =
-            Iso3D.project(cx, cy, r * 1.26, side * r, rotHeadZ, c, s);
-        Iso3D.drawLineRound(canvas, emStart, emEnd, const Color(0xFFF8FAFC), 2.8);
-        Iso3D.drawLineRound(canvas, emStart, emEnd, primary, 1.2);
-        Iso3D.fillCircle(canvas, emEnd, 2.2, accent);
-        Iso3D.fillCircle(canvas, emEnd, 1.1, Colors.white);
-      }
+      if (s >= 0.0) drawLensesAndEmitters();
       return;
     }
 
     // 1. Stationary armored 3D pedestal
     final pedestalWall = switch (faction) {
-      FactionId.solarHuman => const Color(0xFFCBD5E1),
       FactionId.gaiaMonster => const Color(0xFF065F46),
       FactionId.phageVirus => const Color(0xFF4A1D46),
       _ => const Color(0xFF1E293B),
@@ -1865,35 +1879,20 @@ class Structures3DModels {
     final s = math.sin(turretYaw);
     final headZ = r * 0.72;
 
-    if (faction == FactionId.solarHuman) {
-      // Tall refractor obelisk crystal + focused solar emitter
-      Iso3D.drawCrystalOctahedron3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        zCenter: r * 1.05,
-        radius: r * 0.42,
-        halfHeight: r * 0.58,
-        spinAngle: turretYaw,
-        primary: primary,
-        accent: accent,
-      );
-    } else {
-      Iso3D.drawBox3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        yaw: turretYaw,
-        zBottom: r * 0.52,
-        zTop: r * 0.92,
-        halfLenX: r * 0.48,
-        halfWidY: r * 0.40,
-        topTaper: 0.82,
-        baseColor: primary,
-        topColor: Iso3D.tint(primary, Colors.white, 0.35),
-        rimColor: accent,
-      );
-    }
+    Iso3D.drawBox3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      yaw: turretYaw,
+      zBottom: r * 0.52,
+      zTop: r * 0.92,
+      halfLenX: r * 0.48,
+      halfWidY: r * 0.40,
+      topTaper: 0.82,
+      baseColor: primary,
+      topColor: Iso3D.tint(primary, Colors.white, 0.35),
+      rimColor: accent,
+    );
 
     // Twin 3D barrels (`images (1).jpg`, `outlive2.jpg`, `outlive-02.webp`)
     final barrelCol = faction == FactionId.astralAlien ? primary : Colors.white;
