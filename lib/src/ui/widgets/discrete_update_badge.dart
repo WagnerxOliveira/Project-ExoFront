@@ -4,15 +4,18 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/app_config.dart';
 import '../../services/update_service.dart';
+import 'terravein_icons.dart';
 
 /// Subtle, non-intrusive update badge placed in the corner of the Main Menu.
 /// Never interrupts an active RTS match.
 class DiscreteUpdateBadge extends StatefulWidget {
   final UpdateController controller;
+  final bool compact;
 
   const DiscreteUpdateBadge({
     super.key,
     required this.controller,
+    this.compact = false,
   });
 
   @override
@@ -68,6 +71,7 @@ class _DiscreteUpdateBadgeState extends State<DiscreteUpdateBadge>
 
   @override
   Widget build(BuildContext context) {
+    final compact = widget.compact;
     return ValueListenableBuilder<UpdateStatusSnapshot>(
       valueListenable: widget.controller,
       builder: (context, state, _) {
@@ -78,13 +82,16 @@ class _DiscreteUpdateBadgeState extends State<DiscreteUpdateBadge>
         return AnimatedBuilder(
           animation: _pulseController,
           builder: (context, child) {
-            final glow = hasUpdate ? (0.25 + _pulseController.value * 0.45) : 0.16;
+            final glow =
+                hasUpdate ? (0.25 + _pulseController.value * 0.45) : 0.16;
             return InkWell(
               borderRadius: BorderRadius.circular(20),
               onTap: () => _openUpdateDrawer(context),
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 8 : 12,
+                  vertical: compact ? 4 : 6,
+                ),
                 decoration: BoxDecoration(
                   color: AppConfig.bgCard.withValues(alpha: 0.9),
                   borderRadius: BorderRadius.circular(20),
@@ -101,24 +108,24 @@ class _DiscreteUpdateBadgeState extends State<DiscreteUpdateBadge>
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      hasUpdate
-                          ? Icons.system_update_alt_rounded
-                          : Icons.verified_outlined,
-                      size: 15,
+                    TerraVeinIcon(
+                      kind: hasUpdate
+                          ? TerraVeinIconKind.mobileDownload
+                          : TerraVeinIconKind.connectSovereign,
+                      size: compact ? 13 : 14.5,
                       color: accent,
                     ),
-                    const SizedBox(width: 6),
+                    SizedBox(width: compact ? 4.5 : 6),
                     Text(
                       hasUpdate
                           ? 'Atualizar v${state.latestRelease!.version}'
                           : 'v${state.installedVersion}+${state.installedBuild}',
                       style: AppConfig.monoStyle(
-                        fontSize: 11.2,
+                        fontSize: compact ? 9.8 : 11.2,
                         fontWeight:
                             hasUpdate ? FontWeight.w700 : FontWeight.w500,
                         color: hasUpdate ? accent : AppConfig.textMuted,
-                        letterSpacing: 0.45,
+                        letterSpacing: compact ? 0.32 : 0.45,
                       ),
                     ),
                   ],
@@ -154,16 +161,18 @@ class _TacticalUpdateDrawer extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(
-                      Icons.security_update_good_rounded,
+                    const TacticalIconBox(
+                      kind: TerraVeinIconKind.mobileDownload,
                       color: AppConfig.cyanTactical,
+                      boxSize: 28,
+                      iconSize: 15,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         hasUpdate
-                            ? 'Nova Atualizacao Oficial Disponivel'
-                            : 'Central de Versao & Download Mobile',
+                            ? 'Nova Atualização Oficial Disponível'
+                            : 'Central de Versão & Download Mobile',
                         style: AppConfig.displayStyle(
                           fontSize: 15.0,
                           fontWeight: FontWeight.w700,
@@ -176,7 +185,11 @@ class _TacticalUpdateDrawer extends StatelessWidget {
                       onPressed: state.phase == UpdatePhase.checking
                           ? null
                           : controller.checkForUpdates,
-                      icon: const Icon(Icons.refresh, size: 16),
+                      icon: const TerraVeinIcon(
+                        kind: TerraVeinIconKind.resetClimax,
+                        size: 15,
+                        color: AppConfig.cyanTactical,
+                      ),
                       label: const Text('Verificar'),
                     ),
                   ],
@@ -185,8 +198,8 @@ class _TacticalUpdateDrawer extends StatelessWidget {
                 Text(
                   'Instalada: v${state.installedVersion} (Build ${state.installedBuild})'
                   '${release != null ? '  •  Remota: v${release.version} (Build ${release.buildNumber})' : ''}',
-                  style: const TextStyle(
-                    fontSize: 12.5,
+                  style: AppConfig.monoStyle(
+                    fontSize: 11.4,
                     color: AppConfig.textMuted,
                   ),
                 ),
@@ -207,8 +220,8 @@ class _TacticalUpdateDrawer extends StatelessWidget {
                       children: [
                         Text(
                           'Novidades (${release.tagName} • ~${release.formattedSizeMb} MB):',
-                          style: const TextStyle(
-                            fontSize: 12.5,
+                          style: AppConfig.uiStyle(
+                            fontSize: 13.0,
                             fontWeight: FontWeight.w700,
                             color: AppConfig.amberCore,
                           ),
@@ -218,8 +231,10 @@ class _TacticalUpdateDrawer extends StatelessWidget {
                           release.releaseNotesPt,
                           maxLines: 4,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12.5,
+                          style: AppConfig.uiStyle(
+                            fontSize: 13.0,
+                            fontWeight: FontWeight.w500,
+                            height: 1.42,
                             color: AppConfig.textPrimary,
                           ),
                         ),
@@ -251,8 +266,8 @@ class _TacticalUpdateDrawer extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     state.statusMessage,
-                    style: TextStyle(
-                      fontSize: 12,
+                    style: AppConfig.uiStyle(
+                      fontSize: 12.8,
                       color: state.phase == UpdatePhase.error
                           ? AppConfig.synapseCrimson
                           : AppConfig.textMuted,
@@ -273,10 +288,14 @@ class _TacticalUpdateDrawer extends StatelessWidget {
                         onPressed: state.phase == UpdatePhase.updating
                             ? null
                             : controller.triggerOneTapUpdate,
-                        icon: const Icon(Icons.download_for_offline_rounded),
+                        icon: const TerraVeinIcon(
+                          kind: TerraVeinIconKind.mobileDownload,
+                          size: 16,
+                          color: Colors.black,
+                        ),
                         label: Text(
                           kIsWeb
-                              ? 'Aplicar Nova Versao Web'
+                              ? 'Aplicar Nova Versão Web'
                               : 'Baixar e Atualizar no Celular',
                         ),
                       ),
@@ -285,7 +304,11 @@ class _TacticalUpdateDrawer extends StatelessWidget {
                         Uri.parse(AppConfig.githubReleasesUrl),
                         mode: LaunchMode.externalApplication,
                       ),
-                      icon: const Icon(Icons.phone_android_rounded, size: 17),
+                      icon: const TerraVeinIcon(
+                        kind: TerraVeinIconKind.mobileDownload,
+                        size: 15,
+                        color: AppConfig.cyanTactical,
+                      ),
                       label: const Text('GitHub Releases (APK)'),
                     ),
                     OutlinedButton.icon(
@@ -293,8 +316,12 @@ class _TacticalUpdateDrawer extends StatelessWidget {
                         Uri.parse(AppConfig.mobileInstallGuideUrl),
                         mode: LaunchMode.externalApplication,
                       ),
-                      icon: const Icon(Icons.menu_book_rounded, size: 17),
-                      label: const Text('Tutorial de Instalacao'),
+                      icon: const TerraVeinIcon(
+                        kind: TerraVeinIconKind.chronicles3021,
+                        size: 15,
+                        color: AppConfig.cyanTactical,
+                      ),
+                      label: const Text('Tutorial de Instalação'),
                     ),
                   ],
                 ),

@@ -281,14 +281,15 @@ class SovereignShowcaseSession {
       final centroidX = combatCount > 0 ? combatSumX / combatCount : 32.0;
       final centroidY = combatCount > 0 ? combatSumY / combatCount : 21.0;
       if (heroX != null && heroY != null) {
-        targetX = heroX * 0.58 + centroidX * 0.42;
-        targetY = heroY * 0.58 + centroidY * 0.42;
+        targetX = heroX * 0.54 + centroidX * 0.46;
+        targetY = heroY * 0.54 + centroidY * 0.46;
       } else {
         targetX = centroidX;
         targetY = centroidY;
       }
-      targetX += math.sin(visualTime * 0.36) * 1.6;
-      targetY += math.cos(visualTime * 0.29) * 0.9;
+      // Smooth panoramic perimeter sweep so heroes, aircraft & powers shine around the centered console
+      targetX += math.sin(visualTime * 0.42) * 5.6;
+      targetY += math.cos(visualTime * 0.31) * 3.2;
     }
 
     targetX = targetX.clamp(14.0, world.mapWidth - 14.0);
@@ -841,11 +842,11 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     _voidPaint.color = theme.vignetteVoid;
     canvas.drawRect(Offset.zero & size, _voidPaint);
 
-    // Panoramic centered framing (`focalScreenX = 0.50`, wide tactical zoom)
+    // Panoramic centered framing (`focalScreenX = 0.50`, wide tactical zoom for 360° perimeter combat)
     const focalScreenX = 0.50;
-    const focalScreenY = 0.46;
+    const focalScreenY = 0.47;
     final cellSize =
-        (size.width / (size.width >= 900 ? 38.0 : 32.0)).clamp(19.5, 36.0);
+        (size.width / (size.width >= 900 ? 44.0 : 35.0)).clamp(18.5, 31.0);
 
     paintWorldScene(
       canvas: canvas,

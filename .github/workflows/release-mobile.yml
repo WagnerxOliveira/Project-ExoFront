@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag (ex: v4.3.1+14)'
+        description: 'Release tag (ex: v4.3.2+15)'
         required: true
-        default: 'v4.3.1+14'
+        default: 'v4.3.2+15'
 
 permissions:
   contents: write
@@ -134,7 +134,7 @@ jobs:
           body: |
             ## 🌍 TERRAVEIN: SOVEREIGNS OF 3021 — Download Oficial Mobile & Web (${{ github.ref_name }})
             - **🌐 Jogue Agora no Navegador (WebAssembly 60–144 FPS):** [https://project-exofront.vercel.app](https://project-exofront.vercel.app)
-            - **✨ Tipografia Offline AAA (`Orbitron` + `Rajdhani` + `JetBrainsMono`), Wordmark Metálico-Prismática, Iconografia Vetorial `O(1)` & Console Soberano Centralizado (`v4.3.0+13`):** Fontes sci-fi OFL empacotadas offline com zero FOUT, `TerraVeinTitleWordmark` com `ShaderMask` `O(1)` e filamento cristalino *TerraVein*, 6 Brasões Heráldicos Vetoriais (`SovereignCrestWidget`), 24 Ícones Táticos Vetoriais (`TerraVeinIcon` / `TacticalIconBox`) e Console Holográfico Octogonal Chanfrado centralizado (`Alignment.center`, `maxWidth: 860px`) cercado pelo gameplay 3D ao vivo em 360° sem truncamento e sem *overflow*.
+            - **✨ Tipografia Offline AAA (`Orbitron` + `Rajdhani` + `JetBrainsMono`), Wordmark Metálico-Prismática, Iconografia Vetorial `O(1)` & Console Soberano Centralizado (`v4.3.2+15`):** Fontes sci-fi OFL empacotadas offline com zero FOUT/FOIT, `TerraVeinTitleWordmark` com corona luminosa sem modulação + `ShaderMask` `O(1)` e filamento cristalino *TerraVein*, 6 Brasões Heráldicos Vetoriais (`SovereignCrestWidget`), 24 Ícones Táticos Vetoriais (`TerraVeinIcon` / `TacticalIconBox`), `ChamferedHoloContainer` com chave posicional de 39 bits livre de colisões e Console Holográfico Octogonal Chanfrado centralizado (`Alignment.center`, `maxWidth: 860px`) cercado pelo gameplay 3D ao vivo em 360° sem truncamento e sem *overflow* (incluindo `800x360` e `TextScaler 2.0x`).
             - **🏛️ 6 Teatros de Gameplay 3D Ao Vivo (`O(1)`) & Grade Espacial Uniforme (`O(1)`):** Alternar entre qualquer Soberano na Tela Inicial troca em `O(1)` a atmosfera cromática e a batalha 3D ao vivo no fundo com vitrine rotativa Zero-GC de 8 peças 3D.
             - **🧊 Motor Isométrico Volumétrico 3D (`render3d`):** Modelagem 3D procedural em tempo real inspirada em *Outlive* / *Outlive 25* com projeção axonométrica `(x, y, z)`, sombreamento Lambertiano de 3 tons + *rim light*, *Painter's Algorithm* `O(V)` e console 3D ao vivo no HUD e no Códice.
             - **☀️ Personagem 1 Completo — Aurélio Vance (`solarHuman` • Ordem Noosférica Helioprisma):** Escultura 3D exclusiva nos 3 estados morfológicos (a pé com coroa noosférica e manto fotônico, acoplado ao *Grifo Fotônico Aether-IX* de 4 asas e empunhando a *Lança Orbital "Alvorada-Ω"*), 10 entidades 3D dedicadas (*Serafim 6 Asas + Ophanim*, *Colosso Prisma-Titã*, *Interceptador Delta Hélios-V*, *Engenheiro Lúmen-4*, *Cidadela Lumina*, *Usina de Torres Gêmeas*, *Cristal Solar* e *Obelisco Hélio-Sentinela*), passiva *Sinapse Iluminada* com recarga luminosa de escudos e poder *Convergência Helioprisma* escalonado por Cristais.

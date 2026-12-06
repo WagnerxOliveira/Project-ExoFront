@@ -493,19 +493,19 @@ class _BattleScreenState extends State<BattleScreen>
                                 children: [
                                   InkWell(
                                     onTap: () => Navigator.of(context).pop(),
-                                    child: const Row(
+                                    child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Icon(
+                                        const Icon(
                                           Icons.arrow_back_ios_new,
                                           size: 14,
                                           color: AppConfig.cyanTactical,
                                         ),
-                                        SizedBox(width: 4),
+                                        const SizedBox(width: 4),
                                         Text(
                                           'Menu',
-                                          style: TextStyle(
-                                            fontSize: 12,
+                                          style: AppConfig.uiStyle(
+                                            fontSize: 12.5,
                                             fontWeight: FontWeight.w700,
                                             color: AppConfig.cyanTactical,
                                           ),
@@ -658,8 +658,8 @@ class _BattleScreenState extends State<BattleScreen>
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(
-                                    Icons.diamond_outlined,
+                                  const TerraVeinIcon(
+                                    kind: TerraVeinIconKind.energyCrystal,
                                     size: 14,
                                     color: AppConfig.amberCore,
                                   ),
@@ -671,8 +671,8 @@ class _BattleScreenState extends State<BattleScreen>
                                               .isEnergyCrystal
                                           ? 'Plugando ${widget.catalog.byId(hud.pendingBuildSpecId!).name}: toque num Santuário brilhante nas Veias!'
                                           : 'Construindo ${widget.catalog.byId(hud.pendingBuildSpecId!).name}: toque em terreno livre',
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
+                                      style: AppConfig.uiStyle(
+                                        fontSize: 12.2,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
@@ -682,11 +682,11 @@ class _BattleScreenState extends State<BattleScreen>
                                     onTap: () => setState(
                                       _game.cancelBuildingPlacement,
                                     ),
-                                    child: const Text(
+                                    child: Text(
                                       'Cancelar',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.bold,
+                                      style: AppConfig.uiStyle(
+                                        fontSize: 12.2,
+                                        fontWeight: FontWeight.w700,
                                         color: AppConfig.synapseCrimson,
                                       ),
                                     ),
@@ -721,8 +721,8 @@ class _BattleScreenState extends State<BattleScreen>
                                 ),
                                 child: Text(
                                   '🎙️ ${tx.heroName}: "${tx.phrasePtBr}"',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
+                                  style: AppConfig.uiStyle(
+                                    fontSize: 12.2,
                                     fontWeight: FontWeight.w600,
                                     color: col,
                                   ),
@@ -799,8 +799,8 @@ class _BattleScreenState extends State<BattleScreen>
                                         ),
                                         child: Text(
                                           'G$g:${hud.controlGroupCounts[g] ?? 0}',
-                                          style: const TextStyle(
-                                            fontSize: 10,
+                                          style: AppConfig.monoStyle(
+                                            fontSize: 10.2,
                                             fontWeight: FontWeight.w700,
                                             color: AppConfig.textPrimary,
                                           ),
@@ -882,9 +882,12 @@ class _BattleScreenState extends State<BattleScreen>
                                                 right: 6,
                                               ),
                                               child: _ActionSmallButton(
-                                                icon: sSpec.isEnergyCrystal
-                                                    ? Icons.diamond_rounded
-                                                    : Icons.domain_add_rounded,
+                                                vectorIcon: sSpec
+                                                        .isEnergyCrystal
+                                                    ? TerraVeinIconKind
+                                                        .energyCrystal
+                                                    : TerraVeinIconKind
+                                                        .citadelReactor,
                                                 label: unlocked
                                                     ? '${sSpec.name} (${sSpec.manaCost} Mana)'
                                                     : '🔒 ${sSpec.name}$reqTag',
@@ -978,13 +981,13 @@ class _BattleScreenState extends State<BattleScreen>
                                                             .split(' ')
                                                             .take(2)
                                                             .join(' '),
-                                                    style: TextStyle(
+                                                    style: AppConfig.uiStyle(
                                                       fontSize:
                                                           isCompactLandscape
-                                                              ? 10.5
-                                                              : 11.5,
+                                                              ? 11.2
+                                                              : 12.2,
                                                       fontWeight:
-                                                          FontWeight.w800,
+                                                          FontWeight.w700,
                                                       color: AppConfig
                                                           .textPrimary,
                                                     ),
@@ -1063,9 +1066,13 @@ class _BattleScreenState extends State<BattleScreen>
                                     const SizedBox(width: 6),
                                     if (hud.commanderName != null) ...[
                                       _ActionSmallButton(
-                                        icon: Icons.workspace_premium_rounded,
+                                        leadingWidget: SovereignCrestWidget(
+                                          faction: hud.localFaction,
+                                          size: isCompactLandscape ? 14 : 16,
+                                          highlighted: true,
+                                        ),
                                         label:
-                                            '👑 ${hud.commanderName}${hud.heroMounted ? " 🐎" : ""}${hud.heroHasUltimateWeapon ? " ⚔️" : ""}',
+                                            '${hud.commanderName}${hud.heroMounted ? " • Montado" : ""}${hud.heroHasUltimateWeapon ? " • Ω" : ""}',
                                         borderColor: AppConfig.amberCore,
                                         compact: isCompactLandscape,
                                         onTap: _game.selectSovereignHero,
@@ -1073,7 +1080,7 @@ class _BattleScreenState extends State<BattleScreen>
                                       const SizedBox(width: 6),
                                     ],
                                     _ActionSmallButton(
-                                      icon: Icons.military_tech_rounded,
+                                      vectorIcon: TerraVeinIconKind.troopSupply,
                                       label: 'Exército',
                                       compact: isCompactLandscape,
                                       onTap: _game.selectAllCombatUnits,
@@ -1082,7 +1089,8 @@ class _BattleScreenState extends State<BattleScreen>
                                         hud.commanderAbilityName != null) ...[
                                       const SizedBox(width: 6),
                                       _ActionSmallButton(
-                                        icon: Icons.auto_awesome_rounded,
+                                        vectorIcon:
+                                            TerraVeinIconKind.uniquePower,
                                         label: hud.commanderCooldownTicks == 0
                                             ? '⚡ ${hud.commanderAbilityName} (Q)'
                                             : 'Poder ${(hud.commanderCooldownTicks / 20).ceil()}s',
@@ -1142,23 +1150,21 @@ class _BattleScreenState extends State<BattleScreen>
                                               right: 6,
                                             ),
                                             child: _ActionSmallButton(
-                                              icon: isUlt
-                                                  ? Icons.bolt_rounded
-                                                  : (uSpec.isAircraft
-                                                      ? Icons
-                                                          .flight_takeoff_rounded
-                                                      : (uSpec.isMachine
-                                                          ? Icons
-                                                              .precision_manufacturing_rounded
-                                                          : (uSpec.isMount
-                                                              ? Icons
-                                                                  .speed_rounded
-                                                              : (uSpec
-                                                                      .isHarvester
-                                                                  ? Icons
-                                                                      .engineering_rounded
-                                                                  : Icons
-                                                                      .shield_rounded)))),
+                                              vectorIcon: isUlt ||
+                                                      uSpec.isAircraft
+                                                  ? TerraVeinIconKind
+                                                      .airSupremacyUltimate
+                                                  : (uSpec.isMachine
+                                                      ? TerraVeinIconKind
+                                                          .heavyTank
+                                                      : (uSpec.isMount
+                                                          ? TerraVeinIconKind
+                                                              .mount3d
+                                                          : (uSpec.isHarvester
+                                                              ? TerraVeinIconKind
+                                                                  .citadelReactor
+                                                              : TerraVeinIconKind
+                                                                  .bioTitanMonster))),
                                               label: label,
                                               enabled: unlocked &&
                                                   canAfford &&
@@ -1212,36 +1218,38 @@ class _BattleScreenState extends State<BattleScreen>
                       children: [
                         Text(
                           _activeConfig.campaignAct!.yearLabel,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
+                          style: AppConfig.monoStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
                             color: AppConfig.amberCore,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           _activeConfig.campaignAct!.title,
-                          style: TextStyle(
-                            fontSize: isCompactLandscape ? 17 : 20,
+                          style: AppConfig.displayStyle(
+                            fontSize: isCompactLandscape ? 16.5 : 19.0,
                             fontWeight: FontWeight.w900,
+                            letterSpacing: 1.0,
                             color: AppConfig.textPrimary,
                           ),
                         ),
                         const SizedBox(height: 8),
                         Text(
                           'Transmissão Soberana — ${_activeConfig.campaignAct!.commanderSpeaker}:',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
+                          style: AppConfig.uiStyle(
+                            fontSize: 13.0,
+                            fontWeight: FontWeight.w700,
                             color: AppConfig.cyanTactical,
                           ),
                         ),
                         const SizedBox(height: 5),
                         Text(
                           _activeConfig.campaignAct!.briefingText,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            height: 1.4,
+                          style: AppConfig.uiStyle(
+                            fontSize: 13.8,
+                            fontWeight: FontWeight.w500,
+                            height: 1.44,
                             color: AppConfig.textPrimary,
                           ),
                         ),
@@ -1263,8 +1271,8 @@ class _BattleScreenState extends State<BattleScreen>
                               Expanded(
                                 child: Text(
                                   _activeConfig.campaignAct!.tacticalObjective,
-                                  style: const TextStyle(
-                                    fontSize: 12,
+                                  style: AppConfig.uiStyle(
+                                    fontSize: 12.8,
                                     fontWeight: FontWeight.w600,
                                     color: AppConfig.emeraldOk,
                                   ),
@@ -1444,23 +1452,24 @@ class _BattleScreenState extends State<BattleScreen>
                           color: AppConfig.cyanTactical,
                         ),
                         const SizedBox(height: 14),
-                        const Text(
+                        Text(
                           'VIRE O CELULAR NA HORIZONTAL',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 17,
+                          style: AppConfig.displayStyle(
+                            fontSize: 16.5,
                             fontWeight: FontWeight.w900,
                             color: AppConfig.textPrimary,
-                            letterSpacing: 0.6,
+                            letterSpacing: 1.1,
                           ),
                         ),
                         const SizedBox(height: 8),
-                        const Text(
+                        Text(
                           'O campo de batalha de TERRAVEIN: SOVEREIGNS OF 3021 opera em modo Paisagem (tela deitada) para visão panorâmica total das Veias de Tecnologia.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 13,
-                            height: 1.45,
+                          style: AppConfig.uiStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                            height: 1.44,
                             color: AppConfig.textMuted,
                           ),
                         ),
@@ -1480,10 +1489,10 @@ class _BattleScreenState extends State<BattleScreen>
                         TextButton(
                           onPressed: () =>
                               setState(() => _dismissedPortraitGuard = true),
-                          child: const Text(
+                          child: Text(
                             'Continuar mesmo assim',
-                            style: TextStyle(
-                              fontSize: 11.5,
+                            style: AppConfig.uiStyle(
+                              fontSize: 12.2,
                               color: AppConfig.textMuted,
                             ),
                           ),
@@ -1589,8 +1598,8 @@ class _ModeButton extends StatelessWidget {
             const SizedBox(width: 5),
             Text(
               label,
-              style: TextStyle(
-                fontSize: compact ? 11 : 12,
+              style: AppConfig.uiStyle(
+                fontSize: compact ? 11.5 : 12.5,
                 fontWeight: FontWeight.w700,
                 color: active ? activeColor : AppConfig.textPrimary,
               ),
@@ -1603,7 +1612,9 @@ class _ModeButton extends StatelessWidget {
 }
 
 class _ActionSmallButton extends StatelessWidget {
-  final IconData icon;
+  final IconData? icon;
+  final TerraVeinIconKind? vectorIcon;
+  final Widget? leadingWidget;
   final String label;
   final bool enabled;
   final bool compact;
@@ -1611,7 +1622,9 @@ class _ActionSmallButton extends StatelessWidget {
   final VoidCallback onTap;
 
   const _ActionSmallButton({
-    required this.icon,
+    this.icon,
+    this.vectorIcon,
+    this.leadingWidget,
     required this.label,
     this.enabled = true,
     this.compact = false,
@@ -1622,6 +1635,7 @@ class _ActionSmallButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = enabled ? AppConfig.textPrimary : AppConfig.textMuted;
+    final iconDim = compact ? 13.5 : 15.0;
     return Opacity(
       opacity: enabled ? 1.0 : 0.45,
       child: InkWell(
@@ -1640,12 +1654,17 @@ class _ActionSmallButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: compact ? 13 : 15, color: fg),
-              const SizedBox(width: 4),
+              if (leadingWidget != null)
+                leadingWidget!
+              else if (vectorIcon != null)
+                TerraVeinIcon(kind: vectorIcon!, size: iconDim, color: fg)
+              else if (icon != null)
+                Icon(icon, size: iconDim, color: fg),
+              const SizedBox(width: 5),
               Text(
                 label,
-                style: TextStyle(
-                  fontSize: compact ? 11 : 11.5,
+                style: AppConfig.uiStyle(
+                  fontSize: compact ? 11.4 : 12.2,
                   fontWeight: FontWeight.w600,
                   color: fg,
                 ),

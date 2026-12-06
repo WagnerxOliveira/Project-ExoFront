@@ -390,9 +390,10 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                                       ),
                                     );
                                   },
-                                  icon: const Icon(
-                                    Icons.play_arrow_rounded,
-                                    size: 18,
+                                  icon: const TerraVeinIcon(
+                                    kind: TerraVeinIconKind.launchEngage,
+                                    size: 15,
+                                    color: Color(0xFF03101C),
                                   ),
                                   label: Text(
                                     done ? 'Jogar Novamente' : 'Iniciar Crônica',
@@ -946,6 +947,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   Widget _buildTopCommandBar({
     required bool compact,
     required bool ultraCompact,
+    bool narrowW = false,
   }) {
     final primary = AppConfig.factionPrimaryColor(_selectedFaction);
     final activeSpec = widget.catalog.factionById(_selectedFaction);
@@ -953,16 +955,17 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     final rivalSpec = widget.catalog.factionById(_selectedEnemyFaction);
     final rivalHero = widget.catalog.byId(rivalSpec.heroSpecId);
     final biome = SovereignBiomeTheme.of(_selectedFaction);
-    final crestSize = ultraCompact ? 30.0 : (compact ? 38.0 : 48.0);
+    final denseTop = ultraCompact || narrowW;
+    final crestSize = denseTop ? 28.0 : (compact ? 38.0 : 48.0);
 
     return ChamferedHoloContainer(
       faction: _selectedFaction,
-      chamfer: ultraCompact ? 8.0 : 11.0,
-      fillAlpha: 0.84,
+      chamfer: denseTop ? 8.0 : 11.0,
+      fillAlpha: 0.80,
       elevatedGlow: false,
       padding: EdgeInsets.symmetric(
-        horizontal: ultraCompact ? 8 : (compact ? 11 : 16),
-        vertical: ultraCompact ? 4 : (compact ? 6 : 8),
+        horizontal: denseTop ? 8 : (compact ? 11 : 16),
+        vertical: denseTop ? 4 : (compact ? 6 : 8),
       ),
       child: Row(
         children: [
@@ -970,7 +973,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             width: crestSize,
             height: crestSize,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(ultraCompact ? 7 : 11),
+              borderRadius: BorderRadius.circular(denseTop ? 7 : 11),
               border: Border.all(
                 color: primary.withValues(alpha: 0.72),
                 width: 1.3,
@@ -988,7 +991,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
               fit: BoxFit.cover,
             ),
           ),
-          SizedBox(width: ultraCompact ? 7 : 12),
+          SizedBox(width: denseTop ? 7 : 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -996,15 +999,15 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
               children: [
                 TerraVeinTitleWordmark(
                   faction: _selectedFaction,
-                  fontSize: ultraCompact ? 12.2 : (compact ? 14.5 : 18.5),
-                  letterSpacing: ultraCompact ? 1.2 : (compact ? 1.6 : 2.1),
-                  showOrnament: !ultraCompact,
+                  fontSize: denseTop ? 11.8 : (compact ? 14.5 : 18.5),
+                  letterSpacing: denseTop ? 1.0 : (compact ? 1.6 : 2.1),
+                  showOrnament: !denseTop,
                 ),
                 Row(
                   children: [
                     TerraVeinIcon(
                       kind: TerraVeinIconKind.liveBroadcast,
-                      size: ultraCompact ? 10.0 : 12.0,
+                      size: denseTop ? 10.0 : 12.0,
                       color: AppConfig.emeraldOk,
                     ),
                     const SizedBox(width: 5),
@@ -1014,7 +1017,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppConfig.monoStyle(
-                          fontSize: ultraCompact ? 8.8 : (compact ? 9.6 : 10.6),
+                          fontSize: denseTop ? 8.6 : (compact ? 9.6 : 10.6),
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.55,
                           color: primary,
@@ -1026,7 +1029,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
               ],
             ),
           ),
-          if (!ultraCompact) ...[
+          if (!denseTop) ...[
             const SizedBox(width: 6),
             IconButton(
               key: const Key('toggle_showcase_camera_button'),
@@ -1059,7 +1062,10 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             ),
           ],
           const SizedBox(width: 6),
-          DiscreteUpdateBadge(controller: widget.updateController),
+          DiscreteUpdateBadge(
+            controller: widget.updateController,
+            compact: denseTop || compact,
+          ),
         ],
       ),
     );
@@ -1200,6 +1206,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     required bool compact,
     required bool ultraCompact,
     required bool twoColumnBody,
+    bool narrowHeader = false,
     double? maxConsoleHeight,
   }) {
     final activeSpec = widget.catalog.factionById(_selectedFaction);
@@ -1250,15 +1257,29 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
       ),
     ];
 
-    final crestHeaderSize = ultraCompact ? 26.0 : (compact ? 34.0 : 48.0);
-    final modelTurntableSize = ultraCompact ? 52.0 : (compact ? 68.0 : 108.0);
+    final crestHeaderSize =
+        (ultraCompact || narrowHeader) ? 26.0 : (compact ? 34.0 : 48.0);
+    final modelTurntableSize = ultraCompact ? 46.0 : (compact ? 68.0 : 108.0);
+
+    final voiceButton = ChamferedTacticalButton(
+      icon: TerraVeinIconKind.voicePtBr,
+      label: 'Ouvir Voz (PT-BR)',
+      accentColor: AppConfig.amberCore,
+      highlighted: true,
+      compact: true,
+      onPressed: () => _menuAudio.speakHeroBattleCry(
+        activeSpec,
+        heroName: activeHero.name,
+        bypassCooldown: true,
+      ),
+    );
 
     final bodyContent = twoColumnBody
         ? Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               SizedBox(
-                width: ultraCompact ? 196 : (compact ? 228 : 246),
+                width: ultraCompact ? 224 : (compact ? 232 : 250),
                 child: _build3DStationColumn(
                   previewSpec: previewSpec,
                   turntableSize: modelTurntableSize,
@@ -1285,9 +1306,9 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             children: [
               _build3DStationColumn(
                 previewSpec: previewSpec,
-                turntableSize: 92.0,
+                turntableSize: 88.0,
                 primary: primary,
-                compact: false,
+                compact: narrowHeader,
                 ultraCompact: false,
               ),
               const SizedBox(height: 10),
@@ -1295,7 +1316,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 attributes: attributes,
                 primary: primary,
                 accent: accent,
-                compact: false,
+                compact: narrowHeader,
                 ultraCompact: false,
                 twoColumns: false,
               ),
@@ -1306,10 +1327,10 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
       key: const Key('sovereign_central_console'),
       faction: _selectedFaction,
       chamfer: ultraCompact ? 10.0 : (compact ? 13.0 : 16.0),
-      fillAlpha: 0.89,
+      fillAlpha: 0.78,
       padding: EdgeInsets.symmetric(
-        horizontal: ultraCompact ? 10 : (compact ? 14 : 20),
-        vertical: ultraCompact ? 5 : (compact ? 8 : 16),
+        horizontal: (ultraCompact || narrowHeader) ? 10 : (compact ? 14 : 20),
+        vertical: ultraCompact ? 5 : (compact ? 8 : 15),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1324,7 +1345,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 size: crestHeaderSize,
                 highlighted: true,
               ),
-              SizedBox(width: ultraCompact ? 8 : 12),
+              SizedBox(width: (ultraCompact || narrowHeader) ? 8 : 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1334,11 +1355,13 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                       '${activeHero.name} — ${activeSpec.classTitle}',
                       softWrap: true,
                       style: AppConfig.displayStyle(
-                        fontSize:
-                            ultraCompact ? 11.4 : (compact ? 13.2 : 16.5),
+                        fontSize: (ultraCompact || narrowHeader)
+                            ? 11.4
+                            : (compact ? 13.2 : 16.5),
                         fontWeight: FontWeight.w700,
-                        letterSpacing: ultraCompact ? 0.60 : 0.95,
-                        height: 1.22,
+                        letterSpacing:
+                            (ultraCompact || narrowHeader) ? 0.55 : 0.95,
+                        height: compact || ultraCompact ? 1.22 : 1.35,
                         color: AppConfig.textPrimary,
                         shadows: [
                           Shadow(
@@ -1353,32 +1376,28 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                       '"${activeSpec.battleCryPtBr}"  •  Rival Ao Vivo: ${rivalHero.name}',
                       softWrap: true,
                       style: AppConfig.uiStyle(
-                        fontSize:
-                            ultraCompact ? 10.6 : (compact ? 11.8 : 13.6),
+                        fontSize: (ultraCompact || narrowHeader)
+                            ? 10.6
+                            : (compact ? 11.8 : 13.6),
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0.38,
-                        height: 1.22,
+                        height: compact || ultraCompact ? 1.22 : 1.35,
                         color: Color.lerp(primary, AppConfig.amberCore, 0.32)!,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              ChamferedTacticalButton(
-                icon: TerraVeinIconKind.voicePtBr,
-                label: 'Ouvir Voz (PT-BR)',
-                accentColor: AppConfig.amberCore,
-                highlighted: true,
-                compact: true,
-                onPressed: () => _menuAudio.speakHeroBattleCry(
-                  activeSpec,
-                  heroName: activeHero.name,
-                  bypassCooldown: true,
-                ),
-              ),
+              if (!narrowHeader) ...[
+                const SizedBox(width: 8),
+                voiceButton,
+              ],
             ],
           ),
+          if (narrowHeader) ...[
+            const SizedBox(height: 6),
+            Align(alignment: Alignment.centerLeft, child: voiceButton),
+          ],
 
           SizedBox(height: ultraCompact ? 4 : (compact ? 6 : 11)),
           HoloGradientDivider(color: primary),
@@ -1444,10 +1463,51 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     required bool compact,
     required bool ultraCompact,
   }) {
+    final morphChips = Wrap(
+      spacing: 3.5,
+      runSpacing: 2.5,
+      alignment: ultraCompact ? WrapAlignment.start : WrapAlignment.center,
+      children: [
+        for (final mode in _HeroMorphPreviewMode.values)
+          InkWell(
+            key: Key('hero_morph_${mode.name}'),
+            borderRadius: BorderRadius.circular(5),
+            onTap: () => setState(() => _heroMorphMode = mode),
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: ultraCompact ? 4.5 : 6.5,
+                vertical: ultraCompact ? 1.2 : 2.2,
+              ),
+              decoration: BoxDecoration(
+                color: _heroMorphMode == mode
+                    ? AppConfig.amberCore.withValues(alpha: 0.24)
+                    : AppConfig.bgPanel.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(
+                  color: _heroMorphMode == mode
+                      ? AppConfig.amberCore
+                      : Colors.white12,
+                ),
+              ),
+              child: Text(
+                mode.label,
+                style: AppConfig.monoStyle(
+                  fontSize: ultraCompact ? 7.8 : 8.9,
+                  fontWeight: FontWeight.w700,
+                  color: _heroMorphMode == mode
+                      ? AppConfig.amberCore
+                      : AppConfig.textMuted,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+
     return Container(
-      padding: EdgeInsets.all(ultraCompact ? 6 : (compact ? 8 : 10)),
+      padding: EdgeInsets.all(ultraCompact ? 4.5 : (compact ? 8 : 10)),
       decoration: BoxDecoration(
-        color: AppConfig.bgVoid.withValues(alpha: 0.62),
+        color: AppConfig.bgVoid.withValues(alpha: 0.56),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: primary.withValues(alpha: 0.32)),
       ),
@@ -1468,31 +1528,27 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 shieldRatio: previewSpec.maxShield > 0 ? 1.0 : 0.0,
               ),
               if (ultraCompact) ...[
-                const SizedBox(width: 8),
+                const SizedBox(width: 7),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'ESTAÇÃO 3D',
-                        style: AppConfig.monoStyle(
-                          fontSize: 8.5,
+                        'ESTAÇÃO 3D • ${previewSpec.name}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppConfig.uiStyle(
+                          fontSize: 10.6,
                           fontWeight: FontWeight.w700,
-                          letterSpacing: 0.9,
+                          height: 1.15,
                           color: primary,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        previewSpec.name,
-                        softWrap: true,
-                        style: AppConfig.uiStyle(
-                          fontSize: 11.2,
-                          fontWeight: FontWeight.w700,
-                          height: 1.2,
-                        ),
-                      ),
+                      if (_previewSlot == _ArsenalPreviewSlot.hero) ...[
+                        const SizedBox(height: 3),
+                        morphChips,
+                      ],
                     ],
                   ),
                 ),
@@ -1511,54 +1567,15 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 color: primary,
               ),
             ),
+            if (_previewSlot == _ArsenalPreviewSlot.hero) ...[
+              const SizedBox(height: 4),
+              morphChips,
+            ],
           ],
-          if (_previewSlot == _ArsenalPreviewSlot.hero) ...[
-            SizedBox(height: ultraCompact ? 3 : 4),
-            Wrap(
-              spacing: 4,
-              runSpacing: 3,
-              alignment: WrapAlignment.center,
-              children: [
-                for (final mode in _HeroMorphPreviewMode.values)
-                  InkWell(
-                    key: Key('hero_morph_${mode.name}'),
-                    borderRadius: BorderRadius.circular(5),
-                    onTap: () => setState(() => _heroMorphMode = mode),
-                    child: Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: ultraCompact ? 5.0 : 6.5,
-                        vertical: ultraCompact ? 1.5 : 2.2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _heroMorphMode == mode
-                            ? AppConfig.amberCore.withValues(alpha: 0.24)
-                            : AppConfig.bgPanel.withValues(alpha: 0.72),
-                        borderRadius: BorderRadius.circular(5),
-                        border: Border.all(
-                          color: _heroMorphMode == mode
-                              ? AppConfig.amberCore
-                              : Colors.white12,
-                        ),
-                      ),
-                      child: Text(
-                        mode.label,
-                        style: AppConfig.monoStyle(
-                          fontSize: ultraCompact ? 8.2 : 8.9,
-                          fontWeight: FontWeight.w700,
-                          color: _heroMorphMode == mode
-                              ? AppConfig.amberCore
-                              : AppConfig.textMuted,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-          SizedBox(height: ultraCompact ? 4 : 6),
+          SizedBox(height: ultraCompact ? 3.5 : 6),
           Wrap(
-            spacing: 3.5,
-            runSpacing: 3.5,
+            spacing: ultraCompact ? 2.8 : 3.5,
+            runSpacing: ultraCompact ? 2.5 : 3.5,
             alignment: WrapAlignment.center,
             children: [
               for (final slot in _ArsenalPreviewSlot.values)
@@ -1567,13 +1584,13 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                   onTap: () => setState(() => _previewSlot = slot),
                   child: Container(
                     padding: EdgeInsets.symmetric(
-                      horizontal: ultraCompact ? 4.8 : 6.0,
-                      vertical: ultraCompact ? 1.8 : 2.8,
+                      horizontal: ultraCompact ? 4.2 : 6.0,
+                      vertical: ultraCompact ? 1.5 : 2.8,
                     ),
                     decoration: BoxDecoration(
                       color: _previewSlot == slot
                           ? primary.withValues(alpha: 0.26)
-                          : AppConfig.bgPanel.withValues(alpha: 0.78),
+                          : AppConfig.bgPanel.withValues(alpha: 0.72),
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(
                         color: _previewSlot == slot ? primary : Colors.white12,
@@ -1582,12 +1599,12 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                     child: Text(
                       '3D ${slot.shortLabel}',
                       style: AppConfig.uiStyle(
-                        fontSize: ultraCompact ? 9.2 : (compact ? 10.0 : 10.8),
+                        fontSize: ultraCompact ? 8.8 : (compact ? 10.0 : 10.8),
                         fontWeight: _previewSlot == slot
                             ? FontWeight.w700
                             : FontWeight.w600,
-                        letterSpacing: 0.30,
-                        height: 1.15,
+                        letterSpacing: 0.25,
+                        height: 1.12,
                         color: _previewSlot == slot
                             ? AppConfig.textPrimary
                             : AppConfig.textMuted,
@@ -1622,12 +1639,12 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              AppConfig.bgCard.withValues(alpha: 0.78),
-              AppConfig.bgVoid.withValues(alpha: 0.72),
+              AppConfig.bgCard.withValues(alpha: 0.58),
+              AppConfig.bgVoid.withValues(alpha: 0.54),
             ],
           ),
           borderRadius: BorderRadius.circular(9),
-          border: Border.all(color: primary.withValues(alpha: 0.28)),
+          border: Border.all(color: primary.withValues(alpha: 0.30)),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -1650,7 +1667,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                       fontSize: ultraCompact ? 8.2 : (compact ? 8.8 : 9.5),
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.85,
-                      height: 1.15,
+                      height: 1.18,
                       color: iconTint,
                     ),
                   ),
@@ -1659,10 +1676,10 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                     attr.value,
                     softWrap: true,
                     style: AppConfig.uiStyle(
-                      fontSize: ultraCompact ? 11.0 : (compact ? 12.0 : 13.4),
+                      fontSize: ultraCompact ? 10.8 : (compact ? 12.0 : 13.4),
                       fontWeight: FontWeight.w600,
                       letterSpacing: 0.35,
-                      height: 1.24,
+                      height: compact || ultraCompact ? 1.22 : 1.35,
                       color: AppConfig.textPrimary,
                     ),
                   ),
@@ -1875,116 +1892,127 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     final vw = screenSize.width;
     final vh = screenSize.height;
     final isPortrait = vh > vw;
+    final narrowW = vw < 540;
     final ultraCompact = !isPortrait && vh < 450;
     final compact = !isPortrait && vh < 650;
+    final maxTextScale =
+        ultraCompact ? 1.16 : ((compact || narrowW) ? 1.26 : 1.42);
 
-    return Scaffold(
-      backgroundColor: AppConfig.bgVoid,
-      body: Focus(
-        focusNode: _deckFocusNode,
-        autofocus: true,
-        onKeyEvent: _handleDeckKeyEvent,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: SovereignLiveBackdrop(
-                controller: _showcaseController,
+    return MediaQuery.withClampedTextScaling(
+      minScaleFactor: 0.85,
+      maxScaleFactor: maxTextScale,
+      child: Scaffold(
+        backgroundColor: AppConfig.bgVoid,
+        body: Focus(
+          focusNode: _deckFocusNode,
+          autofocus: true,
+          onKeyEvent: _handleDeckKeyEvent,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: SovereignLiveBackdrop(
+                  controller: _showcaseController,
+                ),
               ),
-            ),
-            SafeArea(
-              child: RepaintBoundary(
-                child: isPortrait
-                    ? SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 860),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _buildTopCommandBar(
-                                  compact: true,
-                                  ultraCompact: false,
-                                ),
-                                const SizedBox(height: 8),
-                                _buildSovereignSelectorRail(
-                                  compact: true,
-                                  ultraCompact: false,
-                                  sixColumnLandscape: false,
-                                ),
-                                const SizedBox(height: 10),
-                                Align(
-                                  alignment: Alignment.center,
-                                  child: ConstrainedBox(
-                                    constraints:
-                                        const BoxConstraints(maxWidth: 860),
-                                    child: _buildSovereignCentralConsole(
-                                      compact: false,
-                                      ultraCompact: false,
-                                      twoColumnBody: vw >= 640,
+              SafeArea(
+                child: RepaintBoundary(
+                  child: isPortrait
+                      ? SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 860),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _buildTopCommandBar(
+                                    compact: true,
+                                    ultraCompact: false,
+                                    narrowW: narrowW,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  _buildSovereignSelectorRail(
+                                    compact: true,
+                                    ultraCompact: narrowW,
+                                    sixColumnLandscape: false,
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Align(
+                                    alignment: Alignment.center,
+                                    child: ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 860),
+                                      child: _buildSovereignCentralConsole(
+                                        compact: narrowW,
+                                        ultraCompact: false,
+                                        twoColumnBody: vw >= 640,
+                                        narrowHeader: narrowW,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(height: 10),
-                                _buildModeDockPanel(compact: true),
-                              ],
-                            ),
-                          ),
-                        ),
-                      )
-                    : Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          ultraCompact ? 10 : 16,
-                          ultraCompact ? 4 : (compact ? 6 : 10),
-                          ultraCompact ? 10 : 16,
-                          ultraCompact ? 4 : (compact ? 6 : 10),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildTopCommandBar(
-                              compact: compact,
-                              ultraCompact: ultraCompact,
-                            ),
-                            SizedBox(
-                              height: ultraCompact ? 4 : (compact ? 5 : 8),
-                            ),
-                            _buildSovereignSelectorRail(
-                              compact: compact,
-                              ultraCompact: ultraCompact,
-                              sixColumnLandscape: vw >= 680,
-                            ),
-                            SizedBox(
-                              height: ultraCompact ? 4 : (compact ? 6 : 10),
-                            ),
-                            Expanded(
-                              child: LayoutBuilder(
-                                builder: (context, middleConstraints) {
-                                  return Center(
-                                    child: _buildSovereignCentralConsole(
-                                      compact: compact,
-                                      ultraCompact: ultraCompact,
-                                      twoColumnBody: vw >= 640,
-                                      maxConsoleHeight:
-                                          middleConstraints.maxHeight,
-                                    ),
-                                  );
-                                },
+                                  const SizedBox(height: 10),
+                                  _buildModeDockPanel(compact: true),
+                                ],
                               ),
                             ),
-                            SizedBox(
-                              height: ultraCompact ? 4 : (compact ? 6 : 10),
-                            ),
-                            _buildModeDockPanel(
-                              compact: compact,
-                              singleRowScroll: vh < 680 || vw < 1220,
-                            ),
-                          ],
+                          ),
+                        )
+                      : Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            ultraCompact ? 10 : 16,
+                            ultraCompact ? 4 : (compact ? 6 : 10),
+                            ultraCompact ? 10 : 16,
+                            ultraCompact ? 4 : (compact ? 6 : 10),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildTopCommandBar(
+                                compact: compact,
+                                ultraCompact: ultraCompact,
+                                narrowW: narrowW,
+                              ),
+                              SizedBox(
+                                height: ultraCompact ? 4 : (compact ? 5 : 8),
+                              ),
+                              _buildSovereignSelectorRail(
+                                compact: compact,
+                                ultraCompact: ultraCompact,
+                                sixColumnLandscape: vw >= 680,
+                              ),
+                              SizedBox(
+                                height: ultraCompact ? 4 : (compact ? 6 : 10),
+                              ),
+                              Expanded(
+                                child: LayoutBuilder(
+                                  builder: (context, middleConstraints) {
+                                    return Center(
+                                      child: _buildSovereignCentralConsole(
+                                        compact: compact,
+                                        ultraCompact: ultraCompact,
+                                        twoColumnBody: vw >= 640,
+                                        narrowHeader: narrowW,
+                                        maxConsoleHeight:
+                                            middleConstraints.maxHeight,
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              SizedBox(
+                                height: ultraCompact ? 4 : (compact ? 6 : 10),
+                              ),
+                              _buildModeDockPanel(
+                                compact: compact,
+                                singleRowScroll: vh < 680 || vw < 1220,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

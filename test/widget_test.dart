@@ -1660,4 +1660,198 @@ void main() {
       }
     }
   });
+
+  testWidgets(
+      'Real bundled font metrics (FontLoader), collision-free 39-bit ChamferedHoloContainer keys, O(1) ChamferedTacticalButton/Bevel caches, 200-frame resize stress, unclipped 800x360 3D station & TextScaler 2.0x on 320x568/800x360',
+      (WidgetTester tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async => null);
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.devicePixelRatio = 1.0;
+
+    // 1. Load real offline TTF glyphs into Flutter's engine FontLoader (replacing square Ahem metrics!)
+    final orbitronLoader = FontLoader('Orbitron')
+      ..addFont(rootBundle.load('assets/fonts/Orbitron-Bold.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/Orbitron-Black.ttf'));
+    final rajdhaniLoader = FontLoader('Rajdhani')
+      ..addFont(rootBundle.load('assets/fonts/Rajdhani-Medium.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/Rajdhani-SemiBold.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/Rajdhani-Bold.ttf'));
+    final monoLoader = FontLoader('JetBrainsMono')
+      ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-Medium.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-Bold.ttf'));
+    await tester.runAsync(() async {
+      await Future.wait([
+        orbitronLoader.load(),
+        rajdhaniLoader.load(),
+        monoLoader.load(),
+      ]);
+    });
+
+    // 2. Prove 0 collisions on ChamferedHoloContainer.packConsoleKey + O(1) button & bevel cache hits
+    final seenKeys = <int>{};
+    var totalChecked = 0;
+    for (var w = 100; w <= 900; w += 19) {
+      for (var h = 36; h <= 500; h += 17) {
+        for (final f in FactionId.values) {
+          for (final cQ in const <int>[8, 10, 11, 13, 16]) {
+            for (final glow in const <bool>[false, true]) {
+              final k = ChamferedHoloContainer.packConsoleKey(
+                wQ: w,
+                hQ: h,
+                faction: f,
+                cQ: cQ,
+                aQ: 16,
+                elevatedGlow: glow,
+              );
+              expect(seenKeys.add(k), isTrue, reason: 'Duplicate key $k');
+              totalChecked++;
+            }
+          }
+        }
+      }
+    }
+    expect(totalChecked, greaterThan(80000));
+
+    ChamferedTacticalButton.ensureButtonPicture(
+      size: const Size(164, 32),
+      accentColor: AppConfig.cyanTactical,
+      highlighted: true,
+      chamfer: 8.0,
+    );
+    final btnHitsBefore = ChamferedTacticalButton.buttonCacheHits;
+    ChamferedTacticalButton.ensureButtonPicture(
+      size: const Size(164, 32),
+      accentColor: AppConfig.cyanTactical,
+      highlighted: true,
+      chamfer: 8.0,
+    );
+    expect(ChamferedTacticalButton.buttonCacheHits, equals(btnHitsBefore + 1));
+
+    TerraVeinTitleWordmark.ensureBaseCoronaPicture(
+      FactionId.chromeCyborg,
+      centered: false,
+    );
+    final bevelHitsBefore = TerraVeinTitleWordmark.bevelCacheHits;
+    TerraVeinTitleWordmark.ensureBaseCoronaPicture(
+      FactionId.chromeCyborg,
+      centered: false,
+    );
+    expect(TerraVeinTitleWordmark.bevelCacheHits, equals(bevelHitsBefore + 1));
+
+    // 3. 200-frame continuous window resize stress test on ChamferedHoloContainer & TerraVeinTitleWordmark
+    for (var frame = 0; frame < 200; frame++) {
+      final sz = Size(420.0 + frame * 2.2, 220.0 + (frame % 45) * 3.0);
+      final fac = FactionId.playable[frame % FactionId.playable.length];
+      ChamferedHoloContainer.ensureConsolePicture(
+        size: sz,
+        faction: fac,
+        chamfer: 14.0,
+        fillAlpha: 0.78,
+        elevatedGlow: true,
+      );
+      TerraVeinTitleWordmark.resolveMetallicPrismaticShader(
+        fac,
+        Offset.zero & Size(sz.width, 28),
+      );
+    }
+
+    // 4. At 800x360 with real Orbitron/Rajdhani/JetBrainsMono glyphs, verify 3D station chips are 100% unclipped!
+    tester.view.physicalSize = const Size(800, 360);
+    await tester.pumpWidget(
+      ExoFrontApp(
+        catalog: catalog,
+        updateController: UpdateController(),
+        commanderService: CommanderService(),
+        skipIntro: true,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(tester.takeException(), isNull);
+
+    final scrollRect = tester.getRect(
+      find
+          .descendant(
+            of: find.byKey(const Key('sovereign_central_console')),
+            matching: find.byType(SingleChildScrollView),
+          )
+          .first,
+    );
+    final supremaChipRect = tester.getRect(find.text('3D Suprema'));
+    expect(
+      supremaChipRect.bottom,
+      lessThanOrEqualTo(scrollRect.bottom + 0.5),
+      reason:
+          '3D Suprema chip should fit unclipped inside 800x360 console viewport!',
+    );
+
+    // 5. Extreme OS Accessibility TextScaler (1.5x & 2.0x) across 320x568, 800x360, 844x390, 390x844, 1366x768
+    for (final scale in const <double>[1.5, 2.0]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      for (final vp in const <Size>[
+        Size(1366, 768),
+        Size(844, 390),
+        Size(800, 360),
+        Size(390, 844),
+        Size(320, 568),
+      ]) {
+        tester.view.physicalSize = vp;
+        await tester.pumpWidget(
+          ExoFrontApp(
+            catalog: catalog,
+            updateController: UpdateController(),
+            commanderService: CommanderService(),
+            skipIntro: true,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 140));
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'Overflow at $vp with textScaler=${scale}x',
+        );
+        if (vp.width > vp.height) {
+          final innerScroll = tester.getRect(
+            find
+                .descendant(
+                  of: find.byKey(const Key('sovereign_central_console')),
+                  matching: find.byType(SingleChildScrollView),
+                )
+                .first,
+          );
+          expect(
+            innerScroll.height,
+            greaterThanOrEqualTo(110.0),
+            reason: 'Console body starved at $vp with textScaler=${scale}x',
+          );
+        }
+      }
+    }
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+
+    // 6. Verify BattleScreen Commander HUD eliminates raw horse/crown/sword emojis (`🐎`, `👑`, `⚔️`)
+    tester.view.physicalSize = const Size(932, 430);
+    await tester.pumpWidget(
+      ExoFrontApp(
+        catalog: catalog,
+        updateController: UpdateController(),
+        commanderService: CommanderService(),
+        skipIntro: true,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.tap(find.byKey(const Key('launch_terra_3021_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('🐎'), findsNothing);
+    expect(find.textContaining('👑'), findsNothing);
+    expect(find.textContaining('⚔️'), findsNothing);
+  });
 }

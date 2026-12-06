@@ -8,15 +8,22 @@ import '../../config/app_config.dart';
 /// Monumental Sci-Fi 3021 Wordmark for `TERRAVEIN: SOVEREIGNS OF 3021`.
 ///
 /// Architectural & Semantic Invariants:
-/// 1. Renders strictly ONE `Text('TERRAVEIN: SOVEREIGNS OF 3021')` widget in the tree
-///    for 100% screen-reader accessibility and `find.text(...)` (`findsOneWidget`) parity.
-/// 2. Combines `Orbitron` (`FontWeight.w900`) with a deep multi-stop 3D bevel + Sovereign
-///    halo shadow layer and an `O(1)`-indexed metallic-prismatic `ShaderMask`
-///    (solar platinum -> noospheric cyan -> faction gold/accent -> TerraVein emerald).
+/// 1. Renders strictly ONE `Text('TERRAVEIN: SOVEREIGNS OF 3021')` widget (and single
+///    paragraph shaper) in the tree for 100% screen-reader accessibility, `find.text(...)`
+///    (`findsOneWidget`) parity, and zero subpixel double-text ghosting across all DPRs.
+/// 2. Dual chromatic layer:
+///    - Base layer (`_TerraVeinWordmarkCoronaPainter`, `O(1)` `ui.Picture` cached):
+///      unclipped, unmodulated Sovereign `primary` & `accent` luminous corona behind the
+///      glyphs (preventing `BlendMode.modulate` from crushing crimson/magenta glow channels)
+///      paired with crisp 3D obsidian bevel extrusion steps locked to the exact `Text` glyphs;
+///    - Front layer: `O(1)`-indexed metallic-prismatic `ShaderMask`
+///      (solar platinum -> noospheric cyan -> faction primary/gold -> TerraVein emerald).
 /// 3. Renders a Zero-GC sub-crustal TerraVein tri-filament & faceted 3D crystal node
 ///    ornament pre-recorded in an `O(1)` `ui.Picture` slot indexed by `FactionId.index`.
 class TerraVeinTitleWordmark extends StatelessWidget {
   static const String canonicalTitle = AppConfig.appName;
+  static const double _coronaRefW = 360.0;
+  static const double _coronaRefH = 32.0;
   static const double _ornamentRefW = 320.0;
   static const double _ornamentRefH = 12.0;
 
@@ -27,6 +34,12 @@ class TerraVeinTitleWordmark extends StatelessWidget {
         growable: false,
       );
 
+  static final List<ui.Picture?> _coronaPictures = List<ui.Picture?>.filled(
+    FactionId.values.length * 2,
+    null,
+    growable: false,
+  );
+
   static final List<ui.Picture?> _ornamentPictures = List<ui.Picture?>.filled(
     FactionId.values.length * 2,
     null,
@@ -34,9 +47,11 @@ class TerraVeinTitleWordmark extends StatelessWidget {
   );
 
   static int _shaderCacheHits = 0;
+  static int _bevelCacheHits = 0;
   static int _ornamentCacheHits = 0;
 
   static int get shaderCacheHits => _shaderCacheHits;
+  static int get bevelCacheHits => _bevelCacheHits;
   static int get ornamentCacheHits => _ornamentCacheHits;
 
   final FactionId faction;
@@ -86,13 +101,13 @@ class TerraVeinTitleWordmark extends StatelessWidget {
       end: const Alignment(1.0, 0.35),
       colors: <Color>[
         const Color(0xFFF8FAFC), // Solar Platinum
-        const Color(0xFF8BE9FD), // Noospheric Cyan
-        Color.lerp(const Color(0xFFFFFFFF), primary, 0.42)!,
-        Color.lerp(const Color(0xFFFEF08A), accent, 0.52)!, // Faction Gold/Accent
-        const Color(0xFF6EE7B7), // TerraVein Emerald
+        Color.lerp(const Color(0xFF8BE9FD), primary, 0.30)!, // Noospheric Cyan + Faction
+        Color.lerp(const Color(0xFFFFFFFF), primary, 0.56)!, // Active Sovereign Core
+        Color.lerp(const Color(0xFFFEF08A), accent, 0.58)!, // Faction Gold/Accent
+        Color.lerp(const Color(0xFF6EE7B7), primary, 0.32)!, // TerraVein Emerald + Faction
         const Color(0xFFF8FAFC), // Specular Platinum Rim
       ],
-      stops: const <double>[0.0, 0.22, 0.45, 0.68, 0.86, 1.0],
+      stops: const <double>[0.0, 0.22, 0.46, 0.68, 0.87, 1.0],
     ).createShader(rect);
 
     _shaderSlots[idx] = _CachedWordmarkShader(
@@ -101,6 +116,49 @@ class TerraVeinTitleWordmark extends StatelessWidget {
       shader: shader,
     );
     return shader;
+  }
+
+  /// Direct `O(1)` lookup by `faction.index * 2 + (centered ? 1 : 0)` for the
+  /// pure unmodulated Sovereign luminous corona behind the wordmark.
+  static ui.Picture ensureBaseCoronaPicture(
+    FactionId faction, {
+    required bool centered,
+  }) {
+    final slot = faction.index * 2 + (centered ? 1 : 0);
+    final existing = _coronaPictures[slot];
+    if (existing != null) {
+      _bevelCacheHits++;
+      return existing;
+    }
+
+    final primary = AppConfig.factionPrimaryColor(faction);
+    final accent = AppConfig.factionAccentColor(faction);
+    const rect = Rect.fromLTWH(-24, -14, _coronaRefW + 48, _coronaRefH + 28);
+    final rec = ui.PictureRecorder();
+    final c = Canvas(rec, rect);
+
+    final glowCenter = centered
+        ? const Alignment(0.0, 0.0)
+        : const Alignment(-0.42, 0.0);
+    final auraRect = const Rect.fromLTWH(-18, -10, _coronaRefW + 36, _coronaRefH + 20);
+    c.drawOval(
+      auraRect,
+      Paint()
+        ..shader = RadialGradient(
+          center: glowCenter,
+          radius: centered ? 0.72 : 0.88,
+          colors: <Color>[
+            primary.withValues(alpha: 0.30),
+            accent.withValues(alpha: 0.14),
+            primary.withValues(alpha: 0.0),
+          ],
+          stops: const <double>[0.0, 0.52, 1.0],
+        ).createShader(auraRect),
+    );
+
+    final pic = rec.endRecording();
+    _coronaPictures[slot] = pic;
+    return pic;
   }
 
   /// Direct `O(1)` lookup by `faction.index * 2 + (centered ? 1 : 0)` for the
@@ -119,7 +177,8 @@ class TerraVeinTitleWordmark extends StatelessWidget {
     final primary = AppConfig.factionPrimaryColor(faction);
     final accent = AppConfig.factionAccentColor(faction);
     final rec = ui.PictureRecorder();
-    final c = Canvas(rec, const Rect.fromLTWH(0, 0, _ornamentRefW, _ornamentRefH));
+    final c =
+        Canvas(rec, const Rect.fromLTWH(0, 0, _ornamentRefW, _ornamentRefH));
 
     final nodeX = centered ? _ornamentRefW * 0.50 : 22.0;
     const nodeY = 5.5;
@@ -148,7 +207,6 @@ class TerraVeinTitleWordmark extends StatelessWidget {
       ..strokeCap = StrokeCap.round;
 
     if (centered) {
-      // Symmetrical sub-crustal TerraVein conduits radiating from central crystal node
       final leftWing = Path()
         ..moveTo(nodeX - 8.0, nodeY)
         ..lineTo(nodeX - 68.0, nodeY)
@@ -168,10 +226,17 @@ class TerraVeinTitleWordmark extends StatelessWidget {
       c.drawPath(leftWing, factionPaint);
       c.drawPath(rightWing, factionPaint);
       c.drawPath(subVein, emeraldPaint);
-      c.drawCircle(Offset(nodeX - 76.0, nodeY + 3.0), 1.6, Paint()..color = cyanPaint.color);
-      c.drawCircle(Offset(nodeX + 76.0, nodeY + 3.0), 1.6, Paint()..color = cyanPaint.color);
+      c.drawCircle(
+        Offset(nodeX - 76.0, nodeY + 3.0),
+        1.6,
+        Paint()..color = cyanPaint.color,
+      );
+      c.drawCircle(
+        Offset(nodeX + 76.0, nodeY + 3.0),
+        1.6,
+        Paint()..color = cyanPaint.color,
+      );
     } else {
-      // Left-anchored sub-crustal TerraVein filament with branching crystal conduits
       final mainVein = Path()
         ..moveTo(2.0, nodeY)
         ..lineTo(nodeX - 7.0, nodeY)
@@ -192,10 +257,13 @@ class TerraVeinTitleWordmark extends StatelessWidget {
         const Offset(76.0, nodeY - 2.4),
         cyanPaint,
       );
-      c.drawCircle(const Offset(152.0, nodeY + 2.8), 1.5, Paint()..color = accent);
+      c.drawCircle(
+        const Offset(152.0, nodeY + 2.8),
+        1.5,
+        Paint()..color = accent,
+      );
     }
 
-    // Multi-faceted 3D TerraVein Crystal Node (halo + crown + pavilion + specular glint)
     c.drawCircle(
       Offset(nodeX, nodeY),
       6.2,
@@ -240,7 +308,6 @@ class TerraVeinTitleWordmark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primary = AppConfig.factionPrimaryColor(faction);
-    final accent = AppConfig.factionAccentColor(faction);
     final ornamentHeight = showOrnament ? (fontSize >= 24 ? 11.0 : 8.0) : 0.0;
     final ornamentWidth = centered
         ? (fontSize * 14.5).clamp(210.0, 520.0)
@@ -251,45 +318,56 @@ class TerraVeinTitleWordmark extends StatelessWidget {
       crossAxisAlignment:
           centered ? CrossAxisAlignment.center : CrossAxisAlignment.start,
       children: [
-        ShaderMask(
-          blendMode: BlendMode.modulate,
-          shaderCallback: (bounds) =>
-              resolveMetallicPrismaticShader(faction, bounds),
-          child: Text(
-            canonicalTitle,
-            maxLines: maxLines,
-            overflow: maxLines == 1 ? TextOverflow.ellipsis : TextOverflow.clip,
-            textAlign: centered ? TextAlign.center : TextAlign.start,
-            style: TextStyle(
-              fontFamily: AppConfig.fontDisplay,
-              fontFamilyFallback: AppConfig.fontFallbacks,
-              fontSize: fontSize,
-              fontWeight: FontWeight.w900,
-              letterSpacing: letterSpacing,
-              height: 1.22,
-              color: Colors.white,
-              shadows: <Shadow>[
-                const Shadow(
-                  color: Color(0xF2020813),
-                  offset: Offset(0, 2.0),
-                  blurRadius: 0.6,
+        Stack(
+          alignment: centered ? Alignment.center : Alignment.centerLeft,
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _TerraVeinWordmarkCoronaPainter(
+                  faction: faction,
+                  centered: centered,
                 ),
-                Shadow(
-                  color: Color.lerp(const Color(0xDD040D1A), primary, 0.28)!,
-                  offset: const Offset(0, 3.2),
-                  blurRadius: 2.0,
-                ),
-                Shadow(
-                  color: primary.withValues(alpha: 0.62),
-                  blurRadius: fontSize >= 24 ? 20.0 : 12.0,
-                ),
-                Shadow(
-                  color: accent.withValues(alpha: 0.28),
-                  blurRadius: fontSize >= 24 ? 30.0 : 18.0,
-                ),
-              ],
+              ),
             ),
-          ),
+            ShaderMask(
+              blendMode: BlendMode.modulate,
+              shaderCallback: (bounds) =>
+                  resolveMetallicPrismaticShader(faction, bounds),
+              child: Text(
+                canonicalTitle,
+                maxLines: maxLines,
+                overflow:
+                    maxLines == 1 ? TextOverflow.ellipsis : TextOverflow.clip,
+                textAlign: centered ? TextAlign.center : TextAlign.start,
+                style: TextStyle(
+                  fontFamily: AppConfig.fontDisplay,
+                  fontFamilyFallback: AppConfig.fontFallbacks,
+                  fontSize: fontSize,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: letterSpacing,
+                  height: 1.24,
+                  color: Colors.white,
+                  shadows: <Shadow>[
+                    const Shadow(
+                      color: Color(0xF5020813),
+                      offset: Offset(0, 1.9),
+                      blurRadius: 0.5,
+                    ),
+                    Shadow(
+                      color: Color.lerp(const Color(0xE0030B17), primary, 0.22)!,
+                      offset: const Offset(0, 3.1),
+                      blurRadius: 1.8,
+                    ),
+                    Shadow(
+                      color: Colors.white.withValues(alpha: 0.34),
+                      blurRadius: fontSize >= 24 ? 14.0 : 8.0,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
         if (showOrnament) ...[
           SizedBox(height: fontSize >= 24 ? 3.0 : 1.5),
@@ -319,6 +397,36 @@ class _CachedWordmarkShader {
     required this.hBucket,
     required this.shader,
   });
+}
+
+class _TerraVeinWordmarkCoronaPainter extends CustomPainter {
+  final FactionId faction;
+  final bool centered;
+
+  const _TerraVeinWordmarkCoronaPainter({
+    required this.faction,
+    required this.centered,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    final pic = TerraVeinTitleWordmark.ensureBaseCoronaPicture(
+      faction,
+      centered: centered,
+    );
+    final sx = size.width / TerraVeinTitleWordmark._coronaRefW;
+    final sy = size.height / TerraVeinTitleWordmark._coronaRefH;
+    canvas.save();
+    canvas.scale(sx, sy);
+    canvas.drawPicture(pic);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _TerraVeinWordmarkCoronaPainter oldDelegate) {
+    return oldDelegate.faction != faction || oldDelegate.centered != centered;
+  }
 }
 
 class _TerraVeinWordmarkOrnamentPainter extends CustomPainter {

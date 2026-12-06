@@ -185,7 +185,7 @@ class _CodexDialogState extends State<CodexDialog>
                                   children: [
                                     for (final m in const <(int, String)>[
                                       (0, 'Solo'),
-                                      (1, 'Grifo'),
+                                      (1, 'Montado'),
                                       (2, 'Ω'),
                                     ])
                                       Padding(

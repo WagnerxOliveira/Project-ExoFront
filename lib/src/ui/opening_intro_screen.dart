@@ -15,6 +15,7 @@ import '../services/update_service.dart';
 import 'main_menu_screen.dart';
 import 'widgets/discrete_update_badge.dart';
 import 'widgets/sovereign_live_backdrop.dart';
+import 'widgets/terravein_icons.dart';
 import 'widgets/terravein_title_wordmark.dart';
 
 /// AAA Sci-Fi RTS Opening Sequence & Live Attract-Mode Title Screen for TERRAVEIN: SOVEREIGNS OF 3021.
@@ -284,17 +285,18 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
                                 ),
                               ),
                               onPressed: _skipToStartStage,
-                              icon: const Icon(
-                                Icons.skip_next_rounded,
-                                size: 16,
+                              icon: const TerraVeinIcon(
+                                kind: TerraVeinIconKind.launchEngage,
+                                size: 14,
                                 color: AppConfig.cyanTactical,
                               ),
-                              label: const Text(
+                              label: Text(
                                 'PULAR INTRO',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 0.8,
+                                style: AppConfig.uiStyle(
+                                  fontSize: 12.2,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.85,
+                                  color: AppConfig.textPrimary,
                                 ),
                               ),
                             ),
@@ -546,12 +548,12 @@ class _PulsingStartButton extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  Icons.play_arrow_rounded,
-                  size: compact ? 26 : 30,
+                TerraVeinIcon(
+                  kind: TerraVeinIconKind.launchEngage,
+                  size: compact ? 20 : 24,
                   color: const Color(0xFF03101C),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Text(
                   'START',
                   style: AppConfig.displayStyle(

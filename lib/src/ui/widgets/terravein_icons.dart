@@ -41,24 +41,96 @@ enum TerraVeinIconKind {
   resetClimax,
 }
 
-class _IconColorRingCache {
-  static const int _capacity = 6;
+/// Strict `O(1)` 2-way associative hash cache indexed by 32-bit ARGB color.
+/// Best/common case = 1 array read; worst case = 2 array reads, zero allocations.
+class _IconColorHashCache {
+  static const int _capacity = 16; // Power of 2
+  static const int _mask = _capacity - 1;
   final List<int> keys = List<int>.filled(_capacity, -1, growable: false);
   final List<ui.Picture?> pics =
       List<ui.Picture?>.filled(_capacity, null, growable: false);
-  int writeCursor = 0;
+  int _victimToggle = 0;
 
+  @pragma('vm:prefer-inline')
+  static int _slotFor(int argb) {
+    final h = ((argb & 0xFFFFFFFF) * 0x9E3779B1) & 0x7FFFFFFF;
+    return (h >> 15) & _mask;
+  }
+
+  @pragma('vm:prefer-inline')
   ui.Picture? lookup(int colorArgb) {
-    for (var i = 0; i < _capacity; i++) {
-      if (keys[i] == colorArgb) return pics[i];
-    }
+    final key = colorArgb & 0xFFFFFFFF;
+    final s0 = _slotFor(key);
+    if (keys[s0] == key) return pics[s0];
+    final s1 = (s0 + 1) & _mask;
+    if (keys[s1] == key) return pics[s1];
     return null;
   }
 
   void store(int colorArgb, ui.Picture pic) {
-    keys[writeCursor] = colorArgb;
-    pics[writeCursor] = pic;
-    writeCursor = (writeCursor + 1) % _capacity;
+    final key = colorArgb & 0xFFFFFFFF;
+    final s0 = _slotFor(key);
+    if (pics[s0] == null || keys[s0] == key) {
+      keys[s0] = key;
+      pics[s0] = pic;
+      return;
+    }
+    final s1 = (s0 + 1) & _mask;
+    if (pics[s1] == null || keys[s1] == key) {
+      keys[s1] = key;
+      pics[s1] = pic;
+      return;
+    }
+    final target = (_victimToggle & 1) == 0 ? s0 : s1;
+    _victimToggle ^= 1;
+    keys[target] = key;
+    pics[target] = pic;
+  }
+}
+
+/// Strict `O(1)` 2-way associative hash table for collision-free integer keys (`< 2^53`).
+class _PictureKeyHashTable {
+  static const int _capacity = 64; // Power of 2
+  static const int _mask = _capacity - 1;
+  final List<int> keys = List<int>.filled(_capacity, -1, growable: false);
+  final List<ui.Picture?> pics =
+      List<ui.Picture?>.filled(_capacity, null, growable: false);
+  int _victimToggle = 0;
+
+  @pragma('vm:prefer-inline')
+  static int _slotFor(int key) {
+    final lo = key & 0x7FFFFFFF;
+    final hi = (key ~/ 0x80000000) & 0x7FFFFFFF;
+    final mixed = ((lo ^ (hi * 0x5BD1E995)) * 0x9E3779B1) & 0x7FFFFFFF;
+    return (mixed >> 15) & _mask;
+  }
+
+  @pragma('vm:prefer-inline')
+  ui.Picture? lookup(int key) {
+    final s0 = _slotFor(key);
+    if (keys[s0] == key) return pics[s0];
+    final s1 = (s0 + 1) & _mask;
+    if (keys[s1] == key) return pics[s1];
+    return null;
+  }
+
+  void store(int key, ui.Picture pic) {
+    final s0 = _slotFor(key);
+    if (pics[s0] == null || keys[s0] == key) {
+      keys[s0] = key;
+      pics[s0] = pic;
+      return;
+    }
+    final s1 = (s0 + 1) & _mask;
+    if (pics[s1] == null || keys[s1] == key) {
+      keys[s1] = key;
+      pics[s1] = pic;
+      return;
+    }
+    final target = (_victimToggle & 1) == 0 ? s0 : s1;
+    _victimToggle ^= 1;
+    keys[target] = key;
+    pics[target] = pic;
   }
 }
 
@@ -161,7 +233,6 @@ class SovereignCrestWidget extends StatelessWidget {
   // 0: Aurélio Vance — Coroa Helioprisma & Estrela Noosférica de 8 Pontas
   static void _drawSolarHelioprismCrest(Canvas c, Color primary, Color accent) {
     const center = Offset(32.0, 33.5);
-    // Noospheric orbital halo
     c.drawCircle(
       center,
       16.8,
@@ -170,7 +241,6 @@ class SovereignCrestWidget extends StatelessWidget {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5,
     );
-    // Upper Helioprism Crown spires
     final crown = Path()
       ..moveTo(17.5, 21.0)
       ..lineTo(22.0, 12.5)
@@ -189,7 +259,6 @@ class SovereignCrestWidget extends StatelessWidget {
         ..strokeWidth = 1.0,
     );
 
-    // 8-pointed Noospheric Star
     final star = Path();
     for (var i = 0; i < 16; i++) {
       final r = i.isEven ? (i % 4 == 0 ? 19.5 : 14.5) : 6.2;
@@ -210,7 +279,6 @@ class SovereignCrestWidget extends StatelessWidget {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0,
     );
-    // Golden-cyan diamond core
     final core = Path()
       ..moveTo(32.0, 25.5)
       ..lineTo(39.0, 33.5)
@@ -224,7 +292,6 @@ class SovereignCrestWidget extends StatelessWidget {
   // 1: AXIOM-0 — Núcleo Hexa-Tesseract Isométrico
   static void _drawAxiomTesseractCrest(Canvas c, Color primary, Color accent) {
     const center = Offset(32.0, 32.0);
-    // Inclined singularity orbital ring
     c.save();
     c.translate(center.dx, center.dy);
     c.rotate(-0.42);
@@ -237,7 +304,6 @@ class SovereignCrestWidget extends StatelessWidget {
     );
     c.restore();
 
-    // Outer isometric hexagon
     final outerHex = _regularPolygon(center, 18.5, 6, -math.pi * 0.5);
     c.drawPath(
       outerHex,
@@ -251,7 +317,6 @@ class SovereignCrestWidget extends StatelessWidget {
         ..strokeWidth = 2.0,
     );
 
-    // Inner isometric shaded cube + tesseract struts
     final innerHex = _regularPolygon(center, 9.8, 6, -math.pi * 0.5);
     c.drawPath(innerHex, Paint()..color = primary.withValues(alpha: 0.75));
     c.drawPath(
@@ -278,7 +343,6 @@ class SovereignCrestWidget extends StatelessWidget {
 
   // 2: Valéria Kross — Insígnia Alada Cromo-Valquíria & Alabarda Termo-Cinética
   static void _drawChromeValkyrieCrest(Canvas c, Color primary, Color accent) {
-    // Swept metallic Valkyrie wings (left & right mirrored)
     for (final dir in const <double>[-1.0, 1.0]) {
       final wingTop = Path()
         ..moveTo(32.0 + dir * 4.5, 26.0)
@@ -303,7 +367,6 @@ class SovereignCrestWidget extends StatelessWidget {
       c.drawPath(wingLow, Paint()..color = primary.withValues(alpha: 0.85));
     }
 
-    // Central Thermo-Kinetic Halberd Ragnarok-Prime
     final halberd = Path()
       ..moveTo(32.0, 8.5)
       ..lineTo(37.5, 19.5)
@@ -328,7 +391,6 @@ class SovereignCrestWidget extends StatelessWidget {
   // 3: Zha'Kael — Olho Quasar Triskelion de Veyr
   static void _drawAstralTriskelionCrest(Canvas c, Color primary, Color accent) {
     const center = Offset(32.0, 32.0);
-    // Twin dimensional orbital ellipses
     for (final rot in const <double>[0.58, -0.58]) {
       c.save();
       c.translate(center.dx, center.dy);
@@ -343,7 +405,6 @@ class SovereignCrestWidget extends StatelessWidget {
       c.restore();
     }
 
-    // 3 curved Triskelion dimensional blades
     for (var i = 0; i < 3; i++) {
       c.save();
       c.translate(center.dx, center.dy);
@@ -364,7 +425,6 @@ class SovereignCrestWidget extends StatelessWidget {
       c.restore();
     }
 
-    // Central Quasar Eye
     final eyeOuter = Path()
       ..moveTo(21.0, 32.0)
       ..quadraticBezierTo(32.0, 23.0, 43.0, 32.0)
@@ -389,7 +449,6 @@ class SovereignCrestWidget extends StatelessWidget {
 
   // 4: Krag'Mora — Brasão Dracônico Bio-Quitinoso & Veia Viva Esmeralda
   static void _drawGaiaDraconicCrest(Canvas c, Color primary, Color accent) {
-    // Swept draconic bio-chitinous horns & armored crest skull (NO paw print!)
     final horns = Path()
       ..moveTo(32.0, 17.5)
       ..lineTo(22.0, 9.5)
@@ -413,7 +472,6 @@ class SovereignCrestWidget extends StatelessWidget {
         ..strokeWidth = 1.5,
     );
 
-    // Inner chitinous ridge plate
     final ridge = Path()
       ..moveTo(32.0, 15.0)
       ..lineTo(39.0, 26.0)
@@ -424,7 +482,6 @@ class SovereignCrestWidget extends StatelessWidget {
       ..close();
     c.drawPath(ridge, Paint()..color = const Color(0xFF072818));
 
-    // Fierce glowing draconic eyes
     final leftEye = Path()
       ..moveTo(20.0, 29.0)
       ..lineTo(28.0, 32.5)
@@ -438,7 +495,6 @@ class SovereignCrestWidget extends StatelessWidget {
     c.drawPath(leftEye, Paint()..color = const Color(0xFFFEF08A));
     c.drawPath(rightEye, Paint()..color = const Color(0xFFFEF08A));
 
-    // Living Emerald TerraVein bio-filament pulsing through the crest center
     final vein = Path()
       ..moveTo(32.0, 18.0)
       ..lineTo(30.0, 28.0)
@@ -457,7 +513,6 @@ class SovereignCrestWidget extends StatelessWidget {
   // 5: Nyx-Phage — Capsídeo Icosaédrico Quântico & Dupla-Hélice Phage-Ω
   static void _drawPhageCapsidCrest(Canvas c, Color primary, Color accent) {
     const center = Offset(32.0, 32.0);
-    // 6 nanoviral spike receptors around vertices
     final spikePaint = Paint()
       ..color = accent
       ..strokeWidth = 1.8
@@ -470,7 +525,6 @@ class SovereignCrestWidget extends StatelessWidget {
       c.drawCircle(p1, 2.1, Paint()..color = primary);
     }
 
-    // Faceted icosahedral capsid
     final capsid = _regularPolygon(center, 15.5, 6, -math.pi * 0.5);
     c.drawPath(capsid, Paint()..color = primary.withValues(alpha: 0.28));
     c.drawPath(
@@ -480,7 +534,6 @@ class SovereignCrestWidget extends StatelessWidget {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0,
     );
-    // Internal icosahedral facet triangle
     final innerTri = _regularPolygon(center, 15.0, 3, -math.pi * 0.5);
     c.drawPath(
       innerTri,
@@ -490,7 +543,6 @@ class SovereignCrestWidget extends StatelessWidget {
         ..strokeWidth = 1.0,
     );
 
-    // Quantum double-helix intertwined across core
     final strandA = Path()
       ..moveTo(25.5, 22.0)
       ..cubicTo(38.5, 27.0, 25.5, 37.0, 38.5, 42.0);
@@ -606,9 +658,9 @@ class _SovereignCrestPainter extends CustomPainter {
 /// Crisp Geometric Sci-Fi 3021 Vector Icon (`O(1)` `ui.Picture` cached, Zero-GC).
 class TerraVeinIcon extends StatelessWidget {
   static const double _refSize = 24.0;
-  static final List<_IconColorRingCache> _slots = List<_IconColorRingCache>.generate(
+  static final List<_IconColorHashCache> _slots = List<_IconColorHashCache>.generate(
     TerraVeinIconKind.values.length,
-    (_) => _IconColorRingCache(),
+    (_) => _IconColorHashCache(),
     growable: false,
   );
   static int _iconCacheHits = 0;
@@ -666,7 +718,6 @@ class TerraVeinIcon extends StatelessWidget {
         c.drawPath(bolt, fill);
 
       case TerraVeinIconKind.mount3d:
-        // Aerodynamic cyber-steed / winged vanguard crest
         final wing = Path()
           ..moveTo(3.0, 16.5)
           ..lineTo(7.5, 8.0)
@@ -681,7 +732,6 @@ class TerraVeinIcon extends StatelessWidget {
         c.drawLine(const Offset(5.0, 19.5), const Offset(18.0, 19.5), stroke);
 
       case TerraVeinIconKind.citadelReactor:
-        // Isometric twin-spire bastion + reactor dome
         final base = Path()
           ..moveTo(3.0, 20.0)
           ..lineTo(3.0, 11.5)
@@ -704,7 +754,6 @@ class TerraVeinIcon extends StatelessWidget {
         c.drawCircle(const Offset(12.0, 4.2), 1.4, fill);
 
       case TerraVeinIconKind.bioTitanMonster:
-        // Horned Bio-Titan / Seraph crest
         final titan = Path()
           ..moveTo(12.0, 4.0)
           ..lineTo(7.0, 9.0)
@@ -721,7 +770,6 @@ class TerraVeinIcon extends StatelessWidget {
         c.drawCircle(const Offset(14.5, 13.0), 1.2, fill);
 
       case TerraVeinIconKind.heavyTank:
-        // Armored prism-tank chassis + turret + cannon barrel
         final hull = _octPath(const Rect.fromLTWH(2.5, 13.0, 19.0, 6.5), 2.2);
         c.drawPath(hull, softFill);
         c.drawPath(hull, stroke);
@@ -730,7 +778,6 @@ class TerraVeinIcon extends StatelessWidget {
         c.drawLine(const Offset(16.0, 10.2), const Offset(22.0, 9.2), stroke);
 
       case TerraVeinIconKind.airSupremacyUltimate:
-        // Swept delta starfighter + orbital lance cross-star
         final jet = Path()
           ..moveTo(12.0, 2.5)
           ..lineTo(20.5, 16.5)
@@ -1016,7 +1063,7 @@ class _TerraVeinIconPainter extends CustomPainter {
 /// Structured Chamfered Micro-Frame (`24x24` / `28x28`) housing a `TerraVeinIcon` (`O(1)` cached).
 class TacticalIconBox extends StatelessWidget {
   static const double _refBoxSize = 28.0;
-  static final _IconColorRingCache _frameCache = _IconColorRingCache();
+  static final _IconColorHashCache _frameCache = _IconColorHashCache();
   static int _frameCacheHits = 0;
   static int get frameCacheHits => _frameCacheHits;
 
@@ -1063,7 +1110,6 @@ class TacticalIconBox extends StatelessWidget {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2,
     );
-    // Top specular micro-bar
     c.drawLine(
       const Offset(7.5, 1.2),
       const Offset(20.5, 1.2),
@@ -1120,17 +1166,10 @@ class _TacticalIconBoxFramePainter extends CustomPainter {
 
 /// Octagonal `45°`-Chamfered Sci-Fi Holographic Console (`O(1)` `ui.Picture` cached, Zero-GC).
 ///
-/// Features:
-/// - Multi-layer translucent obsidian glass subtly tinted by the active Sovereign's faction;
-/// - Double luminous border (outer primary + inset hairline technical trace);
-/// - Precision 45° corner HUD brackets;
-/// - Top specular light fillet.
+/// Uses an injective 39-bit positional integer key (`< 2^53`, zero collisions on VM, Wasm & JS)
+/// backed by a 64-slot 2-way associative `O(1)` hash table.
 class ChamferedHoloContainer extends StatelessWidget {
-  static const int _ringCap = 24;
-  static final List<int> _keys = List<int>.filled(_ringCap, 0, growable: false);
-  static final List<ui.Picture?> _pics =
-      List<ui.Picture?>.filled(_ringCap, null, growable: false);
-  static int _cursor = 0;
+  static final _PictureKeyHashTable _cache = _PictureKeyHashTable();
   static int _consoleCacheHits = 0;
   static int get consoleCacheHits => _consoleCacheHits;
 
@@ -1147,9 +1186,24 @@ class ChamferedHoloContainer extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(14),
     this.chamfer = 14.0,
-    this.fillAlpha = 0.88,
+    this.fillAlpha = 0.80,
     this.elevatedGlow = true,
   });
+
+  /// Collision-free 39-bit mixed-radix positional key (`< 2^53` safe integer everywhere):
+  /// `wQ` [0..4095], `hQ` [0..4095], `faction` [0..7], `cQ` [0..63], `aQ` [0..31], `glow` [0..1].
+  @pragma('vm:prefer-inline')
+  static int packConsoleKey({
+    required int wQ,
+    required int hQ,
+    required FactionId faction,
+    required int cQ,
+    required int aQ,
+    required bool elevatedGlow,
+  }) {
+    return ((((((wQ * 4096 + hQ) * 8 + faction.index) * 64 + cQ) * 32 + aQ) * 2) +
+        (elevatedGlow ? 1 : 0));
+  }
 
   static ui.Picture ensureConsolePicture({
     required Size size,
@@ -1158,60 +1212,63 @@ class ChamferedHoloContainer extends StatelessWidget {
     required double fillAlpha,
     required bool elevatedGlow,
   }) {
-    final wQ = size.width.round().clamp(16, 4096);
-    final hQ = size.height.round().clamp(16, 4096);
-    final cQ = chamfer.round().clamp(2, 32);
-    final aQ = (fillAlpha * 20).round().clamp(1, 20);
-    final key = (wQ * 131071) ^
-        (hQ * 8191) ^
-        (faction.index * 257) ^
-        (cQ * 17) ^
-        (aQ * 3) ^
-        (elevatedGlow ? 1 : 0);
+    final wQ = size.width.round().clamp(16, 4095);
+    final hQ = size.height.round().clamp(16, 4095);
+    final cQ = chamfer.round().clamp(2, 63);
+    final aQ = (fillAlpha * 20).round().clamp(1, 31);
+    final key = packConsoleKey(
+      wQ: wQ,
+      hQ: hQ,
+      faction: faction,
+      cQ: cQ,
+      aQ: aQ,
+      elevatedGlow: elevatedGlow,
+    );
 
-    for (var i = 0; i < _ringCap; i++) {
-      if (_keys[i] == key && _pics[i] != null) {
-        _consoleCacheHits++;
-        return _pics[i]!;
-      }
+    final hit = _cache.lookup(key);
+    if (hit != null) {
+      _consoleCacheHits++;
+      return hit;
     }
 
     final w = wQ.toDouble();
     final h = hQ.toDouble();
+    final qAlpha = (aQ / 20.0).clamp(0.05, 0.96);
     final primary = AppConfig.factionPrimaryColor(faction);
     final accent = AppConfig.factionAccentColor(faction);
     final rect = Rect.fromLTWH(0, 0, w, h);
     final rec = ui.PictureRecorder();
     final c = Canvas(rec, Rect.fromLTWH(-18, -18, w + 36, h + 36));
 
-    final cut = math.min(chamfer, math.min(w, h) * 0.28);
+    final cut = math.min(cQ.toDouble(), math.min(w, h) * 0.28);
     final outer = _octPath(rect, cut);
 
     if (elevatedGlow) {
       c.drawPath(
         outer,
         Paint()
-          ..color = Colors.black.withValues(alpha: 0.56)
+          ..color = Colors.black.withValues(alpha: 0.52)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12.0),
       );
       c.drawPath(
         outer,
         Paint()
-          ..color = primary.withValues(alpha: 0.16)
+          ..color = primary.withValues(alpha: 0.18)
           ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 10.0),
       );
     }
 
-    // Multi-layer translucent obsidian glass tinted by active Sovereign
+    // Multi-layer translucent obsidian glass subtly tinted by active Sovereign
     final glassShader = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: <Color>[
-        Color.lerp(const Color(0xFF0A1829), primary, 0.14)!
-            .withValues(alpha: fillAlpha),
-        const Color(0xFF07111E).withValues(alpha: (fillAlpha + 0.04).clamp(0.0, 0.96)),
-        Color.lerp(const Color(0xFF050B14), accent, 0.07)!
-            .withValues(alpha: (fillAlpha + 0.05).clamp(0.0, 0.97)),
+        Color.lerp(const Color(0xFF0A1829), primary, 0.15)!
+            .withValues(alpha: qAlpha),
+        const Color(0xFF06101D)
+            .withValues(alpha: (qAlpha + 0.03).clamp(0.0, 0.94)),
+        Color.lerp(const Color(0xFF050B14), accent, 0.08)!
+            .withValues(alpha: (qAlpha + 0.04).clamp(0.0, 0.95)),
       ],
       stops: const <double>[0.0, 0.54, 1.0],
     ).createShader(rect);
@@ -1228,7 +1285,7 @@ class ChamferedHoloContainer extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: <Color>[
-            primary.withValues(alpha: 0.12),
+            primary.withValues(alpha: 0.13),
             primary.withValues(alpha: 0.0),
           ],
         ).createShader(sheenRect),
@@ -1239,7 +1296,7 @@ class ChamferedHoloContainer extends StatelessWidget {
     c.drawPath(
       outer,
       Paint()
-        ..color = primary.withValues(alpha: 0.62)
+        ..color = primary.withValues(alpha: 0.68)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.4,
     );
@@ -1251,7 +1308,7 @@ class ChamferedHoloContainer extends StatelessWidget {
       c.drawPath(
         inner,
         Paint()
-          ..color = accent.withValues(alpha: 0.22)
+          ..color = accent.withValues(alpha: 0.24)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 0.85,
       );
@@ -1287,7 +1344,6 @@ class ChamferedHoloContainer extends StatelessWidget {
       ..strokeWidth = 2.1
       ..strokeCap = StrokeCap.square;
     final arm = math.min(12.0, w * 0.05);
-    // Top-left
     c.drawPath(
       Path()
         ..moveTo(0.7, cut + arm)
@@ -1296,7 +1352,6 @@ class ChamferedHoloContainer extends StatelessWidget {
         ..lineTo(cut + arm, 0.7),
       bracketPaint,
     );
-    // Top-right
     c.drawPath(
       Path()
         ..moveTo(w - cut - arm, 0.7)
@@ -1305,7 +1360,6 @@ class ChamferedHoloContainer extends StatelessWidget {
         ..lineTo(w - 0.7, cut + arm),
       bracketPaint,
     );
-    // Bottom-left
     c.drawPath(
       Path()
         ..moveTo(0.7, h - cut - arm)
@@ -1314,7 +1368,6 @@ class ChamferedHoloContainer extends StatelessWidget {
         ..lineTo(cut + arm, h - 0.7),
       bracketPaint,
     );
-    // Bottom-right
     c.drawPath(
       Path()
         ..moveTo(w - cut - arm, h - 0.7)
@@ -1325,9 +1378,7 @@ class ChamferedHoloContainer extends StatelessWidget {
     );
 
     final pic = rec.endRecording();
-    _keys[_cursor] = key;
-    _pics[_cursor] = pic;
-    _cursor = (_cursor + 1) % _ringCap;
+    _cache.store(key, pic);
     return pic;
   }
 
@@ -1364,6 +1415,8 @@ class _ChamferedHoloPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.width <= 2 || size.height <= 2) return;
+    final wQ = size.width.round().clamp(16, 4095);
+    final hQ = size.height.round().clamp(16, 4095);
     final pic = ChamferedHoloContainer.ensureConsolePicture(
       size: size,
       faction: faction,
@@ -1371,8 +1424,8 @@ class _ChamferedHoloPainter extends CustomPainter {
       fillAlpha: fillAlpha,
       elevatedGlow: elevatedGlow,
     );
-    final sx = size.width / size.width.round().clamp(16, 4096);
-    final sy = size.height / size.height.round().clamp(16, 4096);
+    final sx = size.width / wQ;
+    final sy = size.height / hQ;
     if ((sx - 1.0).abs() <= 0.002 && (sy - 1.0).abs() <= 0.002) {
       canvas.drawPicture(pic);
     } else {
@@ -1423,8 +1476,12 @@ class HoloGradientDivider extends StatelessWidget {
   }
 }
 
-/// Cohesive Chamfered Holographic Tactical Button for the Mode Dock & Primary Commands.
+/// Cohesive Chamfered Holographic Tactical Button (`O(1)` `ui.Picture` cached, Zero-GC).
 class ChamferedTacticalButton extends StatelessWidget {
+  static final _PictureKeyHashTable _buttonCache = _PictureKeyHashTable();
+  static int _buttonCacheHits = 0;
+  static int get buttonCacheHits => _buttonCacheHits;
+
   final TerraVeinIconKind icon;
   final String label;
   final VoidCallback onPressed;
@@ -1441,6 +1498,74 @@ class ChamferedTacticalButton extends StatelessWidget {
     this.highlighted = false,
     this.compact = false,
   });
+
+  static ui.Picture ensureButtonPicture({
+    required Size size,
+    required Color accentColor,
+    required bool highlighted,
+    required double chamfer,
+  }) {
+    final wQ = size.width.round().clamp(16, 1023);
+    final hQ = size.height.round().clamp(12, 255);
+    final cQ = (chamfer * 2.0).round().clamp(2, 63);
+    // 24-bit RGB + highlighted (1 bit) + cQ (6 bits) + hQ (8 bits) + wQ (10 bits) = 49 bits (< 2^53 safe int!)
+    final rgb24 = accentColor.toARGB32() & 0xFFFFFF;
+    final key = (((((wQ * 256 + hQ) * 64 + cQ) * 2 + (highlighted ? 1 : 0)) *
+            0x1000000) +
+        rgb24);
+
+    final hit = _buttonCache.lookup(key);
+    if (hit != null) {
+      _buttonCacheHits++;
+      return hit;
+    }
+
+    final w = wQ.toDouble();
+    final h = hQ.toDouble();
+    final cut = cQ * 0.5;
+    final rect = Rect.fromLTWH(0, 0, w, h);
+    final rec = ui.PictureRecorder();
+    final canvas = Canvas(rec, rect);
+    final path = _octPath(rect.deflate(0.6), cut);
+
+    final bgShader = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: highlighted
+          ? <Color>[
+              accentColor.withValues(alpha: 0.28),
+              const Color(0xEB0A1829),
+              accentColor.withValues(alpha: 0.14),
+            ]
+          : <Color>[
+              const Color(0xE00B1828),
+              const Color(0xEA060E19),
+            ],
+    ).createShader(rect);
+
+    canvas.drawPath(path, Paint()..shader = bgShader);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = accentColor.withValues(alpha: highlighted ? 0.85 : 0.38)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = highlighted ? 1.35 : 1.0,
+    );
+
+    if (highlighted && w > cut * 2 + 12) {
+      canvas.drawLine(
+        Offset(cut + 4.0, 1.0),
+        Offset(w - cut - 4.0, 1.0),
+        Paint()
+          ..color = Color.lerp(accentColor, Colors.white, 0.55)!
+          ..strokeWidth = 1.4,
+      );
+    }
+
+    final pic = rec.endRecording();
+    _buttonCache.store(key, pic);
+    return pic;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1472,16 +1597,21 @@ class ChamferedTacticalButton extends StatelessWidget {
                       : accentColor,
                 ),
                 SizedBox(width: compact ? 5.5 : 7.0),
-                Text(
-                  label,
-                  style: AppConfig.uiStyle(
-                    fontSize: compact ? 12.0 : 13.2,
-                    fontWeight: highlighted ? FontWeight.w700 : FontWeight.w600,
-                    letterSpacing: 0.50,
-                    height: 1.2,
-                    color: highlighted
-                        ? AppConfig.textPrimary
-                        : const Color(0xFFDCE7F5),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppConfig.uiStyle(
+                      fontSize: compact ? 12.0 : 13.2,
+                      fontWeight:
+                          highlighted ? FontWeight.w700 : FontWeight.w600,
+                      letterSpacing: 0.50,
+                      height: 1.2,
+                      color: highlighted
+                          ? AppConfig.textPrimary
+                          : const Color(0xFFDCE7F5),
+                    ),
                   ),
                 ),
               ],
@@ -1507,42 +1637,23 @@ class _ChamferedButtonPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.width <= 2 || size.height <= 2) return;
-    final rect = Offset.zero & size;
-    final path = _octPath(rect.deflate(0.6), chamfer);
-
-    final bgShader = LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: highlighted
-          ? <Color>[
-              accentColor.withValues(alpha: 0.28),
-              const Color(0xEB0A1829),
-              accentColor.withValues(alpha: 0.14),
-            ]
-          : <Color>[
-              const Color(0xE00B1828),
-              const Color(0xEA060E19),
-            ],
-    ).createShader(rect);
-
-    canvas.drawPath(path, Paint()..shader = bgShader);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color =
-            accentColor.withValues(alpha: highlighted ? 0.85 : 0.38)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = highlighted ? 1.35 : 1.0,
+    final wQ = size.width.round().clamp(16, 1023);
+    final hQ = size.height.round().clamp(12, 255);
+    final pic = ChamferedTacticalButton.ensureButtonPicture(
+      size: size,
+      accentColor: accentColor,
+      highlighted: highlighted,
+      chamfer: chamfer,
     );
-
-    if (highlighted && size.width > chamfer * 2 + 12) {
-      canvas.drawLine(
-        Offset(chamfer + 4.0, 1.0),
-        Offset(size.width - chamfer - 4.0, 1.0),
-        Paint()
-          ..color = Color.lerp(accentColor, Colors.white, 0.55)!
-          ..strokeWidth = 1.4,
-      );
+    final sx = size.width / wQ;
+    final sy = size.height / hQ;
+    if ((sx - 1.0).abs() <= 0.005 && (sy - 1.0).abs() <= 0.005) {
+      canvas.drawPicture(pic);
+    } else {
+      canvas.save();
+      canvas.scale(sx, sy);
+      canvas.drawPicture(pic);
+      canvas.restore();
     }
   }
 
