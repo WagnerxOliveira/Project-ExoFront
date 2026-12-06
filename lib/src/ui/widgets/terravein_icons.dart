@@ -1570,56 +1570,55 @@ class ChamferedTacticalButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cut = compact ? 6.5 : 8.0;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onPressed,
-        customBorder: _ChamferedShapeBorder(chamfer: cut),
-        child: CustomPaint(
-          painter: _ChamferedButtonPainter(
-            accentColor: accentColor,
-            highlighted: highlighted,
-            chamfer: cut,
+    final ink = InkWell(
+      onTap: onPressed,
+      customBorder: _ChamferedShapeBorder(chamfer: cut),
+      child: CustomPaint(
+        painter: _ChamferedButtonPainter(
+          accentColor: accentColor,
+          highlighted: highlighted,
+          chamfer: cut,
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 9.5 : 12.5,
+            vertical: compact ? 5.5 : 7.5,
           ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? 9.5 : 12.5,
-              vertical: compact ? 5.5 : 7.5,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TerraVeinIcon(
-                  kind: icon,
-                  size: compact ? 14.0 : 15.5,
-                  color: highlighted
-                      ? Color.lerp(accentColor, Colors.white, 0.28)!
-                      : accentColor,
-                ),
-                SizedBox(width: compact ? 5.5 : 7.0),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppConfig.uiStyle(
-                      fontSize: compact ? 12.0 : 13.2,
-                      fontWeight:
-                          highlighted ? FontWeight.w700 : FontWeight.w600,
-                      letterSpacing: 0.50,
-                      height: 1.2,
-                      color: highlighted
-                          ? AppConfig.textPrimary
-                          : const Color(0xFFDCE7F5),
-                    ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TerraVeinIcon(
+                kind: icon,
+                size: compact ? 14.0 : 15.5,
+                color: highlighted
+                    ? Color.lerp(accentColor, Colors.white, 0.28)!
+                    : accentColor,
+              ),
+              SizedBox(width: compact ? 5.5 : 7.0),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppConfig.uiStyle(
+                    fontSize: compact ? 12.0 : 13.2,
+                    fontWeight:
+                        highlighted ? FontWeight.w700 : FontWeight.w600,
+                    letterSpacing: 0.50,
+                    height: 1.2,
+                    color: highlighted
+                        ? AppConfig.textPrimary
+                        : const Color(0xFFDCE7F5),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
     );
+    if (Material.maybeOf(context) != null) return ink;
+    return Material(type: MaterialType.transparency, child: ink);
   }
 }
 

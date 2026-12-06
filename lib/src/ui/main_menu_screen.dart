@@ -1083,99 +1083,94 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
       final h = widget.catalog.byId(f.heroSpecId);
       final sel = _selectedFaction == f.id;
       final col = AppConfig.factionPrimaryColor(f.id);
-      return Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: Key('sovereign_card_${f.id.name}'),
-          borderRadius: BorderRadius.circular(10),
-          onTap: () => _selectSovereign(f.id),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            padding: EdgeInsets.symmetric(
-              horizontal: ultraCompact ? 5 : (compact ? 7 : 10),
-              vertical: ultraCompact ? 3.5 : (compact ? 5 : 7),
+      return InkWell(
+        key: Key('sovereign_card_${f.id.name}'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => _selectSovereign(f.id),
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: ultraCompact ? 5 : (compact ? 7 : 10),
+            vertical: ultraCompact ? 3.5 : (compact ? 5 : 7),
+          ),
+          decoration: BoxDecoration(
+            gradient: sel
+                ? LinearGradient(
+                    colors: [
+                      col.withValues(alpha: 0.30),
+                      AppConfig.bgCard.withValues(alpha: 0.92),
+                    ],
+                  )
+                : null,
+            color: sel ? null : AppConfig.bgVoid.withValues(alpha: 0.82),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: sel ? col : Colors.white12,
+              width: sel ? 1.6 : 1.0,
             ),
-            decoration: BoxDecoration(
-              gradient: sel
-                  ? LinearGradient(
-                      colors: [
-                        col.withValues(alpha: 0.30),
-                        AppConfig.bgCard.withValues(alpha: 0.92),
-                      ],
-                    )
-                  : null,
-              color: sel ? null : AppConfig.bgVoid.withValues(alpha: 0.82),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: sel ? col : Colors.white12,
-                width: sel ? 1.6 : 1.0,
-              ),
-              boxShadow: sel
-                  ? [
-                      BoxShadow(
-                        color: col.withValues(alpha: 0.28),
-                        blurRadius: 12,
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize:
-                  sixColumnLandscape ? MainAxisSize.max : MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: col.withValues(alpha: sel ? 0.28 : 0.14),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    '${idx + 1}',
-                    style: AppConfig.monoStyle(
-                      fontSize: ultraCompact ? 8.5 : 9.4,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.2,
-                      color: col,
+            boxShadow: sel
+                ? [
+                    BoxShadow(
+                      color: col.withValues(alpha: 0.28),
+                      blurRadius: 12,
                     ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize:
+                sixColumnLandscape ? MainAxisSize.max : MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 4,
+                  vertical: 1,
+                ),
+                decoration: BoxDecoration(
+                  color: col.withValues(alpha: sel ? 0.28 : 0.14),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  '${idx + 1}',
+                  style: AppConfig.monoStyle(
+                    fontSize: ultraCompact ? 8.5 : 9.4,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.2,
+                    color: col,
                   ),
                 ),
-                SizedBox(width: ultraCompact ? 4 : 6),
-                SovereignCrestWidget(
-                  faction: f.id,
-                  size: ultraCompact ? 15.0 : (compact ? 18.0 : 21.0),
-                  highlighted: sel,
+              ),
+              SizedBox(width: ultraCompact ? 4 : 6),
+              SovereignCrestWidget(
+                faction: f.id,
+                size: ultraCompact ? 15.0 : (compact ? 18.0 : 21.0),
+                highlighted: sel,
+              ),
+              SizedBox(width: ultraCompact ? 4 : 6),
+              Flexible(
+                child: Text(
+                  h.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sel
+                      ? AppConfig.displayStyle(
+                          fontSize:
+                              ultraCompact ? 10.0 : (compact ? 11.2 : 12.2),
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.65,
+                          height: 1.2,
+                        )
+                      : AppConfig.uiStyle(
+                          fontSize:
+                              ultraCompact ? 11.2 : (compact ? 12.4 : 13.5),
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.40,
+                          height: 1.2,
+                          color: const Color(0xFFD8E4F2),
+                        ),
                 ),
-                SizedBox(width: ultraCompact ? 4 : 6),
-                Flexible(
-                  child: Text(
-                    h.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sel
-                        ? AppConfig.displayStyle(
-                            fontSize:
-                                ultraCompact ? 10.0 : (compact ? 11.2 : 12.2),
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.65,
-                            height: 1.2,
-                          )
-                        : AppConfig.uiStyle(
-                            fontSize:
-                                ultraCompact ? 11.2 : (compact ? 12.4 : 13.5),
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.40,
-                            height: 1.2,
-                            color: const Color(0xFFD8E4F2),
-                          ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       );
@@ -1709,17 +1704,15 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
       children: [
         for (var row = 0; row < 3; row++) ...[
           if (row > 0) SizedBox(height: gap),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: buildCard(attributes[row * 2], row * 2)),
-                SizedBox(width: gap),
-                Expanded(
-                  child: buildCard(attributes[row * 2 + 1], row * 2 + 1),
-                ),
-              ],
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: buildCard(attributes[row * 2], row * 2)),
+              SizedBox(width: gap),
+              Expanded(
+                child: buildCard(attributes[row * 2 + 1], row * 2 + 1),
+              ),
+            ],
           ),
         ],
       ],

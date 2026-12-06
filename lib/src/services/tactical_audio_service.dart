@@ -63,15 +63,18 @@ class TacticalAudioService {
   final ValueNotifier<HeroVoiceTransmission?> voiceNotifier =
       ValueNotifier<HeroVoiceTransmission?>(null);
 
-  final Map<TacticalSfx, _EncodedWav> _wavCache = <TacticalSfx, _EncodedWav>{};
-  final Map<FactionId, _EncodedWav> _heroSignatureCache =
+  static final Map<TacticalSfx, _EncodedWav> _wavCache = <TacticalSfx, _EncodedWav>{};
+  static final Map<FactionId, _EncodedWav> _heroSignatureCache =
       <FactionId, _EncodedWav>{};
+  static bool _staticCachesBuilt = false;
   final Map<TacticalSfx, int> _lastPlayedMs = <TacticalSfx, int>{};
   int _lastHeroVoiceMs = 0;
 
   static _EncodedWav? _cachedBattleMusic;
 
   TacticalAudioService() {
+    if (_staticCachesBuilt) return;
+    _staticCachesBuilt = true;
     _wavCache[TacticalSfx.introTelemetry] = _buildMultiSegmentWav(
       segments: const <(double, double, int, double)>[
         (310, 540, 80, 0.03),
