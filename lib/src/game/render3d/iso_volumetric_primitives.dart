@@ -1046,6 +1046,7 @@ class Iso3D {
     required double offsetY,
     required double halfWidth,
     required double zHigh,
+    Color rampColor = const Color(0xFF1E293B),
     Color stripeColor = const Color(0xFFFACC15),
   }) {
     final c = math.cos(yaw);
@@ -1062,7 +1063,7 @@ class Iso3D {
       ..lineTo(p2.dx, p2.dy)
       ..lineTo(p3.dx, p3.dy)
       ..close();
-    fillPaint.color = const Color(0xFF1E293B);
+    fillPaint.color = rampColor;
     canvas.drawPath(scratchPath, fillPaint);
 
     // Caution stripes across ramp
@@ -1242,8 +1243,12 @@ class Iso3D {
     );
   }
 
-  /// Renders progressive 3D battle damage (incandescent cracks, dark smoke plumes
-  /// & multi-tongue structural flames) when HP drops below 60% / 30% (`gameon_nota-outlive25`).
+  /// Renders progressive 3D battle damage & exposed structural skeletons:
+  /// - `hpRatio >= 0.65`: Intact (`0` overlay).
+  /// - `hpRatio < 0.65` (*Avariado*): Dark/incandescent structural fissures across 3D bevels,
+  ///   intermittent sparks, and smoke plumes curved along `windBiasPx`.
+  /// - `hpRatio < 0.35` (*Crítico / Esqueleto Exposto*): Exposed internal structural girders/ribs,
+  ///   active multi-tongue 3D flames, and unstable energy arc oscillation.
   /// Parameterized over `2π`-periodic `visualTime` so cached display lists wrap seamlessly.
   static void drawBattleDamage3D(
     Canvas canvas, {
@@ -1254,21 +1259,82 @@ class Iso3D {
     required double hpRatio,
     required double visualTime,
     required int seedSlot,
+    double windBiasPx = 1.2,
   }) {
-    if (hpRatio >= 0.60) return;
+    if (hpRatio >= 0.65) return;
 
-    final severe = hpRatio < 0.30;
+    final severe = hpRatio < 0.35;
+    final roofScreenY = cy - zRoof * zScale;
+
+    // 1. Structural bevel fissures (`< 65% HP`) & exposed internal girder ribs (`< 35% HP`)
+    final fissureCount = severe ? 4 : 2;
+    for (var k = 0; k < fissureCount; k++) {
+      final a = seedSlot * 1.1 + k * 1.57;
+      final fx0 = cx + math.cos(a) * radius * 0.16;
+      final fy0 = roofScreenY + math.sin(a) * radius * 0.14 * tiltY;
+      final fx1 = cx + math.cos(a + 0.38) * radius * 0.62;
+      final fy1 =
+          roofScreenY + math.sin(a + 0.38) * radius * 0.56 * tiltY + radius * 0.18;
+      drawLineRound(canvas, Offset(fx0, fy0), Offset(fx1, fy1), const Color(0xDD090D16), 2.1);
+      drawLineButt(
+        canvas,
+        Offset(fx0, fy0),
+        Offset(fx1, fy1),
+        severe ? const Color(0xEEFB923C) : const Color(0xAAEA580C),
+        0.95,
+      );
+      if (severe) {
+        // Exposed internal skeletal rib/girder bar
+        final gx = (fx0 + fx1) * 0.5;
+        final gy = (fy0 + fy1) * 0.5;
+        drawLineSquare(
+          canvas,
+          Offset(gx - radius * 0.14, gy - 2.0),
+          Offset(gx + radius * 0.14, gy + 2.0),
+          const Color(0xDD64748B),
+          1.7,
+        );
+      }
+    }
+
+    // Intermittent electrical/thermal sparks
+    final sparkOn = (((visualTime * 3.0) + seedSlot).floor() & 1) == 0;
+    if (sparkOn || severe) {
+      final sa = visualTime * 2.0 + seedSlot * 1.7;
+      final spx = cx + math.cos(sa) * radius * 0.44;
+      final spy = roofScreenY + math.sin(sa) * radius * 0.32 * tiltY;
+      drawLineRound(
+        canvas,
+        Offset(spx - 2.8, spy + 1.4),
+        Offset(spx + 2.8, spy - 1.8),
+        const Color(0xFFFEF08A),
+        1.3,
+      );
+      if (severe) {
+        // Unstable energy arc oscillation across exposed skeleton
+        drawLineRound(
+          canvas,
+          Offset(spx, spy),
+          Offset(cx - math.cos(sa) * radius * 0.30, roofScreenY - 2.5),
+          const Color(0xCC38BDF8),
+          1.15,
+        );
+      }
+    }
+
+    // 2. Wind-curved dark smoke plumes (`windBiasPx`)
     final smokeCount = severe ? 3 : 2;
     for (var s = 0; s < smokeCount; s++) {
       final phase =
           ((visualTime / math.pi) + s * 0.37 + seedSlot * 0.19) % 1.0;
       final sx = cx +
           math.sin(seedSlot * 1.7 + s * 2.3) * radius * 0.42 +
-          math.sin(visualTime * 2.0 + s) * 3.0;
+          windBiasPx * (0.45 + phase * 1.85) +
+          math.sin(visualTime * 2.0 + s) * 2.2;
       final sy = cy -
-          (zRoof + phase * 18.0) * zScale +
+          (zRoof + phase * 18.5) * zScale +
           math.cos(seedSlot + s) * radius * 0.18;
-      final smokeAlpha = ((1.0 - phase) * 0.46 * 255.0).round().clamp(0, 255);
+      final smokeAlpha = ((1.0 - phase) * 0.48 * 255.0).round().clamp(0, 255);
       fillPaint.color = Color.fromARGB(smokeAlpha, 18, 22, 28);
       canvas.drawCircle(
         Offset(sx, sy),
@@ -1277,9 +1343,9 @@ class Iso3D {
       );
     }
 
-    // Incandescent scorch fissure at < 60% HP; full structural flames at < 30% HP
+    // 3. Incandescent scorch fissure at `< 65% HP`; full structural 3D flames at `< 35% HP`
     final flameCount = severe ? (radius > 20 ? 3 : 2) : 1;
-    final flameScale = severe ? 1.0 : 0.58;
+    final flameScale = severe ? 1.0 : 0.56;
     for (var f = 0; f < flameCount; f++) {
       final fx = cx + math.cos(seedSlot * 2.1 + f * 2.1) * radius * 0.36;
       final fy = cy -
@@ -1289,6 +1355,7 @@ class Iso3D {
           0.78 + 0.32 * math.sin(visualTime * 3.0 + f * 1.9 + seedSlot);
       final h = (8.0 + radius * 0.28) * flicker * flameScale;
       final w = (3.6 + radius * 0.13) * flameScale;
+      final tipBend = windBiasPx * 0.38 + math.sin(visualTime * 2.0 + f) * 2.0;
 
       scratchPath
         ..reset()
@@ -1296,7 +1363,7 @@ class Iso3D {
         ..quadraticBezierTo(
           fx - w * 0.6,
           fy - h * 0.55,
-          fx + math.sin(visualTime * 2.0 + f) * 2.2,
+          fx + tipBend,
           fy - h,
         )
         ..quadraticBezierTo(fx + w * 0.6, fy - h * 0.55, fx + w, fy)
@@ -1307,7 +1374,7 @@ class Iso3D {
       scratchPath
         ..reset()
         ..moveTo(fx - w * 0.52, fy)
-        ..lineTo(fx, fy - h * 0.64)
+        ..lineTo(fx + tipBend * 0.55, fy - h * 0.64)
         ..lineTo(fx + w * 0.52, fy)
         ..close();
       fillPaint.color = const Color(0xFFFEF08A);

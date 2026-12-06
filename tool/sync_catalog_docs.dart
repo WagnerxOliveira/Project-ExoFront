@@ -547,6 +547,13 @@ void main() {
 
   for (final f in catalog.playableFactions) {
     final hero = catalog.byId(f.heroSpecId).name;
+    final heroCell = switch (f.id) {
+      FactionId.solarHuman =>
+        '**[$hero](./AURELIO_VANCE_DOSSIER.md)** ([Rig 3D DP](./AURELIO_VANCE_SKELETON_AND_MOVEMENT.md))',
+      FactionId.chromeCyborg =>
+        '**[$hero](./CHROME_VALKYRIE_DOSSIER.md)** ([Rig 3D DP](./CHROME_VALKYRIE_KINEMATICS_AND_RIGGING.md))',
+      _ => '**$hero**',
+    };
     final base = catalog.byId(f.baseSpecId).name;
     final rea = catalog.byId(f.reactorSpecId).name;
     final bld = catalog.byId(f.builderSpecId).name;
@@ -556,7 +563,7 @@ void main() {
     final air = catalog.byId(f.aircraftSpecId).name;
     final ult = catalog.byId(f.ultimateWeaponSpecId).name;
     md.writeln(
-      '| **${f.classTitle}** | **$hero** | $base / $rea | $bld | $mnt | $mon | $mac | $air | **$ult** |',
+      '| **${f.classTitle}** | $heroCell | $base / $rea | $bld | $mnt | $mon | $mac | $air | **$ult** |',
     );
   }
 
@@ -599,6 +606,12 @@ void main() {
     ..writeln()
     ..writeln('## 🔗 Navegação')
     ..writeln('- [Portal Principal (`README.md`)](../README.md)')
+    ..writeln(
+      '- [Dossiê Aurélio Vance & Ordem Helioprisma (`AURELIO_VANCE_DOSSIER.md`)](./AURELIO_VANCE_DOSSIER.md)',
+    )
+    ..writeln(
+      '- [Esqueleto 3D & Programação Dinâmica Helioprisma (`AURELIO_VANCE_SKELETON_AND_MOVEMENT.md`)](./AURELIO_VANCE_SKELETON_AND_MOVEMENT.md)',
+    )
     ..writeln('- [Bíblia da Terra 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md)')
     ..writeln('- [Dossiê Canônico do Vale da Singularidade Viva (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md)')
     ..writeln('- [Regras de Negócio (`BUSINESS_RULES.md`)](./BUSINESS_RULES.md)');

@@ -8,10 +8,10 @@
 
 | Classe / Facção | Soberano | Base 3D & Usina-Hangar 3D | Construtor 3D | Montaria 3D | Monstro / Vírus 3D | Tank Pesado 3D | Nave Aérea 3D | Arma Suprema (3+💎) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Arconte Neuro-Solar (Humano com IA)** | **Aurélio Vance** | Cidadela Noosférica Lumina / Usina Helioprisma de Torres Gêmeas | Engenheiro Sináptico Lúmen-4 | Grifo Fotônico Aether-IX | Serafim de Plasma Vivente | Colosso Prisma-Titã MK-IX | Interceptador Delta Hélios-V | **Lança Orbital "Alvorada-Ω"** |
+| **Arconte Neuro-Solar (Humano com IA)** | **[Aurélio Vance](./AURELIO_VANCE_DOSSIER.md)** ([Rig 3D DP](./AURELIO_VANCE_SKELETON_AND_MOVEMENT.md)) | Cidadela Noosférica Lumina / Usina Helioprisma de Torres Gêmeas | Engenheiro Sináptico Lúmen-4 | Grifo Fotônico Aether-IX | Serafim de Plasma Vivente | Colosso Prisma-Titã MK-IX | Interceptador Delta Hélios-V | **Lança Orbital "Alvorada-Ω"** |
 | **Demiurgo Sintético (Máquina com IA)** | **AXIOM-0** | Forja Matricial Omni-Core / Reator Quântico de Esferas Duplas | Drone Arquimedes-X | Corcel Mag-Lev Tesseract | Aracno-Chaos Polimórfico | Aniquilador Hexa-Goliath | Bombardeiro Manta Cálculo-Zero | **Canhão de Horizonte "Kronos-Null"** |
-| **Valquíria Biomecânica (Ciborgue com IA)** | **Valéria Kross** | Bastião Biomecânico Valhala-Prime / Heliporto Termo-Nuclear Valquíria-H | Tecno-Forjador Vulcano-7 | Lobo Blindado Fenrir-V8 | Quimera Cromo-Carniceira | Mecha Assaltante Centurião-Valkyr | Gunship Rotor-Duplo Valquíria-H | **Alabarda Termo-Cinética "Ragnarok-Prime"** |
-| **Soberano Dimensional (Alienígena)** | **Zha'Kael** | Pináculo Dimensional Zênite-Veyr / Matriz Anelar de Plasma-Veyr | Tecelão Astral Acólito-9 | Arraia Celeste Nebulosa-X | Leviatã do Vácuo Estelar | Trípode Gravitacional Arconte-Veyr | Cruzador de Dobra Áuriga-IX | **Cetro de Quasar "Estrela de Veyr"** |
+| **Valquíria Biomecânica (Ciborgue com IA)** | **[Valéria Kross](./CHROME_VALKYRIE_DOSSIER.md)** ([Rig 3D DP](./CHROME_VALKYRIE_KINEMATICS_AND_RIGGING.md)) | Bastião Biomecânico Valhala-Prime / Heliporto Termo-Nuclear Valquíria-H | Tecno-Forjador Vulcano-7 | Lobo Blindado Fenrir-V8 | Quimera Cromo-Carniceira | Mecha Assaltante Centurião-Valkyr | Gunship Rotor-Duplo Valquíria-H | **Alabarda Termo-Cinética "Ragnarok-Prime"** |
+| **Soberano Dimensional (Alienígena)** | **[Zha'Kael](./ZHA_KAEL_CONCLAVE_VEYR.md)** ([Rig 3D DP](./ZHA_KAEL_SKELETAL_KINEMATICS_AND_DP.md)) | Pináculo Dimensional Zênite-Veyr / Matriz Anelar de Plasma-Veyr | Tecelão Astral Acólito-9 | Arraia Celeste Nebulosa-X | Leviatã do Vácuo Estelar | Trípode Gravitacional Arconte-Veyr | Cruzador de Dobra Áuriga-IX | **Cetro de Quasar "Estrela de Veyr"** |
 | **Titã Bio-Senciente (Monstro Inteligente)** | **Krag'Mora** | Catedral-Ninho Bio-Gênese / Abóbada Incubadora Trovão-Vivo | Simbionte Construtor Larva-Mestre | Behemoth Escama-Trovão | Carnifex Dracônico Esmeralda | Morteiro Vivo Carapaça-Titã | Wyvern Bio-Elétrico Trovão-Verde | **Canhão Simbiótico "Coração de Gaia"** |
 | **Consciência Pandêmica (Vírus Quântico)** | **Nyx-Phage** | Núcleo Incubador Cápside-Suprema / Silo Pandêmico Nanoviral-Ω | Vetor Replicante Cápside-Alfa | Serpente Quântica Helicoide | Aberração Polimórfica Phage-X | Devastador Químico Cápside-Pesada | Dispersor Aéreo Nuvem-Negra | **Foice Molecular "Paciente Zero-Ω"** |
 
@@ -120,6 +120,8 @@
 
 ## 🔗 Navegação
 - [Portal Principal (`README.md`)](../README.md)
+- [Dossiê Aurélio Vance & Ordem Helioprisma (`AURELIO_VANCE_DOSSIER.md`)](./AURELIO_VANCE_DOSSIER.md)
+- [Esqueleto 3D & Programação Dinâmica Helioprisma (`AURELIO_VANCE_SKELETON_AND_MOVEMENT.md`)](./AURELIO_VANCE_SKELETON_AND_MOVEMENT.md)
 - [Bíblia da Terra 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md)
 - [Dossiê Canônico do Vale da Singularidade Viva (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md)
 - [Regras de Negócio (`BUSINESS_RULES.md`)](./BUSINESS_RULES.md)

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
@@ -3758,4 +3759,1525 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.textContaining('Poder 12s'), findsOneWidget);
   });
+
+  test(
+    'v4.8.0 PhageOmegaSkeletonRig DP kinematics, O(1) harmonic LUT continuity, 16-angle 360° RGBA sweep across all 13 phageVirus models/states & 13 isolated PNG plates verification',
+    () async {
+      expect(catalog.checksumHex, equals('b1f361fa'));
+
+      // 1. Verify strict topological order `parentIndex[b] < b` across all 7 Phage-Omega rig descriptors
+      expect(PhageOmegaSkeletonRig.allDescriptors.length, equals(7));
+      expect(PhageOmegaSkeletonRig.nyxSovereignRig.boneCount, equals(37));
+      for (final rig in PhageOmegaSkeletonRig.allDescriptors) {
+        expect(
+          rig.isTopologicallyOrdered,
+          isTrue,
+          reason: 'Rig ${rig.rigId} violated topological order parent[b] < b!',
+        );
+        expect(rig.parentIndex[0], equals(-1));
+        for (var b = 1; b < rig.boneCount; b++) {
+          expect(rig.parentIndex[b], greaterThanOrEqualTo(0));
+          expect(rig.parentIndex[b], lessThan(b));
+        }
+      }
+
+      // 2. Verify O(1) periodic LUT lookup, negative-phase wrap, and exact [0, 2*pi] continuity
+      final allLuts = <Float64List>[
+        PhageOmegaSkeletonRig.swingLift,
+        PhageOmegaSkeletonRig.strideForward,
+        PhageOmegaSkeletonRig.kneeFlex,
+        PhageOmegaSkeletonRig.pelvisBob,
+        PhageOmegaSkeletonRig.torsoCounterTwist,
+        PhageOmegaSkeletonRig.helixSin,
+        PhageOmegaSkeletonRig.helixCos,
+        PhageOmegaSkeletonRig.finFlutter,
+        PhageOmegaSkeletonRig.tripodLift,
+        PhageOmegaSkeletonRig.tripodReach,
+        PhageOmegaSkeletonRig.plungerStroke,
+        PhageOmegaSkeletonRig.digitigradeStride,
+        PhageOmegaSkeletonRig.digitigradeHockLift,
+        PhageOmegaSkeletonRig.scytheSlash,
+        PhageOmegaSkeletonRig.sacPulse,
+        PhageOmegaSkeletonRig.trackSuspension,
+        PhageOmegaSkeletonRig.vatBubbleRise,
+        PhageOmegaSkeletonRig.recoilKick,
+      ];
+      for (final lut in allLuts) {
+        expect(lut.length, equals(PhageOmegaSkeletonRig.lutSize));
+        final v0 = PhageOmegaSkeletonRig.sampleLut(lut, 0.0);
+        final v2Pi = PhageOmegaSkeletonRig.sampleLut(lut, 2.0 * math.pi);
+        final vNeg2Pi = PhageOmegaSkeletonRig.sampleLut(lut, -2.0 * math.pi);
+        expect((v0 - v2Pi).abs(), lessThan(1e-9));
+        expect((v0 - vNeg2Pi).abs(), lessThan(1e-9));
+        final negSample = PhageOmegaSkeletonRig.sampleLut(lut, -1.234);
+        final posSample =
+            PhageOmegaSkeletonRig.sampleLut(lut, 2.0 * math.pi - 1.234);
+        expect((negSample - posSample).abs(), lessThan(1e-9));
+      }
+      // Verify traveling S-wave DP phase-lag across tentacle segments `0..3`
+      final seg0 = PhageOmegaSkeletonRig.sampleWhipWave(0, 0.85);
+      final seg2 = PhageOmegaSkeletonRig.sampleWhipWave(2, 0.85);
+      expect((seg0 - seg2).abs(), greaterThan(0.05));
+
+      // 3. Verify bottom-up DP Forward Kinematics pose distinction across phases, yaw angles & morph states
+      PhageOmegaSkeletonRig.solveNyxSovereignPoseDp(
+        cx: 120,
+        cy: 140,
+        r: 24,
+        baseAltitudeZ: 0.0,
+        cosYaw: 1.0,
+        sinYaw: 0.0,
+        visualTime: 0.0,
+        walkPhase: 0.0,
+        isMoving: true,
+        mounted: false,
+        hasUlt: false,
+      );
+      final footLP0 = Offset(
+        PhageOmegaSkeletonRig.screenX[8],
+        PhageOmegaSkeletonRig.screenY[8],
+      );
+      final tentTipP0 = Offset(
+        PhageOmegaSkeletonRig.screenX[21],
+        PhageOmegaSkeletonRig.screenY[21],
+      );
+
+      PhageOmegaSkeletonRig.solveNyxSovereignPoseDp(
+        cx: 120,
+        cy: 140,
+        r: 24,
+        baseAltitudeZ: 0.0,
+        cosYaw: 1.0,
+        sinYaw: 0.0,
+        visualTime: math.pi * 0.5,
+        walkPhase: math.pi * 0.5,
+        isMoving: true,
+        mounted: false,
+        hasUlt: false,
+      );
+      final footLP1 = Offset(
+        PhageOmegaSkeletonRig.screenX[8],
+        PhageOmegaSkeletonRig.screenY[8],
+      );
+      final tentTipP1 = Offset(
+        PhageOmegaSkeletonRig.screenX[21],
+        PhageOmegaSkeletonRig.screenY[21],
+      );
+      expect((footLP0 - footLP1).distance, greaterThan(1.0));
+      expect((tentTipP0 - tentTipP1).distance, greaterThan(0.5));
+
+      PhageOmegaSkeletonRig.solveNyxSovereignPoseDp(
+        cx: 120,
+        cy: 140,
+        r: 24,
+        baseAltitudeZ: 0.0,
+        cosYaw: math.cos(math.pi * 0.75),
+        sinYaw: math.sin(math.pi * 0.75),
+        visualTime: 0.8,
+        walkPhase: 0.8,
+        isMoving: true,
+        mounted: false,
+        hasUlt: true,
+      );
+      final scytheTipPos = Offset(
+        PhageOmegaSkeletonRig.screenX[36],
+        PhageOmegaSkeletonRig.screenY[36],
+      );
+      final haloTopPos = Offset(
+        PhageOmegaSkeletonRig.screenX[5],
+        PhageOmegaSkeletonRig.screenY[5],
+      );
+      expect((scytheTipPos - haloTopPos).distance, greaterThan(4.0));
+
+      // Verify generic `solveForwardKinematicsDp`, `sortScratchByDepthAsc`, and 52-bit `packPoseCacheKey`
+      PhageOmegaSkeletonRig.loadRestPose(
+        PhageOmegaSkeletonRig.bacteriophageRig,
+        22.0,
+      );
+      PhageOmegaSkeletonRig.solveForwardKinematicsDp(
+        PhageOmegaSkeletonRig.bacteriophageRig,
+        cx: 100,
+        cy: 100,
+        baseAltitudeZ: 4.0,
+        cosYaw: 1.0,
+        sinYaw: 0.0,
+      );
+      expect(PhageOmegaSkeletonRig.modelZ[0], greaterThan(4.0));
+      expect(PhageOmegaSkeletonRig.modelZ[1], greaterThan(PhageOmegaSkeletonRig.modelZ[0]));
+
+      PhageOmegaSkeletonRig.sortIdx[0] = 0;
+      PhageOmegaSkeletonRig.sortDepth[0] = 12.5;
+      PhageOmegaSkeletonRig.sortIdx[1] = 1;
+      PhageOmegaSkeletonRig.sortDepth[1] = -4.2;
+      PhageOmegaSkeletonRig.sortIdx[2] = 2;
+      PhageOmegaSkeletonRig.sortDepth[2] = 3.1;
+      PhageOmegaSkeletonRig.sortScratchByDepthAsc(3);
+      expect(
+        <int>[
+          PhageOmegaSkeletonRig.sortIdx[0],
+          PhageOmegaSkeletonRig.sortIdx[1],
+          PhageOmegaSkeletonRig.sortIdx[2],
+        ],
+        equals(<int>[1, 2, 0]),
+      );
+
+      final keyA = PhageOmegaSkeletonRig.packPoseCacheKey(
+        specId: 'hero_virus',
+        radiusPx: 24,
+        yawQ: 0,
+        animQ: PhageOmegaSkeletonRig.quantizeSkeletalPhase16(0.0),
+        flags: 0,
+        paletteCode: 1,
+      );
+      final keyB = PhageOmegaSkeletonRig.packPoseCacheKey(
+        specId: 'hero_virus',
+        radiusPx: 24,
+        yawQ: 8,
+        animQ: PhageOmegaSkeletonRig.quantizeSkeletalPhase16(1.25),
+        flags: 2,
+        paletteCode: 1,
+      );
+      expect(keyA, isNot(equals(keyB)));
+
+      // 4. Verify non-empty RGBA pixels + zero border clipping across 16 angles (360°) for all 3 Nyx-Phage states + all 10 troops/structures
+      final primary = AppConfig.factionPrimaryColor(FactionId.phageVirus);
+      final accent = AppConfig.factionAccentColor(FactionId.phageVirus);
+      const phageArsenalIds = <String>[
+        'mnt_virus',
+        'bld_virus',
+        'mon_virus',
+        'mac_virus',
+        'air_virus',
+        'ult_virus',
+        'bas_virus',
+        'rea_virus',
+        'str_crystal_virus',
+        'wep_virus',
+      ];
+      final heroSpec = catalog.byId('hero_virus');
+
+      Future<(int nonEmpty, int borderHits)> rasterizeAndInspect(
+        int boxW,
+        int boxH,
+        void Function(Canvas c) paintFn,
+      ) async {
+        final rec = ui.PictureRecorder();
+        final c = Canvas(
+          rec,
+          Rect.fromLTWH(0, 0, boxW.toDouble(), boxH.toDouble()),
+        );
+        paintFn(c);
+        final pic = rec.endRecording();
+        final img = await pic.toImage(boxW, boxH);
+        final rgba =
+            (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        img.dispose();
+        pic.dispose();
+
+        var nonEmpty = 0;
+        for (var p = 3; p < rgba.lengthInBytes; p += 4) {
+          if (rgba.getUint8(p) > 20) nonEmpty++;
+        }
+        var borderHits = 0;
+        for (var x = 0; x < boxW; x++) {
+          if (rgba.getUint8(x * 4 + 3) > 20) borderHits++;
+          if (rgba.getUint8(((boxH - 1) * boxW + x) * 4 + 3) > 20) borderHits++;
+        }
+        for (var y = 0; y < boxH; y++) {
+          if (rgba.getUint8((y * boxW) * 4 + 3) > 20) borderHits++;
+          if (rgba.getUint8((y * boxW + (boxW - 1)) * 4 + 3) > 20) borderHits++;
+        }
+        return (nonEmpty, borderHits);
+      }
+
+      // 16-angle 360° RGBA check for Nyx-Phage across all 3 canonical states (`Solo`, `Montado`, `Supremo`) inside 108x108 turntable!
+      for (final state in const <(String, bool, bool)>[
+        ('Solo', false, false),
+        ('Montado', true, false),
+        ('Supremo', false, true),
+      ]) {
+        for (var step = 0; step < 16; step++) {
+          final yaw = (step / 16.0) * 2.0 * math.pi;
+          final mounted = state.$2;
+          const boxSize = 108;
+          final estR = boxSize * (mounted ? 0.176 : 0.182);
+          final cy = mounted
+              ? (boxSize * 0.50 + 11.4 + estR * 0.64)
+                  .clamp(boxSize * 0.60, boxSize * 0.87)
+              : boxSize * 0.72;
+          final (nonEmpty, borderHits) = await rasterizeAndInspect(
+            boxSize,
+            boxSize,
+            (c) => Units3DModels.renderUnitOrWeapon3D(
+              c,
+              spec: heroSpec,
+              faction: FactionId.phageVirus,
+              cx: boxSize * 0.50,
+              cy: cy,
+              radius: estR,
+              yaw: yaw,
+              primary: primary,
+              accent: accent,
+              visualTime: step * 0.35,
+              isMoving: true,
+              heroMounted: mounted,
+              heroHasUltimate: state.$3,
+              abilityReady: true,
+              shieldRatio: 0.85,
+              drawGroundShadow: !mounted,
+            ),
+          );
+          expect(
+            nonEmpty,
+            greaterThan(90),
+            reason: 'Nyx-Phage (${state.$1}) rendered empty at angle step=$step!',
+          );
+          expect(
+            borderHits,
+            equals(0),
+            reason:
+                'Nyx-Phage (${state.$1}) clipped 108x108 border at angle step=$step!',
+          );
+        }
+      }
+
+      // 16-angle 360° RGBA check for all 10 troops & structures (`yaw` and `turretYaw`)
+      for (final id in phageArsenalIds) {
+        final spec = catalog.byId(id);
+        for (var step = 0; step < 16; step++) {
+          final yaw = (step / 16.0) * 2.0 * math.pi;
+          final tYaw = yaw + math.pi * 0.375;
+          final (nonEmpty, borderHits) = await rasterizeAndInspect(
+            180,
+            180,
+            (c) {
+              if (spec.isStructure) {
+                Structures3DModels.renderFactionStructure3D(
+                  c,
+                  spec: spec,
+                  faction: FactionId.phageVirus,
+                  cx: 90,
+                  cy: 112,
+                  radius: 26,
+                  turretYaw: tYaw,
+                  primary: primary,
+                  accent: accent,
+                  visualTime: step * 0.3,
+                  isProducing: step.isEven,
+                );
+              } else {
+                Units3DModels.renderUnitOrWeapon3D(
+                  c,
+                  spec: spec,
+                  faction: FactionId.phageVirus,
+                  cx: 90,
+                  cy: spec.isFlying ? 118 : 104,
+                  radius: 20,
+                  yaw: yaw,
+                  turretYaw: tYaw,
+                  primary: primary,
+                  accent: accent,
+                  visualTime: step * 0.3,
+                  isMoving: true,
+                  drawGroundShadow: !spec.isFlying,
+                );
+              }
+            },
+          );
+          expect(
+            nonEmpty,
+            greaterThan(80),
+            reason: '$id rendered empty RGBA at angle step=$step!',
+          );
+          expect(
+            borderHits,
+            equals(0),
+            reason: '$id clipped 180x180 bounds at angle step=$step!',
+          );
+        }
+      }
+      Iso3D.flushDeferredPictures();
+
+      // 5. Verify physical existence, PNG header signature, and size of all 13 isolated reference plates
+      const expectedPngs = <String>[
+        '01_nyx_phage_solo.png',
+        '02_nyx_phage_montado.png',
+        '03_nyx_phage_supremo.png',
+        '04_mnt_virus_serpente_quantica_helicoide.png',
+        '05_bld_virus_vetor_replicante_capside_alfa.png',
+        '06_mon_virus_aberracao_polimorfica_phage_x.png',
+        '07_mac_virus_devastador_quimico_capside_pesada.png',
+        '08_air_virus_dispersor_aereo_nuvem_negra.png',
+        '09_ult_virus_foice_molecular_paciente_zero_omega.png',
+        '10_bas_virus_nucleo_incubador_capside_suprema.png',
+        '11_rea_virus_silo_pandemico_nanoviral_omega.png',
+        '12_str_crystal_virus_cristal_nanoviral_capside_omega.png',
+        '13_wep_virus_torre_injetora_de_nanovirus.png',
+      ];
+      for (final fileName in expectedPngs) {
+        final file = File(
+          'REFERENCIAS/personagens_e_tropas/Nyx_Phage_personagem/isolados/$fileName',
+        );
+        expect(
+          file.existsSync(),
+          isTrue,
+          reason: 'Missing isolated plate: ${file.path}',
+        );
+        final bytes = file.readAsBytesSync();
+        expect(bytes.length, greaterThan(15000));
+        // PNG magic bytes: 89 50 4E 47
+        expect(bytes.sublist(0, 4), equals(const <int>[0x89, 0x50, 0x4E, 0x47]));
+      }
+    },
+  );
+
+  test(
+    'Character 1 — Aurélio Vance (solarHuman) 13 isolated PNGs, SolarSkeletalRig O(1) DP & topological FK, 20Hz->60-144FPS sub-tick interpolation preserving stateHashHex, and 360-degree (32-bucket) RGBA zero border clipping',
+    () async {
+      // 1. Verify existence, PNG header signature, and valid >0 px IHDR dimensions of all 13 isolated PNG crops
+      const expectedSolarPngs = <String>[
+        '01_hero_solar_estado_solo.png',
+        '02_hero_solar_estado_montado.png',
+        '03_hero_solar_estado_supremo.png',
+        '04_bld_solar_engenheiro_sinaptico_lumen_4.png',
+        '05_mnt_solar_grifo_fotonico_aether_ix.png',
+        '06_mon_solar_serafim_de_plasma_vivente.png',
+        '07_mac_solar_colosso_prisma_tita_mk_ix.png',
+        '08_air_solar_interceptador_delta_helios_v.png',
+        '09_ult_solar_lanca_orbital_alvorada_omega.png',
+        '10_bas_solar_cidadela_noosferica_lumina.png',
+        '11_rea_solar_usina_helioprisma_torres_gemeas.png',
+        '12_str_crystal_solar_cristal_solar_helioprisma.png',
+        '13_wep_solar_obelisco_refrator_helio_sentinela.png',
+      ];
+      const solarIsoladosDir =
+          'REFERENCIAS/personagens_e_tropas/Aurélio_Vance_personagem/isolados';
+      expect(Directory(solarIsoladosDir).existsSync(), isTrue);
+      for (final fileName in expectedSolarPngs) {
+        final file = File('$solarIsoladosDir/$fileName');
+        expect(
+          file.existsSync(),
+          isTrue,
+          reason: 'Missing isolated solarHuman plate: ${file.path}',
+        );
+        final bytes = file.readAsBytesSync();
+        expect(bytes.length, greaterThan(20000));
+        // PNG 8-byte signature + IHDR chunk tag
+        expect(
+          bytes.sublist(0, 8),
+          equals(const <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+        );
+        expect(
+          String.fromCharCodes(bytes.sublist(12, 16)),
+          equals('IHDR'),
+        );
+        final bd = ByteData.sublistView(bytes);
+        final widthPx = bd.getUint32(16, Endian.big);
+        final heightPx = bd.getUint32(20, Endian.big);
+        expect(widthPx, greaterThanOrEqualTo(200));
+        expect(heightPx, greaterThanOrEqualTo(200));
+      }
+
+      // 2. Verify `SolarDpKinematics` periodic boundary closure S[64] == S[0], O(1) lookup bounds, recoil decay & shortestAngleDelta
+      expect(
+        SolarDpKinematics.dpTable.length,
+        equals(SolarDpKinematics.channelCount * SolarDpKinematics.phaseStride),
+      );
+      for (var ch = 0; ch < SolarDpKinematics.channelCount; ch++) {
+        final base = ch * SolarDpKinematics.phaseStride;
+        final s0 = SolarDpKinematics.dpTable[base];
+        final sN = SolarDpKinematics.dpTable[base + SolarDpKinematics.phaseBins];
+        expect(
+          (sN - s0).abs(),
+          lessThan(1e-12),
+          reason: 'Periodic DP closure violated on channel $ch',
+        );
+        for (var i = 0; i < SolarDpKinematics.phaseBins; i++) {
+          final cur = SolarDpKinematics.dpTable[base + i];
+          final next = SolarDpKinematics.dpTable[base + i + 1];
+          expect(cur.isFinite, isTrue);
+          expect(cur.abs(), lessThanOrEqualTo(2.0));
+          expect((next - cur).abs(), lessThan(0.65));
+        }
+      }
+      for (final probeRad in const <double>[
+        -100.0,
+        -math.pi,
+        0.0,
+        1.234,
+        2.0 * math.pi,
+        999.75,
+      ]) {
+        final nearest = SolarDpKinematics.lookupPeriodicO1(
+          SolarDpKinematics.chStrideFootX,
+          probeRad,
+        );
+        final interp = SolarDpKinematics.lookupPeriodicLerpO1(
+          SolarDpKinematics.chStrideFootX,
+          probeRad,
+        );
+        expect(nearest.isFinite, isTrue);
+        expect(interp.isFinite, isTrue);
+      }
+      // Periodic wraparound equivalence on lookupPeriodicLerpO1(0) vs lookupPeriodicLerpO1(2*pi)
+      expect(
+        (SolarDpKinematics.lookupPeriodicLerpO1(
+                  SolarDpKinematics.chWingCarpal,
+                  0.0,
+                ) -
+                SolarDpKinematics.lookupPeriodicLerpO1(
+                  SolarDpKinematics.chWingCarpal,
+                  2.0 * math.pi,
+                ))
+            .abs(),
+        lessThan(1e-9),
+      );
+      // Damped recoil DP curve boundary & peak checks
+      expect(SolarDpKinematics.lookupRecoilO1(0.0), equals(0.0));
+      expect(SolarDpKinematics.lookupRecoilO1(-1.0), equals(0.0));
+      expect(SolarDpKinematics.lookupRecoilO1(1.0), equals(0.0));
+      final recoilPeak = SolarDpKinematics.lookupRecoilO1(0.12);
+      final recoilMid = SolarDpKinematics.lookupRecoilO1(0.45);
+      final recoilTail = SolarDpKinematics.lookupRecoilO1(0.95);
+      expect(recoilPeak, greaterThan(0.35));
+      expect(recoilPeak, greaterThan(recoilMid));
+      expect(recoilMid, greaterThan(recoilTail.abs()));
+
+      // Shortest-arc angle wraparound edge cases
+      expect(SolarDpKinematics.shortestAngleDelta(0.0, 0.0), closeTo(0.0, 1e-9));
+      expect(
+        SolarDpKinematics.shortestAngleDelta(3.05, -3.05),
+        closeTo(2.0 * math.pi - 6.10, 1e-6),
+      );
+      expect(
+        SolarDpKinematics.shortestAngleDelta(-3.05, 3.05),
+        closeTo(-(2.0 * math.pi - 6.10), 1e-6),
+      );
+
+      // 3. Verify `SolarSkeletalRig` topological ordering (`parent < child`) & Forward Kinematics propagation across all 9 rigs
+      final allSolarRigs = SolarSkeletalRig.allRigs;
+      expect(allSolarRigs.length, equals(9));
+      for (final rig in allSolarRigs) {
+        expect(rig.isTopologicallyOrdered, isTrue);
+        expect(rig.boneCount, greaterThan(0));
+        expect(rig.parentIndices[0], equals(-1));
+        for (var i = 1; i < rig.boneCount; i++) {
+          expect(rig.parentIndices[i], lessThan(i));
+          expect(rig.parentIndices[i], greaterThanOrEqualTo(-1));
+        }
+      }
+
+      // Solve Archon in Solo, Mounted, and Supreme states + recoil displacement
+      final cos35 = math.cos(0.35);
+      final sin35 = math.sin(0.35);
+      SolarSkeletalRig.archon.solveArchonPose(
+        cx: 120,
+        cy: 140,
+        r: 22,
+        baseAlt: 0.0,
+        cosYaw: cos35,
+        sinYaw: sin35,
+        visualTime: 0.0,
+        walkPhase: 0.0,
+        mounted: false,
+        hasUlt: true,
+        recoilProgress: 0.0,
+      );
+      final tipRest = SolarSkeletalRig.archon.screenPt(SolarArchonRig.bPlasmaTip);
+      final crownSoloZ =
+          SolarSkeletalRig.archon.worldLz(SolarArchonRig.bNoosphericCrown);
+
+      SolarSkeletalRig.archon.solveArchonPose(
+        cx: 120,
+        cy: 140,
+        r: 22,
+        baseAlt: 0.0,
+        cosYaw: cos35,
+        sinYaw: sin35,
+        visualTime: 0.0,
+        walkPhase: 0.0,
+        mounted: false,
+        hasUlt: true,
+        recoilProgress: 0.14,
+      );
+      final tipRecoiled =
+          SolarSkeletalRig.archon.screenPt(SolarArchonRig.bPlasmaTip);
+      expect((tipRest - tipRecoiled).distance, greaterThan(0.3));
+
+      SolarSkeletalRig.griffin.solveGriffinPose(
+        cx: 120,
+        cy: 140,
+        r: 22,
+        alt: Iso3D.flyingHeroBaseAltitude,
+        cosYaw: cos35,
+        sinYaw: sin35,
+        visualTime: 0.7,
+      );
+      SolarSkeletalRig.archon.solveArchonPose(
+        cx: 120,
+        cy: 140,
+        r: 22,
+        baseAlt: SolarSkeletalRig.griffin.worldLz(SolarGriffinRig.bThroneSaddle),
+        cosYaw: cos35,
+        sinYaw: sin35,
+        visualTime: 0.7,
+        walkPhase: 1.1,
+        mounted: true,
+        hasUlt: true,
+      );
+      expect(
+        SolarSkeletalRig.archon.worldLz(SolarArchonRig.bNoosphericCrown),
+        greaterThan(crownSoloZ + 8.0),
+      );
+
+      SolarSkeletalRig.engineer.solveEngineerPose(
+        cx: 100,
+        cy: 100,
+        r: 20,
+        cosYaw: math.cos(0.5),
+        sinYaw: math.sin(0.5),
+        visualTime: 1.0,
+        walkPhase: 1.4,
+      );
+      SolarSkeletalRig.seraphim.solveSeraphimPose(
+        cx: 100,
+        cy: 100,
+        r: 20,
+        alt: 7.0,
+        cosYaw: math.cos(0.5),
+        sinYaw: math.sin(0.5),
+        visualTime: 1.2,
+      );
+      SolarSkeletalRig.prismTitan.solveTankPose(
+        cx: 100,
+        cy: 100,
+        r: 24,
+        cosYaw: math.cos(0.2),
+        sinYaw: math.sin(0.2),
+        walkPhase: 0.8,
+        recoilProgress: 0.14,
+      );
+      expect(SolarSkeletalRig.prismTitan.lastCrystalRecoil, greaterThan(0.05));
+      SolarSkeletalRig.heliosJet.solveInterceptorPose(
+        cx: 100,
+        cy: 100,
+        r: 22,
+        alt: Iso3D.airUnitBaseAltitude,
+        cosYaw: math.cos(0.9),
+        sinYaw: math.sin(0.9),
+        visualTime: 1.7,
+      );
+      SolarSkeletalRig.alvoradaRelic.solveRelicPose(
+        cx: 100,
+        cy: 100,
+        r: 20,
+        hoverAlt: 8.5,
+        cosYaw: math.cos(0.4),
+        sinYaw: math.sin(0.4),
+        visualTime: 1.5,
+      );
+      SolarSkeletalRig.obelisk.solveObeliskPose(
+        cx: 100,
+        cy: 100,
+        r: 24,
+        cosYaw: math.cos(1.1),
+        sinYaw: math.sin(1.1),
+        visualTime: 2.0,
+        recoilProgress: 0.16,
+      );
+      SolarSkeletalRig.crystal.solveCrystalPose(
+        cx: 100,
+        cy: 100,
+        r: 22,
+        visualTime: 2.3,
+      );
+
+      // 4. Verify client-side 20Hz -> 60-144 FPS sub-tick interpolation NEVER alters `SimulationWorld.stateHashHex`
+      final referenceWorld = SimulationWorld.forSovereignShowcase(
+        catalog: catalog,
+        sovereignFaction: FactionId.solarHuman,
+        rivalFaction: FactionId.phageVirus,
+        seed: 302150,
+      );
+      final showcaseSession = SovereignShowcaseSession(
+        catalog: catalog,
+        sovereignFaction: FactionId.solarHuman,
+        rivalFaction: FactionId.phageVirus,
+        generation: 0,
+      );
+      expect(
+        showcaseSession.world.stateHashHex,
+        equals(referenceWorld.stateHashHex),
+      );
+      var sawSmoothIntermediate = false;
+      for (var tick = 0; tick < 12; tick++) {
+        referenceWorld.stepTick();
+        showcaseSession.capturePreTickSnapshot();
+        showcaseSession.world.stepTick();
+        expect(
+          showcaseSession.world.stateHashHex,
+          equals(referenceWorld.stateHashHex),
+          reason:
+              'Sub-tick snapshot/interpolation mutated deterministic stateHashHex at tick=$tick!',
+        );
+        for (var slot = 0;
+            slot <= showcaseSession.world.activeHighWaterSlot;
+            slot++) {
+          if (showcaseSession.world.active[slot] == 0) continue;
+          final x0 = showcaseSession.interpolatedWorldX(slot, 0.0);
+          final xMid = showcaseSession.interpolatedWorldX(slot, 0.5);
+          final x1 = showcaseSession.interpolatedWorldX(slot, 1.0);
+          if ((x1 - x0).abs() > 0.01 && (x1 - x0).abs() <= 3.0) {
+            expect(xMid, closeTo((x0 + x1) * 0.5, 1e-6));
+            sawSmoothIntermediate = true;
+          }
+        }
+      }
+      expect(sawSmoothIntermediate, isTrue);
+
+      // Also verify `ExoFrontFlameGame` 120 FPS sub-tick stepping preserves exact `stateHashHex`
+      final headlessBattle = SimulationWorld.forMap(
+        catalog: catalog,
+        mapId: 'terra_3021_nexus',
+        seed: 7773021,
+        team0Faction: FactionId.solarHuman,
+        team1Faction: FactionId.axiomMachine,
+        enableEnemyAi: false,
+      );
+      final flameGame = ExoFrontFlameGame(
+        catalog: catalog,
+        playerFaction: FactionId.solarHuman,
+        enemyFaction: FactionId.axiomMachine,
+        rngSeed: 7773021,
+        enableEnemyAi: false,
+      );
+      flameGame.onGameResize(Vector2(1280, 720));
+      final recGame = ui.PictureRecorder();
+      final gameCanvas = Canvas(recGame, const Rect.fromLTWH(0, 0, 1280, 720));
+      // 12 frames of 1/120s = 0.10s = 2 exact 20Hz simulation ticks
+      for (var f = 0; f < 12; f++) {
+        flameGame.update(1.0 / 120.0);
+        flameGame.render(gameCanvas);
+      }
+      recGame.endRecording().dispose();
+      final expectedTicks = flameGame.simWorld.currentTick;
+      expect(expectedTicks, greaterThanOrEqualTo(1));
+      for (var t = 0; t < expectedTicks; t++) {
+        headlessBattle.stepTick();
+      }
+      expect(
+        flameGame.simWorld.stateHashHex,
+        equals(headlessBattle.stateHashHex),
+      );
+      flameGame.onRemove();
+
+      // 5. Sweep all 32 `yaw` & `turretYaw` buckets (360°) + firing recoil + RGBA zero border clipping for Aurélio Vance (Solo, Montado, Supremo, Montado+Supremo) and all 10 `solarHuman` entities!
+      final primary = AppConfig.factionPrimaryColor(FactionId.solarHuman);
+      final accent = AppConfig.factionAccentColor(FactionId.solarHuman);
+      final heroSpec = catalog.byId('hero_solar');
+      const solarEntityIds = <String>[
+        'bld_solar',
+        'mnt_solar',
+        'mon_solar',
+        'mac_solar',
+        'air_solar',
+        'ult_solar',
+        'bas_solar',
+        'rea_solar',
+        'str_crystal_solar',
+        'wep_solar',
+      ];
+
+      Future<(int nonEmpty, int borderTouches)> rasterizeRgbaBounds(
+        int boxW,
+        int boxH,
+        void Function(Canvas c) paintFn,
+      ) async {
+        final rec = ui.PictureRecorder();
+        final c = Canvas(
+          rec,
+          Rect.fromLTWH(0, 0, boxW.toDouble(), boxH.toDouble()),
+        );
+        paintFn(c);
+        final pic = rec.endRecording();
+        final img = await pic.toImage(boxW, boxH);
+        final rgba =
+            (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        img.dispose();
+        pic.dispose();
+
+        var nonEmpty = 0;
+        for (var p = 3; p < rgba.lengthInBytes; p += 4) {
+          if (rgba.getUint8(p) > 20) nonEmpty++;
+        }
+        var borderTouches = 0;
+        for (var x = 0; x < boxW; x++) {
+          if (rgba.getUint8(x * 4 + 3) > 20) borderTouches++;
+          if (rgba.getUint8(((boxH - 1) * boxW + x) * 4 + 3) > 20) {
+            borderTouches++;
+          }
+        }
+        for (var y = 0; y < boxH; y++) {
+          if (rgba.getUint8((y * boxW) * 4 + 3) > 20) borderTouches++;
+          if (rgba.getUint8((y * boxW + (boxW - 1)) * 4 + 3) > 20) {
+            borderTouches++;
+          }
+        }
+        return (nonEmpty, borderTouches);
+      }
+
+      // 5A. All 32 `yaw` buckets × 4 Aurélio Vance states (`Solo`, `Montado`, `Supremo`, `Montado+Supremo`) inside 108x108 Model3DPreviewWidget framing
+      for (final state in const <(String, bool, bool)>[
+        ('Solo', false, false),
+        ('Montado', true, false),
+        ('Supremo', false, true),
+        ('Montado+Supremo', true, true),
+      ]) {
+        final mounted = state.$2;
+        final hasUlt = state.$3;
+        const boxSize = 108;
+        final unitScale = hasUlt
+            ? (mounted ? 0.176 : 0.182)
+            : (mounted ? 0.190 : 0.212);
+        final estR = boxSize * unitScale;
+        final cx = boxSize * (hasUlt ? 0.455 : 0.50);
+        final cy = mounted
+            ? (boxSize * 0.50 + 11.4 + estR * 0.64)
+                .clamp(boxSize * 0.62, boxSize * 0.88)
+            : boxSize * 0.72;
+
+        for (var bucket = 0; bucket < 32; bucket++) {
+          final yaw = (bucket / 32.0) * 2.0 * math.pi;
+          final firing = bucket % 4 == 0;
+          final (nonEmpty, borderTouches) = await rasterizeRgbaBounds(
+            boxSize,
+            boxSize,
+            (c) => Units3DModels.renderUnitOrWeapon3D(
+              c,
+              spec: heroSpec,
+              faction: FactionId.solarHuman,
+              cx: cx,
+              cy: cy,
+              radius: estR,
+              yaw: yaw,
+              primary: primary,
+              accent: accent,
+              visualTime: bucket * 0.22,
+              isMoving: true,
+              heroMounted: mounted,
+              heroHasUltimate: hasUlt,
+              abilityReady: true,
+              shieldRatio: 0.85,
+              hpRatio: bucket == 31 ? 0.30 : 1.0,
+              drawGroundShadow: !mounted,
+              isFiring: firing,
+              recoilProgress: firing ? 0.20 : 0.0,
+            ),
+          );
+          expect(
+            nonEmpty,
+            greaterThan(90),
+            reason:
+                'Aurélio Vance (${state.$1}) rendered empty at yaw bucket=$bucket!',
+          );
+          expect(
+            borderTouches,
+            equals(0),
+            reason:
+                'Aurélio Vance (${state.$1}) clipped 108x108 border ($borderTouches px) at yaw bucket=$bucket!',
+          );
+        }
+      }
+
+      // 5B. All 32 `yaw` & `turretYaw` buckets across all 10 `solarHuman` troops, machines, weapons & structures with RGBA zero border clipping!
+      for (final specId in solarEntityIds) {
+        final spec = catalog.byId(specId);
+        const boxSize = 144;
+        for (var bucket = 0; bucket < 32; bucket++) {
+          final yaw = (bucket / 32.0) * 2.0 * math.pi;
+          final turretYaw = ((bucket + 11) % 32 / 32.0) * 2.0 * math.pi;
+          final firing = bucket % 5 == 0;
+          final (nonEmpty, borderTouches) = await rasterizeRgbaBounds(
+            boxSize,
+            boxSize,
+            (c) {
+              if (spec.isStructure) {
+                Structures3DModels.renderFactionStructure3D(
+                  c,
+                  spec: spec,
+                  faction: FactionId.solarHuman,
+                  cx: boxSize * 0.50,
+                  cy: boxSize * 0.72,
+                  radius: boxSize * (spec.isMainBase ? 0.24 : 0.22),
+                  turretYaw: turretYaw,
+                  primary: primary,
+                  accent: accent,
+                  visualTime: bucket * 0.22,
+                  isProducing: bucket.isEven,
+                  hpRatio: bucket == 31 ? 0.30 : 1.0,
+                  isFiring: firing,
+                  recoilProgress: firing ? 0.20 : 0.0,
+                );
+              } else {
+                final isAir = spec.isFlying;
+                final levLow = spec.isUltimateWeapon || spec.isMonster;
+                final estR = boxSize * (spec.isMachine ? 0.21 : 0.20);
+                final cy = isAir
+                    ? (boxSize * 0.49 + 14.0 + estR * 0.34)
+                        .clamp(boxSize * 0.60, boxSize * 0.86)
+                    : (levLow
+                        ? (boxSize * 0.52 + 7.0 + estR * 0.48)
+                            .clamp(boxSize * 0.62, boxSize * 0.84)
+                        : boxSize * 0.66);
+                Units3DModels.renderUnitOrWeapon3D(
+                  c,
+                  spec: spec,
+                  faction: FactionId.solarHuman,
+                  cx: boxSize * 0.50,
+                  cy: cy,
+                  radius: estR,
+                  yaw: yaw,
+                  turretYaw: turretYaw,
+                  primary: primary,
+                  accent: accent,
+                  visualTime: bucket * 0.22,
+                  isMoving: true,
+                  shieldRatio: spec.maxShield > 0 ? 0.80 : 0.0,
+                  hpRatio: bucket == 31 ? 0.30 : 1.0,
+                  drawGroundShadow: !isAir,
+                  isFiring: firing,
+                  recoilProgress: firing ? 0.20 : 0.0,
+                );
+              }
+            },
+          );
+          expect(
+            nonEmpty,
+            greaterThan(75),
+            reason: '$specId rendered empty RGBA at bucket=$bucket!',
+          );
+          expect(
+            borderTouches,
+            equals(0),
+            reason:
+                '$specId clipped ${boxSize}x$boxSize border ($borderTouches px) at bucket=$bucket!',
+          );
+        }
+      }
+      Iso3D.flushDeferredPictures();
+    },
+  );
+
+  testWidgets(
+    'Character 1 — Aurélio Vance (solarHuman) multi-resolution responsiveness (1920x1080, 1366x768, 960x500, 844x390, 800x360 & 390x844 portrait guard), CodexDialog & BattleScreen HUD',
+    (WidgetTester tester) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => null,
+      );
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1.0;
+
+      // Test all required desktop & compact mobile landscape viewports + portrait 390x844 guard
+      for (final viewport in const <Size>[
+        Size(1920, 1080),
+        Size(1366, 768),
+        Size(960, 500),
+        Size(844, 390),
+        Size(390, 844),
+        Size(800, 360),
+      ]) {
+        tester.view.physicalSize = viewport;
+        await tester.pumpWidget(
+          ExoFrontApp(
+            catalog: catalog,
+            updateController: UpdateController(),
+            commanderService: CommanderService(),
+            skipIntro: true,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'Overflow/exception on MainMenuScreen at $viewport',
+        );
+      }
+
+      // At compact 800x360 landscape: select Aurélio Vance (`solarHuman`), cycle 3 morphs + 11 3D slots + CodexDialog + BattleScreen
+      final solarCard = find.byKey(const Key('sovereign_card_solarHuman'));
+      await tester.ensureVisible(solarCard);
+      await tester.tap(solarCard);
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(tester.takeException(), isNull);
+      expect(find.text('JOGAR COM AURÉLIO VANCE'), findsOneWidget);
+
+      for (final morphKey in const <String>[
+        'hero_morph_solo',
+        'hero_morph_mounted',
+        'hero_morph_supreme',
+      ]) {
+        final finder = find.byKey(Key(morphKey));
+        await tester.ensureVisible(finder);
+        await tester.tap(finder);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(tester.takeException(), isNull);
+      }
+
+      for (final slotLabel in const <String>[
+        '3D Cidadela',
+        '3D Usina',
+        '3D Cristal',
+        '3D Construtor',
+        '3D Montaria',
+        '3D Monstro',
+        '3D Tank',
+        '3D Nave',
+        '3D Defesa',
+        '3D Suprema',
+        '3D Soberano',
+      ]) {
+        final slotFinder = find.text(slotLabel);
+        await tester.ensureVisible(slotFinder);
+        await tester.tap(slotFinder);
+        await tester.pump(const Duration(milliseconds: 45));
+        expect(tester.takeException(), isNull);
+      }
+
+      // Open CodexDialog at 800x360 and verify Ordem Noosférica Helioprisma + Solo/Grifo/Ω morphs
+      final codexBtn = find.text('Códice (83 Entidades)');
+      await tester.ensureVisible(codexBtn);
+      await tester.tap(codexBtn);
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(tester.takeException(), isNull);
+      final solarFilter = find.widgetWithText(
+        ChoiceChip,
+        'Ordem Noosférica Helioprisma',
+      );
+      await tester.ensureVisible(solarFilter);
+      await tester.pump();
+      await tester.tap(solarFilter);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      await tester.drag(find.byType(ListView).last, const Offset(0, -220));
+      await tester.pump(const Duration(milliseconds: 100));
+      for (final codexMorph in const <String>['Grifo', 'Ω', 'Solo']) {
+        final mBtn = find.text(codexMorph);
+        if (mBtn.evaluate().isNotEmpty) {
+          await tester.ensureVisible(mBtn.last);
+          await tester.pump();
+          await tester.tap(mBtn.last);
+          await tester.pump(const Duration(milliseconds: 60));
+          expect(tester.takeException(), isNull);
+        }
+      }
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(tester.takeException(), isNull);
+
+      // Launch BattleScreen as Aurélio Vance at 800x360 and verify pt-BR battle cry + Convergência Helioprisma (Q) + portrait guard at 390x844
+      final launchBtn = find.byKey(const Key('launch_terra_3021_button'));
+      await tester.ensureVisible(launchBtn);
+      await tester.tap(launchBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text(
+          '🎙️ Aurélio Vance: "Pela mente humana eterna — avante às veias solares!"',
+        ),
+        findsOneWidget,
+      );
+      final domeBtn = find.text('⚡ Convergência Helioprisma (Q)');
+      expect(domeBtn, findsOneWidget);
+      await tester.ensureVisible(domeBtn);
+      await tester.pump();
+      await tester.tap(domeBtn);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('Poder 13s'), findsOneWidget);
+
+      // Verify BattleScreen across 1920x1080, 1366x768, 960x500, 844x390 & 390x844 portrait without overflow
+      for (final battleSize in const <Size>[
+        Size(1920, 1080),
+        Size(1366, 768),
+        Size(960, 500),
+        Size(844, 390),
+        Size(390, 844),
+      ]) {
+        tester.view.physicalSize = battleSize;
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'BattleScreen overflow/exception at $battleSize',
+        );
+      }
+    },
+  );
+
+  test(
+    'Character 3 — Valéria Kross (chromeCyborg) 14 isolated PNGs, CyborgKinematicDpTable O(1) DP & topological FK, Zero-GC buffer reuse, and 360-degree (32-angle) RGBA zero border clipping in Model3DPreviewWidget',
+    () async {
+      // 1. Verify physical existence, PNG header signature, IHDR dimensions, and byte size of all 14 isolated reference plates
+      const expectedCyborgPngs = <String>[
+        '01_hero_cyborg_valeria_estado_solo.png',
+        '02_hero_cyborg_valeria_estado_montado.png',
+        '03_hero_cyborg_valeria_estado_supremo.png',
+        '04_bld_cyborg_tecno_forjador_vulcano_7.png',
+        '05_mnt_cyborg_lobo_blindado_fenrir_v8.png',
+        '06_mon_cyborg_quimera_cromo_carniceira.png',
+        '07_mac_cyborg_mecha_centuriao_valkyr.png',
+        '08_air_cyborg_gunship_valquiria_h.png',
+        '09_ult_cyborg_alabarda_ragnarok_prime.png',
+        '10_wep_cyborg_bateria_vulcao_cromo.png',
+        '11_bas_cyborg_bastiao_valhala_prime.png',
+        '12_rea_cyborg_heliporto_valquiria_h.png',
+        '13_str_crystal_cyborg_termo_cromo_rubro.png',
+        '14_prj_cyborg_projeteis_termo_cineticos.png',
+      ];
+      const cyborgIsoladosDir =
+          'REFERENCIAS/personagens_e_tropas/Cromo_Valquíria_personagem/isolados';
+      expect(Directory(cyborgIsoladosDir).existsSync(), isTrue);
+      for (final fileName in expectedCyborgPngs) {
+        final file = File('$cyborgIsoladosDir/$fileName');
+        expect(
+          file.existsSync(),
+          isTrue,
+          reason: 'Missing isolated chromeCyborg plate: ${file.path}',
+        );
+        final bytes = file.readAsBytesSync();
+        expect(bytes.length, greaterThan(15000));
+        expect(
+          bytes.sublist(0, 8),
+          equals(const <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+        );
+        expect(String.fromCharCodes(bytes.sublist(12, 16)), equals('IHDR'));
+        final bd = ByteData.sublistView(bytes);
+        expect(bd.getUint32(16, Endian.big), greaterThanOrEqualTo(180));
+        expect(bd.getUint32(20, Endian.big), greaterThanOrEqualTo(96));
+      }
+
+      // 2. Verify `CyborgKinematicDpTable` O(1) initialization, strict parent-before-child topological invariant (`parentIndex < index`), zero NaN/Inf across all 13 rigs x 64 phases, and Zero-GC buffer reuse
+      CyborgKinematicDpTable.ensureInitialized();
+      expect(CyborgKinematicDpTable.rigSchemas.length, equals(13));
+      expect(
+        CyborgKinematicDpTable.rawTable.length,
+        equals(
+          CyborgKinematicDpTable.kRigCount *
+              CyborgKinematicDpTable.kPhaseSteps *
+              CyborgKinematicDpTable.kRigStride,
+        ),
+      );
+
+      for (final rig in CyborgRigId.values) {
+        final schema = CyborgKinematicDpTable.rigSchemas[rig.index];
+        expect(schema, isNotEmpty);
+        expect(
+          schema.length,
+          lessThanOrEqualTo(CyborgKinematicDpTable.kMaxBones),
+        );
+        expect(schema.first.parentIndex, equals(-1));
+        for (var b = 0; b < schema.length; b++) {
+          expect(schema[b].index, equals(b));
+          expect(
+            schema[b].parentIndex,
+            lessThan(b),
+            reason: 'Topological parentIndex < b violated in $rig bone $b!',
+          );
+          for (var p = 0; p < CyborgKinematicDpTable.kPhaseSteps; p++) {
+            final wx = CyborgKinematicDpTable.boneGx(rig, p, b);
+            final wy = CyborgKinematicDpTable.boneGy(rig, p, b);
+            final wz = CyborgKinematicDpTable.boneGz(rig, p, b);
+            final pt = CyborgKinematicDpTable.bonePitch(rig, p, b);
+            final yw = CyborgKinematicDpTable.boneYaw(rig, p, b);
+            final ax = CyborgKinematicDpTable.boneAux(rig, p, b);
+            expect(wx.isFinite && wy.isFinite && wz.isFinite, isTrue);
+            expect(pt.isFinite && yw.isFinite && ax.isFinite, isTrue);
+          }
+        }
+      }
+
+      // Verify damped wave propagation on Chimera's 6-segment scorpion tail (`ScorpionTailSeg[0..5]` -> `IncandescentStinger`)
+      final stingerIdx =
+          CyborgKinematicDpTable.rigSchemas[CyborgRigId.chimeraMonster.index]
+                  .length -
+              1;
+      var chimeraTipDelta = 0.0;
+      for (var p = 1; p < CyborgKinematicDpTable.kPhaseSteps; p++) {
+        chimeraTipDelta += (CyborgKinematicDpTable.boneGz(
+                  CyborgRigId.chimeraMonster,
+                  p,
+                  stingerIdx,
+                ) -
+                CyborgKinematicDpTable.boneGz(
+                  CyborgRigId.chimeraMonster,
+                  p - 1,
+                  stingerIdx,
+                ))
+            .abs();
+      }
+      expect(chimeraTipDelta, greaterThan(0.15));
+
+      // Verify Zero-GC reuse of `sharedScratchPose` in `solveContinuousPoseInto` + periodic continuity
+      final refBuf = CyborgKinematicDpTable.sharedScratchPose;
+      CyborgKinematicDpTable.solveContinuousPoseInto(
+        CyborgRigId.heroSolo,
+        0.0,
+        refBuf,
+      );
+      final xAtZero = refBuf[0];
+      final altBuf = Float64List(CyborgKinematicDpTable.kRigStride);
+      CyborgKinematicDpTable.solveContinuousPoseInto(
+        CyborgRigId.heroSolo,
+        2.0 * math.pi,
+        altBuf,
+      );
+      expect(identical(refBuf, CyborgKinematicDpTable.sharedScratchPose), isTrue);
+      expect((xAtZero - altBuf[0]).abs(), lessThan(1e-12));
+
+      // 3. 32-angle (`yawQ = 0..31` and `turretQ = 0..31`) RGBA verification with ZERO border clipping using exact `Model3DPreviewWidget` framing (`120x120`)
+      final primary = AppConfig.factionPrimaryColor(FactionId.chromeCyborg);
+      final accent = AppConfig.factionAccentColor(FactionId.chromeCyborg);
+
+      Future<(int nonEmpty, int borderHits)> rasterizePreviewBox(
+        int boxSize,
+        void Function(Canvas c, double sz) paintFn,
+      ) async {
+        final rec = ui.PictureRecorder();
+        final sz = boxSize.toDouble();
+        final c = Canvas(rec, Rect.fromLTWH(0, 0, sz, sz));
+        paintFn(c, sz);
+        final pic = rec.endRecording();
+        final img = await pic.toImage(boxSize, boxSize);
+        final rgba =
+            (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        img.dispose();
+        pic.dispose();
+
+        var nonEmpty = 0;
+        for (var p = 3; p < rgba.lengthInBytes; p += 4) {
+          if (rgba.getUint8(p) > 20) nonEmpty++;
+        }
+        var borderHits = 0;
+        for (var x = 0; x < boxSize; x++) {
+          if (rgba.getUint8(x * 4 + 3) > 20) borderHits++;
+          if (rgba.getUint8(((boxSize - 1) * boxSize + x) * 4 + 3) > 20) {
+            borderHits++;
+          }
+        }
+        for (var y = 0; y < boxSize; y++) {
+          if (rgba.getUint8((y * boxSize) * 4 + 3) > 20) borderHits++;
+          if (rgba.getUint8((y * boxSize + (boxSize - 1)) * 4 + 3) > 20) {
+            borderHits++;
+          }
+        }
+        return (nonEmpty, borderHits);
+      }
+
+      // 3a. Valéria Kross (`hero_cyborg`) across all 3 canonical states (+ Montado+Supremo) x 32 angles (`0..31`)
+      final heroSpec = catalog.byId('hero_cyborg');
+      for (final state in const <(String, bool, bool, double)>[
+        ('Solo', false, false, 0.196),
+        ('Montado', true, false, 0.178),
+        ('Supremo', false, true, 0.172),
+        ('MontadoSupremo', true, true, 0.168),
+      ]) {
+        for (var yawQ = 0; yawQ < 32; yawQ++) {
+          final yaw = (yawQ / 32.0) * 2.0 * math.pi;
+          final (nonEmpty, borderHits) = await rasterizePreviewBox(
+            120,
+            (c, sz) => Units3DModels.renderUnitOrWeapon3D(
+              c,
+              spec: heroSpec,
+              faction: FactionId.chromeCyborg,
+              cx: sz * 0.50,
+              cy: sz * 0.72,
+              radius: sz * state.$4,
+              yaw: yaw,
+              primary: primary,
+              accent: accent,
+              visualTime: yawQ * 0.22,
+              isMoving: true,
+              heroMounted: state.$2,
+              heroHasUltimate: state.$3,
+              abilityReady: true,
+              shieldRatio: 0.85,
+              hpRatio: 0.90,
+              drawGroundShadow: true,
+            ),
+          );
+          expect(
+            nonEmpty,
+            greaterThan(120),
+            reason: 'hero_cyborg (${state.$1}) empty RGBA at yawQ=$yawQ!',
+          );
+          expect(
+            borderHits,
+            equals(0),
+            reason:
+                'hero_cyborg (${state.$1}) clipped 120x120 Model3DPreviewWidget border at yawQ=$yawQ!',
+          );
+        }
+      }
+
+      // 3b. All 10 remaining `chromeCyborg` troops & structures across all 32 angles (`yawQ = 0..31`, `turretQ = 0..31`)
+      const cyborgArsenalIds = <String>[
+        'bld_cyborg',
+        'mnt_cyborg',
+        'mon_cyborg',
+        'mac_cyborg',
+        'air_cyborg',
+        'ult_cyborg',
+        'wep_cyborg',
+        'bas_cyborg',
+        'rea_cyborg',
+        'str_crystal_cyborg',
+      ];
+      for (final id in cyborgArsenalIds) {
+        final spec = catalog.byId(id);
+        for (var q = 0; q < 32; q++) {
+          final yaw = (q / 32.0) * 2.0 * math.pi;
+          final tYaw = (((q + 11) & 31) / 32.0) * 2.0 * math.pi;
+          final (nonEmpty, borderHits) = await rasterizePreviewBox(
+            120,
+            (c, sz) {
+              if (spec.isStructure) {
+                final structCy =
+                    spec.isMainBase ? sz * 0.70 : sz * 0.72;
+                final structScale = spec.isMainBase
+                    ? 0.224
+                    : (spec.canAttack ? 0.215 : 0.230);
+                Structures3DModels.renderFactionStructure3D(
+                  c,
+                  spec: spec,
+                  faction: FactionId.chromeCyborg,
+                  cx: sz * 0.50,
+                  cy: structCy,
+                  radius: sz * structScale,
+                  turretYaw: tYaw,
+                  primary: primary,
+                  accent: accent,
+                  visualTime: q * 0.25,
+                  isProducing: q.isEven,
+                  hpRatio: 0.92,
+                );
+              } else {
+                final unitScale = spec.isUltimateWeapon
+                    ? 0.182
+                    : (spec.isAircraft
+                        ? 0.192
+                        : (spec.isMachine
+                            ? 0.198
+                            : (spec.isMonster ? 0.196 : 0.212)));
+                final estR = sz * unitScale;
+                final double cy;
+                if (spec.isAircraft) {
+                  cy = (sz * 0.49 + 15.8 + estR * 0.28)
+                      .clamp(sz * 0.60, sz * 0.87);
+                } else if (spec.isUltimateWeapon) {
+                  cy = (sz * 0.52 + 7.0 + estR * 0.48)
+                      .clamp(sz * 0.62, sz * 0.85);
+                } else if (spec.isMachine) {
+                  cy = sz * 0.69;
+                } else {
+                  cy = sz * 0.65;
+                }
+                Units3DModels.renderUnitOrWeapon3D(
+                  c,
+                  spec: spec,
+                  faction: FactionId.chromeCyborg,
+                  cx: sz * 0.50,
+                  cy: cy,
+                  radius: estR,
+                  yaw: yaw,
+                  turretYaw: tYaw,
+                  primary: primary,
+                  accent: accent,
+                  visualTime: q * 0.25,
+                  isMoving: true,
+                  shieldRatio: 0.70,
+                  hpRatio: 0.90,
+                  drawGroundShadow: !spec.isFlying,
+                );
+              }
+            },
+          );
+          expect(
+            nonEmpty,
+            greaterThan(90),
+            reason: '$id rendered empty RGBA at q=$q!',
+          );
+          expect(
+            borderHits,
+            equals(0),
+            reason: '$id clipped 120x120 Model3DPreviewWidget border at q=$q!',
+          );
+        }
+      }
+
+      // 3c. Projectiles (`prj_std_cyborg`, `prj_ult_cyborg`) & `cyborg_adrenal_impact` VFX RGBA check
+      for (final isUlt in const <bool>[false, true]) {
+        final (nonEmpty, borderHits) = await rasterizePreviewBox(
+          120,
+          (c, sz) => Vfx3DModels.renderProjectile3D(
+            c,
+            faction: FactionId.chromeCyborg,
+            isUltimate: isUlt,
+            isSplash: isUlt,
+            startPx: Offset(sz * 0.16, sz * 0.72),
+            currentPx: Offset(sz * 0.78, sz * 0.36),
+            primary: primary,
+            accent: accent,
+          ),
+        );
+        expect(nonEmpty, greaterThan(35));
+        expect(borderHits, equals(0));
+      }
+      final impactVfx = Vfx3DModels.fromAbilityPulse(
+        abilityId: 'cyborg_adrenal_impact',
+        faction: FactionId.chromeCyborg,
+        worldCell: const Offset(3, 3),
+        radiusCells: 4.6,
+        primary: primary,
+        accent: accent,
+      )..ttl = 0.75;
+      final (vfxLit, _) = await rasterizePreviewBox(
+        240,
+        (c, _) => Vfx3DModels.renderVolumetricVfx3D(
+          c,
+          vfx: impactVfx,
+          cellSize: 32.0,
+          visualTime: 1.1,
+        ),
+      );
+      expect(vfxLit, greaterThan(200));
+      Iso3D.flushDeferredPictures();
+    },
+  );
+
+  testWidgets(
+    'Character 3 — Valéria Kross (chromeCyborg) Console Soberano, 11-slot + 3-state 3D showcase & CodexDialog render with zero RenderFlex overflow at 800x360, 844x390 @ 1.35x TextScaler & 1280x720',
+    (WidgetTester tester) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async => null);
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1.0;
+
+      for (final (viewport, textScale) in const <(Size, double)>[
+        (Size(800, 360), 1.0),
+        (Size(844, 390), 1.35),
+        (Size(1280, 720), 1.0),
+      ]) {
+        tester.view.physicalSize = viewport;
+        await tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(
+              size: viewport,
+              textScaler: TextScaler.linear(textScale),
+            ),
+            child: ExoFrontApp(
+              catalog: catalog,
+              updateController: UpdateController(),
+              commanderService: CommanderService(),
+              skipIntro: true,
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 140));
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'MainMenuScreen overflow at $viewport @ ${textScale}x',
+        );
+
+        final cyborgCard =
+            find.byKey(const Key('sovereign_card_chromeCyborg'));
+        await tester.ensureVisible(cyborgCard);
+        await tester.tap(cyborgCard);
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(tester.takeException(), isNull);
+
+        for (final morphKey in const <String>[
+          'hero_morph_solo',
+          'hero_morph_mounted',
+          'hero_morph_supreme',
+        ]) {
+          final mFinder = find.byKey(Key(morphKey));
+          await tester.ensureVisible(mFinder);
+          await tester.tap(mFinder);
+          await tester.pump(const Duration(milliseconds: 45));
+          expect(tester.takeException(), isNull);
+        }
+
+        for (final slotLabel in const <String>[
+          '3D Cidadela',
+          '3D Usina',
+          '3D Cristal',
+          '3D Construtor',
+          '3D Montaria',
+          '3D Monstro',
+          '3D Tank',
+          '3D Nave',
+          '3D Defesa',
+          '3D Suprema',
+          '3D Soberano',
+        ]) {
+          final slotFinder = find.text(slotLabel);
+          await tester.ensureVisible(slotFinder);
+          await tester.tap(slotFinder);
+          await tester.pump(const Duration(milliseconds: 40));
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'Slot $slotLabel overflow at $viewport @ ${textScale}x',
+          );
+        }
+
+        // Open CodexDialog and filter to Legião Cromo-Valquíria
+        final codexBtn = find.text('Códice (83 Entidades)');
+        await tester.ensureVisible(codexBtn);
+        await tester.pump();
+        await tester.tap(codexBtn);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'CodexDialog open overflow at $viewport @ ${textScale}x',
+        );
+
+        final cyborgChip = find.widgetWithText(
+          ChoiceChip,
+          catalog.factionById(FactionId.chromeCyborg).name,
+        );
+        await tester.ensureVisible(cyborgChip);
+        await tester.pump();
+        await tester.tap(cyborgChip);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.takeException(), isNull);
+
+        await tester.drag(find.byType(ListView).last, const Offset(0, -240));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.byIcon(Icons.close));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 220));
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 }

@@ -1,6 +1,6 @@
-# Guia Completo de Instalação de Ferramentas, Arquitetura e Stack Tecnológica (`v4.7.3+22`)
+# Guia Completo de Instalação de Ferramentas, Arquitetura e Stack Tecnológica (`v4.8.0+23`)
 
-> Este tutorial explica passo a passo, em linguagem simples e objetiva, **como preparar seu computador do zero** para desenvolver, testar e compilar **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.7.3+22`)**, detalhando todas as ferramentas, bibliotecas, APIs, contratos JSON e bancos de dados utilizados.
+> Este tutorial explica passo a passo, em linguagem simples e objetiva, **como preparar seu computador do zero** para desenvolver, testar e compilar **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.8.0+23`)**, detalhando todas as ferramentas, bibliotecas, APIs, contratos JSON e bancos de dados utilizados.
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [Dossiê do Vale (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md) • [Arquitetura 3D & ECS](./ARCHITECTURE.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [Catálogo 3D (83 Entidades)](./GAME_OBJECTS_CATALOG.md)
 
@@ -12,7 +12,7 @@
 | :--- | :--- | :--- | :--- |
 | **Linguagem Principal** | **Dart** | `^3.13.4` | Compila tanto para código nativo ARM64 (celular) quanto para WebAssembly no navegador. |
 | **Framework Multiplataforma** | **Flutter** | `3.47.5` (Stable) | Mantém um único código-fonte para Android, iOS e Web com alta performance. |
-| **Motor Visual & 3D** | **Flame Engine** (`^1.38.2`) + **`render3d`** | `4.7.3` | Renderização isométrica volumétrica 3D direta em `Canvas` (`60–144 FPS`) com iluminação Lambertiana e sombras por altitude. |
+| **Motor Visual & 3D** | **Flame Engine** (`^1.38.2`) + **`render3d`** | `4.8.0` | Renderização isométrica volumétrica 3D direta em `Canvas` (`60–144 FPS`) com rigging esquelético DP `O(1)`, iluminação Lambertiana e sombras por altitude. |
 | **Motor Determinístico RTS** | **`exofront_core`** (interno) | `1.0.0` | Núcleo puro em Dart com `Fix32` (`Q16.16`), ECS *Struct-of-Arrays*, *Flow Fields*, *Fog of War* e `MatchReplay`. |
 | **Áudio, Música & Vozes** | Síntese PCM + `flutter_tts` + `audioplayers` | Estáveis | Trilha musical contínua, efeitos sonoros em memória e vozes táticas em `pt-BR`. |
 | **Catálogo Data-Driven** | **JSON Estruturado** | Schema `4.4.0` | Define as **83 entidades 3D** e 6 Soberanos em [`assets/data/game_objects.json`](../assets/data/game_objects.json) (`checksumHex: b1f361fa`). |

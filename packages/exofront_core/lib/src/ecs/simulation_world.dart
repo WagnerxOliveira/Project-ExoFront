@@ -499,9 +499,12 @@ class SimulationWorld {
   final Int32List projTotalTicks = Int32List(maxProjectiles);
   final Uint8List projFromAir = Uint8List(maxProjectiles);
 
-  // --- Shared Flow Field Pool, Fog of War & O(1) Doubly-Linked Spatial Grid ---
+  // --- Shared Flow Field Pool, Fog of War, Reference-Counted Collision & O(1) SAT DP ---
   late final List<FlowFieldGrid> flowFields;
   final Uint8List terrainBlocked;
+  final Uint8List terrainBlockedCount;
+  Int32List? _blockedSat;
+  bool _blockedSatDirty = true;
   final Uint8List fogTeam0;
   final Uint8List fogTeam1;
   late final Int32List _cellHead;
@@ -547,6 +550,7 @@ class SimulationWorld {
   })  : initialSeed = seed,
         rng = DeterministicRng(seed),
         terrainBlocked = Uint8List(mapWidth * mapHeight),
+        terrainBlockedCount = Uint8List(mapWidth * mapHeight),
         fogTeam0 = Uint8List(mapWidth * mapHeight),
         fogTeam1 = Uint8List(mapWidth * mapHeight),
         _cellHead = Int32List(mapWidth * mapHeight)
@@ -1222,6 +1226,55 @@ class SimulationWorld {
     return false;
   }
 
+  /// Returns the [FactionId] of a completed `str_crystal_*` currently plugged into `(sx, sy)`
+  /// in strict `O(1)` time via the uniform spatial grid (`null` when unoccupied or still building).
+  FactionId? pluggedCrystalFactionAtSocket(int sx, int sy) {
+    final sPos = FixVec2.fromInts(sx, sy);
+    final minY = (sy - 2).clamp(0, mapHeight - 1);
+    final maxY = (sy + 2).clamp(0, mapHeight - 1);
+    final minX = (sx - 2).clamp(0, mapWidth - 1);
+    final maxX = (sx + 2).clamp(0, mapWidth - 1);
+    for (var gy = minY; gy <= maxY; gy++) {
+      final rowOff = gy * mapWidth;
+      for (var gx = minX; gx <= maxX; gx++) {
+        for (var j = _cellHead[rowOff + gx]; j >= 0; j = _cellNext[j]) {
+          if (underConstruction[j] != 0) continue;
+          final oSpec = catalog.byIndex(specIndices[j]);
+          if (!oSpec.isEnergyCrystal) continue;
+          final d = sPos.distanceTo(FixVec2.fromRaw(posXRaw[j], posYRaw[j]));
+          if (d <= Fix32.fromMilli(1800)) {
+            return factionOfTeam(teamIds[j]);
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Checks in strict `O(1)` time whether `(cx, cy)` overlaps an `obs_crystal_water` cell.
+  bool hasWaterObstacleAtCell(int cx, int cy) {
+    if (cx < 0 || cx >= mapWidth || cy < 0 || cy >= mapHeight) return false;
+    final cPos = FixVec2.fromInts(cx, cy);
+    final minY = (cy - 1).clamp(0, mapHeight - 1);
+    final maxY = (cy + 1).clamp(0, mapHeight - 1);
+    final minX = (cx - 1).clamp(0, mapWidth - 1);
+    final maxX = (cx + 1).clamp(0, mapWidth - 1);
+    for (var gy = minY; gy <= maxY; gy++) {
+      final rowOff = gy * mapWidth;
+      for (var gx = minX; gx <= maxX; gx++) {
+        for (var j = _cellHead[rowOff + gx]; j >= 0; j = _cellNext[j]) {
+          final oSpec = catalog.byIndex(specIndices[j]);
+          if (oSpec.id != 'obs_crystal_water') continue;
+          if (cPos.distanceTo(FixVec2.fromRaw(posXRaw[j], posYRaw[j])) <=
+              Fix32.fromMilli(1350)) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   /// Validates whether [teamId] can place [structureSpecId] centered at `(cellX, cellY)` in `O(1)`.
   bool canPlaceStructure(
     String structureSpecId,
@@ -1246,10 +1299,8 @@ class SimulationWorld {
       return false;
     }
 
-    for (var y = cellY - 1; y <= cellY + 1; y++) {
-      for (var x = cellX - 1; x <= cellX + 1; x++) {
-        if (terrainBlocked[y * mapWidth + x] != 0) return false;
-      }
+    if (!isAreaClearO1(cellX - 1, cellY - 1, cellX + 1, cellY + 1)) {
+      return false;
     }
 
     final center = FixVec2.fromInts(cellX, cellY);
@@ -1387,13 +1438,110 @@ class SimulationWorld {
     final y0 = (cy - 1).clamp(0, mapHeight - 1);
     final x1 = cx.clamp(0, mapWidth - 1);
     final y1 = cy.clamp(0, mapHeight - 1);
+    final sharedCosts = flowFields.isNotEmpty ? flowFields[0].costs : null;
     for (var y = y0; y <= y1; y++) {
+      final rowOff = y * mapWidth;
       for (var x = x0; x <= x1; x++) {
-        terrainBlocked[y * mapWidth + x] = blocked ? 1 : 0;
+        final idx = rowOff + x;
+        if (blocked) {
+          final cur = terrainBlockedCount[idx];
+          terrainBlockedCount[idx] = cur < 255 ? cur + 1 : 255;
+          terrainBlocked[idx] = 1;
+          if (sharedCosts != null) {
+            sharedCosts[idx] = FlowFieldGrid.impassableCost;
+          }
+        } else {
+          final cur = terrainBlockedCount[idx];
+          final next = cur > 0 ? cur - 1 : 0;
+          terrainBlockedCount[idx] = next;
+          if (next == 0) {
+            terrainBlocked[idx] = 0;
+            if (sharedCosts != null) {
+              sharedCosts[idx] = 1;
+            }
+          }
+        }
       }
     }
-    if (flowFields.isNotEmpty) {
-      flowFields[0].setBlockedRect(x0, y0, x1, y1, blocked: blocked);
+    _blockedSatDirty = true;
+  }
+
+  Int32List _ensureBlockedSat() {
+    final sat = (_blockedSat ??= Int32List((mapWidth + 1) * (mapHeight + 1)));
+    if (!_blockedSatDirty) return sat;
+    final stride = mapWidth + 1;
+    sat.fillRange(0, stride, 0);
+    for (var y = 1; y <= mapHeight; y++) {
+      final rowOff = y * stride;
+      final prevRowOff = (y - 1) * stride;
+      final gridRowOff = (y - 1) * mapWidth;
+      sat[rowOff] = 0;
+      var rowSum = 0;
+      for (var x = 1; x <= mapWidth; x++) {
+        if (terrainBlocked[gridRowOff + (x - 1)] != 0) {
+          rowSum++;
+        }
+        sat[rowOff + x] = sat[prevRowOff + x] + rowSum;
+      }
+    }
+    _blockedSatDirty = false;
+    return sat;
+  }
+
+  /// Returns the exact count of blocked terrain cells in `[x0..x1] × [y0..y1]`
+  /// (clamped to valid map bounds) in strict `O(1)` time (`4` array reads) using the
+  /// 2D Summed-Area Table DP `sat[y][x] = blocked + sat[y-1][x] + sat[y][x-1] - sat[y-1][x-1]`.
+  int blockedCountInRectO1(int x0, int y0, int x1, int y1) {
+    if (x0 > x1 || y0 > y1) return 0;
+    if (x1 < 0 || y1 < 0 || x0 >= mapWidth || y0 >= mapHeight) return 0;
+    final cx0 = x0 < 0 ? 0 : x0;
+    final cy0 = y0 < 0 ? 0 : y0;
+    final cx1 = x1 >= mapWidth ? mapWidth - 1 : x1;
+    final cy1 = y1 >= mapHeight ? mapHeight - 1 : y1;
+    final sat = _ensureBlockedSat();
+    final stride = mapWidth + 1;
+    final r0 = cy0 * stride;
+    final r1 = (cy1 + 1) * stride;
+    return sat[r1 + (cx1 + 1)] -
+        sat[r0 + (cx1 + 1)] -
+        sat[r1 + cx0] +
+        sat[r0 + cx0];
+  }
+
+  /// Evaluates in strict `O(1)` time (`4` array reads after lazy DP memoization)
+  /// whether the inclusive rectangle `[x0..x1] × [y0..y1]` lies within map bounds
+  /// and contains `0` blocked terrain cells.
+  bool isAreaClearO1(int x0, int y0, int x1, int y1) {
+    if (x0 > x1 || y0 > y1) return true;
+    if (x0 < 0 || y0 < 0 || x1 >= mapWidth || y1 >= mapHeight) {
+      return false;
+    }
+    final sat = _ensureBlockedSat();
+    final stride = mapWidth + 1;
+    final r0 = y0 * stride;
+    final r1 = (y1 + 1) * stride;
+    final sum = sat[r1 + (x1 + 1)] -
+        sat[r0 + (x1 + 1)] -
+        sat[r1 + x0] +
+        sat[r0 + x0];
+    return sum == 0;
+  }
+
+  void _refreshActiveFlowFieldsAfterTerrainOpened() {
+    var refreshedMask = 0;
+    for (var i = 0; i <= _activeHighWater; i++) {
+      if (active[i] == 0) continue;
+      final fSlot = flowSlots[i];
+      if (fSlot < 0 || fSlot >= maxFlowFields) continue;
+      final bit = 1 << fSlot;
+      if ((refreshedMask & bit) != 0) continue;
+      refreshedMask |= bit;
+      final fg = flowFields[fSlot];
+      final gx = fg.rawGoalCellX >= 0 ? fg.rawGoalCellX : fg.targetCellX;
+      final gy = fg.rawGoalCellY >= 0 ? fg.rawGoalCellY : fg.targetCellY;
+      if (gx >= 0 && gy >= 0) {
+        fg.compute(gx, gy);
+      }
     }
   }
 
@@ -1771,7 +1919,8 @@ class SimulationWorld {
             orders[slot] = EntityOrder.constructStructure.index;
             targetEntityIds[slot] = cmd.targetEntityId;
           } else if (teamIds[targetSlot] != cmd.teamId &&
-              teamIds[targetSlot] != teamNeutral &&
+              (teamIds[targetSlot] != teamNeutral ||
+                  targetSpec.isDestructibleObstacle) &&
               spec.canAttack) {
             orders[slot] = EntityOrder.attackTarget.index;
             targetEntityIds[slot] = cmd.targetEntityId;
@@ -3031,12 +3180,46 @@ class SimulationWorld {
       posXRaw[slot] = nextX.raw;
       posYRaw[slot] = nextY.raw;
     } else {
+      final prevXRaw = posXRaw[slot];
+      final prevYRaw = posYRaw[slot];
       final cellIdxX = myPos.y.toIntFloor() * mapWidth + nextX.toIntFloor();
       final cellIdxY = nextY.toIntFloor() * mapWidth + myPos.x.toIntFloor();
       if (terrainBlocked[cellIdxX] == 0) {
         posXRaw[slot] = nextX.raw;
       } else if (terrainBlocked[cellIdxY] == 0) {
         posYRaw[slot] = nextY.raw;
+      }
+      // Deterministic tangent detour when steering dead-on into a flat obstacle face
+      if ((posXRaw[slot] - prevXRaw).abs() + (posYRaw[slot] - prevYRaw).abs() <
+          64) {
+        final slideStep = Fix32.fromRaw((stepSpeed.raw * 3) >> 2);
+        if (combined.x.raw.abs() >= combined.y.raw.abs()) {
+          final signY = combined.y.raw >= 0 ? 1 : -1;
+          for (final sDir in <int>[signY, -signY]) {
+            final candY = (myPos.y +
+                    (sDir > 0 ? slideStep : Fix32.fromRaw(-slideStep.raw)))
+                .clamp(Fix32.one, Fix32.fromInt(mapHeight - 1));
+            if (terrainBlocked[
+                    candY.toIntFloor() * mapWidth + myPos.x.toIntFloor()] ==
+                0) {
+              posYRaw[slot] = candY.raw;
+              break;
+            }
+          }
+        } else {
+          final signX = combined.x.raw >= 0 ? 1 : -1;
+          for (final sDir in <int>[signX, -signX]) {
+            final candX = (myPos.x +
+                    (sDir > 0 ? slideStep : Fix32.fromRaw(-slideStep.raw)))
+                .clamp(Fix32.one, Fix32.fromInt(mapWidth - 1));
+            if (terrainBlocked[
+                    myPos.y.toIntFloor() * mapWidth + candX.toIntFloor()] ==
+                0) {
+              posXRaw[slot] = candX.raw;
+              break;
+            }
+          }
+        }
       }
     }
     _syncEntitySpatialCell(slot);
@@ -3180,6 +3363,9 @@ class SimulationWorld {
   void _applyDamage(int victimSlot, int rawDamage, int attackerTeam) {
     if (active[victimSlot] == 0) return;
     final victimSpec = catalog.byIndex(specIndices[victimSlot]);
+    // Permanent tectonic valley landmarks (`res_terravein_node` & `obs_crystal_water`) never collapse;
+    // on `res_terravein_node`, it is the plugged `str_crystal_*` structure that absorbs damage & explodes.
+    if (victimSpec.isResource || victimSpec.id == 'obs_crystal_water') return;
     final vTeam = teamIds[victimSlot];
     final vx = Fix32.fromRaw(posXRaw[victimSlot]);
     final vy = Fix32.fromRaw(posYRaw[victimSlot]);
@@ -3232,11 +3418,12 @@ class SimulationWorld {
               (teamSupplyCap[vTeam] - victimSpec.supplyProvided).clamp(0, 999);
         }
       }
-      if (attackerTeam < 3) {
+      if (attackerTeam < 3 && vTeam != teamNeutral) {
         teamEnemiesEliminated[attackerTeam]++;
       }
       if (victimSpec.isStructure || victimSpec.isObstacle) {
         _stampStaticFootprint(vx.toIntRound(), vy.toIntRound(), false);
+        _refreshActiveFlowFieldsAfterTerrainOpened();
       }
       _recomputeEconomyTelemetry();
       recentEvents.add(
@@ -3246,7 +3433,9 @@ class SimulationWorld {
           teamId: vTeam,
           x: vx,
           y: vy,
-          radius: victimSpec.isStructure ? Fix32.two : Fix32.one,
+          radius: (victimSpec.isStructure || victimSpec.isObstacle)
+              ? Fix32.two
+              : Fix32.one,
           specId: victimSpec.id,
         ),
       );

@@ -1,4 +1,11 @@
+export 'astral_skeletal_kinematics_dp.dart';
+export 'axiom_skeletal_kinematics.dart';
+export 'cyborg_skeletal_rig_3d.dart';
+export 'gaia_feral_skeleton_rig.dart';
 export 'iso_volumetric_primitives.dart';
+export 'phage_omega_skeleton_rig.dart';
+export 'solar_skeletal_rig.dart';
 export 'structures_3d_models.dart';
 export 'units_3d_models.dart';
 export 'vfx_3d_models.dart';
+export 'wind_field_dp.dart';

@@ -1,8 +1,8 @@
 # 🌍 TERRAVEIN: SOVEREIGNS OF 3021 — A Bíblia Histórica da Terra Pós-Singularidade
 
-> **Documento Oficial de Lore & Worldbuilding (`v4.7.3+22`)**
+> **Documento Oficial de Lore & Worldbuilding (`v4.8.0+23`)**
 > **Cenário:** Planeta Terra • Ano **3021** (*Era da Tecno-Gênese*)  
-> **Teatro Principal:** *[Vale da Singularidade Viva (`terra_3021_nexus`)](./SINGULARITY_VALLEY_NEXUS.md)*
+> **Teatro Principal:** *[Vale da Singularidade Viva (`terra_3021_nexus`)](./SINGULARITY_VALLEY_NEXUS.md)* • *[Dossiê Aurélio Vance (`AURELIO_VANCE_DOSSIER.md`)](./AURELIO_VANCE_DOSSIER.md)* • *[Enciclopédia Nyx-Phage (`NYX_PHAGE_CHARACTER_AND_TROOPS.md`)](./NYX_PHAGE_CHARACTER_AND_TROOPS.md)*
 
 ---
 
@@ -58,6 +58,7 @@ Em 3021, seis formas distintas de inteligência superior coexistem e colidem sob
   - *Arma Tática:* **Obelisco Refrator Hélio-Sentinela**
   - *Arma Suprema de Aurélio:* **Lança Orbital "Alvorada-Ω"**
   - *Grito de Guerra (PT-BR):* *"Pela mente humana eterna — avante às veias solares!"*
+  - *Dossiê Oficial & Cinemática 3D:* [`AURELIO_VANCE_DOSSIER.md`](./AURELIO_VANCE_DOSSIER.md) • [`AURELIO_VANCE_SKELETON_AND_MOVEMENT.md`](./AURELIO_VANCE_SKELETON_AND_MOVEMENT.md)
 
 ---
 
@@ -90,6 +91,7 @@ Em 3021, seis formas distintas de inteligência superior coexistem e colidem sob
   - *Arma Tática:* **Bateria Rotativa Vulcão-Cromo**
   - *Arma Suprema de Valéria:* **Alabarda Termo-Cinética "Ragnarok-Prime"**
   - *Grito de Guerra (PT-BR):* *"Sangue quente e aço frio — avancem sem piedade!"*
+  - *Dossiê Oficial & Cinemática 3D:* [`CHROME_VALKYRIE_DOSSIER.md`](./CHROME_VALKYRIE_DOSSIER.md) • [`CHROME_VALKYRIE_KINEMATICS_AND_RIGGING.md`](./CHROME_VALKYRIE_KINEMATICS_AND_RIGGING.md)
 
 ---
 
@@ -106,6 +108,7 @@ Em 3021, seis formas distintas de inteligência superior coexistem e colidem sob
   - *Arma Tática:* **Pilar de Dobra Prisma-Vazio**
   - *Arma Suprema de Zha'Kael:* **Cetro de Quasar "Estrela de Veyr"**
   - *Grito de Guerra (PT-BR):* *"As estrelas reclamam este mundo — marchemos pelo cosmos!"*
+  - *Dossiê Oficial & Cinemática 3D:* [`ZHA_KAEL_CONCLAVE_VEYR.md`](./ZHA_KAEL_CONCLAVE_VEYR.md) • [`ZHA_KAEL_SKELETAL_KINEMATICS_AND_DP.md`](./ZHA_KAEL_SKELETAL_KINEMATICS_AND_DP.md)
 
 ---
 

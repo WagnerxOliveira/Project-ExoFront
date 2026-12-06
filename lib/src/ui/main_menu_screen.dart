@@ -1517,7 +1517,9 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 size: turntableSize,
                 phaseListenable: _showcaseController.turntablePhase,
                 heroMounted: _previewSlot == _ArsenalPreviewSlot.hero &&
-                    _heroMorphMode.isMounted,
+                    (_selectedFaction == FactionId.phageVirus
+                        ? _heroMorphMode == _HeroMorphPreviewMode.mounted
+                        : _heroMorphMode.isMounted),
                 heroHasUltimate: _previewSlot == _ArsenalPreviewSlot.hero &&
                     _heroMorphMode.hasUlt,
                 shieldRatio: previewSpec.maxShield > 0 ? 1.0 : 0.0,

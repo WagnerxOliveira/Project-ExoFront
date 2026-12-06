@@ -249,6 +249,8 @@ class GameObjectSpec {
   bool get isUltimateWeapon => category == ObjectCategory.ultimateWeapon;
   bool get isResource => category == ObjectCategory.resourceNode;
   bool get isObstacle => category == ObjectCategory.obstacle;
+  bool get isDestructibleObstacle =>
+      isObstacle && id != 'obs_crystal_water';
   bool get hasActiveAbility =>
       abilityId != null && abilityCooldownTicks > 0 && abilityPower > 0;
 

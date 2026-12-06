@@ -4,7 +4,13 @@ import 'dart:typed_data';
 import 'package:exofront_core/exofront_core.dart';
 import 'package:flutter/material.dart';
 
+import 'astral_skeletal_kinematics_dp.dart';
+import 'axiom_skeletal_kinematics.dart';
+import 'cyborg_skeletal_rig_3d.dart';
+import 'gaia_feral_skeleton_rig.dart';
 import 'iso_volumetric_primitives.dart';
+import 'phage_omega_skeleton_rig.dart';
+import 'solar_skeletal_rig.dart';
 
 /// Procedural Isometric/Dimetric 3D Modeler for all Sovereign Heroes, Constructors,
 /// Unique Mounts, Monsters/Viruses, Heavy Siege Tanks/Mechs, Air Supremacy Ships,
@@ -17,6 +23,8 @@ class Units3DModels {
   static const Color _solarGold = Color(0xFFFACC15);
   static const Color _solarCyan = Color(0xFF00E5FF);
   static const Color _solarCore = Color(0xFFFEF08A);
+  static const Color _solarAmberBurner = Color(0xFFFB923C);
+  static const Color _solarUndersuit = Color(0xFF334155);
 
   static const Color _axiomAbyss = Color(0xFF0F172A);
   static const Color _axiomTitanium = Color(0xFF1E293B);
@@ -25,12 +33,8 @@ class Units3DModels {
   static const Color _axiomMirror = Color(0xFFF8FAFC);
   static const Color _axiomCyan = Color(0xFF38BDF8);
   static const Color _axiomGlow = Color(0xFF67E8F9);
-  static const Color _axiomOpticRed = Color(0xFFEF4444);
-  static const Color _axiomHullDark = _axiomTitanium;
-  static const Color _axiomHullMid = _axiomSlate;
-  static const Color _axiomSilver = _axiomMirror;
-  static const Color _axiomLaser = _axiomGlow;
-  static const Color _axiomAmberWarn = _solarGold;
+  static const Color _axiomQuantumCyan = Color(0xFF00E5FF);
+  static bool _activeAxiomIsMoving = false;
 
   static const Color _gaiaEmerald = Color(0xFF10B981);
   static const Color _gaiaLime = Color(0xFF84CC16);
@@ -41,6 +45,7 @@ class Units3DModels {
   static const Color _gaiaAmber = Color(0xFFFACC15);
   static const Color _gaiaMagma = Color(0xFFFB923C);
   static const Color _gaiaSynapseCyan = Color(0xFF00E5FF);
+  static bool _activeGaiaIsMoving = false;
 
   static const Color _veyrObsidian = Color(0xFF1E1B4B);
   static const Color _veyrIndigo = Color(0xFF312E81);
@@ -62,12 +67,19 @@ class Units3DModels {
   static const Color _cyborgSolarCore = Color(0xFFFEF08A);
 
   // Canonical Phage-Omega (`phageVirus` — Nyx-Phage) Bio-Quantum Capsid & Helix Palette
-  static const Color _phageObsidian = Color(0xFF1A091E);
-  static const Color _phageAbyss = Color(0xFF31102F);
-  static const Color _phageChitin = Color(0xFF4A1D46);
+  static const Color _phageObsidian = Color(0xFF1A0D22);
+  static const Color _phageAbyss = Color(0xFF281433);
+  static const Color _phageChitin = Color(0xFF422252);
+  static const Color _phageArmorLit = Color(0xFF5D3470);
+  static const Color _phageGunmetalDark = Color(0xFF1E252D);
+  static const Color _phageGunmetalMid = Color(0xFF2E3743);
+  static const Color _phageGunmetalLit = Color(0xFF475569);
   static const Color _phageMagenta = Color(0xFFEC4899);
-  static const Color _phageRoseCore = Color(0xFFF9A8D4);
+  static const Color _phageNeonPink = Color(0xFFF472B6);
+  static const Color _phageRoseCore = Color(0xFFFBCFE8);
   static const Color _phageTeal = Color(0xFF14B8A6);
+  static const Color _phageTurquoise = Color(0xFF2DD4BF);
+  static const Color _phageCyanCore = Color(0xFF67E8F9);
   static const Color _phageAcid = Color(0xFF4ADE80);
 
   // Pre-allocated Zero-GC O(1) Painter depth-sorting buffers for multi-limb 360° ordering
@@ -163,6 +175,8 @@ class Units3DModels {
     double hpRatio = 1.0,
     int seedSlot = 0,
     bool drawGroundShadow = true,
+    bool isFiring = false,
+    double recoilProgress = 0.0,
   }) {
     if (radius <= 0.05) return;
     final radiusPx = radius.round().clamp(4, 511);
@@ -196,7 +210,10 @@ class Units3DModels {
                 faction == FactionId.chromeCyborg ||
                 faction == FactionId.astralAlien ||
                 faction == FactionId.gaiaMonster ||
-                faction == FactionId.phageVirus));
+                faction == FactionId.phageVirus)) ||
+        (spec.isMachine && faction == FactionId.phageVirus) ||
+        ((spec.isMount || spec.isMachine) &&
+            faction == FactionId.gaiaMonster);
     final slotPhase = seedSlot & 3;
     // Staggered fractional phase prevents all 170+ units from missing cache on the same frame!
     final animQ = (isMoving || animatesIdle || hpRatio < 0.60)
@@ -208,10 +225,17 @@ class Units3DModels {
         (heroHasUltimate ? 4 : 0) |
         ((abilityReady && spec.isCommander) ? 8 : 0) |
         (drawGroundShadow ? 16 : 0);
-    final shieldQ = shieldRatio <= 0.05
+    final baseShieldQ = shieldRatio <= 0.05
         ? 0
         : (shieldRatio < 0.50 ? 1 : 2);
-    final dmgQ = hpRatio >= 0.60 ? 0 : (hpRatio >= 0.30 ? 1 : 2);
+    final effRecoil = recoilProgress > 0.02
+        ? recoilProgress.clamp(0.0, 0.99)
+        : (isFiring ? 0.16 : 0.0);
+    final recoilQ = effRecoil <= 0.02
+        ? 0
+        : ((effRecoil * 3.0).ceil().clamp(1, 3));
+    final packedShieldAndRecoil = (baseShieldQ & 3) | ((recoilQ & 3) << 2);
+    final dmgQ = hpRatio >= 0.65 ? 0 : (hpRatio >= 0.35 ? 1 : 2);
 
     final packedKey = Iso3D.packModelKey(
       specCode: Iso3D.internSpecId(spec.id),
@@ -220,7 +244,7 @@ class Units3DModels {
       turretQ: turretQ,
       animQ: animQ,
       flags: flags,
-      shieldQ: shieldQ,
+      shieldQ: packedShieldAndRecoil,
       dmgQ: dmgQ,
       slotPhase: slotPhase,
       paletteCode: Iso3D.internPalette(faction.index, primary, accent),
@@ -230,8 +254,11 @@ class Units3DModels {
     final cycleRad = (animQ / 16.0) * (2.0 * math.pi);
     final qYaw = yawQ * 2.0 * math.pi / 32.0;
     final qTurretYaw = hasTurret ? (turretQ * 2.0 * math.pi / 32.0) : qYaw;
-    final qShieldRatio = shieldQ == 0 ? 0.0 : (shieldQ == 1 ? 0.38 : 0.88);
-    final qHpRatio = dmgQ == 0 ? 1.0 : (dmgQ == 1 ? 0.45 : 0.15);
+    final qShieldRatio =
+        baseShieldQ == 0 ? 0.0 : (baseShieldQ == 1 ? 0.38 : 0.88);
+    final qHpRatio = dmgQ == 0 ? 1.0 : (dmgQ == 1 ? 0.50 : 0.20);
+    final qRecoilProgress =
+        recoilQ == 0 ? 0.0 : (recoilQ == 1 ? 0.12 : (recoilQ == 2 ? 0.38 : 0.72));
 
     Iso3D.recordAndDrawModel3D(
       canvas,
@@ -256,6 +283,7 @@ class Units3DModels {
         hpRatio: qHpRatio,
         seedSlot: slotPhase,
         drawGroundShadow: drawGroundShadow,
+        recoilProgress: qRecoilProgress,
       ),
     );
   }
@@ -278,9 +306,12 @@ class Units3DModels {
     required double hpRatio,
     required int seedSlot,
     required bool drawGroundShadow,
+    double recoilProgress = 0.0,
   }) {
     const cx = 0.0;
     const cy = 0.0;
+    _activeGaiaIsMoving = isMoving;
+    _activeAxiomIsMoving = isMoving;
     final walkPhase = isMoving ? visualTime * 2.0 + seedSlot : seedSlot * 0.7;
 
     if (spec.isUltimateWeapon) {
@@ -315,6 +346,7 @@ class Units3DModels {
         abilityReady: abilityReady,
         shieldRatio: shieldRatio,
         drawGroundShadow: drawGroundShadow,
+        recoilProgress: recoilProgress,
       );
     } else if (spec.isHarvester) {
       _renderConstructor3D(
@@ -383,6 +415,7 @@ class Units3DModels {
         accent: accent,
         visualTime: visualTime,
         walkPhase: walkPhase,
+        recoilProgress: recoilProgress,
       );
     }
 
@@ -495,40 +528,44 @@ class Units3DModels {
 
   static void _drawSolarGriffinTail3D(
     Canvas canvas, {
-    required double cx,
-    required double cy,
+    required SolarGriffinRig rig,
     required double r,
-    required double alt,
     required Color accent,
-    required double c,
-    required double s,
   }) {
-    final tailRoot = Iso3D.project(cx, cy, -r * 0.92, 0, alt + r * 0.20, c, s);
-    final tailLeft =
-        Iso3D.project(cx, cy, -r * 1.62, -r * 0.44, alt + r * 0.14, c, s);
-    final tailMid =
-        Iso3D.project(cx, cy, -r * 1.76, 0, alt + r * 0.22, c, s);
-    final tailRight =
-        Iso3D.project(cx, cy, -r * 1.62, r * 0.44, alt + r * 0.14, c, s);
+    final tBase = rig.screenPt(SolarGriffinRig.bTailBase);
+    final tMid = rig.screenPt(SolarGriffinRig.bTailMid);
+    final tPlume = rig.screenPt(SolarGriffinRig.bTailPlume);
+    // Long segmented pearl-gold cybernetic tail ending in blazing cyan flame plume (`02` & `05`)
+    Iso3D.drawLineRound(canvas, tBase, tMid, _solarGold, 2.8);
+    Iso3D.drawLineRound(canvas, tBase, tMid, _solarPearl, 1.3);
+    Iso3D.drawLineRound(canvas, tMid, tPlume, accent, 2.2);
+    final dx = tPlume.dx - tMid.dx;
+    final dy = tPlume.dy - tMid.dy;
+    final len = math.max(1e-3, math.sqrt(dx * dx + dy * dy));
+    final nx = -dy / len;
+    final ny = dx / len;
+    final tipOut = Offset(
+      tPlume.dx + (dx / len) * r * 0.28,
+      tPlume.dy + (dy / len) * r * 0.28 - r * 0.06,
+    );
     Iso3D.scratchPath
       ..reset()
-      ..moveTo(tailRoot.dx, tailRoot.dy)
-      ..lineTo(tailLeft.dx, tailLeft.dy)
-      ..lineTo(tailMid.dx, tailMid.dy)
-      ..lineTo(tailRight.dx, tailRight.dy)
+      ..moveTo(tMid.dx, tMid.dy)
+      ..lineTo(tPlume.dx + nx * r * 0.18, tPlume.dy + ny * r * 0.18)
+      ..lineTo(tipOut.dx, tipOut.dy)
+      ..lineTo(tPlume.dx - nx * r * 0.18, tPlume.dy - ny * r * 0.18)
       ..close();
     Iso3D.fillPath(
       canvas,
       Iso3D.scratchPath,
-      Iso3D.withAlpha(_solarCyan, 0.72),
+      Iso3D.withAlpha(_solarCyan, 0.84),
     );
-    Iso3D.drawLineRound(canvas, tailRoot, tailMid, Colors.white, 1.8);
-    Iso3D.drawLineRound(canvas, tailRoot, tailLeft, accent, 1.3);
-    Iso3D.drawLineRound(canvas, tailRoot, tailRight, accent, 1.3);
+    Iso3D.drawLineRound(canvas, tMid, tipOut, Colors.white, 1.5);
   }
 
   static void _drawSolarGriffinHeadNeck3D(
     Canvas canvas, {
+    required SolarGriffinRig rig,
     required double cx,
     required double cy,
     required double r,
@@ -536,101 +573,120 @@ class Units3DModels {
     required double c,
     required double s,
   }) {
-    final neckBase =
-        Iso3D.project(cx, cy, r * 0.64, 0, alt + r * 0.36, c, s);
-    final headPt =
-        Iso3D.project(cx, cy, r * 1.06, 0, alt + r * 0.62, c, s);
-    Iso3D.drawLineRound(canvas, neckBase, headPt, _solarPearl, 4.4);
+    final neckBase = rig.screenPt(SolarGriffinRig.bNeckBase);
+    final headPt = rig.screenPt(SolarGriffinRig.bEagleHeadBeak);
+    // Feathered white aquiline ruff + golden gorget collar
+    Iso3D.drawLineRound(canvas, neckBase, headPt, _solarGold, 5.2);
+    Iso3D.drawLineRound(canvas, neckBase, headPt, _solarPearl, 3.8);
     Iso3D.drawDome3D(
       canvas,
       cx: headPt.dx,
       cy: headPt.dy,
       zBase: 0,
-      radius: r * 0.26,
+      radius: r * 0.27,
       fullSphere: true,
-      domeColor: _solarPearl,
+      domeColor: Colors.white,
       collarColor: _solarGold,
     );
-    final crestTip =
-        Iso3D.project(cx, cy, r * 0.78, 0, alt + r * 0.90, c, s);
-    Iso3D.drawLineRound(canvas, headPt, crestTip, _solarGold, 2.2);
-    final beakTip =
-        Iso3D.project(cx, cy, r * 1.48, 0, alt + r * 0.54, c, s);
-    Iso3D.drawLineRound(canvas, headPt, beakTip, _solarGold, 2.6);
-    Iso3D.fillCircle(canvas, beakTip, 1.6, _solarCore);
+    // Twin swept-back golden eagle ear-crests (`02` & `05`)
+    for (final side in const <double>[-0.18, 0.18]) {
+      final crestTip = Iso3D.project(
+        cx,
+        cy,
+        r * 0.74,
+        side * r,
+        alt + r * 0.88,
+        c,
+        s,
+      );
+      Iso3D.drawLineRound(canvas, headPt, crestTip, _solarGold, 1.9);
+      Iso3D.drawLineRound(canvas, headPt, crestTip, _solarCore, 0.9);
+    }
+    // Curved golden aquiline raptor beak
+    final beakMid = Iso3D.project(cx, cy, r * 1.34, 0, alt + r * 0.60, c, s);
+    final beakTip = Iso3D.project(cx, cy, r * 1.48, 0, alt + r * 0.44, c, s);
+    Iso3D.drawLineRound(canvas, headPt, beakMid, _solarGold, 3.0);
+    Iso3D.drawLineRound(canvas, beakMid, beakTip, _solarGold, 2.0);
+    Iso3D.fillCircle(canvas, beakMid, 1.3, _solarCore);
     if (s >= -0.25) {
-      for (final side in const <double>[-0.14, 0.14]) {
+      for (final side in const <double>[-0.15, 0.15]) {
         final eye = Iso3D.project(
           cx,
           cy,
-          r * 1.14,
+          r * 1.15,
           side * r,
-          alt + r * 0.66,
+          alt + r * 0.65,
           c,
           s,
         );
-        Iso3D.fillCircle(canvas, eye, 1.3, _solarCyan);
+        Iso3D.fillCircle(canvas, eye, 1.35, _solarCyan);
       }
     }
   }
 
   static void _drawSolarGriffinFlank3D(
     Canvas canvas, {
+    required SolarGriffinRig rig,
     required double cx,
     required double cy,
     required double r,
     required double alt,
     required double side,
-    required double flapPrimary,
-    required double flapSecondary,
     required Color secWingCol,
     required Color priWingCol,
     required double c,
     required double s,
   }) {
-    // Tucked golden aquiline/leonine talons on this flank
-    for (var legIdx = 0; legIdx < 2; legIdx++) {
-      final lx = legIdx == 0 ? -r * 0.46 : r * 0.42;
-      final ly = side * 0.36;
-      final hip = Iso3D.project(cx, cy, lx, ly * r, alt + r * 0.08, c, s);
-      final claw = Iso3D.project(
-        cx,
-        cy,
-        lx - r * 0.14,
-        ly * r * 1.15,
-        alt - r * 0.16,
-        c,
-        s,
-      );
-      Iso3D.drawLineRound(canvas, hip, claw, _solarGold, 2.1);
-      Iso3D.fillCircle(canvas, claw, 1.6, _solarCore);
-    }
+    final isLeft = side < 0.0;
+    // 1. Differentiated 4 limbs (`05`):
+    //    - Rear armored leonine haunch with glowing cyan roundel + silver-white paw
+    final hHip = rig.screenPt(
+      isLeft ? SolarGriffinRig.bHindLegHipL : SolarGriffinRig.bHindLegHipR,
+    );
+    final hPaw = rig.screenPt(
+      isLeft ? SolarGriffinRig.bHindLegPawL : SolarGriffinRig.bHindLegPawR,
+    );
+    Iso3D.drawLineRound(canvas, hHip, hPaw, _solarGold, 3.2);
+    Iso3D.drawLineRound(canvas, hHip, hPaw, _solarPlatinum, 2.0);
+    Iso3D.fillCircle(canvas, hHip, 2.1, _solarGold);
+    Iso3D.fillCircle(canvas, hHip, 1.3, _solarCyan);
+    Iso3D.fillCircle(canvas, hPaw, 1.8, _solarPearl);
 
-    // Secondary inner stabilizer photonic wing (cyan coherent light)
-    final sRoot = Iso3D.project(
+    //    - Front feathered aquiline foreleg + golden raptor talons
+    final fHip = rig.screenPt(
+      isLeft ? SolarGriffinRig.bForeTalonHipL : SolarGriffinRig.bForeTalonHipR,
+    );
+    final fClaw = rig.screenPt(
+      isLeft
+          ? SolarGriffinRig.bForeTalonClawL
+          : SolarGriffinRig.bForeTalonClawR,
+    );
+    Iso3D.drawLineRound(canvas, fHip, fClaw, _solarPearl, 2.9);
+    Iso3D.fillCircle(canvas, fClaw, 2.1, _solarGold);
+    final toeTip = Iso3D.project(
       cx,
       cy,
-      -r * 0.18,
-      side * r * 0.28,
-      alt + r * 0.28,
+      r * 0.66,
+      side * r * 0.42,
+      alt - r * 0.18,
       c,
       s,
     );
-    final sTip = Iso3D.project(
-      cx,
-      cy,
-      -r * 0.72,
-      side * r * 1.24,
-      alt + r * 0.56 + flapSecondary,
-      c,
-      s,
+    Iso3D.drawLineRound(canvas, fClaw, toeTip, _solarGold, 1.5);
+
+    // 2. Secondary inner stabilizer feathered wing (cyan-white photonic feathers)
+    final sRoot = rig.screenPt(
+      isLeft ? SolarGriffinRig.bSecWingRootL : SolarGriffinRig.bSecWingRootR,
+    );
+    final sTip = rig.screenPt(
+      isLeft ? SolarGriffinRig.bSecWingTipL : SolarGriffinRig.bSecWingTipR,
     );
     final sTrail = Iso3D.project(
       cx,
       cy,
-      -r * 1.06,
-      side * r * 0.52,
-      alt + r * 0.22 + flapSecondary * 0.35,
+      -r * 1.00,
+      side * r * 0.48,
+      alt + r * 0.22,
       c,
       s,
     );
@@ -641,54 +697,34 @@ class Units3DModels {
       ..lineTo(sTrail.dx, sTrail.dy)
       ..close();
     Iso3D.fillPath(canvas, Iso3D.scratchPath, secWingCol);
-    Iso3D.drawLineRound(canvas, sRoot, sTip, Colors.white, 1.2);
+    Iso3D.drawLineRound(canvas, sRoot, sTip, _solarGold, 1.5);
 
-    // Primary wide-span feathered photonic wing (helioprism gold + white spar)
-    final wRoot = Iso3D.project(
-      cx,
-      cy,
-      r * 0.26,
-      side * r * 0.30,
-      alt + r * 0.36,
-      c,
-      s,
+    // 3. Primary wide-span feathered photonic wing driven by DP 3-joint aeroelastic chain!
+    final wRoot = rig.screenPt(
+      isLeft ? SolarGriffinRig.bWingShoulderL : SolarGriffinRig.bWingShoulderR,
     );
-    final wElbow = Iso3D.project(
-      cx,
-      cy,
-      r * 0.10,
-      side * r * 0.96,
-      alt + r * 0.70 + flapPrimary * 0.65,
-      c,
-      s,
+    final wElbow = rig.screenPt(
+      isLeft ? SolarGriffinRig.bWingCarpalL : SolarGriffinRig.bWingCarpalR,
     );
-    final wTip = Iso3D.project(
-      cx,
-      cy,
-      -r * 0.38,
-      side * r * 1.72,
-      alt + r * 0.86 + flapPrimary,
-      c,
-      s,
+    final wTip = rig.screenPt(
+      isLeft
+          ? SolarGriffinRig.bWingPrimariesL
+          : SolarGriffinRig.bWingPrimariesR,
     );
-    final wFeather = Iso3D.project(
-      cx,
-      cy,
-      -r * 0.68,
-      side * r * 1.18,
-      alt + r * 0.52 + flapPrimary * 0.65,
-      c,
-      s,
+    final wFeather = Offset(
+      (wTip.dx * 0.62 + wRoot.dx * 0.38),
+      (wTip.dy * 0.58 + wRoot.dy * 0.42) + r * 0.14,
     );
     final wTrail = Iso3D.project(
       cx,
       cy,
-      -r * 0.42,
-      side * r * 0.42,
+      -r * 0.40,
+      side * r * 0.40,
       alt + r * 0.28,
       c,
       s,
     );
+    // Outer luminous cyan-white primary flight feathers
     Iso3D.scratchPath
       ..reset()
       ..moveTo(wRoot.dx, wRoot.dy)
@@ -698,13 +734,88 @@ class Units3DModels {
       ..lineTo(wTrail.dx, wTrail.dy)
       ..close();
     Iso3D.fillPath(canvas, Iso3D.scratchPath, priWingCol);
-    Iso3D.drawLineRound(canvas, wRoot, wElbow, _solarPearl, 2.2);
-    Iso3D.drawLineRound(canvas, wElbow, wTip, Colors.white, 1.8);
-    Iso3D.fillCircle(canvas, wTip, 1.7, _solarCyan);
+    // Inner white covert feather fan
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(wRoot.dx, wRoot.dy)
+      ..lineTo(wElbow.dx, wElbow.dy)
+      ..lineTo(
+        (wElbow.dx + wTip.dx) * 0.5,
+        (wElbow.dy + wTip.dy) * 0.5 + r * 0.06,
+      )
+      ..lineTo(wTrail.dx, wTrail.dy)
+      ..close();
+    Iso3D.fillPath(
+      canvas,
+      Iso3D.scratchPath,
+      Iso3D.withAlpha(Colors.white, 0.88),
+    );
+    // Individual cyan-white feather shafts + golden leading-edge spar (`#FACC15`)
+    for (var f = 1; f <= 3; f++) {
+      final t = f / 4.0;
+      final fBase = Offset(
+        wRoot.dx + (wElbow.dx - wRoot.dx) * t,
+        wRoot.dy + (wElbow.dy - wRoot.dy) * t,
+      );
+      final fEnd = Offset(
+        wFeather.dx + (wTip.dx - wFeather.dx) * t,
+        wFeather.dy + (wTip.dy - wFeather.dy) * t,
+      );
+      Iso3D.drawLineRound(canvas, fBase, fEnd, Colors.white, 1.1);
+    }
+    Iso3D.drawLineRound(canvas, wRoot, wElbow, _solarGold, 2.8);
+    Iso3D.drawLineRound(canvas, wElbow, wTip, _solarGold, 2.0);
+    Iso3D.drawLineRound(canvas, wElbow, wTip, _solarCore, 0.9);
+  }
+
+  static void _drawSolarLightWovenThrone3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double r,
+    required double alt,
+    required double c,
+    required double s,
+  }) {
+    // High-backed Throne/Saddle woven of golden light with pearl frame & cyan inner trim (`02`)
+    final bL = Iso3D.project(cx, cy, -r * 0.42, -r * 0.34, alt + r * 0.36, c, s);
+    final bR = Iso3D.project(cx, cy, -r * 0.42, r * 0.34, alt + r * 0.36, c, s);
+    final tR = Iso3D.project(cx, cy, -r * 0.52, r * 0.32, alt + r * 1.16, c, s);
+    final tApex =
+        Iso3D.project(cx, cy, -r * 0.54, 0.0, alt + r * 1.24, c, s);
+    final tL = Iso3D.project(cx, cy, -r * 0.52, -r * 0.32, alt + r * 1.16, c, s);
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(bL.dx, bL.dy)
+      ..lineTo(bR.dx, bR.dy)
+      ..lineTo(tR.dx, tR.dy)
+      ..quadraticBezierTo(tApex.dx, tApex.dy, tL.dx, tL.dy)
+      ..close();
+    Iso3D.fillPath(canvas, Iso3D.scratchPath, _solarGold);
+    Iso3D.strokePath(canvas, Iso3D.scratchPath, _solarPearl, 2.4, round: true);
+    Iso3D.strokePath(canvas, Iso3D.scratchPath, _solarCyan, 1.0, round: true);
+    // Golden lattice weave lines inside backrest
+    for (final frac in const <double>[0.33, 0.66]) {
+      final p0 = Offset(
+        bL.dx + (tL.dx - bL.dx) * frac,
+        bL.dy + (tL.dy - bL.dy) * frac,
+      );
+      final p1 = Offset(
+        bR.dx + (tR.dx - bR.dx) * frac,
+        bR.dy + (tR.dy - bR.dy) * frac,
+      );
+      Iso3D.drawLineRound(
+        canvas,
+        p0,
+        p1,
+        Iso3D.withAlpha(_solarCore, 0.80),
+        0.9,
+      );
+    }
   }
 
   /// Shared bespoke 3D sculpture of `mnt_solar` (*Grifo Fotônico Aether-IX*),
-  /// depth-sorted across 360° yaw (`sin(yaw)` & `cos(yaw)`) both standalone and beneath Aurélio Vance!
+  /// driven by `SolarSkeletalRig.griffin` DP kinematics and depth-sorted across 360° yaw!
   static void _drawSolarGriffinBody3D(
     Canvas canvas, {
     required double cx,
@@ -722,26 +833,27 @@ class Units3DModels {
     final s = math.sin(yaw);
     final farSide = c >= 0.0 ? -1.0 : 1.0;
     final nearSide = -farSide;
-    final flapPrimary = math.sin(visualTime * 2.0) * r * 0.48;
-    final flapSecondary = math.sin(visualTime * 2.0 - 0.65) * r * 0.34;
-    final secWingCol = Iso3D.withAlpha(_solarCyan, 0.74);
-    final priWingCol = Iso3D.withAlpha(_solarGold, 0.86);
+    final rig = SolarSkeletalRig.griffin;
+    rig.solveGriffinPose(
+      cx: cx,
+      cy: cy,
+      r: r,
+      alt: alt,
+      cosYaw: c,
+      sinYaw: s,
+      visualTime: visualTime,
+    );
+
+    final secWingCol = Iso3D.withAlpha(_solarCyan, 0.80);
+    final priWingCol = Iso3D.withAlpha(_solarCyan, 0.86);
 
     // Back-to-front longitudinal ordering (`s >= 0` => tail is far, head is near)
     if (s >= 0.0) {
-      _drawSolarGriffinTail3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        r: r,
-        alt: alt,
-        accent: accent,
-        c: c,
-        s: s,
-      );
+      _drawSolarGriffinTail3D(canvas, rig: rig, r: r, accent: accent);
     } else if (drawHeadNeck) {
       _drawSolarGriffinHeadNeck3D(
         canvas,
+        rig: rig,
         cx: cx,
         cy: cy,
         r: r,
@@ -751,34 +863,33 @@ class Units3DModels {
       );
     }
 
-    // Far-side talons & dual-layer photonic wings (behind Griffin torso)
+    // Far-side talons & dual-layer feathered photonic wings (behind Griffin torso)
     _drawSolarGriffinFlank3D(
       canvas,
+      rig: rig,
       cx: cx,
       cy: cy,
       r: r,
       alt: alt,
       side: farSide,
-      flapPrimary: flapPrimary,
-      flapSecondary: flapSecondary,
       secWingCol: secWingCol,
       priWingCol: priWingCol,
       c: c,
       s: s,
     );
 
-    // Faceted pearl-platinum leonine-aquiline torso + armored solar breastplate
+    // Sculpted pearl-platinum & gold leonine-aquiline torso + ornate breastplate collar
     Iso3D.drawBox3D(
       canvas,
       cx: cx,
       cy: cy,
       yaw: yaw,
-      bx: -r * 0.18,
+      bx: -r * 0.16,
       zBottom: alt,
       zTop: alt + r * 0.44,
       halfLenX: r * 0.78,
       halfWidY: r * 0.42,
-      topTaper: 0.78,
+      topTaper: 0.80,
       baseColor: _solarPlatinum,
       topColor: _solarPearl,
       rimColor: _solarGold,
@@ -793,38 +904,52 @@ class Units3DModels {
       zBottom: alt + r * 0.06,
       zTop: alt + r * 0.52,
       yaw: yaw,
-      stretchX: 1.45,
+      stretchX: 1.44,
       stretchY: 0.88,
       wallColor: _solarPearl,
       roofColor: Colors.white,
-      rimColor: primary,
+      rimColor: _solarGold,
     );
+    if (s >= -0.15) {
+      final collarGem = Iso3D.project(cx, cy, r * 0.68, 0, alt + r * 0.24, c, s);
+      Iso3D.fillCircle(canvas, collarGem, r * 0.12, _solarGold);
+      Iso3D.fillCircle(canvas, collarGem, r * 0.07, _solarCyan);
+    }
 
-    if (!ridden) {
-      // Sculpted dorsal photonic saddle crest when flying standalone
+    if (ridden && s >= 0.0) {
+      _drawSolarLightWovenThrone3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r,
+        alt: alt,
+        c: c,
+        s: s,
+      );
+    } else if (!ridden) {
+      // Sculpted dorsal photonic harness crest when flying standalone
       Iso3D.drawCrystalOctahedron3D(
         canvas,
         cx: cx,
         cy: cy,
-        zCenter: alt + r * 0.68,
-        radius: r * 0.22,
-        halfHeight: r * 0.28,
+        zCenter: alt + r * 0.66,
+        radius: r * 0.20,
+        halfHeight: r * 0.26,
         spinAngle: yaw + visualTime,
         primary: _solarCyan,
         accent: _solarGold,
       );
     }
 
-    // Near-side talons & dual-layer photonic wings (in front of Griffin torso)
+    // Near-side talons & dual-layer feathered photonic wings (in front of Griffin torso)
     _drawSolarGriffinFlank3D(
       canvas,
+      rig: rig,
       cx: cx,
       cy: cy,
       r: r,
       alt: alt,
       side: nearSide,
-      flapPrimary: flapPrimary,
-      flapSecondary: flapSecondary,
       secWingCol: secWingCol,
       priWingCol: priWingCol,
       c: c,
@@ -832,19 +957,11 @@ class Units3DModels {
     );
 
     if (s < 0.0) {
-      _drawSolarGriffinTail3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        r: r,
-        alt: alt,
-        accent: accent,
-        c: c,
-        s: s,
-      );
+      _drawSolarGriffinTail3D(canvas, rig: rig, r: r, accent: accent);
     } else if (drawHeadNeck) {
       _drawSolarGriffinHeadNeck3D(
         canvas,
+        rig: rig,
         cx: cx,
         cy: cy,
         r: r,
@@ -857,53 +974,52 @@ class Units3DModels {
 
   static void _drawSolarArchonCape3D(
     Canvas canvas, {
+    required SolarArchonRig rig,
     required double cx,
     required double cy,
     required double r,
     required double torsoZ0,
     required double torsoZ1,
-    required double visualTime,
     required double c,
     required double s,
   }) {
-    final capeWave = math.sin(visualTime * 2.0) * r * 0.12;
-    final capeCol = Iso3D.withAlpha(_solarCyan, 0.54);
+    // 2-Link Pendular Translucent Cyan Photonic Cloak with Golden Borders (`01` & `03`)
+    final capeFill = Iso3D.withAlpha(_solarCyan, 0.50);
+    final capeInnerGlow = Iso3D.withAlpha(Colors.white, 0.24);
     final farSide = c >= 0.0 ? -1.0 : 1.0;
     for (var pass = 0; pass < 2; pass++) {
       final side = pass == 0 ? farSide : -farSide;
+      final isLeft = side < 0.0;
       final cTopIn = Iso3D.project(
         cx,
         cy,
-        -r * 0.28,
-        side * r * 0.14,
-        torsoZ1 - r * 0.08,
+        -r * 0.26,
+        side * r * 0.12,
+        torsoZ1 - r * 0.06,
         c,
         s,
       );
       final cTopOut = Iso3D.project(
         cx,
         cy,
-        -r * 0.32,
+        -r * 0.30,
         side * r * 0.52,
-        torsoZ1 - r * 0.12,
+        torsoZ1 - r * 0.10,
         c,
         s,
       );
-      final cBotOut = Iso3D.project(
-        cx,
-        cy,
-        -r * 1.08,
-        side * r * 0.68 + capeWave * side,
-        torsoZ0 - r * 0.22,
-        c,
-        s,
+      final cMidOut = rig.screenPt(
+        isLeft ? SolarArchonRig.bCapeMidL : SolarArchonRig.bCapeMidR,
+      );
+      final cBotOut = rig.screenPt(
+        isLeft ? SolarArchonRig.bCapeHemL : SolarArchonRig.bCapeHemR,
       );
       final cBotIn = Iso3D.project(
         cx,
         cy,
-        -r * 0.96,
-        side * r * 0.16,
-        torsoZ0 - r * 0.18,
+        -r * 0.90,
+        side * r * 0.15,
+        torsoZ0 - r * 0.16,
         c,
         s,
       );
@@ -911,16 +1027,24 @@ class Units3DModels {
         ..reset()
         ..moveTo(cTopIn.dx, cTopIn.dy)
         ..lineTo(cTopOut.dx, cTopOut.dy)
-        ..lineTo(cBotOut.dx, cBotOut.dy)
+        ..quadraticBezierTo(cMidOut.dx, cMidOut.dy, cBotOut.dx, cBotOut.dy)
         ..lineTo(cBotIn.dx, cBotIn.dy)
         ..close();
-      Iso3D.fillPath(canvas, Iso3D.scratchPath, capeCol);
-      Iso3D.drawLineRound(canvas, cTopOut, cBotOut, _solarGold, 1.1);
+      Iso3D.fillPath(canvas, Iso3D.scratchPath, capeFill);
+      Iso3D.drawLineRound(canvas, cTopIn, cBotIn, capeInnerGlow, 1.0);
+      // Crisp helioprism-gold outer cloak trim (`#FACC15`)
+      Iso3D.scratchPathB
+        ..reset()
+        ..moveTo(cTopOut.dx, cTopOut.dy)
+        ..quadraticBezierTo(cMidOut.dx, cMidOut.dy, cBotOut.dx, cBotOut.dy)
+        ..lineTo(cBotIn.dx, cBotIn.dy);
+      Iso3D.strokePath(canvas, Iso3D.scratchPathB, _solarGold, 1.35, round: true);
     }
   }
 
   static void _drawSolarArchonLimbSide3D(
     Canvas canvas, {
+    required SolarArchonRig rig,
     required double cx,
     required double cy,
     required double r,
@@ -933,8 +1057,9 @@ class Units3DModels {
     required double c,
     required double s,
   }) {
-    // Stepped helioprism gold shoulder pauldron + vertical photonic emitter
-    final pSide = side * 0.72;
+    final isLeft = side < 0.0;
+    // Layered Pearl-Platinum & Helioprism-Gold Shoulder Pauldron + glowing cyan emitter node (`01`)
+    final pSide = side * 0.70;
     Iso3D.drawBox3D(
       canvas,
       cx: cx,
@@ -942,194 +1067,207 @@ class Units3DModels {
       yaw: yaw,
       bx: 0,
       by: pSide * r,
-      zBottom: torsoZ1 - r * 0.26,
+      zBottom: torsoZ1 - r * 0.24,
       zTop: torsoZ1 + r * 0.10,
       halfLenX: r * 0.34,
       halfWidY: r * 0.25,
-      topTaper: 0.84,
-      baseColor: _solarGold,
-      topColor: _solarCore,
-      rimColor: Colors.white,
+      topTaper: 0.82,
+      baseColor: _solarPlatinum,
+      topColor: _solarPearl,
+      rimColor: _solarGold,
     );
-    final finBase = Iso3D.project(
+    final pauldronNode = Iso3D.project(
       cx,
       cy,
-      -r * 0.06,
-      pSide * r * 1.04,
-      torsoZ1 + r * 0.08,
-      c,
-      s,
-    );
-    final finTip = Iso3D.project(
-      cx,
-      cy,
-      -r * 0.16,
+      r * 0.10,
       pSide * r * 1.12,
-      torsoZ1 + r * 0.44,
+      torsoZ1 - r * 0.08,
       c,
       s,
     );
-    Iso3D.drawLineRound(canvas, finBase, finTip, _solarGold, 2.2);
-    Iso3D.fillCircle(canvas, finTip, 1.5, _solarCyan);
+    Iso3D.fillCircle(canvas, pauldronNode, 1.8, _solarGold);
+    Iso3D.fillCircle(canvas, pauldronNode, 1.1, _solarCyan);
 
-    if (side < 0.0) {
-      // Left articulated arm + refractor gauntlet
-      final lShoulder = Iso3D.project(
-        cx,
-        cy,
-        r * 0.04,
-        -r * 0.74,
-        torsoZ1 - r * 0.18,
-        c,
-        s,
-      );
-      final lGauntlet = Iso3D.project(
-        cx,
-        cy,
-        r * 0.46,
-        -r * 0.78,
-        torsoZ0 + r * 0.34,
-        c,
-        s,
-      );
-      Iso3D.drawLineRound(canvas, lShoulder, lGauntlet, _solarPlatinum, 2.8);
-      Iso3D.fillCircle(canvas, lGauntlet, 2.3, _solarGold);
-      Iso3D.fillCircle(canvas, lGauntlet, 1.3, _solarCyan);
-      return;
-    }
-
-    // Right articulated arm + refractor gauntlet + Wielded Weapon (`Alvorada-Ω` when `hasUlt`)
-    final rShoulder = Iso3D.project(
-      cx,
-      cy,
-      r * 0.04,
-      r * 0.74,
-      torsoZ1 - r * 0.18,
-      c,
-      s,
+    final shoulderPt = rig.screenPt(
+      isLeft ? SolarArchonRig.bShoulderL : SolarArchonRig.bShoulderR,
     );
-    final rGauntlet = Iso3D.project(
-      cx,
-      cy,
-      r * 0.44,
-      r * 0.76,
-      torsoZ0 + r * 0.42,
-      c,
-      s,
+    final elbowPt = rig.screenPt(
+      isLeft ? SolarArchonRig.bElbowL : SolarArchonRig.bElbowR,
     );
-    Iso3D.drawLineRound(canvas, rShoulder, rGauntlet, _solarPlatinum, 2.8);
-    Iso3D.fillCircle(canvas, rGauntlet, 2.4, _solarGold);
+    final gauntletPt = rig.screenPt(
+      isLeft ? SolarArchonRig.bGauntletL : SolarArchonRig.bGauntletR,
+    );
 
+    // Ribbed dark-titanium upper arm + pearl-gold forearm gauntlet with cyan cyber filament
+    Iso3D.drawLineRound(canvas, shoulderPt, elbowPt, _solarUndersuit, 3.1);
+    Iso3D.drawLineRound(canvas, shoulderPt, elbowPt, _solarCyan, 1.0);
+    Iso3D.drawLineRound(canvas, elbowPt, gauntletPt, _solarGold, 3.0);
+    Iso3D.drawLineRound(canvas, elbowPt, gauntletPt, _solarPearl, 1.6);
+    Iso3D.fillCircle(canvas, gauntletPt, 2.2, _solarGold);
+    Iso3D.fillCircle(canvas, gauntletPt, 1.2, _solarCyan);
+
+    if (isLeft) return;
+
+    // Right hand: Wielded Colossal Orbital Lance "Alvorada-Ω" (`03`) when `hasUlt == true`!
     if (hasUlt) {
-      final shaftButt = Iso3D.project(
+      final omegaCenter = rig.screenPt(SolarArchonRig.bOmegaHalo);
+      final guardPt = rig.screenPt(SolarArchonRig.bAlvoradaLanceRig);
+      final crystalPt = rig.screenPt(SolarArchonRig.bGyroCore);
+      final bladeTip = rig.screenPt(SolarArchonRig.bPlasmaTip);
+      final rearButt = Iso3D.project(
         cx,
         cy,
-        -r * 0.58,
-        r * 0.86,
-        torsoZ0 + r * 0.20,
-        c,
-        s,
-      );
-      final guardPt = Iso3D.project(
-        cx,
-        cy,
-        r * 0.92,
-        r * 0.68,
-        torsoZ0 + r * 0.56,
-        c,
-        s,
-      );
-      final crystalPt = Iso3D.project(
-        cx,
-        cy,
-        r * 1.38,
-        r * 0.62,
-        torsoZ0 + r * 0.68,
-        c,
-        s,
-      );
-      final bladeTip = Iso3D.project(
-        cx,
-        cy,
-        r * 2.28,
-        r * 0.52,
-        torsoZ0 + r * 0.90,
+        -r * 1.18,
+        r * 0.90,
+        torsoZ0 + r * 0.96,
         c,
         s,
       );
 
-      void drawBladeHead() {
-        Iso3D.strokeCircle(
-          canvas,
-          bladeTip,
-          r * 0.36,
-          Iso3D.withAlpha(_solarCyan, 0.72),
-          1.3,
+      void drawExpansiveOmegaHaloAndButt() {
+        // Rear counter-cone & rear twin gyroscopic rings behind Omega Halo (`03`)
+        Iso3D.drawLineRound(canvas, rearButt, omegaCenter, _solarGold, 3.0);
+        Iso3D.drawLineRound(canvas, rearButt, omegaCenter, _solarPearl, 1.5);
+        final rearGyro = Offset(
+          (rearButt.dx + omegaCenter.dx) * 0.52,
+          (rearButt.dy + omegaCenter.dy) * 0.52,
         );
-        Iso3D.drawLineRound(canvas, crystalPt, bladeTip, _solarCyan, 4.6);
-        Iso3D.drawLineRound(canvas, crystalPt, bladeTip, _solarCore, 2.4);
-        Iso3D.fillCircle(canvas, bladeTip, 3.4, _solarCyan);
-        Iso3D.fillCircle(canvas, bladeTip, 1.9, Colors.white);
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: rearGyro,
+            width: r * 0.42,
+            height: r * 0.28,
+          ),
+          _solarGold,
+          1.5,
+        );
+
+        // Expansive Circular `Ω` Singularity Halo behind right shoulder (`03`)
+        final haloTilt = -0.35 + 0.08 * math.sin(visualTime);
+        canvas.save();
+        canvas.translate(omegaCenter.dx, omegaCenter.dy);
+        canvas.rotate(haloTilt);
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: r * 1.34,
+            height: r * 1.06,
+          ),
+          Iso3D.withAlpha(_solarCyan, 0.82),
+          2.6,
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: r * 1.24,
+            height: r * 0.98,
+          ),
+          _solarGold,
+          1.7,
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: r * 0.74,
+            height: r * 0.58,
+          ),
+          _solarGold,
+          1.5,
+        );
+        // Tall zenith golden `Ω` star-crest
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(-r * 0.12, -r * 0.48)
+          ..lineTo(0.0, -r * 0.76)
+          ..lineTo(r * 0.12, -r * 0.48)
+          ..close();
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, _solarCore);
+        canvas.restore();
+
+        // Blazing cyan-white micro-singularity inside the `Ω` Halo
+        Iso3D.fillCircle(
+          canvas,
+          omegaCenter,
+          r * 0.22,
+          Iso3D.withAlpha(_solarCyan, 0.55),
+        );
+        Iso3D.fillCircle(canvas, omegaCenter, r * 0.11, Colors.white);
       }
 
-      if (s < 0.0) drawBladeHead();
+      void drawBarbedSolarSpearhead() {
+        final dx = bladeTip.dx - crystalPt.dx;
+        final dy = bladeTip.dy - crystalPt.dy;
+        final len = math.max(1e-3, math.sqrt(dx * dx + dy * dy));
+        final nx = -dy / len;
+        final ny = dx / len;
+        final barbMid = Offset(
+          crystalPt.dx + dx * 0.28,
+          crystalPt.dy + dy * 0.28,
+        );
+        // Ornate barbed platinum-gold spearhead (`03`)
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(crystalPt.dx, crystalPt.dy)
+          ..lineTo(barbMid.dx + nx * r * 0.26, barbMid.dy + ny * r * 0.26)
+          ..lineTo(bladeTip.dx, bladeTip.dy)
+          ..lineTo(barbMid.dx - nx * r * 0.26, barbMid.dy - ny * r * 0.26)
+          ..close();
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, _solarGold);
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, _solarPearl, 1.5, round: true);
+        // Twin embedded glowing cyan diamond crystals along spearhead axis
+        Iso3D.drawLineRound(canvas, crystalPt, bladeTip, _solarCyan, 2.2);
+        Iso3D.fillCircle(canvas, barbMid, r * 0.11, _solarCyan);
+        Iso3D.fillCircle(canvas, barbMid, r * 0.05, Colors.white);
+        Iso3D.fillCircle(canvas, bladeTip, 2.4, _solarCore);
+        Iso3D.fillCircle(canvas, bladeTip, 1.3, Colors.white);
+      }
 
-      // Twin-helix platinum & helioprism-gold shaft + annular `Ω` ring guard
-      Iso3D.drawLineRound(canvas, shaftButt, crystalPt, _solarGold, 3.8);
-      Iso3D.drawLineRound(canvas, shaftButt, crystalPt, _solarPearl, 1.7);
+      if (s >= 0.0) drawExpansiveOmegaHaloAndButt();
+      if (s < 0.0) drawBarbedSolarSpearhead();
+
+      // Segmented platinum-gold axial shaft + front twin gyroscopic ring guard
+      Iso3D.drawLineRound(canvas, omegaCenter, crystalPt, _solarGold, 3.6);
+      Iso3D.drawLineRound(canvas, omegaCenter, crystalPt, _solarPearl, 1.6);
       Iso3D.strokeOval(
         canvas,
-        Rect.fromCenter(
-          center: guardPt,
-          width: r * 0.54,
-          height: r * 0.38,
-        ),
+        Rect.fromCenter(center: guardPt, width: r * 0.56, height: r * 0.40),
         _solarGold,
-        1.8,
+        1.9,
       );
       Iso3D.strokeOval(
         canvas,
-        Rect.fromCenter(
-          center: guardPt,
-          width: r * 0.36,
-          height: r * 0.24,
-        ),
+        Rect.fromCenter(center: guardPt, width: r * 0.38, height: r * 0.26),
         _solarCyan,
-        1.1,
-      );
-      Iso3D.drawCrystalOctahedron3D(
-        canvas,
-        cx: crystalPt.dx,
-        cy: crystalPt.dy,
-        zCenter: 0,
-        radius: r * 0.24,
-        halfHeight: r * 0.30,
-        spinAngle: yaw + visualTime,
-        primary: _solarCyan,
-        accent: _solarGold,
+        1.2,
       );
 
-      if (s >= 0.0) drawBladeHead();
+      if (s >= 0.0) drawBarbedSolarSpearhead();
+      if (s < 0.0) drawExpansiveOmegaHaloAndButt();
     } else {
       final focusTip = Iso3D.project(
         cx,
         cy,
-        r * 0.86,
+        r * 0.84,
         r * 0.72,
-        torsoZ0 + r * 0.46,
+        torsoZ0 + r * 0.44,
         c,
         s,
       );
-      Iso3D.drawLineRound(canvas, rGauntlet, focusTip, _solarCyan, 2.2);
+      Iso3D.drawLineRound(canvas, gauntletPt, focusTip, _solarCyan, 2.2);
       Iso3D.fillCircle(canvas, focusTip, 1.8, Colors.white);
     }
   }
 
-  /// Bespoke 3D volumetric model for **Character 1 — Aurélio Vance** (`hero_solar`):
-  /// 1) Grounded Archon with pearl-gold greaves, bipartite photonic cape, cyan sternum prism,
-  ///    stepped emitter pauldrons, refractor gauntlets, open-visored Archon helm & levitating Noospheric Crown;
-  /// 2) Anatomically coupled onto the 4-winged *Grifo Fotônico Aether-IX* (`mounted == true`);
-  /// 3) Wielding the twin-helix *Lança Orbital "Alvorada-Ω"* (`hasUlt == true`), depth-sorted across 360° yaw!
+  /// Bespoke 3D volumetric model for **Character 1 — Aurélio Vance** (`hero_solar`),
+  /// driven by `SolarSkeletalRig.archon` + Bottom-Up DP (`O(1)` / Zero-GC) across all 3 canonical states:
+  /// 1) `1. Estado Solo`: Slender illuminated Archon in pearl-platinum & helioprism-gold armor,
+  ///    glowing cyan cybernetic filaments, 2-link pendular translucent cyan-gold cloak & Noospheric Crown;
+  /// 2) `2. Estado Montado`: Seated anatomically in a Light-Woven Throne atop *Grifo Fotônico Aether-IX*;
+  /// 3) `3. Estado Supremo`: Wielding *Lança Orbital "Alvorada-Ω"* with expansive circular `Ω` Singularity Halo!
   static void _renderSolarArchonHero3D(
     Canvas canvas, {
     required double cx,
@@ -1145,6 +1283,7 @@ class Units3DModels {
     required bool abilityReady,
     required double shieldRatio,
     required bool drawGroundShadow,
+    double recoilProgress = 0.0,
   }) {
     final baseAlt = mounted
         ? Iso3D.flyingHeroBaseAltitude + math.sin(visualTime) * 2.2
@@ -1190,6 +1329,21 @@ class Units3DModels {
     final farSide = c >= 0.0 ? -1.0 : 1.0;
     final nearSide = -farSide;
 
+    final rig = SolarSkeletalRig.archon;
+    rig.solveArchonPose(
+      cx: cx,
+      cy: cy,
+      r: r,
+      baseAlt: baseAlt,
+      cosYaw: c,
+      sinYaw: s,
+      visualTime: visualTime,
+      walkPhase: walkPhase,
+      mounted: mounted,
+      hasUlt: hasUlt,
+      recoilProgress: recoilProgress,
+    );
+
     if (mounted) {
       final griffinR = r * 1.05;
       final griffinAlt = baseAlt - r * 0.16;
@@ -1206,33 +1360,28 @@ class Units3DModels {
         ridden: true,
         drawHeadNeck: s < 0.0,
       );
-      // Anatomical rider thigh/greave coupling gripping the Griffin's saddle flanks (far -> near)
+      // Anatomical seated thighs/greaves coupled to the Light-Woven Throne & Griffin saddle (far -> near)
       for (var pass = 0; pass < 2; pass++) {
         final side = pass == 0 ? farSide : nearSide;
-        final hip = Iso3D.project(
-          cx,
-          cy,
-          -r * 0.04,
-          side * r * 0.32,
-          baseAlt + r * 0.36,
-          c,
-          s,
+        final isLeft = side < 0.0;
+        final hipPt = rig.screenPt(
+          isLeft ? SolarArchonRig.bHipL : SolarArchonRig.bHipR,
         );
-        final stirrup = Iso3D.project(
-          cx,
-          cy,
-          r * 0.18,
-          side * r * 0.52,
-          baseAlt + r * 0.12,
-          c,
-          s,
+        final kneePt = rig.screenPt(
+          isLeft ? SolarArchonRig.bKneeL : SolarArchonRig.bKneeR,
         );
-        Iso3D.drawLineRound(canvas, hip, stirrup, _solarPlatinum, 2.8);
-        Iso3D.fillCircle(canvas, stirrup, 1.8, _solarGold);
+        final anklePt = rig.screenPt(
+          isLeft ? SolarArchonRig.bAnkleGreaveL : SolarArchonRig.bAnkleGreaveR,
+        );
+        Iso3D.drawLineRound(canvas, hipPt, kneePt, _solarPlatinum, 3.0);
+        Iso3D.drawLineRound(canvas, kneePt, anklePt, _solarGold, 2.6);
+        Iso3D.fillCircle(canvas, kneePt, 1.7, _solarPearl);
+        Iso3D.fillCircle(canvas, anklePt, 1.5, _solarCyan);
       }
       if (s >= 0.0) {
         _drawSolarGriffinHeadNeck3D(
           canvas,
+          rig: SolarSkeletalRig.griffin,
           cx: cx,
           cy: cy,
           r: griffinR,
@@ -1242,42 +1391,55 @@ class Units3DModels {
         );
       }
     } else {
-      // State 1 (Solo): Articulated pearl-platinum & helioprism-gold greaves (far -> near)
+      // State 1 & 3 (Grounded/Hovering): DP-articulated pearl-gold greaves + glowing cyan thigh nodes (far -> near)
       for (var pass = 0; pass < 2; pass++) {
         final side = pass == 0 ? farSide : nearSide;
-        final stride =
-            math.sin(walkPhase + (side < 0 ? 0.0 : math.pi)) * r * 0.30;
+        final isLeft = side < 0.0;
+        final hipBone = isLeft ? SolarArchonRig.bHipL : SolarArchonRig.bHipR;
+        final ankleBone = isLeft
+            ? SolarArchonRig.bAnkleGreaveL
+            : SolarArchonRig.bAnkleGreaveR;
+        final kneeBone = isLeft ? SolarArchonRig.bKneeL : SolarArchonRig.bKneeR;
+        final kneeLift = math.max(
+          r * 0.06,
+          rig.worldLz(kneeBone) - r * 0.22,
+        );
         Iso3D.drawArticulatedLeg3D(
           canvas,
           cx: cx,
           cy: cy,
           yaw: yaw,
-          hipLx: 0,
-          hipLy: side * r * 0.28,
-          hipLz: r * 0.44,
-          footLx: stride,
-          footLy: side * r * 0.32,
-          kneeLiftZ: r * 0.16,
+          hipLx: rig.worldLx(hipBone),
+          hipLy: rig.worldLy(hipBone),
+          hipLz: rig.worldLz(hipBone),
+          footLx: rig.worldLx(ankleBone),
+          footLy: rig.worldLy(ankleBone),
+          kneeLiftZ: kneeLift,
           femurColor: _solarPlatinum,
           tibiaColor: _solarGold,
           jointGlow: _solarCyan,
-          thickness: 3.0,
+          thickness: 3.1,
         );
+        final thighNode = Offset(
+          (rig.screenX(hipBone) + rig.screenX(kneeBone)) * 0.5,
+          (rig.screenY(hipBone) + rig.screenY(kneeBone)) * 0.5,
+        );
+        Iso3D.fillCircle(canvas, thighNode, 1.4, _solarCyan);
       }
     }
 
-    final torsoZ0 = baseAlt + (mounted ? r * 0.34 : r * 0.40);
+    final torsoZ0 = rig.worldLz(SolarArchonRig.bRootPelvis);
     final torsoZ1 = torsoZ0 + r * 0.78;
 
     if (s >= 0.0) {
       _drawSolarArchonCape3D(
         canvas,
+        rig: rig,
         cx: cx,
         cy: cy,
         r: r,
         torsoZ0: torsoZ0,
         torsoZ1: torsoZ1,
-        visualTime: visualTime,
         c: c,
         s: s,
       );
@@ -1286,6 +1448,7 @@ class Units3DModels {
     // Far-side pauldron, arm & weapon (occluded behind chest/back!)
     _drawSolarArchonLimbSide3D(
       canvas,
+      rig: rig,
       cx: cx,
       cy: cy,
       r: r,
@@ -1299,53 +1462,95 @@ class Units3DModels {
       s: s,
     );
 
-    // Beveled neuro-solar breastplate in pearl-platinum + cyan prismatic sternum core (front-facing only!)
+    // Segmented Pearl-Platinum & Gold Neuro-Solar Cuirass + Shield-Shaped Cyan Sternum Prism (`01`)
     Iso3D.drawPrism3D(
       canvas,
       cx: cx,
       cy: cy,
       sides: 6,
-      radiusBottom: r * 0.50,
-      radiusTop: r * 0.62,
+      radiusBottom: r * 0.46,
+      radiusTop: r * 0.60,
       zBottom: torsoZ0,
       zTop: torsoZ1,
       yaw: yaw,
-      stretchX: 0.92,
+      stretchX: 0.90,
       stretchY: 1.08,
       wallColor: _solarPlatinum,
       roofColor: _solarPearl,
       rimColor: _solarGold,
     );
     if (s >= -0.05) {
-      final sternumPt = Iso3D.project(
+      final sternumTop = Iso3D.project(
         cx,
         cy,
         r * 0.48,
         0,
-        (torsoZ0 + torsoZ1) * 0.54,
+        torsoZ0 + r * 0.56,
         c,
         s,
       );
-      Iso3D.fillCircle(canvas, sternumPt, r * 0.20, _solarGold);
-      Iso3D.fillCircle(canvas, sternumPt, r * 0.14, _solarCyan);
-      Iso3D.fillCircle(canvas, sternumPt, r * 0.07, Colors.white);
+      final sternumBot = Iso3D.project(
+        cx,
+        cy,
+        r * 0.46,
+        0,
+        torsoZ0 + r * 0.28,
+        c,
+        s,
+      );
+      Iso3D.drawLineRound(canvas, sternumTop, sternumBot, _solarGold, 4.4);
+      Iso3D.drawLineRound(canvas, sternumTop, sternumBot, _solarCyan, 2.8);
+      Iso3D.fillCircle(canvas, sternumTop, r * 0.11, Colors.white);
+      // Glowing cyan cybernetic rib filaments (`#00E5FF`)
+      for (final ribSide in const <double>[-0.28, 0.28]) {
+        final r0 = Iso3D.project(
+          cx,
+          cy,
+          r * 0.40,
+          ribSide * r,
+          torsoZ0 + r * 0.44,
+          c,
+          s,
+        );
+        final r1 = Iso3D.project(
+          cx,
+          cy,
+          r * 0.34,
+          ribSide * r * 0.55,
+          torsoZ0 + r * 0.16,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, r0, r1, _solarCyan, 1.2);
+      }
     }
 
     if (s < 0.0) {
+      if (mounted) {
+        _drawSolarLightWovenThrone3D(
+          canvas,
+          cx: cx,
+          cy: cy - (baseAlt - r * 0.16) * 0.0,
+          r: r * 1.05,
+          alt: baseAlt - r * 0.16,
+          c: c,
+          s: s,
+        );
+      }
       _drawSolarArchonCape3D(
         canvas,
+        rig: rig,
         cx: cx,
         cy: cy,
         r: r,
         torsoZ0: torsoZ0,
         torsoZ1: torsoZ1,
-        visualTime: visualTime,
         c: c,
         s: s,
       );
     }
 
-    // Open-visored Archon helm + front-only cyan luminous visor
+    // Sculpted Golden-Platinum Archon Visage + Pointed Cyber-Auricular Fins + Luminous Cyan Eyes (`01`)
     final headZ = torsoZ1 + r * 0.02;
     final headPt = Iso3D.project(cx, cy, r * 0.08, 0, headZ, c, s);
     Iso3D.drawDome3D(
@@ -1353,37 +1558,53 @@ class Units3DModels {
       cx: headPt.dx,
       cy: headPt.dy,
       zBase: 0,
-      radius: r * 0.36,
+      radius: r * 0.34,
       fullSphere: true,
       domeColor: _solarPearl,
       collarColor: _solarGold,
     );
+    // Pointed cyber-auricular ear fins
+    for (final earSide in const <double>[-0.36, 0.36]) {
+      final earBase = Iso3D.project(
+        cx,
+        cy,
+        r * 0.04,
+        earSide * r,
+        headZ + r * 0.18,
+        c,
+        s,
+      );
+      final earTip = Iso3D.project(
+        cx,
+        cy,
+        -r * 0.08,
+        earSide * r * 1.32,
+        headZ + r * 0.32,
+        c,
+        s,
+      );
+      Iso3D.drawLineRound(canvas, earBase, earTip, _solarGold, 1.5);
+    }
     if (s >= -0.08) {
-      final visorL = Iso3D.project(
-        cx,
-        cy,
-        r * 0.36,
-        -r * 0.20,
-        headZ + r * 0.22,
-        c,
-        s,
-      );
-      final visorR = Iso3D.project(
-        cx,
-        cy,
-        r * 0.36,
-        r * 0.20,
-        headZ + r * 0.22,
-        c,
-        s,
-      );
-      Iso3D.drawLineRound(canvas, visorL, visorR, _solarCyan, 2.4);
-      Iso3D.drawLineRound(canvas, visorL, visorR, Colors.white, 1.0);
+      for (final eyeSide in const <double>[-0.14, 0.14]) {
+        final eyePt = Iso3D.project(
+          cx,
+          cy,
+          r * 0.36,
+          eyeSide * r,
+          headZ + r * 0.20,
+          c,
+          s,
+        );
+        Iso3D.fillCircle(canvas, eyePt, 1.5, _solarCyan);
+        Iso3D.fillCircle(canvas, eyePt, 0.7, Colors.white);
+      }
     }
 
     // Near-side pauldron, arm & weapon (in front of torso!)
     _drawSolarArchonLimbSide3D(
       canvas,
+      rig: rig,
       cx: cx,
       cy: cy,
       r: r,
@@ -1397,34 +1618,54 @@ class Units3DModels {
       s: s,
     );
 
-    // Levitating 3D Noospheric Crown / Halo above cranium (`Pacto Helioprisma`)
-    final crownZ = headZ + r * 0.64 + math.sin(visualTime) * 0.9;
-    final crownCenter = Iso3D.project(cx, cy, r * 0.04, 0, crownZ, c, s);
+    // Levitating 3D Noospheric Crown (`01`: double cyan-gold halo + golden spires + central cyan gem!)
+    final crownCenter = rig.screenPt(SolarArchonRig.bNoosphericCrown);
+    Iso3D.strokeOval(
+      canvas,
+      Rect.fromCenter(
+        center: Offset(crownCenter.dx, crownCenter.dy + 1.4),
+        width: r * 0.94,
+        height: r * 0.94 * Iso3D.tiltY,
+      ),
+      _solarCyan,
+      1.5,
+    );
     Iso3D.strokeOval(
       canvas,
       Rect.fromCenter(
         center: crownCenter,
-        width: r * 0.92,
-        height: r * 0.92 * Iso3D.tiltY,
+        width: r * 0.90,
+        height: r * 0.90 * Iso3D.tiltY,
       ),
       _solarGold,
       1.7,
     );
-    Iso3D.strokeOval(
-      canvas,
-      Rect.fromCenter(
-        center: crownCenter,
-        width: r * 0.68,
-        height: r * 0.68 * Iso3D.tiltY,
-      ),
-      _solarCyan,
-      1.1,
-    );
-    for (var k = 0; k < 3; k++) {
-      final ka = yaw + visualTime + k * (2.0 * math.pi / 3.0);
+    for (var k = 0; k < 5; k++) {
+      final ka = yaw + k * (2.0 * math.pi / 5.0);
       final px = crownCenter.dx + math.cos(ka) * r * 0.44;
       final py = crownCenter.dy + math.sin(ka) * r * 0.44 * Iso3D.tiltY;
-      Iso3D.fillCircle(canvas, Offset(px, py), 1.6, _solarCore);
+      final spireH = k == 0 ? r * 0.24 : r * 0.15;
+      Iso3D.drawLineRound(
+        canvas,
+        Offset(px, py),
+        Offset(px, py - spireH),
+        _solarGold,
+        k == 0 ? 2.0 : 1.4,
+      );
+      if (k == 0) {
+        Iso3D.fillCircle(
+          canvas,
+          Offset(px, py - spireH * 0.45),
+          1.9,
+          _solarCyan,
+        );
+        Iso3D.fillCircle(
+          canvas,
+          Offset(px, py - spireH * 0.45),
+          0.9,
+          Colors.white,
+        );
+      }
     }
 
     if (shieldRatio > 0.05) {
@@ -1439,35 +1680,144 @@ class Units3DModels {
       );
     }
   }
+  static void _drawGaiaBehemothLegSingle3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double r,
+    required double yaw,
+    required double hipLx,
+    required double side,
+    required double strideX,
+    required double liftZ,
+    required double kneeFlexZ,
+    required double pelvisZ,
+    required double c,
+    required double s,
+  }) {
+    final hipLz = r * (0.46 + pelvisZ);
+    final footLx = hipLx + strideX * r;
+    final footLy = side * r * 0.78;
+    final footLz = liftZ * r;
+    final hip = Iso3D.project(cx, cy, hipLx, side * r * 0.46, hipLz, c, s);
+    final knee = Iso3D.project(
+      cx,
+      cy,
+      (hipLx + footLx) * 0.52 + r * 0.04,
+      side * r * 0.66,
+      hipLz + kneeFlexZ * r * 0.65,
+      c,
+      s,
+    );
+    final ankle = Iso3D.project(
+      cx,
+      cy,
+      footLx - r * 0.03,
+      footLy * 0.96,
+      footLz + r * 0.10,
+      c,
+      s,
+    );
+    final foot = Iso3D.project(cx, cy, footLx, footLy, footLz, c, s);
+
+    // Columnar paw pad + 3 blunt ivory-beige claws (`mnt_gaia_behemoth_escama_trovao.png`)
+    Iso3D.fillCircle(canvas, foot, 3.0, Iso3D.shade(_gaiaBoneTan, 0.56));
+    final clawOrder = c >= 0.0
+        ? const <double>[-0.09, 0.0, 0.09]
+        : const <double>[0.09, 0.0, -0.09];
+    for (final cOff in clawOrder) {
+      final toeTip = Iso3D.project(
+        cx,
+        cy,
+        footLx + r * 0.15,
+        footLy + side * cOff * r,
+        footLz,
+        c,
+        s,
+      );
+      Iso3D.drawLineRound(canvas, foot, toeTip, _gaiaIvory, 1.5);
+    }
+
+    // Robust columnar femur -> knee -> tibia with lateral emerald osteoderm spur
+    Iso3D.drawLineRound(canvas, hip, knee, Iso3D.shade(_gaiaBoneTan, 0.88), 3.8);
+    Iso3D.drawLineRound(canvas, knee, ankle, _gaiaBoneTan, 3.4);
+    Iso3D.drawLineRound(canvas, ankle, foot, _gaiaIvory, 2.9);
+    final spurTip = Iso3D.project(
+      cx,
+      cy,
+      (hipLx + footLx) * 0.44 - r * 0.06,
+      side * r * 0.74,
+      hipLz + kneeFlexZ * r * 0.72 + r * 0.08,
+      c,
+      s,
+    );
+    Iso3D.drawLineRound(canvas, knee, spurTip, _gaiaEmerald, 1.6);
+  }
+
   static void _drawGaiaBehemothTail3D(
     Canvas canvas, {
     required double cx,
     required double cy,
     required double r,
-    required double visualTime,
+    required int dpBase,
     required double c,
     required double s,
   }) {
-    final sway = math.sin(visualTime * 2.0) * r * 0.20;
-    final tBase = Iso3D.project(cx, cy, -r * 0.86, 0, r * 0.56, c, s);
-    final tMid = Iso3D.project(cx, cy, -r * 1.24, sway * 0.55, r * 0.42, c, s);
-    final tClub = Iso3D.project(cx, cy, -r * 1.54, sway, r * 0.34, c, s);
-    Iso3D.drawLineRound(canvas, tBase, tMid, _gaiaCarapaceMid, 3.6);
-    Iso3D.drawLineRound(canvas, tMid, tClub, _gaiaEmerald, 2.8);
-    // Osteoderm thunder-mace tail club + ivory spikes
-    Iso3D.fillCircle(canvas, tClub, r * 0.19, _gaiaCarapaceDark);
-    Iso3D.fillCircle(canvas, tClub, r * 0.12, _gaiaLime);
-    for (final side in const <double>[-0.18, 0.18]) {
+    final pelvisZ =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chPelvisBobZ);
+    final y0 =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail0Y) * r;
+    final z0 =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail0Z) * r;
+    final y1 =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail1Y) * r;
+    final z1 =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail1Z) * r;
+    final y2 =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail2Y) * r;
+    final z2 =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail2Z) * r;
+    final y3 =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail3Y) * r;
+    final z3 =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail3Z) * r;
+
+    final baseZ = r * (0.54 + pelvisZ);
+    final t0 = Iso3D.project(cx, cy, -r * 0.84, y0 * 0.35, baseZ + z0, c, s);
+    final t1 =
+        Iso3D.project(cx, cy, -r * 1.08, y1 * 0.65, baseZ - r * 0.05 + z1, c, s);
+    final t2 =
+        Iso3D.project(cx, cy, -r * 1.32, y2 * 0.88, baseZ - r * 0.08 + z2, c, s);
+    final tClub =
+        Iso3D.project(cx, cy, -r * 1.54, y3, baseZ + r * 0.02 + z3, c, s);
+
+    // Scaled armored caudal segments + beige-ivory distal shaft
+    Iso3D.drawLineRound(canvas, t0, t1, _gaiaCarapaceDark, 4.2);
+    Iso3D.drawLineRound(canvas, t0, t1, const Color(0xFF0F766E), 2.4);
+    Iso3D.drawLineRound(canvas, t1, t2, _gaiaCarapaceMid, 3.4);
+    Iso3D.drawLineRound(canvas, t2, tClub, _gaiaBoneTan, 2.7);
+
+    // Spiked osteoderm thunder-mace club with electric cyan crystal spikes
+    Iso3D.fillCircle(canvas, tClub, r * 0.20, _gaiaCarapaceDark);
+    Iso3D.fillCircle(canvas, tClub, r * 0.14, const Color(0xFF0F766E));
+    Iso3D.fillCircle(canvas, tClub, r * 0.07, _gaiaSynapseCyan);
+    for (final spike in const <(double, double, double)>[
+      (-0.06, -0.17, 0.08),
+      (-0.06, 0.17, 0.08),
+      (-0.11, 0.0, 0.16),
+      (0.02, 0.0, -0.13),
+    ]) {
       final sp = Iso3D.project(
         cx,
         cy,
-        -r * 1.62,
-        sway + side * r,
-        r * 0.40,
+        -r * 1.54 + spike.$1 * r,
+        y3 + spike.$2 * r,
+        baseZ + r * 0.02 + z3 + spike.$3 * r,
         c,
         s,
       );
       Iso3D.drawLineRound(canvas, tClub, sp, _gaiaIvory, 1.6);
+      Iso3D.fillCircle(canvas, sp, 0.9, _gaiaSynapseCyan);
     }
   }
 
@@ -1477,60 +1827,95 @@ class Units3DModels {
     required double cy,
     required double r,
     required double yaw,
+    required int dpBase,
     required double c,
     required double s,
   }) {
     final farSide = c >= 0.0 ? -1.0 : 1.0;
     final nearSide = -farSide;
+    final headDz =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chHeadPitchZ) * r;
+    final headDy =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chHeadYawY) * r;
 
-    void drawTusk(double side) {
-      final jBase =
-          Iso3D.project(cx, cy, r * 0.94, side * r * 0.34, r * 0.46, c, s);
-      final jTip =
-          Iso3D.project(cx, cy, r * 1.30, side * r * 0.42, r * 0.64, c, s);
-      Iso3D.drawLineRound(canvas, jBase, jTip, _gaiaIvory, 2.1);
+    void drawCheekHorn(double side) {
+      final jBase = Iso3D.project(
+        cx,
+        cy,
+        r * 0.90,
+        headDy + side * r * 0.34,
+        r * 0.44 + headDz,
+        c,
+        s,
+      );
+      final jTip = Iso3D.project(
+        cx,
+        cy,
+        r * 1.18,
+        headDy + side * r * 0.44,
+        r * 0.52 + headDz,
+        c,
+        s,
+      );
+      Iso3D.drawLineRound(canvas, jBase, jTip, _gaiaBoneTan, 2.2);
+      Iso3D.drawLineRound(canvas, jBase, jTip, _gaiaIvory, 1.1);
     }
 
-    void drawNasalThunderHorn() {
-      final hBase = Iso3D.project(cx, cy, r * 1.12, 0, r * 0.62, c, s);
-      final hTip = Iso3D.project(cx, cy, r * 1.44, 0, r * 0.98, c, s);
-      Iso3D.drawLineRound(canvas, hBase, hTip, _gaiaIvory, 2.8);
-      Iso3D.drawLineRound(canvas, hBase, hTip, _gaiaLime, 1.3);
-      Iso3D.fillCircle(canvas, hTip, 1.7, _gaiaSynapseCyan);
+    void drawCranialCrestPlates() {
+      final jawPt =
+          Iso3D.project(cx, cy, r * 1.24, headDy, r * 0.36 + headDz, c, s);
+      final browPt =
+          Iso3D.project(cx, cy, r * 1.02, headDy, r * 0.42 + headDz, c, s);
+      Iso3D.drawLineRound(canvas, browPt, jawPt, _gaiaBoneTan, 3.6);
+      final hBase =
+          Iso3D.project(cx, cy, r * 1.10, headDy, r * 0.58 + headDz, c, s);
+      final hTip =
+          Iso3D.project(cx, cy, r * 1.36, headDy, r * 0.80 + headDz, c, s);
+      Iso3D.drawLineRound(canvas, hBase, hTip, const Color(0xFF0F766E), 2.8);
+      Iso3D.drawLineRound(canvas, hBase, hTip, _gaiaSynapseCyan, 1.2);
     }
 
-    drawTusk(farSide);
-    if (s < 0.0) drawNasalThunderHorn();
+    drawCheekHorn(farSide);
+    if (s < 0.0) drawCranialCrestPlates();
 
-    // Armored cranial shield plate
+    // Low armored teal-emerald cranial shield plate + beige-tan lower jaw
     Iso3D.drawBox3D(
       canvas,
       cx: cx,
       cy: cy,
       yaw: yaw,
       bx: r * 0.96,
-      by: 0,
-      zBottom: r * 0.40,
-      zTop: r * 0.78,
+      by: headDy,
+      zBottom: r * 0.36 + headDz,
+      zTop: r * 0.72 + headDz,
       halfLenX: r * 0.26,
       halfWidY: r * 0.34,
-      topTaper: 0.78,
+      topTaper: 0.74,
       baseColor: _gaiaCarapaceDark,
-      topColor: _gaiaEmerald,
-      rimColor: _gaiaIvory,
+      topColor: const Color(0xFF0F766E),
+      rimColor: _gaiaSynapseCyan,
     );
     if (s >= -0.25) {
-      final eyePt =
-          Iso3D.project(cx, cy, r * 1.12, nearSide * r * 0.24, r * 0.64, c, s);
-      Iso3D.fillCircle(canvas, eyePt, 1.6, _gaiaSynapseCyan);
+      final eyePt = Iso3D.project(
+        cx,
+        cy,
+        r * 1.12,
+        headDy + nearSide * r * 0.24,
+        r * 0.56 + headDz,
+        c,
+        s,
+      );
+      Iso3D.fillCircle(canvas, eyePt, 1.6, _gaiaLime);
+      Iso3D.fillCircle(canvas, eyePt, 0.8, _gaiaSynapseCyan);
     }
 
-    if (s >= 0.0) drawNasalThunderHorn();
-    drawTusk(nearSide);
+    if (s >= 0.0) drawCranialCrestPlates();
+    drawCheekHorn(nearSide);
   }
 
   /// Bespoke 360° quadruped terrestrial colossus (`mnt_gaia` — *Behemoth Escama-Trovão*),
-  /// shared between standalone mount (`ridden: false`) and Krag'Mora's mounted morphology (`ridden: true`).
+  /// animated via `GaiaFeralSkeletonRig` (`behemothQuadruped` DP) and shared between standalone
+  /// mount (`ridden: false`) and Krag'Mora's mounted morphology (`ridden: true`).
   static void _drawGaiaBehemothBody3D(
     Canvas canvas, {
     required double cx,
@@ -1546,31 +1931,64 @@ class Units3DModels {
     final s = math.sin(yaw);
     final farSide = c >= 0.0 ? -1.0 : 1.0;
     final nearSide = -farSide;
-    final firstLx = s >= 0.0 ? -r * 0.54 : r * 0.54;
-    final secondLx = -firstLx;
+    final firstIsRear = s >= 0.0;
+
+    final phase = GaiaFeralSkeletonRig.phaseFromVisualTime(visualTime);
+    final dpBase = GaiaFeralSkeletonRig.poseBase(
+      GaiaRigArchetype.behemothQuadruped,
+      isMoving: _activeGaiaIsMoving,
+      phase: phase,
+    );
+    final pelvisZ =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chPelvisBobZ);
+    final voltaic =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chCrystalVoltaic);
+
+    void drawBehemothLegBySlot(double side, bool isFront) {
+      final int strideCh;
+      final int liftCh;
+      final int kneeCh;
+      if (side < 0.0) {
+        strideCh = isFront
+            ? GaiaFeralSkeletonRig.chQuadFLStrideX
+            : GaiaFeralSkeletonRig.chQuadRLStrideX;
+        liftCh = isFront
+            ? GaiaFeralSkeletonRig.chQuadFLLiftZ
+            : GaiaFeralSkeletonRig.chQuadRLLiftZ;
+        kneeCh = isFront
+            ? GaiaFeralSkeletonRig.chQuadFLKneeZ
+            : GaiaFeralSkeletonRig.chQuadRLKneeZ;
+      } else {
+        strideCh = isFront
+            ? GaiaFeralSkeletonRig.chQuadFRStrideX
+            : GaiaFeralSkeletonRig.chQuadRRStrideX;
+        liftCh = isFront
+            ? GaiaFeralSkeletonRig.chQuadFRLiftZ
+            : GaiaFeralSkeletonRig.chQuadRRLiftZ;
+        kneeCh = isFront
+            ? GaiaFeralSkeletonRig.chQuadFRKneeZ
+            : GaiaFeralSkeletonRig.chQuadRRKneeZ;
+      }
+      _drawGaiaBehemothLegSingle3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r,
+        yaw: yaw,
+        hipLx: isFront ? r * 0.54 : -r * 0.54,
+        side: side,
+        strideX: GaiaFeralSkeletonRig.at(dpBase, strideCh),
+        liftZ: GaiaFeralSkeletonRig.at(dpBase, liftCh),
+        kneeFlexZ: GaiaFeralSkeletonRig.at(dpBase, kneeCh),
+        pelvisZ: pelvisZ,
+        c: c,
+        s: s,
+      );
+    }
 
     void drawBehemothLegPair(double side) {
-      for (final lx in <double>[firstLx, secondLx]) {
-        final phaseShift =
-            (lx < 0 ? 0.0 : math.pi * 0.5) + (side < 0 ? 0.0 : math.pi);
-        final step = math.sin(walkPhase + phaseShift) * r * 0.20;
-        Iso3D.drawArticulatedLeg3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          yaw: yaw,
-          hipLx: lx,
-          hipLy: side * r * 0.46,
-          hipLz: r * 0.46,
-          footLx: lx + step,
-          footLy: side * r * 0.78,
-          kneeLiftZ: r * 0.20,
-          femurColor: _gaiaBoneTan,
-          tibiaColor: _gaiaIvory,
-          jointGlow: _gaiaLime,
-          thickness: 3.1,
-        );
-      }
+      drawBehemothLegBySlot(side, !firstIsRear);
+      drawBehemothLegBySlot(side, firstIsRear);
     }
 
     if (s >= 0.0) {
@@ -1579,7 +1997,7 @@ class Units3DModels {
         cx: cx,
         cy: cy,
         r: r,
-        visualTime: visualTime,
+        dpBase: dpBase,
         c: c,
         s: s,
       );
@@ -1596,69 +2014,92 @@ class Units3DModels {
         cy: cy,
         r: r,
         yaw: yaw,
+        dpBase: dpBase,
         c: c,
         s: s,
       );
     }
 
-    // 3. Layered thunder-scale dorsal carapace & cyan-emerald lightning conductor spine
+    // 3. Overlapping teal-emerald dorsal scale-plates + pointed electric cyan crystal conductors!
+    final bodyZ0 = r * (0.26 + pelvisZ);
+    final bodyZ1 = r * (0.74 + pelvisZ);
     Iso3D.drawBox3D(
       canvas,
       cx: cx,
       cy: cy,
       yaw: yaw,
-      zBottom: r * 0.26,
-      zTop: r * 0.74,
+      zBottom: bodyZ0,
+      zTop: bodyZ1,
       halfLenX: r * 0.92,
       halfWidY: r * 0.54,
       topTaper: 0.84,
       baseColor: _gaiaCarapaceDark,
-      topColor: _gaiaCarapaceMid,
+      topColor: const Color(0xFF0F766E),
       rimColor: _gaiaEmerald,
     );
 
     final plateOrder = s >= 0.0
-        ? const <double>[-0.46, 0.0, 0.46]
-        : const <double>[0.46, 0.0, -0.46];
+        ? const <double>[-0.54, -0.18, 0.18, 0.54]
+        : const <double>[0.54, 0.18, -0.18, -0.54];
     for (final pxOff in plateOrder) {
-      if (ridden && pxOff == 0.0) {
-        // Symbiotic dorsal neural-saddle cradle for Krag'Mora
-        Iso3D.drawBox3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          yaw: yaw,
-          bx: 0,
-          zBottom: r * 0.72,
-          zTop: r * 0.86,
-          halfLenX: r * 0.30,
-          halfWidY: r * 0.46,
-          baseColor: _gaiaEmerald,
-          topColor: _gaiaCarapaceMid,
-          rimColor: _gaiaLime,
-        );
+      if (ridden && pxOff.abs() < 0.25) {
+        if (pxOff > 0.0) {
+          // Symbiotic dorsal neural-saddle cradle synchronized to Krag'Mora
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: yaw,
+            bx: 0,
+            zBottom: bodyZ1 - r * 0.02,
+            zTop: bodyZ1 + r * 0.12,
+            halfLenX: r * 0.30,
+            halfWidY: r * 0.46,
+            baseColor: _gaiaCarapaceMid,
+            topColor: const Color(0xFF0F766E),
+            rimColor: _gaiaSynapseCyan,
+          );
+        }
         continue;
       }
+      final tierH = (0.20 - pxOff.abs() * 0.06) * r;
       Iso3D.drawBox3D(
         canvas,
         cx: cx,
         cy: cy,
         yaw: yaw,
         bx: pxOff * r,
-        zBottom: r * 0.72,
-        zTop: r * 0.90,
-        halfLenX: r * 0.24,
-        halfWidY: r * 0.42,
-        topTaper: 0.72,
+        zBottom: bodyZ1 - r * 0.02,
+        zTop: bodyZ1 + tierH,
+        halfLenX: r * 0.20,
+        halfWidY: r * 0.43,
+        topTaper: 0.70,
         baseColor: _gaiaCarapaceMid,
-        topColor: _gaiaEmerald,
+        topColor: const Color(0xFF0F766E),
         rimColor: _gaiaSynapseCyan,
       );
-      final nodeBase = Iso3D.project(cx, cy, pxOff * r, 0, r * 0.90, c, s);
-      final nodeTip =
-          Iso3D.project(cx, cy, (pxOff - 0.10) * r, 0, r * 1.18, c, s);
-      Iso3D.drawLineRound(canvas, nodeBase, nodeTip, _gaiaSynapseCyan, 2.4);
-      Iso3D.fillCircle(canvas, nodeTip, 1.5, Colors.white);
+      // Pointed electric blue-cyan dorsal crystal spire (`mnt_gaia_behemoth_escama_trovao.png`)
+      final crystalH = (0.36 - pxOff.abs() * 0.14) * r;
+      final nodeBase =
+          Iso3D.project(cx, cy, pxOff * r, 0, bodyZ1 + tierH * 0.85, c, s);
+      final nodeTip = Iso3D.project(
+        cx,
+        cy,
+        (pxOff - 0.14) * r,
+        0,
+        bodyZ1 + tierH + crystalH,
+        c,
+        s,
+      );
+      Iso3D.drawLineRound(
+        canvas,
+        nodeBase,
+        nodeTip,
+        Iso3D.withAlpha(_gaiaSynapseCyan, 0.72 + 0.28 * voltaic),
+        3.0,
+      );
+      Iso3D.drawLineRound(canvas, nodeBase, nodeTip, Colors.white, 1.2);
+      Iso3D.fillCircle(canvas, nodeTip, 1.4, _gaiaSynapseCyan);
     }
 
     if (!drawNearFlankAndFront) return;
@@ -1674,6 +2115,7 @@ class Units3DModels {
         cy: cy,
         r: r,
         yaw: yaw,
+        dpBase: dpBase,
         c: c,
         s: s,
       );
@@ -1683,7 +2125,7 @@ class Units3DModels {
         cx: cx,
         cy: cy,
         r: r,
-        visualTime: visualTime,
+        dpBase: dpBase,
         c: c,
         s: s,
       );
@@ -1696,33 +2138,54 @@ class Units3DModels {
     required double cy,
     required double r,
     required double yaw,
-    required double walkPhase,
-    required double visualTime,
+    required int behDpBase,
     required double c,
     required double s,
   }) {
     final nearSide = c >= 0.0 ? 1.0 : -1.0;
-    final firstLx = s >= 0.0 ? -r * 0.54 : r * 0.54;
-    final secondLx = -firstLx;
-    for (final lx in <double>[firstLx, secondLx]) {
-      final phaseShift =
-          (lx < 0 ? 0.0 : math.pi * 0.5) + (nearSide < 0 ? 0.0 : math.pi);
-      final step = math.sin(walkPhase + phaseShift) * r * 0.20;
-      Iso3D.drawArticulatedLeg3D(
+    final firstIsRear = s >= 0.0;
+    final pelvisZ =
+        GaiaFeralSkeletonRig.at(behDpBase, GaiaFeralSkeletonRig.chPelvisBobZ);
+
+    for (final isFront in <bool>[!firstIsRear, firstIsRear]) {
+      final int strideCh;
+      final int liftCh;
+      final int kneeCh;
+      if (nearSide < 0.0) {
+        strideCh = isFront
+            ? GaiaFeralSkeletonRig.chQuadFLStrideX
+            : GaiaFeralSkeletonRig.chQuadRLStrideX;
+        liftCh = isFront
+            ? GaiaFeralSkeletonRig.chQuadFLLiftZ
+            : GaiaFeralSkeletonRig.chQuadRLLiftZ;
+        kneeCh = isFront
+            ? GaiaFeralSkeletonRig.chQuadFLKneeZ
+            : GaiaFeralSkeletonRig.chQuadRLKneeZ;
+      } else {
+        strideCh = isFront
+            ? GaiaFeralSkeletonRig.chQuadFRStrideX
+            : GaiaFeralSkeletonRig.chQuadRRStrideX;
+        liftCh = isFront
+            ? GaiaFeralSkeletonRig.chQuadFRLiftZ
+            : GaiaFeralSkeletonRig.chQuadRRLiftZ;
+        kneeCh = isFront
+            ? GaiaFeralSkeletonRig.chQuadFRKneeZ
+            : GaiaFeralSkeletonRig.chQuadRRKneeZ;
+      }
+      _drawGaiaBehemothLegSingle3D(
         canvas,
         cx: cx,
         cy: cy,
+        r: r,
         yaw: yaw,
-        hipLx: lx,
-        hipLy: nearSide * r * 0.46,
-        hipLz: r * 0.46,
-        footLx: lx + step,
-        footLy: nearSide * r * 0.78,
-        kneeLiftZ: r * 0.20,
-        femurColor: _gaiaBoneTan,
-        tibiaColor: _gaiaIvory,
-        jointGlow: _gaiaLime,
-        thickness: 3.1,
+        hipLx: isFront ? r * 0.54 : -r * 0.54,
+        side: nearSide,
+        strideX: GaiaFeralSkeletonRig.at(behDpBase, strideCh),
+        liftZ: GaiaFeralSkeletonRig.at(behDpBase, liftCh),
+        kneeFlexZ: GaiaFeralSkeletonRig.at(behDpBase, kneeCh),
+        pelvisZ: pelvisZ,
+        c: c,
+        s: s,
       );
     }
     if (s < 0.0) {
@@ -1731,7 +2194,7 @@ class Units3DModels {
         cx: cx,
         cy: cy,
         r: r,
-        visualTime: visualTime,
+        dpBase: behDpBase,
         c: c,
         s: s,
       );
@@ -1744,40 +2207,70 @@ class Units3DModels {
     required double cy,
     required double r,
     required double torsoZ0,
-    required double visualTime,
+    required int dpBase,
     required double c,
     required double s,
   }) {
-    final sway = math.sin(visualTime * 2.0) * r * 0.24;
-    final t0 = Iso3D.project(cx, cy, -r * 0.36, 0, torsoZ0 + r * 0.08, c, s);
-    final t1 =
-        Iso3D.project(cx, cy, -r * 0.92, sway * 0.5, torsoZ0 - r * 0.14, c, s);
-    final t2 =
-        Iso3D.project(cx, cy, -r * 1.42, sway, torsoZ0 - r * 0.24, c, s);
-    Iso3D.drawLineRound(canvas, t0, t1, _gaiaBoneTan, 4.1);
-    Iso3D.drawLineRound(canvas, t1, t2, _gaiaCarapaceMid, 2.8);
-    // Bioelectric dorsal fin-crests along the reptilian tail
-    for (final seg in const <(double, double)>[(-0.74, 0.35), (-1.18, 0.80)]) {
+    final y0 =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail0Y) * r;
+    final z0 =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail0Z) * r;
+    final y1 =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail1Y) * r;
+    final z1 =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail1Z) * r;
+    final y2 =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail2Y) * r;
+    final z2 =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail2Z) * r;
+    final y3 =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail3Y) * r;
+    final z3 =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail3Z) * r;
+
+    // 4-vertebra DP reptilian tail (`hero_gaia_solo.png` & `hero_gaia_supremo.png`)
+    final v0 =
+        Iso3D.project(cx, cy, -r * 0.34, y0 * 0.30, torsoZ0 + r * 0.06 + z0, c, s);
+    final v1 =
+        Iso3D.project(cx, cy, -r * 0.68, y1 * 0.58, torsoZ0 - r * 0.10 + z1, c, s);
+    final v2 =
+        Iso3D.project(cx, cy, -r * 1.04, y2 * 0.85, torsoZ0 - r * 0.16 + z2, c, s);
+    final v3 =
+        Iso3D.project(cx, cy, -r * 1.38, y3, torsoZ0 - r * 0.04 + z3, c, s);
+
+    // Warm dark reptilian underbelly + beige-olive osteoderm dorsal scales
+    Iso3D.drawLineRound(canvas, v0, v1, const Color(0xFF4B3A26), 4.6);
+    Iso3D.drawLineRound(canvas, v1, v2, const Color(0xFF4B3A26), 3.7);
+    Iso3D.drawLineRound(canvas, v2, v3, const Color(0xFF4B3A26), 2.6);
+    Iso3D.drawLineRound(canvas, v0, v1, _gaiaBoneTan, 3.3);
+    Iso3D.drawLineRound(canvas, v1, v2, _gaiaBoneTan, 2.5);
+    Iso3D.drawLineRound(canvas, v2, v3, _gaiaIvory, 1.8);
+
+    // Serrated dorsal osteoderm crests along the 4-vertebra tail
+    for (final seg in const <(double, double, double)>[
+      (-0.56, 0.45, -0.02),
+      (-0.88, 0.72, -0.08),
+      (-1.18, 0.92, -0.06),
+    ]) {
       final crestBase = Iso3D.project(
         cx,
         cy,
         seg.$1 * r,
-        sway * seg.$2,
-        torsoZ0 - r * 0.10,
+        y2 * seg.$2,
+        torsoZ0 + seg.$3 * r + z2 * 0.6,
         c,
         s,
       );
       final crestTip = Iso3D.project(
         cx,
         cy,
-        (seg.$1 - 0.10) * r,
-        sway * seg.$2,
-        torsoZ0 + r * 0.16,
+        (seg.$1 - 0.09) * r,
+        y2 * seg.$2,
+        torsoZ0 + (seg.$3 + 0.17) * r + z2 * 0.6,
         c,
         s,
       );
-      Iso3D.drawLineRound(canvas, crestBase, crestTip, _gaiaEmerald, 2.1);
-      Iso3D.fillCircle(canvas, crestTip, 1.3, _gaiaSynapseCyan);
+      Iso3D.drawLineRound(canvas, crestBase, crestTip, _gaiaIvory, 1.7);
     }
   }
 
@@ -1791,133 +2284,142 @@ class Units3DModels {
     required double torsoZ1,
     required double side,
     required bool hasUlt,
+    required int dpBase,
     required double c,
     required double s,
   }) {
     final pSide = side < 0.0 ? -1.0 : 1.0;
+    final armSwing = GaiaFeralSkeletonRig.at(
+      dpBase,
+      side < 0.0
+          ? GaiaFeralSkeletonRig.chLeftArmSwingX
+          : GaiaFeralSkeletonRig.chRightArmSwingX,
+    );
+    final elbowLift = GaiaFeralSkeletonRig.at(
+      dpBase,
+      side < 0.0
+          ? GaiaFeralSkeletonRig.chLeftElbowZ
+          : GaiaFeralSkeletonRig.chRightElbowZ,
+    );
 
-    // Ancestral horned chitinous pauldron + glowing bio-spore horn
+    // Layered ancestral bone-ivory & emerald chitinous pauldron (`hero_gaia_solo.png`)
     Iso3D.drawBox3D(
       canvas,
       cx: cx,
       cy: cy,
       yaw: yaw,
-      bx: -r * 0.04,
+      bx: -r * 0.03,
       by: pSide * r * 0.72,
       zBottom: torsoZ1 - r * 0.24,
       zTop: torsoZ1 + r * 0.14,
-      halfLenX: r * 0.32,
+      halfLenX: r * 0.31,
       halfWidY: r * 0.24,
       topTaper: 0.76,
-      baseColor: _gaiaCarapaceDark,
-      topColor: _gaiaEmerald,
-      rimColor: _gaiaAmber,
+      baseColor: _gaiaCarapaceMid,
+      topColor: _gaiaBoneTan,
+      rimColor: _gaiaIvory,
     );
-    final hornBase = Iso3D.project(
-      cx,
-      cy,
-      -r * 0.10,
-      pSide * r * 0.84,
-      torsoZ1 + r * 0.12,
-      c,
-      s,
-    );
-    final hornTip = Iso3D.project(
-      cx,
-      cy,
-      -r * 0.22,
-      pSide * r * 1.12,
-      torsoZ1 + r * 0.42,
-      c,
-      s,
-    );
-    Iso3D.drawLineRound(canvas, hornBase, hornTip, _gaiaIvory, 2.4);
-    Iso3D.fillCircle(canvas, hornTip, 1.6, _gaiaLime);
-
-    if (side < 0.0) {
-      // Left muscular symbiotic osteoderm arm + emerald gauntlet & neuro-acid claws
-      final lShoulder = Iso3D.project(
+    // Twin curved ancestral ivory shoulder spines
+    for (final hCfg in const <(double, double, double)>[
+      (-0.14, 1.10, 0.40),
+      (0.06, 1.04, 0.24),
+    ]) {
+      final hornBase = Iso3D.project(
         cx,
         cy,
-        r * 0.06,
-        -r * 0.72,
-        torsoZ1 - r * 0.18,
+        hCfg.$1 * r * 0.5,
+        pSide * r * 0.82,
+        torsoZ1 + r * 0.10,
         c,
         s,
       );
-      final lClawWrist = Iso3D.project(
+      final hornTip = Iso3D.project(
         cx,
         cy,
-        r * 0.48,
-        -r * 0.78,
-        torsoZ0 + r * 0.34,
+        hCfg.$1 * r,
+        pSide * r * hCfg.$2,
+        torsoZ1 + r * hCfg.$3,
         c,
         s,
       );
-      Iso3D.drawLineRound(canvas, lShoulder, lClawWrist, _gaiaBoneTan, 3.4);
-      Iso3D.fillCircle(canvas, lClawWrist, 2.4, _gaiaEmerald);
-      final clawOrder = c >= 0.0
-          ? const <double>[0.10, -0.12]
-          : const <double>[-0.12, 0.10];
-      for (final cOff in clawOrder) {
-        final clawTip = Iso3D.project(
-          cx,
-          cy,
-          r * 0.84,
-          -r * (0.74 + cOff),
-          torsoZ0 + r * 0.28,
-          c,
-          s,
-        );
-        Iso3D.drawLineRound(canvas, lClawWrist, clawTip, _gaiaEmerald, 1.9);
-        Iso3D.fillCircle(canvas, clawTip, 1.2, _gaiaLime);
-      }
-      return;
+      Iso3D.drawLineRound(canvas, hornBase, hornTip, _gaiaIvory, 2.2);
     }
 
-    // Right muscular upper arm + wrist gauntlet (cannon assembly is ordered separately by true `wy`!)
-    final rShoulder = Iso3D.project(
+    // Articulated 3-segment arm: Shoulder -> Muscular Osteoderm Elbow -> Emerald Gauntlet -> 3 Claws
+    final shoulderPt = Iso3D.project(
       cx,
       cy,
-      r * 0.06,
-      r * 0.72,
+      r * 0.05,
+      pSide * r * 0.72,
       torsoZ1 - r * 0.18,
       c,
       s,
     );
-    final rWrist = Iso3D.project(
+    final elbowLx = r * (0.20 + armSwing * 0.45);
+    final elbowPt = Iso3D.project(
       cx,
       cy,
-      r * 0.46,
-      r * 0.74,
-      torsoZ0 + r * 0.42,
+      elbowLx,
+      pSide * r * 0.84,
+      torsoZ0 + r * (0.50 + elbowLift),
       c,
       s,
     );
-    Iso3D.drawLineRound(canvas, rShoulder, rWrist, _gaiaBoneTan, 3.5);
-    Iso3D.fillCircle(canvas, rWrist, 2.5, _gaiaEmerald);
+    final wristLx = r * (0.48 + armSwing * (hasUlt && side > 0.0 ? 0.20 : 0.85));
+    final wristPt = Iso3D.project(
+      cx,
+      cy,
+      wristLx,
+      pSide * r * 0.76,
+      torsoZ0 + r * ((hasUlt && side > 0.0) ? 0.42 : 0.32),
+      c,
+      s,
+    );
+    // Elbow osteoderm bone spur + emerald forearm carapace plate
+    final elbowSpur = Iso3D.project(
+      cx,
+      cy,
+      elbowLx - r * 0.16,
+      pSide * r * 0.94,
+      torsoZ0 + r * (0.60 + elbowLift),
+      c,
+      s,
+    );
+    Iso3D.drawLineRound(canvas, shoulderPt, elbowPt, _gaiaBoneTan, 3.6);
+    Iso3D.drawLineRound(canvas, elbowPt, elbowSpur, _gaiaIvory, 2.0);
+    Iso3D.drawLineRound(canvas, elbowPt, wristPt, _gaiaIvory, 3.5);
+    Iso3D.drawLineRound(
+      canvas,
+      Offset.lerp(elbowPt, wristPt, 0.25)!,
+      wristPt,
+      _gaiaEmerald,
+      2.4,
+    );
+    Iso3D.fillCircle(canvas, wristPt, 2.4, _gaiaBoneTan);
 
-    if (!hasUlt) {
+    if (side < 0.0 || !hasUlt) {
+      // 3 curved emerald-lime claws (`hero_gaia_solo.png`)
       final clawOrder = c >= 0.0
-          ? const <double>[-0.10, 0.12]
-          : const <double>[0.12, -0.10];
+          ? const <double>[-0.11, 0.0, 0.11]
+          : const <double>[0.11, 0.0, -0.11];
       for (final cOff in clawOrder) {
         final clawTip = Iso3D.project(
           cx,
           cy,
-          r * 0.86,
-          r * (0.72 + cOff),
-          torsoZ0 + r * 0.34,
+          wristLx + r * 0.34,
+          pSide * r * 0.73 + cOff * r,
+          torsoZ0 + r * (0.24 - cOff.abs() * 0.20),
           c,
           s,
         );
-        Iso3D.drawLineRound(canvas, rWrist, clawTip, _gaiaEmerald, 1.9);
-        Iso3D.fillCircle(canvas, clawTip, 1.3, _gaiaLime);
+        Iso3D.drawLineRound(canvas, wristPt, clawTip, _gaiaEmerald, 1.8);
+        Iso3D.fillCircle(canvas, clawTip, 1.1, _gaiaLime);
       }
     }
   }
 
   /// State 3 — Fused Living Volcanic Symbiote Cannon (*Canhão Simbiótico "Coração de Gaia"*),
+  /// with parallel twin bone-chitin barrels, pulsing amber-magma cardiac chamber & ivory ribs,
   /// ordered by true projected isometric depth (`wy = lx * s + ly * c`) across all 360°!
   static void _drawGaiaTitanSymbioticCannon3D(
     Canvas canvas, {
@@ -1927,9 +2429,15 @@ class Units3DModels {
     required double yaw,
     required double torsoZ0,
     required double visualTime,
+    required int dpBase,
     required double c,
     required double s,
   }) {
+    final recoil =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chWeaponRecoil) *
+            0.08;
+    final breath =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chChestBreath);
     final graftWrist = Iso3D.project(
       cx,
       cy,
@@ -1942,84 +2450,86 @@ class Units3DModels {
     final heartPt = Iso3D.project(
       cx,
       cy,
-      r * 0.82,
+      r * (0.80 - recoil),
       r * 0.66,
       torsoZ0 + r * 0.54,
       c,
       s,
     );
-    final farBOff = c >= 0.0 ? -0.11 : 0.11;
 
+    // Parallel twin cylindrical bone-chitin barrels (`hero_gaia_supremo.png` & `ult_gaia_coracao_de_gaia.png`)
     void drawVolcanicTwinMuzzles() {
-      for (final bOff in <double>[farBOff, -farBOff]) {
+      final zOrder = const <double>[0.48, 0.65];
+      for (final bz in zOrder) {
         final bStart = Iso3D.project(
           cx,
           cy,
-          r * 0.88,
-          r * (0.65 + bOff),
-          torsoZ0 + r * 0.56,
+          r * (0.86 - recoil),
+          r * 0.64,
+          torsoZ0 + r * bz,
           c,
           s,
         );
         final bMuz = Iso3D.project(
           cx,
           cy,
-          r * 1.66,
-          r * (0.56 + bOff * 0.88),
-          torsoZ0 + r * 0.68,
+          r * (1.60 - recoil),
+          r * 0.58,
+          torsoZ0 + r * (bz + 0.06),
           c,
           s,
         );
-        Iso3D.drawLineRound(canvas, bStart, bMuz, _gaiaCarapaceDark, 3.6);
-        Iso3D.drawLineRound(canvas, bStart, bMuz, _gaiaMagma, 1.7);
-        Iso3D.fillCircle(canvas, bMuz, 2.3, _gaiaLime);
-        Iso3D.fillCircle(canvas, bMuz, 1.1, _gaiaAmber);
+        Iso3D.drawLineRound(canvas, bStart, bMuz, _gaiaBoneTan, 3.8);
+        Iso3D.drawLineRound(canvas, bStart, bMuz, _gaiaMagma, 1.5);
+        Iso3D.fillCircle(canvas, bMuz, 2.4, _gaiaCarapaceDark);
+        Iso3D.fillCircle(canvas, bMuz, 1.7, _gaiaLime);
+        Iso3D.fillCircle(canvas, bMuz, 0.8, _gaiaAmber);
       }
     }
 
     if (s < 0.0) drawVolcanicTwinMuzzles();
 
-    // Symbiotic root-tendons + pulsing volcanic-amber cardiac crystal + curved bone-ivory rib arches
-    Iso3D.drawLineRound(canvas, graftWrist, heartPt, _gaiaCarapaceDark, 4.6);
-    Iso3D.drawLineRound(canvas, graftWrist, heartPt, _gaiaMagma, 2.1);
-    Iso3D.drawCrystalOctahedron3D(
+    // Symbiotic root-tendons + pulsing amber-magma cardiac chamber + 3 curved bone-ivory rib arches
+    Iso3D.drawLineRound(canvas, graftWrist, heartPt, _gaiaMagma, 4.8);
+    Iso3D.drawLineRound(canvas, graftWrist, heartPt, _gaiaAmber, 2.2);
+    Iso3D.drawDome3D(
       canvas,
       cx: heartPt.dx,
       cy: heartPt.dy,
-      zCenter: 0,
-      radius: r * 0.24,
-      halfHeight: r * 0.30,
-      spinAngle: yaw + visualTime,
-      primary: _gaiaMagma,
-      accent: _gaiaLime,
+      zBase: 0,
+      radius: r * (0.24 + breath.abs() * 0.45),
+      fullSphere: true,
+      domeColor: _gaiaMagma,
+      collarColor: _gaiaLime,
     );
-    final ribOrder =
-        s >= 0.0 ? const <double>[0.56, 1.00] : const <double>[1.00, 0.56];
+    final ribOrder = s >= 0.0
+        ? const <double>[0.52, 0.78, 1.04]
+        : const <double>[1.04, 0.78, 0.52];
     for (final ribLx in ribOrder) {
       final ribIn = Iso3D.project(
         cx,
         cy,
-        ribLx * r,
-        r * 0.48,
-        torsoZ0 + r * 0.72,
+        (ribLx - recoil) * r,
+        r * 0.46,
+        torsoZ0 + r * 0.74,
         c,
         s,
       );
       final ribCtrl = Iso3D.project(
         cx,
         cy,
-        (ribLx + 0.06) * r,
-        r * 0.70,
-        torsoZ0 + r * 0.80,
+        (ribLx + 0.06 - recoil) * r,
+        r * 0.72,
+        torsoZ0 + r * 0.82,
         c,
         s,
       );
       final ribOut = Iso3D.project(
         cx,
         cy,
-        ribLx * r,
+        (ribLx - recoil) * r,
         r * 0.84,
-        torsoZ0 + r * 0.36,
+        torsoZ0 + r * 0.34,
         c,
         s,
       );
@@ -2034,11 +2544,11 @@ class Units3DModels {
   }
 
   /// Bespoke 3D volumetric sculpture for **Character 5 — Krag'Mora** (`hero_gaia`):
-  /// 1) Grounded Bio-Sentient Titan with osteoderm legs, bioelectric reptilian tail,
-  ///    emerald-obsidian chestplate housing the 3-stream TerraVein symbiotic core + amber scales,
-  ///    horned chitinous pauldrons, neuro-acid claws & fossil-ivory crowned draconic skull + telepathic halo;
-  /// 2) Anatomically coupled onto terrestrial *Behemoth Escama-Trovão* (`mounted == true`, `isFlying: false`);
-  /// 3) Fused with the living *Canhão Simbiótico "Coração de Gaia"* (`hasUlt == true`), 360° Painter-sorted!
+  /// 1) Grounded Bio-Sentient Titan driven by `GaiaFeralSkeletonRig` (`kragMoraBiped` DP)
+  ///    with 3-segment osteoderm legs + 3 emerald claws, 4-vertebra reptilian tail, amber abdominal
+  ///    plates, emerald chestplate with golden filaments & 3-TerraVein core, horned pauldrons & skull;
+  /// 2) Anatomically coupled via 2-bone IK + DP (`kragMoraMounted`) onto *Behemoth Escama-Trovão*;
+  /// 3) Fused with the twin-barrel *Canhão Simbiótico "Coração de Gaia"* (`hasUlt == true`), 360° Painter-sorted!
   static void _renderGaiaTitanHero3D(
     Canvas canvas, {
     required double cx,
@@ -2055,6 +2565,24 @@ class Units3DModels {
     required double shieldRatio,
     required bool drawGroundShadow,
   }) {
+    final phase = GaiaFeralSkeletonRig.phaseFromVisualTime(visualTime);
+    final dpBase = GaiaFeralSkeletonRig.poseBase(
+      mounted
+          ? GaiaRigArchetype.kragMoraMounted
+          : GaiaRigArchetype.kragMoraBiped,
+      isMoving: _activeGaiaIsMoving,
+      phase: phase,
+    );
+    final behDpBase = GaiaFeralSkeletonRig.poseBase(
+      GaiaRigArchetype.behemothQuadruped,
+      isMoving: _activeGaiaIsMoving,
+      phase: phase,
+    );
+
+    final pelvisBobZ =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chPelvisBobZ) * r;
+    final breath =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chChestBreath);
     final mountedGroundAlt = mounted ? r * 0.42 : 0.0;
 
     if (drawGroundShadow || !mounted) {
@@ -2106,34 +2634,96 @@ class Units3DModels {
     final s = math.sin(yaw);
     final farSide = c >= 0.0 ? -1.0 : 1.0;
     final nearSide = -farSide;
-    final torsoZ0 = mounted ? (mountedGroundAlt + r * 0.34) : (r * 0.42);
+    final torsoZ0 =
+        (mounted ? (mountedGroundAlt + r * 0.34) : (r * 0.42)) + pelvisBobZ;
     final torsoZ1 = torsoZ0 + r * 0.76;
     final behemothR = r * 1.02;
     // True camera-space depth (`wy`) of the right-arm forward Symbiote Cannon centroid (`lx = 1.10, ly = 0.62`):
     final cannonWy = 1.10 * s + 0.62 * c;
 
     void drawSoloOsteodermLeg(double side) {
-      final stride =
-          math.sin(walkPhase + (side < 0 ? 0.0 : math.pi)) * r * 0.28;
-      Iso3D.drawArticulatedLeg3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        yaw: yaw,
-        hipLx: 0,
-        hipLy: side * r * 0.30,
-        hipLz: r * 0.44,
-        footLx: stride,
-        footLy: side * r * 0.36,
-        kneeLiftZ: r * 0.16,
-        femurColor: _gaiaBoneTan,
-        tibiaColor: _gaiaIvory,
-        jointGlow: _gaiaEmerald,
-        thickness: 3.3,
+      final isLeft = side < 0.0;
+      final strideX = GaiaFeralSkeletonRig.at(
+            dpBase,
+            isLeft
+                ? GaiaFeralSkeletonRig.chLeftLegStrideX
+                : GaiaFeralSkeletonRig.chRightLegStrideX,
+          ) *
+          r;
+      final liftZ = GaiaFeralSkeletonRig.at(
+            dpBase,
+            isLeft
+                ? GaiaFeralSkeletonRig.chLeftLegLiftZ
+                : GaiaFeralSkeletonRig.chRightLegLiftZ,
+          ) *
+          r;
+      final kneeFlex = GaiaFeralSkeletonRig.at(
+            dpBase,
+            isLeft
+                ? GaiaFeralSkeletonRig.chLeftKneeFlexZ
+                : GaiaFeralSkeletonRig.chRightKneeFlexZ,
+          ) *
+          r;
+      final clawSplay = GaiaFeralSkeletonRig.at(
+        dpBase,
+        isLeft
+            ? GaiaFeralSkeletonRig.chLeftClawSplay
+            : GaiaFeralSkeletonRig.chRightClawSplay,
       );
+
+      final hipLz = torsoZ0 + r * 0.02;
+      final footLx = strideX;
+      final footLy = side * r * 0.38;
+      final hip = Iso3D.project(cx, cy, 0, side * r * 0.30, hipLz, c, s);
+      final knee = Iso3D.project(
+        cx,
+        cy,
+        footLx * 0.55 + r * 0.14,
+        side * r * 0.40,
+        hipLz * 0.62 + kneeFlex * 0.55,
+        c,
+        s,
+      );
+      final ankle = Iso3D.project(
+        cx,
+        cy,
+        footLx - r * 0.06,
+        footLy * 0.96,
+        liftZ + r * 0.12,
+        c,
+        s,
+      );
+      final foot = Iso3D.project(cx, cy, footLx + r * 0.04, footLy, liftZ, c, s);
+
+      // Footpad + 3 emerald talons (`hero_gaia_solo.png`)
+      Iso3D.fillCircle(canvas, foot, 2.7, Iso3D.shade(_gaiaBoneTan, 0.62));
+      final toeOrder = c >= 0.0
+          ? const <double>[-0.09, 0.0, 0.09]
+          : const <double>[0.09, 0.0, -0.09];
+      for (final tOff in toeOrder) {
+        final clawTip = Iso3D.project(
+          cx,
+          cy,
+          footLx + r * (0.20 + 0.04 * clawSplay),
+          footLy + tOff * r * clawSplay,
+          liftZ,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, foot, clawTip, _gaiaEmerald, 1.6);
+        Iso3D.fillCircle(canvas, clawTip, 0.9, _gaiaLime);
+      }
+
+      // Sculpted ivory-beige osteoderm thigh plate -> knee horn -> shin plate
+      Iso3D.drawLineRound(canvas, hip, knee, _gaiaBoneTan, 3.8);
+      Iso3D.drawLineRound(canvas, hip, knee, _gaiaIvory, 1.9);
+      Iso3D.drawLineRound(canvas, knee, ankle, _gaiaBoneTan, 3.2);
+      Iso3D.drawLineRound(canvas, ankle, foot, _gaiaIvory, 2.8);
     }
 
-    void drawMountedRiderThigh(double side) {
+    void drawMountedRiderLeg(double side) {
+      final kneeOut =
+          GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chIkKneeOutY);
       final hip = Iso3D.project(
         cx,
         cy,
@@ -2143,17 +2733,38 @@ class Units3DModels {
         c,
         s,
       );
-      final stirrup = Iso3D.project(
+      final knee = Iso3D.project(
         cx,
         cy,
-        r * 0.18,
-        side * r * 0.58,
-        mountedGroundAlt + r * 0.12,
+        r * 0.14,
+        side * r * (0.48 + kneeOut * 0.35),
+        torsoZ0 - r * 0.12,
         c,
         s,
       );
-      Iso3D.drawLineRound(canvas, hip, stirrup, _gaiaBoneTan, 3.3);
-      Iso3D.fillCircle(canvas, stirrup, 2.0, _gaiaEmerald);
+      final stirrup = Iso3D.project(
+        cx,
+        cy,
+        r * 0.12,
+        side * r * 0.58,
+        mountedGroundAlt + pelvisBobZ + r * 0.10,
+        c,
+        s,
+      );
+      Iso3D.drawLineRound(canvas, hip, knee, _gaiaBoneTan, 3.4);
+      Iso3D.drawLineRound(canvas, knee, stirrup, _gaiaIvory, 2.9);
+      for (final cOff in const <double>[-0.06, 0.0, 0.06]) {
+        final toe = Iso3D.project(
+          cx,
+          cy,
+          r * 0.24,
+          side * r * 0.60 + cOff * r,
+          mountedGroundAlt + pelvisBobZ + r * 0.05,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, stirrup, toe, _gaiaEmerald, 1.3);
+      }
     }
 
     if (mounted) {
@@ -2169,7 +2780,20 @@ class Units3DModels {
         ridden: true,
         drawNearFlankAndFront: false,
       );
-      drawMountedRiderThigh(farSide);
+      drawMountedRiderLeg(farSide);
+      if (s >= 0.0) {
+        // Coiled Krag'Mora tail resting atop the rear saddle (`hero_gaia_montado.png`)
+        _drawGaiaTitanTail3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          r: r * 0.72,
+          torsoZ0: torsoZ0 + r * 0.08,
+          dpBase: dpBase,
+          c: c,
+          s: s,
+        );
+      }
     } else {
       if (s >= 0.0) {
         _drawGaiaTitanTail3D(
@@ -2178,7 +2802,7 @@ class Units3DModels {
           cy: cy,
           r: r,
           torsoZ0: torsoZ0,
-          visualTime: visualTime,
+          dpBase: dpBase,
           c: c,
           s: s,
         );
@@ -2197,6 +2821,7 @@ class Units3DModels {
         yaw: yaw,
         torsoZ0: torsoZ0,
         visualTime: visualTime,
+        dpBase: dpBase,
         c: c,
         s: s,
       );
@@ -2213,18 +2838,19 @@ class Units3DModels {
       torsoZ1: torsoZ1,
       side: farSide,
       hasUlt: hasUlt,
+      dpBase: dpBase,
       c: c,
       s: s,
     );
 
-    // Beveled emerald-obsidian chitinous chestplate + foreshortened 3-stream TerraVein symbiotic core
+    // Beveled emerald-obsidian chitinous chestplate + golden filaments & 3-TerraVein core!
     Iso3D.drawPrism3D(
       canvas,
       cx: cx,
       cy: cy,
       sides: 6,
-      radiusBottom: r * 0.52,
-      radiusTop: r * 0.66,
+      radiusBottom: r * 0.50,
+      radiusTop: r * (0.65 + breath * 0.16),
       zBottom: torsoZ0,
       zTop: torsoZ1,
       yaw: yaw,
@@ -2232,7 +2858,7 @@ class Units3DModels {
       stretchY: 1.10,
       wallColor: _gaiaCarapaceDark,
       roofColor: _gaiaCarapaceMid,
-      rimColor: _gaiaAmber,
+      rimColor: _gaiaEmerald,
     );
     if (s <= 0.12) {
       // Dorsal osteoderm bio-spines visible from back/side angles
@@ -2259,40 +2885,55 @@ class Units3DModels {
       }
     }
     if (s > 0.06) {
-      // Foreshortened amber abdominal plates + 3-stream TerraVein Symbiotic Heart!
+      // Segmented amber-orange abdominal plates + golden pectoral filaments + 3-TerraVein Heart!
       final frontScale = s.clamp(0.36, 1.0);
-      final abdPt = Iso3D.project(
-        cx,
-        cy,
-        r * 0.45,
-        0,
-        torsoZ0 + r * 0.18,
-        c,
-        s,
-      );
-      Iso3D.fillOval(
-        canvas,
-        Rect.fromCenter(
-          center: abdPt,
-          width: r * 0.30 * frontScale,
-          height: r * 0.24,
-        ),
-        _gaiaMagma,
-      );
+      for (var seg = 0; seg < 3; seg++) {
+        final abdPt = Iso3D.project(
+          cx,
+          cy,
+          r * 0.45,
+          0,
+          torsoZ0 + r * (0.10 + seg * 0.11),
+          c,
+          s,
+        );
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: abdPt,
+            width: r * (0.34 - seg * 0.03) * frontScale,
+            height: r * 0.12,
+          ),
+          seg.isEven ? _gaiaMagma : _gaiaAmber,
+        );
+      }
       final corePt = Iso3D.project(
         cx,
         cy,
-        r * 0.48,
+        r * 0.49,
         0,
-        (torsoZ0 + torsoZ1) * 0.56,
+        (torsoZ0 + torsoZ1) * 0.58,
         c,
         s,
       );
+      // Lateral golden bio-filaments flanking the pectoral core (`hero_gaia_solo.png`)
+      for (final side in const <double>[-0.24, 0.24]) {
+        final filPt = Iso3D.project(
+          cx,
+          cy,
+          r * 0.44,
+          side * r,
+          (torsoZ0 + torsoZ1) * 0.62,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, corePt, filPt, _gaiaAmber, 1.5);
+      }
       Iso3D.fillOval(
         canvas,
         Rect.fromCenter(
           center: corePt,
-          width: r * 0.40 * frontScale,
+          width: r * 0.36 * frontScale,
           height: r * 0.38,
         ),
         _gaiaAmber,
@@ -2301,12 +2942,12 @@ class Units3DModels {
         canvas,
         Rect.fromCenter(
           center: corePt,
-          width: r * 0.26 * frontScale,
-          height: r * 0.26,
+          width: r * 0.22 * frontScale,
+          height: r * 0.24,
         ),
         _gaiaEmerald,
       );
-      Iso3D.fillCircle(canvas, corePt, r * 0.08, _gaiaSynapseCyan);
+      Iso3D.fillCircle(canvas, corePt, r * 0.07, _gaiaSynapseCyan);
     }
 
     if (!mounted) {
@@ -2319,32 +2960,46 @@ class Units3DModels {
           cy: cy,
           r: r,
           torsoZ0: torsoZ0,
-          visualTime: visualTime,
+          dpBase: dpBase,
           c: c,
           s: s,
         );
       }
     }
 
-    // Fossil-Ivory Draconic-Titanic Crowned Skull + bio-resonant horns & telepathic eyes
-    final headZ = torsoZ1 + r * 0.02;
-    final headPt = Iso3D.project(cx, cy, r * 0.10, 0, headZ, c, s);
+    // Sculpted Fossil-Ivory Draconic Skull + emerald-tipped swept horns (`hero_gaia_solo.png`)
+    final headPitchZ =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chHeadPitchZ) * r;
+    final jawOpen =
+        GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chJawOpen);
+    final headZ = torsoZ1 + r * 0.02 + headPitchZ;
+    final headPt = Iso3D.project(cx, cy, r * 0.12, 0, headZ, c, s);
 
     void drawSkullSnoutAndEyes() {
-      final snoutPt =
-          Iso3D.project(cx, cy, r * 0.48, 0, headZ + r * 0.10, c, s);
-      Iso3D.drawLineRound(canvas, headPt, snoutPt, _gaiaIvory, 3.4);
+      final upperSnout =
+          Iso3D.project(cx, cy, r * 0.52, 0, headZ + r * 0.10, c, s);
+      final lowerJaw = Iso3D.project(
+        cx,
+        cy,
+        r * 0.46,
+        0,
+        headZ - r * (0.04 + jawOpen * 0.08),
+        c,
+        s,
+      );
+      Iso3D.drawLineRound(canvas, headPt, lowerJaw, _gaiaBoneTan, 2.5);
+      Iso3D.drawLineRound(canvas, headPt, upperSnout, _gaiaIvory, 3.5);
       for (final side in <double>[farSide, nearSide]) {
-        final fang = Iso3D.project(
+        final cheekSpike = Iso3D.project(
           cx,
           cy,
-          r * 0.48,
-          side * r * 0.18,
-          headZ + r * 0.02,
+          -r * 0.04,
+          side * r * 0.28,
+          headZ + r * 0.12,
           c,
           s,
         );
-        Iso3D.fillCircle(canvas, fang, 1.3, _gaiaIvory);
+        Iso3D.drawLineRound(canvas, headPt, cheekSpike, _gaiaIvory, 1.7);
       }
       if (s >= -0.10) {
         for (final side in const <double>[-0.18, 0.18]) {
@@ -2353,11 +3008,12 @@ class Units3DModels {
             cy,
             r * 0.36,
             side * r,
-            headZ + r * 0.24,
+            headZ + r * 0.22,
             c,
             s,
           );
-          Iso3D.fillCircle(canvas, eye, 1.5, _gaiaSynapseCyan);
+          Iso3D.fillCircle(canvas, eye, 1.5, _gaiaLime);
+          Iso3D.fillCircle(canvas, eye, 0.8, _gaiaSynapseCyan);
         }
       }
     }
@@ -2368,28 +3024,31 @@ class Units3DModels {
         cy,
         0,
         side * r * 0.24,
-        headZ + r * 0.28,
+        headZ + r * 0.26,
+        c,
+        s,
+      );
+      final hMid = Iso3D.project(
+        cx,
+        cy,
+        -r * 0.14,
+        side * r * 0.50,
+        headZ + r * 0.46,
         c,
         s,
       );
       final hTip = Iso3D.project(
         cx,
         cy,
-        -r * 0.28,
-        side * r * 0.56,
-        headZ + r * 0.66,
+        -r * 0.18,
+        side * r * 0.58,
+        headZ + r * 0.70,
         c,
         s,
       );
-      Iso3D.drawLineRound(canvas, hBase, hTip, _gaiaIvory, 2.5);
-      Iso3D.drawLineRound(
-        canvas,
-        Offset.lerp(hBase, hTip, 0.55)!,
-        hTip,
-        _gaiaEmerald,
-        2.1,
-      );
-      Iso3D.fillCircle(canvas, hTip, 1.4, _gaiaLime);
+      Iso3D.drawLineRound(canvas, hBase, hMid, _gaiaIvory, 2.8);
+      Iso3D.drawLineRound(canvas, hMid, hTip, _gaiaEmerald, 2.3);
+      Iso3D.fillCircle(canvas, hTip, 1.3, _gaiaLime);
     }
 
     drawCrownHorns(farSide);
@@ -2399,7 +3058,7 @@ class Units3DModels {
       cx: headPt.dx,
       cy: headPt.dy,
       zBase: 0,
-      radius: r * 0.36,
+      radius: r * 0.34,
       fullSphere: true,
       domeColor: _gaiaIvory,
     );
@@ -2407,19 +3066,18 @@ class Units3DModels {
     drawCrownHorns(nearSide);
 
     if (mounted) {
-      // Near-side Behemoth flank + Krag'Mora near thigh
+      // Near-side Behemoth flank + Krag'Mora near leg in exact DP synchronization
       _drawGaiaBehemothNearFlank3D(
         canvas,
         cx: cx,
         cy: cy,
         r: behemothR,
         yaw: yaw,
-        walkPhase: walkPhase,
-        visualTime: visualTime,
+        behDpBase: behDpBase,
         c: c,
         s: s,
       );
-      drawMountedRiderThigh(nearSide);
+      drawMountedRiderLeg(nearSide);
       if (s >= 0.0) {
         _drawGaiaBehemothHead3D(
           canvas,
@@ -2427,6 +3085,7 @@ class Units3DModels {
           cy: cy,
           r: behemothR,
           yaw: yaw,
+          dpBase: behDpBase,
           c: c,
           s: s,
         );
@@ -2444,6 +3103,7 @@ class Units3DModels {
       torsoZ1: torsoZ1,
       side: nearSide,
       hasUlt: hasUlt,
+      dpBase: dpBase,
       c: c,
       s: s,
     );
@@ -2458,6 +3118,7 @@ class Units3DModels {
         yaw: yaw,
         torsoZ0: torsoZ0,
         visualTime: visualTime,
+        dpBase: dpBase,
         c: c,
         s: s,
       );
@@ -2511,6 +3172,138 @@ class Units3DModels {
     }
   }
 
+  /// Draws a true 4D Tesseract Hypercube (outer 3D cube + inner 3D cube + 8 diagonal
+  /// 4D projection struts) faithful to `01_axiom_0_estado_solo.png` & `14_str_crystal_axiom`.
+  static void _drawAxiomTesseract4D3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double zCenter,
+    required double outerHalf,
+    required double spinYaw,
+  }) {
+    final c = math.cos(spinYaw);
+    final s = math.sin(spinYaw);
+    final innerHalf = outerHalf * 0.52;
+
+    // Inner incandescent cyan core cube
+    Iso3D.drawBox3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      yaw: spinYaw,
+      zBottom: zCenter - innerHalf,
+      zTop: zCenter + innerHalf,
+      halfLenX: innerHalf,
+      halfWidY: innerHalf,
+      baseColor: Iso3D.withAlpha(_axiomQuantumCyan, 0.76),
+      topColor: Colors.white,
+      rimColor: _axiomMirror,
+      strokeWidth: 0.9,
+    );
+
+    // Outer translucent cyan-chrome frame + 8 4D vertex struts
+    for (final sx in const <double>[-1.0, 1.0]) {
+      for (final sy in const <double>[-1.0, 1.0]) {
+        for (final sz in const <double>[-1.0, 1.0]) {
+          final pIn = Iso3D.project(
+            cx,
+            cy,
+            sx * innerHalf,
+            sy * innerHalf,
+            zCenter + sz * innerHalf,
+            c,
+            s,
+          );
+          final pOut = Iso3D.project(
+            cx,
+            cy,
+            sx * outerHalf,
+            sy * outerHalf,
+            zCenter + sz * outerHalf,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            pIn,
+            pOut,
+            Iso3D.withAlpha(_axiomGlow, 0.92),
+            1.1,
+          );
+        }
+      }
+    }
+
+    // 12 outer cube wireframe edges
+    for (final sz in const <double>[-1.0, 1.0]) {
+      final p0 = Iso3D.project(
+        cx,
+        cy,
+        -outerHalf,
+        -outerHalf,
+        zCenter + sz * outerHalf,
+        c,
+        s,
+      );
+      final p1 = Iso3D.project(
+        cx,
+        cy,
+        outerHalf,
+        -outerHalf,
+        zCenter + sz * outerHalf,
+        c,
+        s,
+      );
+      final p2 = Iso3D.project(
+        cx,
+        cy,
+        outerHalf,
+        outerHalf,
+        zCenter + sz * outerHalf,
+        c,
+        s,
+      );
+      final p3 = Iso3D.project(
+        cx,
+        cy,
+        -outerHalf,
+        outerHalf,
+        zCenter + sz * outerHalf,
+        c,
+        s,
+      );
+      final edgeCol = sz > 0 ? _axiomMirror : _axiomCyan;
+      Iso3D.drawLineRound(canvas, p0, p1, edgeCol, 1.3);
+      Iso3D.drawLineRound(canvas, p1, p2, edgeCol, 1.3);
+      Iso3D.drawLineRound(canvas, p2, p3, edgeCol, 1.3);
+      Iso3D.drawLineRound(canvas, p3, p0, edgeCol, 1.3);
+    }
+    for (final sx in const <double>[-1.0, 1.0]) {
+      for (final sy in const <double>[-1.0, 1.0]) {
+        final bPt = Iso3D.project(
+          cx,
+          cy,
+          sx * outerHalf,
+          sy * outerHalf,
+          zCenter - outerHalf,
+          c,
+          s,
+        );
+        final tPt = Iso3D.project(
+          cx,
+          cy,
+          sx * outerHalf,
+          sy * outerHalf,
+          zCenter + outerHalf,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, bPt, tPt, _axiomCyan, 1.25);
+      }
+    }
+  }
+
   static void _drawAxiomSteedRearVectorFins3D(
     Canvas canvas, {
     required double cx,
@@ -2522,67 +3315,72 @@ class Units3DModels {
     required double s,
   }) {
     final farSide = c >= 0.0 ? -1.0 : 1.0;
-    final pulse = 0.82 + 0.18 * math.sin(visualTime * 2.0);
+    // Swept horizontal stabilizers + upturned winglets (`05_mnt_axiom_corcel_mag_lev_tesseract.png`)
     for (var pass = 0; pass < 2; pass++) {
       final side = pass == 0 ? farSide : -farSide;
       final finRoot = Iso3D.project(
         cx,
         cy,
-        -r * 0.72,
-        side * r * 0.24,
-        alt + r * 0.26,
+        -r * 0.56,
+        side * r * 0.22,
+        alt + r * 0.30,
         c,
         s,
       );
-      final finTip = Iso3D.project(
+      final finMid = Iso3D.project(
         cx,
         cy,
-        -r * 1.32,
-        side * r * 0.64,
-        alt + r * 0.44,
+        -r * 0.94,
+        side * r * 0.86,
+        alt + r * 0.28,
         c,
         s,
       );
       final finTrail = Iso3D.project(
         cx,
         cy,
-        -r * 1.18,
-        side * r * 0.22,
-        alt + r * 0.14,
+        -r * 1.04,
+        side * r * 0.24,
+        alt + r * 0.24,
+        c,
+        s,
+      );
+      final wingletTip = Iso3D.project(
+        cx,
+        cy,
+        -r * 1.12,
+        side * r * 0.98,
+        alt + r * 0.58,
         c,
         s,
       );
       Iso3D.scratchPath
         ..reset()
         ..moveTo(finRoot.dx, finRoot.dy)
-        ..lineTo(finTip.dx, finTip.dy)
+        ..lineTo(finMid.dx, finMid.dy)
         ..lineTo(finTrail.dx, finTrail.dy)
         ..close();
-      Iso3D.fillPath(canvas, Iso3D.scratchPath, _axiomTitanium);
-      Iso3D.drawLineRound(canvas, finRoot, finTip, _axiomChrome, 1.5);
-      Iso3D.drawLineRound(canvas, finTip, finTrail, _axiomCyan, 1.1);
-
-      final nozzle = Iso3D.project(
-        cx,
-        cy,
-        -r * 0.96,
-        side * r * 0.22,
-        alt + r * 0.20,
-        c,
-        s,
-      );
-      final ionPlume = Iso3D.project(
-        cx,
-        cy,
-        -r * (1.22 + 0.12 * pulse),
-        side * r * 0.22,
-        alt + r * 0.20,
-        c,
-        s,
-      );
-      Iso3D.drawLineSquare(canvas, nozzle, ionPlume, _axiomCyan, 3.0);
-      Iso3D.fillCircle(canvas, nozzle, 1.6, Colors.white);
+      Iso3D.fillPath(canvas, Iso3D.scratchPath, _axiomChrome);
+      Iso3D.drawLineRound(canvas, finRoot, finMid, _axiomQuantumCyan, 1.4);
+      Iso3D.drawLineRound(canvas, finMid, wingletTip, _axiomSlate, 2.4);
+      Iso3D.drawLineRound(canvas, finMid, wingletTip, _axiomMirror, 1.2);
     }
+
+    // Central dorsal vertical tail fin + rear cyan laser telemetry antenna
+    final vRootF = Iso3D.project(cx, cy, -r * 0.58, 0, alt + r * 0.42, c, s);
+    final vRootR = Iso3D.project(cx, cy, -r * 1.02, 0, alt + r * 0.36, c, s);
+    final vTip = Iso3D.project(cx, cy, -r * 0.96, 0, alt + r * 0.78, c, s);
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(vRootF.dx, vRootF.dy)
+      ..lineTo(vRootR.dx, vRootR.dy)
+      ..lineTo(vTip.dx, vTip.dy)
+      ..close();
+    Iso3D.fillPath(canvas, Iso3D.scratchPath, _axiomSlate);
+    Iso3D.drawLineRound(canvas, vRootF, vTip, _axiomMirror, 1.4);
+    final antTip = Iso3D.project(cx, cy, -r * 1.38, 0, alt + r * 0.92, c, s);
+    Iso3D.drawLineRound(canvas, vTip, antTip, _axiomQuantumCyan, 1.5);
+    Iso3D.fillCircle(canvas, antTip, 1.6, Colors.white);
   }
 
   static void _drawAxiomSteedHeadNeck3D(
@@ -2595,61 +3393,66 @@ class Units3DModels {
     required double c,
     required double s,
   }) {
-    final neckBase =
-        Iso3D.project(cx, cy, r * 0.58, 0, alt + r * 0.34, c, s);
-    final headPt =
-        Iso3D.project(cx, cy, r * 1.02, 0, alt + r * 0.62, c, s);
-    Iso3D.drawLineRound(canvas, neckBase, headPt, _axiomTitanium, 5.0);
-    Iso3D.drawLineRound(canvas, neckBase, headPt, _axiomChrome, 2.4);
-
-    // Optical cyan filament mane crests along neck
-    for (var m = 0; m < 3; m++) {
-      final t = m / 2.0;
-      final mBase = Iso3D.project(
-        cx,
-        cy,
-        r * (0.64 + t * 0.26),
-        0,
-        alt + r * (0.42 + t * 0.18),
-        c,
-        s,
-      );
-      final mTip = Iso3D.project(
-        cx,
-        cy,
-        r * (0.46 + t * 0.22),
-        0,
-        alt + r * (0.62 + t * 0.22),
-        c,
-        s,
-      );
-      Iso3D.drawLineRound(canvas, mBase, mTip, _axiomGlow, 1.5);
+    // Handlebar / neural steering yoke behind armored aerospace equine prow
+    for (final side in const <double>[-0.24, 0.24]) {
+      final yokeBase =
+          Iso3D.project(cx, cy, r * 0.34, side * r * 0.55, alt + r * 0.46, c, s);
+      final yokeGrip =
+          Iso3D.project(cx, cy, r * 0.30, side * r, alt + r * 0.54, c, s);
+      Iso3D.drawLineRound(canvas, yokeBase, yokeGrip, _axiomAbyss, 2.6);
+      Iso3D.fillCircle(canvas, yokeGrip, 1.5, _axiomCyan);
     }
 
-    // Faceted equine-prismatic armored head + front optical sensor
+    // Arched chrome-silver aerospace equine prow (`05_mnt_axiom_corcel_mag_lev_tesseract.png`)
     Iso3D.drawBox3D(
       canvas,
       cx: cx,
       cy: cy,
       yaw: yaw,
-      bx: r * 1.12,
-      zBottom: alt + r * 0.48,
-      zTop: alt + r * 0.72,
-      halfLenX: r * 0.28,
-      halfWidY: r * 0.19,
-      topTaper: 0.72,
-      baseColor: _axiomTitanium,
+      bx: r * 0.68,
+      zBottom: alt + r * 0.22,
+      zTop: alt + r * 0.64,
+      halfLenX: r * 0.34,
+      halfWidY: r * 0.26,
+      topTaper: 0.76,
+      baseColor: _axiomSlate,
       topColor: _axiomMirror,
+      rimColor: _axiomChrome,
+    );
+    Iso3D.drawBox3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      yaw: yaw,
+      bx: r * 1.06,
+      zBottom: alt + r * 0.08,
+      zTop: alt + r * 0.48,
+      halfLenX: r * 0.26,
+      halfWidY: r * 0.20,
+      topTaper: 0.70,
+      baseColor: _axiomTitanium,
+      topColor: _axiomChrome,
       rimColor: _axiomCyan,
     );
-    if (s >= -0.22) {
+
+    // Lateral cyan cheek seams & lower front optical slit
+    for (final side in const <double>[-0.22, 0.22]) {
+      final seam0 =
+          Iso3D.project(cx, cy, r * 0.66, side * r, alt + r * 0.52, c, s);
+      final seam1 =
+          Iso3D.project(cx, cy, r * 1.12, side * r * 0.85, alt + r * 0.28, c, s);
+      Iso3D.drawLineRound(canvas, seam0, seam1, _axiomQuantumCyan, 1.4);
+    }
+    if (s >= -0.25) {
       final visorPt =
-          Iso3D.project(cx, cy, r * 1.38, 0, alt + r * 0.58, c, s);
-      Iso3D.fillCircle(canvas, visorPt, 2.1, _axiomCyan);
-      Iso3D.fillCircle(canvas, visorPt, 1.0, Colors.white);
+          Iso3D.project(cx, cy, r * 1.31, 0, alt + r * 0.18, c, s);
+      Iso3D.fillCircle(canvas, visorPt, 2.3, _axiomQuantumCyan);
+      Iso3D.fillCircle(canvas, visorPt, 1.1, Colors.white);
     }
   }
 
+  /// Draws one lateral pylon + large external cylindrical Mag-Lev Nacelle
+  /// (with front cyan intake ring, side quantum runes & rear ionic jet plume).
   static void _drawAxiomSteedFlank3D(
     Canvas canvas, {
     required double cx,
@@ -2658,47 +3461,121 @@ class Units3DModels {
     required double yaw,
     required double alt,
     required double side,
+    required double thrustPulse,
     required double c,
     required double s,
   }) {
-    final lxOrder =
-        s >= 0.0 ? const <double>[-0.56, 0.54] : const <double>[0.54, -0.56];
-    for (final lxScale in lxOrder) {
-      final podLx = lxScale * r;
-      final podLy = side * r * 0.54;
-      final ringPt = Iso3D.project(cx, cy, podLx, podLy, alt - r * 0.08, c, s);
-      Iso3D.strokeOval(
+    // Swept lateral structural pylon connecting fuselage to external nacelle
+    final pylIn = Iso3D.project(
+      cx,
+      cy,
+      r * 0.14,
+      side * r * 0.36,
+      alt + r * 0.24,
+      c,
+      s,
+    );
+    final pylOut = Iso3D.project(
+      cx,
+      cy,
+      r * 0.10,
+      side * r * 0.84,
+      alt + r * 0.14,
+      c,
+      s,
+    );
+    Iso3D.drawLineRound(canvas, pylIn, pylOut, _axiomTitanium, 6.2);
+    Iso3D.drawLineRound(canvas, pylIn, pylOut, _axiomChrome, 3.4);
+
+    final nacRear = Iso3D.project(
+      cx,
+      cy,
+      -r * 0.58,
+      side * r * 0.90,
+      alt + r * 0.12,
+      c,
+      s,
+    );
+    final nacFront = Iso3D.project(
+      cx,
+      cy,
+      r * 0.72,
+      side * r * 0.90,
+      alt + r * 0.12,
+      c,
+      s,
+    );
+    final plumeEnd = Iso3D.project(
+      cx,
+      cy,
+      -r * (1.10 + 0.28 * thrustPulse),
+      side * r * 0.90,
+      alt + r * 0.12,
+      c,
+      s,
+    );
+
+    void drawPlume() {
+      Iso3D.drawLineRound(
         canvas,
-        Rect.fromCenter(
-          center: ringPt,
-          width: r * 0.48,
-          height: r * 0.48 * Iso3D.tiltY,
-        ),
-        Iso3D.withAlpha(_axiomGlow, 0.86),
-        1.5,
+        nacRear,
+        plumeEnd,
+        Iso3D.withAlpha(_axiomQuantumCyan, 0.45),
+        5.6,
       );
-      Iso3D.fillCircle(canvas, ringPt, 1.6, Colors.white);
-      Iso3D.drawBox3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        yaw: yaw,
-        bx: podLx,
-        by: podLy,
-        zBottom: alt - r * 0.02,
-        zTop: alt + r * 0.20,
-        halfLenX: r * 0.24,
-        halfWidY: r * 0.15,
-        topTaper: 0.82,
-        baseColor: _axiomAbyss,
-        topColor: _axiomChrome,
-        rimColor: _axiomCyan,
-      );
+      Iso3D.drawLineRound(canvas, nacRear, plumeEnd, _axiomGlow, 2.8);
+      Iso3D.fillCircle(canvas, nacRear, 2.0, Colors.white);
     }
+
+    if (s >= 0.0) drawPlume();
+
+    // Cylindrical chrome-titanium nacelle body + cyan telemetry strip + front intake glow
+    Iso3D.drawLineRound(canvas, nacRear, nacFront, _axiomAbyss, 7.6);
+    Iso3D.drawLineRound(canvas, nacRear, nacFront, _axiomChrome, 5.2);
+    Iso3D.drawLineRound(
+      canvas,
+      Offset(
+        nacRear.dx * 0.72 + nacFront.dx * 0.28,
+        nacRear.dy * 0.72 + nacFront.dy * 0.28 - 1.2,
+      ),
+      Offset(
+        nacRear.dx * 0.28 + nacFront.dx * 0.72,
+        nacRear.dy * 0.28 + nacFront.dy * 0.72 - 1.2,
+      ),
+      _axiomMirror,
+      1.8,
+    );
+    final runeA = Iso3D.project(
+      cx,
+      cy,
+      -r * 0.26,
+      side * r * 0.98,
+      alt + r * 0.12,
+      c,
+      s,
+    );
+    final runeB = Iso3D.project(
+      cx,
+      cy,
+      r * 0.34,
+      side * r * 0.98,
+      alt + r * 0.12,
+      c,
+      s,
+    );
+    Iso3D.drawLineRound(canvas, runeA, runeB, _axiomQuantumCyan, 1.35);
+
+    // Front circular cyan intake turbine
+    Iso3D.fillCircle(canvas, nacFront, 3.2, _axiomChrome);
+    Iso3D.fillCircle(canvas, nacFront, 2.1, _axiomQuantumCyan);
+    Iso3D.fillCircle(canvas, nacFront, 0.95, Colors.white);
+
+    if (s < 0.0) drawPlume();
   }
 
-  /// Shared bespoke 3D sculpture of `mnt_axiom` (*Corcel Mag-Lev Tesseract*),
-  /// 360° Painter-sorted (`sin(yaw)` & `cos(yaw)`) both standalone and beneath AXIOM-0!
+  /// Shared bespoke 3D sculpture of `mnt_axiom` (*Corcel Mag-Lev Tesseract* —
+  /// `05_mnt_axiom_corcel_mag_lev_tesseract.png`), driven by `AxiomSkeletalRig` (`O(1)` DP)
+  /// and 360° Painter-sorted (`sin(yaw)` & `cos(yaw)`) both standalone and beneath AXIOM-0!
   static void _drawAxiomTesseractSteedBody3D(
     Canvas canvas, {
     required double cx,
@@ -2710,6 +3587,10 @@ class Units3DModels {
     required bool ridden,
     bool drawHeadNeck = true,
   }) {
+    final pIdx = AxiomSkeletalRig.lookupPhaseIndex(visualTime);
+    final thrustPulse = AxiomSkeletalRig.dpNacelleThrustPulse[pIdx];
+    final effAlt = alt + AxiomSkeletalRig.dpMagLevHoverZ[pIdx] * r * 0.22;
+
     final c = math.cos(yaw);
     final s = math.sin(yaw);
     final farSide = c >= 0.0 ? -1.0 : 1.0;
@@ -2721,7 +3602,7 @@ class Units3DModels {
         cx: cx,
         cy: cy,
         r: r,
-        alt: alt,
+        alt: effAlt,
         visualTime: visualTime,
         c: c,
         s: s,
@@ -2733,111 +3614,92 @@ class Units3DModels {
         cy: cy,
         r: r,
         yaw: yaw,
-        alt: alt,
+        alt: effAlt,
         c: c,
         s: s,
       );
     }
 
-    // Far-side mag-lev repulsor nacelles (behind fuselage)
+    // Far-side external cylindrical mag-lev nacelle + pylon (behind central fuselage)
     _drawAxiomSteedFlank3D(
       canvas,
       cx: cx,
       cy: cy,
       r: r,
       yaw: yaw,
-      alt: alt,
+      alt: effAlt,
       side: farSide,
+      thrustPulse: thrustPulse,
       c: c,
       s: s,
     );
 
-    // Faceted equine-aerospace lower dark-titanium keel + upper mirrored-chrome plated fuselage
+    // Sculpted aerospace keel + rear chrome fairing + anatomical dark saddle with cyan trim
     Iso3D.drawBox3D(
       canvas,
       cx: cx,
       cy: cy,
       yaw: yaw,
-      bx: -r * 0.08,
-      zBottom: alt + r * 0.02,
-      zTop: alt + r * 0.30,
-      halfLenX: r * 0.96,
-      halfWidY: r * 0.44,
-      topTaper: 0.90,
+      bx: -r * 0.14,
+      zBottom: effAlt + r * 0.04,
+      zTop: effAlt + r * 0.30,
+      halfLenX: r * 0.90,
+      halfWidY: r * 0.32,
+      topTaper: 0.92,
+      baseColor: _axiomAbyss,
+      topColor: _axiomTitanium,
+      rimColor: _axiomQuantumCyan,
+    );
+    // Rear elevated silver spine behind saddle
+    Iso3D.drawBox3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      yaw: yaw,
+      bx: -r * 0.56,
+      zBottom: effAlt + r * 0.28,
+      zTop: effAlt + r * 0.50,
+      halfLenX: r * 0.44,
+      halfWidY: r * 0.24,
+      topTaper: 0.82,
+      baseColor: _axiomSlate,
+      topColor: _axiomMirror,
+      rimColor: _axiomChrome,
+    );
+    // Anatomical recessed dark-titanium cockpit saddle + glowing cyan side conduits
+    Iso3D.drawBox3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      yaw: yaw,
+      bx: r * 0.02,
+      zBottom: effAlt + r * 0.24,
+      zTop: effAlt + r * 0.38,
+      halfLenX: r * 0.32,
+      halfWidY: r * 0.24,
+      topTaper: 0.88,
       baseColor: _axiomAbyss,
       topColor: _axiomTitanium,
       rimColor: _axiomCyan,
     );
-    Iso3D.drawPrism3D(
-      canvas,
-      cx: cx,
-      cy: cy,
-      sides: 6,
-      radiusBottom: r * 0.54,
-      radiusTop: r * 0.40,
-      zBottom: alt + r * 0.24,
-      zTop: alt + r * 0.52,
-      yaw: yaw,
-      stretchX: 1.56,
-      stretchY: 0.84,
-      wallColor: _axiomChrome,
-      roofColor: _axiomMirror,
-      rimColor: _axiomCyan,
-    );
-
-    if (ridden) {
-      // Neural coupling socket cradle when AXIOM-0 is docked
-      Iso3D.drawPrism3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        sides: 6,
-        radiusBottom: r * 0.36,
-        radiusTop: r * 0.32,
-        zBottom: alt + r * 0.50,
-        zTop: alt + r * 0.58,
-        yaw: yaw,
-        wallColor: _axiomAbyss,
-        roofColor: _axiomTitanium,
-        rimColor: _axiomGlow,
-      );
-    } else {
-      // Levitating rotating 3D Tesseract hypercube on the dorsal mount when flying solo
-      Iso3D.drawBox3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        yaw: yaw + visualTime * 0.5,
-        zBottom: alt + r * 0.58,
-        zTop: alt + r * 0.96,
-        halfLenX: r * 0.26,
-        halfWidY: r * 0.26,
-        baseColor: Iso3D.withAlpha(_axiomCyan, 0.48),
-        topColor: Iso3D.withAlpha(_axiomMirror, 0.62),
-        rimColor: Colors.white,
-      );
-      Iso3D.drawCrystalOctahedron3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        zCenter: alt + r * 0.77,
-        radius: r * 0.16,
-        halfHeight: r * 0.20,
-        spinAngle: -yaw - visualTime,
-        primary: _axiomCyan,
-        accent: Colors.white,
-      );
+    for (final side in const <double>[-0.31, 0.31]) {
+      final c0 =
+          Iso3D.project(cx, cy, -r * 0.62, side * r, effAlt + r * 0.20, c, s);
+      final c1 =
+          Iso3D.project(cx, cy, r * 0.22, side * r, effAlt + r * 0.12, c, s);
+      Iso3D.drawLineRound(canvas, c0, c1, _axiomQuantumCyan, 1.5);
     }
 
-    // Near-side mag-lev repulsor nacelles (in front of fuselage)
+    // Near-side external cylindrical mag-lev nacelle + pylon (in front of central fuselage)
     _drawAxiomSteedFlank3D(
       canvas,
       cx: cx,
       cy: cy,
       r: r,
       yaw: yaw,
-      alt: alt,
+      alt: effAlt,
       side: nearSide,
+      thrustPulse: thrustPulse,
       c: c,
       s: s,
     );
@@ -2848,7 +3710,7 @@ class Units3DModels {
         cx: cx,
         cy: cy,
         r: r,
-        alt: alt,
+        alt: effAlt,
         visualTime: visualTime,
         c: c,
         s: s,
@@ -2860,67 +3722,72 @@ class Units3DModels {
         cy: cy,
         r: r,
         yaw: yaw,
-        alt: alt,
+        alt: effAlt,
         c: c,
         s: s,
       );
     }
   }
 
+  /// Draws the 4 long diagonal dorsal quantum radiator fins (`01_axiom_0_estado_solo.png`):
+  /// 2 blades per side, mirrored-chrome frame, dark abyssal core & continuous cyan quantum channel!
   static void _drawAxiomDemiurgeRadiatorMantle3D(
     Canvas canvas, {
     required double cx,
     required double cy,
     required double r,
-    required double torsoZ0,
-    required double torsoZ1,
-    required double visualTime,
+    required AxiomPoseBuffer pose,
+    required double baseAlt,
     required double c,
     required double s,
   }) {
-    final hoverShift = math.sin(visualTime * 2.0) * r * 0.08;
     final farSide = c >= 0.0 ? -1.0 : 1.0;
     for (var pass = 0; pass < 2; pass++) {
       final side = pass == 0 ? farSide : -farSide;
       for (var fin = 0; fin < 2; fin++) {
-        final yScale = fin == 0 ? 0.30 : 0.58;
-        final zDrop = fin == 0 ? 0.06 : 0.18;
-        final topIn = Iso3D.project(
-          cx,
-          cy,
-          -r * 0.32,
-          side * r * (yScale - 0.12),
-          torsoZ1 - r * zDrop + hoverShift,
-          c,
-          s,
-        );
+        final bIdx = side < 0
+            ? (fin == 0
+                ? AxiomSkeletalRig.bHeroFinUpperL
+                : AxiomSkeletalRig.bHeroFinLowerL)
+            : (fin == 0
+                ? AxiomSkeletalRig.bHeroFinUpperR
+                : AxiomSkeletalRig.bHeroFinLowerR);
+        final rootX = pose.worldX[bIdx] * r;
+        final rootY = pose.worldY[bIdx] * r;
+        final rootZ = baseAlt + pose.worldZ[bIdx] * r;
+        final lenBack = r * (fin == 0 ? 0.92 : 0.78);
+        final outSpan = side * r * (fin == 0 ? 0.42 : 0.34);
+        final dropZ = r * (fin == 0 ? 0.72 : 0.64);
+
+        final topIn = Iso3D.project(cx, cy, rootX, rootY, rootZ + r * 0.08, c, s);
         final topOut = Iso3D.project(
           cx,
           cy,
-          -r * 0.44,
-          side * r * (yScale + 0.14),
-          torsoZ1 - r * (zDrop + 0.04) + hoverShift,
+          rootX - r * 0.14,
+          rootY + side * r * 0.16,
+          rootZ - r * 0.02,
           c,
           s,
         );
         final botOut = Iso3D.project(
           cx,
           cy,
-          -r * 0.94,
-          side * r * (yScale + 0.20),
-          torsoZ0 - r * (0.06 + zDrop) + hoverShift,
+          rootX - lenBack,
+          rootY + outSpan,
+          rootZ - dropZ,
           c,
           s,
         );
         final botIn = Iso3D.project(
           cx,
           cy,
-          -r * 0.80,
-          side * r * (yScale - 0.08),
-          torsoZ0 - r * (0.02 + zDrop) + hoverShift,
+          rootX - lenBack * 0.86,
+          rootY + outSpan * 0.62,
+          rootZ - dropZ - r * 0.08,
           c,
           s,
         );
+
         Iso3D.scratchPath
           ..reset()
           ..moveTo(topIn.dx, topIn.dy)
@@ -2928,255 +3795,270 @@ class Units3DModels {
           ..lineTo(botOut.dx, botOut.dy)
           ..lineTo(botIn.dx, botIn.dy)
           ..close();
-        Iso3D.fillPath(
-          canvas,
-          Iso3D.scratchPath,
-          Iso3D.withAlpha(fin == 0 ? _axiomTitanium : _axiomSlate, 0.88),
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, _axiomSlate);
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, _axiomChrome, 1.2);
+
+        // Continuous glowing cyan quantum channel down the middle of each radiator blade
+        final chStart = Offset(
+          (topIn.dx + topOut.dx) * 0.5,
+          (topIn.dy + topOut.dy) * 0.5,
         );
-        Iso3D.drawLineRound(canvas, topOut, botOut, _axiomCyan, 1.3);
-        Iso3D.drawLineRound(canvas, topIn, topOut, _axiomChrome, 1.0);
+        final chEnd = Offset(
+          (botIn.dx + botOut.dx) * 0.5,
+          (botIn.dy + botOut.dy) * 0.5,
+        );
+        Iso3D.drawLineRound(canvas, chStart, chEnd, _axiomAbyss, 2.4);
+        Iso3D.drawLineRound(canvas, chStart, chEnd, _axiomQuantumCyan, 1.35);
       }
     }
   }
 
-  static void _drawAxiomDemiurgeLimbSide3D(
+  /// Draws one sculpted silver pauldron + 3-joint robotic arm (`Shoulder -> Elbow -> Forearm -> Hand`)
+  /// using FK Tree-DP solved coordinates from [pose].
+  static void _drawAxiomDemiurgeArmSide3D(
     Canvas canvas, {
     required double cx,
     required double cy,
     required double r,
     required double yaw,
-    required double torsoZ0,
-    required double torsoZ1,
+    required double baseAlt,
+    required AxiomPoseBuffer pose,
     required double side,
-    required bool hasUlt,
-    required double visualTime,
     required double c,
     required double s,
   }) {
-    final pSide = side * 0.74;
-    // Stepped tessellated shoulder pauldron + dual Gauss coil pylons
+    final isLeft = side < 0.0;
+    final bSh = isLeft
+        ? AxiomSkeletalRig.bHeroShoulderL
+        : AxiomSkeletalRig.bHeroShoulderR;
+    final bEl =
+        isLeft ? AxiomSkeletalRig.bHeroElbowL : AxiomSkeletalRig.bHeroElbowR;
+    final bWr =
+        isLeft ? AxiomSkeletalRig.bHeroWristL : AxiomSkeletalRig.bHeroWristR;
+
+    final shX = pose.worldX[bSh] * r;
+    final shY = pose.worldY[bSh] * r;
+    final shZ = baseAlt + pose.worldZ[bSh] * r;
+
+    // Smooth sculpted beveled chrome-silver pauldron (`01_axiom_0_estado_solo.png`)
     Iso3D.drawBox3D(
       canvas,
       cx: cx,
       cy: cy,
       yaw: yaw,
-      bx: 0,
-      by: pSide * r,
-      zBottom: torsoZ1 - r * 0.26,
-      zTop: torsoZ1 + r * 0.12,
-      halfLenX: r * 0.35,
-      halfWidY: r * 0.25,
-      topTaper: 0.82,
-      baseColor: _axiomTitanium,
-      topColor: _axiomChrome,
-      rimColor: _axiomCyan,
+      bx: shX,
+      by: shY,
+      zBottom: shZ - r * 0.14,
+      zTop: shZ + r * 0.16,
+      halfLenX: r * 0.25,
+      halfWidY: r * 0.20,
+      topTaper: 0.78,
+      baseColor: _axiomSlate,
+      topColor: _axiomMirror,
+      rimColor: _axiomChrome,
     );
-    for (final cxOff in const <double>[-0.12, 0.12]) {
-      final coilBase = Iso3D.project(
-        cx,
-        cy,
-        cxOff * r,
-        pSide * r * 1.04,
-        torsoZ1 + r * 0.08,
-        c,
-        s,
-      );
-      final coilTip = Iso3D.project(
-        cx,
-        cy,
-        (cxOff - 0.08) * r,
-        pSide * r * 1.12,
-        torsoZ1 + r * 0.40,
-        c,
-        s,
-      );
-      Iso3D.drawLineRound(canvas, coilBase, coilTip, _axiomChrome, 2.0);
-      Iso3D.fillCircle(canvas, coilTip, 1.5, _axiomGlow);
-    }
 
-    if (side < 0.0) {
-      // Left robotic arm + quantum compilation gauntlet
-      final lShoulder = Iso3D.project(
-        cx,
-        cy,
-        r * 0.04,
-        -r * 0.74,
-        torsoZ1 - r * 0.18,
-        c,
-        s,
-      );
-      final lElbow = Iso3D.project(
-        cx,
-        cy,
-        r * 0.22,
-        -r * 0.82,
-        torsoZ0 + r * 0.44,
-        c,
-        s,
-      );
-      final lGauntlet = Iso3D.project(
-        cx,
-        cy,
-        r * 0.50,
-        -r * 0.76,
-        torsoZ0 + r * 0.34,
-        c,
-        s,
-      );
-      Iso3D.drawLineRound(canvas, lShoulder, lElbow, _axiomAbyss, 3.0);
-      Iso3D.drawLineRound(canvas, lElbow, lGauntlet, _axiomChrome, 2.6);
-      Iso3D.fillCircle(canvas, lGauntlet, 2.3, _axiomCyan);
-      Iso3D.fillCircle(canvas, lGauntlet, 1.1, Colors.white);
-      return;
-    }
-
-    // Right robotic arm + Gauss pulse emitter OR Event-Horizon Cannon "Kronos-Null" (`hasUlt`)!
-    final rShoulder = Iso3D.project(
+    final shPt = Iso3D.project(cx, cy, shX, shY, shZ - r * 0.06, c, s);
+    final elPt = Iso3D.project(
       cx,
       cy,
-      r * 0.04,
-      r * 0.74,
-      torsoZ1 - r * 0.18,
+      pose.worldX[bEl] * r,
+      pose.worldY[bEl] * r,
+      baseAlt + pose.worldZ[bEl] * r,
       c,
       s,
     );
-    final rGauntlet = Iso3D.project(
+    final wrPt = Iso3D.project(
       cx,
       cy,
-      r * 0.42,
-      r * 0.76,
-      torsoZ0 + r * 0.42,
+      pose.worldX[bWr] * r,
+      pose.worldY[bWr] * r,
+      baseAlt + pose.worldZ[bWr] * r,
       c,
       s,
     );
-    Iso3D.drawLineRound(canvas, rShoulder, rGauntlet, _axiomChrome, 3.0);
-    Iso3D.fillCircle(canvas, rGauntlet, 2.4, _axiomCyan);
 
-    if (hasUlt) {
-      // State 3 — Colossal Event-Horizon Cannon "Kronos-Null" (360° Painter-sorted & preview-bounded!)
-      final breechTop = Iso3D.project(
-        cx,
-        cy,
-        -r * 0.48,
-        r * 0.82,
-        torsoZ0 + r * 0.40,
-        c,
-        s,
-      );
-      final breechBot = Iso3D.project(
-        cx,
-        cy,
-        -r * 0.48,
-        r * 0.82,
-        torsoZ0 + r * 0.22,
-        c,
-        s,
-      );
-      final ringMid = Iso3D.project(
-        cx,
-        cy,
-        r * 1.12,
-        r * 0.64,
-        torsoZ0 + r * 0.58,
-        c,
-        s,
-      );
-      final railTipTop = Iso3D.project(
-        cx,
-        cy,
-        r * 1.92,
-        r * 0.56,
-        torsoZ0 + r * 0.76,
-        c,
-        s,
-      );
-      final railTipBot = Iso3D.project(
-        cx,
-        cy,
-        r * 1.92,
-        r * 0.56,
-        torsoZ0 + r * 0.56,
-        c,
-        s,
-      );
-      final singularityPt = Iso3D.project(
-        cx,
-        cy,
-        r * 2.04,
-        r * 0.54,
-        torsoZ0 + r * 0.66,
-        c,
-        s,
-      );
+    // Upper bicep + dark titanium elbow servo + flared chrome forearm with cyan strip + robotic fist
+    Iso3D.drawLineRound(canvas, shPt, elPt, _axiomAbyss, 3.6);
+    Iso3D.drawLineRound(canvas, shPt, elPt, _axiomChrome, 2.1);
+    Iso3D.fillCircle(canvas, elPt, 2.0, _axiomAbyss);
+    Iso3D.drawLineRound(canvas, elPt, wrPt, _axiomSlate, 4.0);
+    Iso3D.drawLineRound(canvas, elPt, wrPt, _axiomMirror, 2.3);
+    Iso3D.drawLineRound(
+      canvas,
+      Offset(elPt.dx * 0.65 + wrPt.dx * 0.35, elPt.dy * 0.65 + wrPt.dy * 0.35),
+      Offset(elPt.dx * 0.22 + wrPt.dx * 0.78, elPt.dy * 0.22 + wrPt.dy * 0.78),
+      _axiomQuantumCyan,
+      1.15,
+    );
+    Iso3D.fillCircle(canvas, wrPt, 2.3, _axiomAbyss);
+    Iso3D.fillCircle(canvas, wrPt, 1.2, _axiomChrome);
+  }
 
-      void drawEventHorizonMuzzle() {
-        Iso3D.strokeOval(
-          canvas,
-          Rect.fromCenter(
-            center: singularityPt,
-            width: r * 0.58,
-            height: r * 0.40,
-          ),
-          Iso3D.withAlpha(_axiomGlow, 0.85),
-          1.4,
-        );
-        Iso3D.fillCircle(canvas, singularityPt, 4.0, _axiomCyan);
-        Iso3D.fillCircle(canvas, singularityPt, 2.7, _axiomAbyss);
-        Iso3D.strokeCircle(canvas, singularityPt, 2.7, Colors.white, 1.0);
-      }
+  /// Draws the colossal two-handed Event-Horizon Cannon *"Kronos-Null"* (`03_axiom_0_estado_supremo_kronos_null.png`):
+  /// cylindrical rear breech drum, large luminous cyan collar ring, 4 parallel chrome-titanium
+  /// accelerator rails around a central incandescent cyan energy rod, front collimator ring &
+  /// spinning cyan Event-Horizon plasma vortex at the muzzle!
+  static void _drawAxiomSupremoKronosCannon3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double r,
+    required double baseAlt,
+    required AxiomPoseBuffer pose,
+    required double visualTime,
+    required double c,
+    required double s,
+  }) {
+    final breechLx = pose.worldX[AxiomSkeletalRig.bHeroAuxA] * r;
+    final breechLy = pose.worldY[AxiomSkeletalRig.bHeroAuxA] * r;
+    final breechLz = baseAlt + pose.worldZ[AxiomSkeletalRig.bHeroAuxA] * r;
 
-      if (s < 0.0) drawEventHorizonMuzzle();
+    final collarLx = pose.worldX[AxiomSkeletalRig.bHeroAuxB] * r;
+    final collarLy = pose.worldY[AxiomSkeletalRig.bHeroAuxB] * r;
+    final collarLz = baseAlt + pose.worldZ[AxiomSkeletalRig.bHeroAuxB] * r;
 
-      // Twin parallel titanium-chrome accelerator rails + gyroscopic containment rings
-      Iso3D.drawLineRound(canvas, breechBot, railTipBot, _axiomAbyss, 3.4);
-      Iso3D.drawLineRound(canvas, breechBot, railTipBot, _axiomChrome, 1.6);
-      Iso3D.drawLineRound(canvas, breechTop, railTipTop, _axiomAbyss, 3.4);
-      Iso3D.drawLineRound(canvas, breechTop, railTipTop, _axiomMirror, 1.6);
+    final muzLx = pose.worldX[AxiomSkeletalRig.bHeroAuxC] * r;
+    final muzLy = pose.worldY[AxiomSkeletalRig.bHeroAuxC] * r;
+    final muzLz = baseAlt + pose.worldZ[AxiomSkeletalRig.bHeroAuxC] * r;
+
+    final breechPt = Iso3D.project(cx, cy, breechLx, breechLy, breechLz, c, s);
+    final collarPt = Iso3D.project(cx, cy, collarLx, collarLy, collarLz, c, s);
+    final muzPt = Iso3D.project(cx, cy, muzLx, muzLy, muzLz, c, s);
+    final frontRingPt = Offset(
+      collarPt.dx * 0.24 + muzPt.dx * 0.76,
+      collarPt.dy * 0.24 + muzPt.dy * 0.76,
+    );
+
+    void drawMuzzleVortex() {
+      // Spinning Event-Horizon plasma vortex ring (`03_axiom_0_estado_supremo_kronos_null.png`)
+      canvas.save();
+      canvas.translate(muzPt.dx, muzPt.dy);
+      canvas.rotate(math.sin(visualTime) * 0.35);
       Iso3D.strokeOval(
         canvas,
         Rect.fromCenter(
-          center: ringMid,
-          width: r * 0.50,
-          height: r * 0.36,
+          center: Offset.zero,
+          width: r * 0.74,
+          height: r * 0.56,
         ),
-        _axiomCyan,
+        Iso3D.withAlpha(_axiomQuantumCyan, 0.42),
+        3.6,
+      );
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: r * 0.66,
+          height: r * 0.50,
+        ),
+        _axiomGlow,
         1.7,
       );
+      canvas.restore();
+      Iso3D.fillCircle(canvas, muzPt, 3.0, _axiomQuantumCyan);
+      Iso3D.fillCircle(canvas, muzPt, 1.5, Colors.white);
+    }
+
+    void drawFourRailsAndCore() {
+      // Rear receiver / cylindrical breech drum
+      Iso3D.drawLineRound(canvas, breechPt, collarPt, _axiomAbyss, 6.4);
+      Iso3D.drawLineRound(canvas, breechPt, collarPt, _axiomSlate, 4.4);
+      Iso3D.drawLineRound(
+        canvas,
+        Offset(breechPt.dx, breechPt.dy - 1.4),
+        Offset(collarPt.dx, collarPt.dy - 1.4),
+        _axiomChrome,
+        1.8,
+      );
+
+      // Central incandescent cyan singularity beam rod
+      Iso3D.drawLineRound(
+        canvas,
+        collarPt,
+        muzPt,
+        Iso3D.withAlpha(_axiomQuantumCyan, 0.55),
+        4.2,
+      );
+      Iso3D.drawLineRound(canvas, collarPt, muzPt, Colors.white, 1.5);
+
+      // 4 parallel titanium-chrome accelerator rails (`2x2` quad-rail cage)
+      for (final dyOff in const <double>[-0.14, 0.14]) {
+        for (final dzOff in const <double>[-0.13, 0.13]) {
+          final r0 = Iso3D.project(
+            cx,
+            cy,
+            collarLx,
+            collarLy + dyOff * r,
+            collarLz + dzOff * r,
+            c,
+            s,
+          );
+          final r1 = Iso3D.project(
+            cx,
+            cy,
+            muzLx,
+            muzLy + dyOff * r * 0.88,
+            muzLz + dzOff * r * 0.88,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, r0, r1, _axiomAbyss, 2.5);
+          Iso3D.drawLineRound(
+            canvas,
+            r0,
+            r1,
+            dzOff > 0 ? _axiomMirror : _axiomChrome,
+            1.25,
+          );
+        }
+      }
+
+      // Front metallic muzzle collar ring + large glowing cyan chamber collar ring
       Iso3D.strokeOval(
         canvas,
         Rect.fromCenter(
-          center: ringMid,
-          width: r * 0.34,
-          height: r * 0.24,
+          center: frontRingPt,
+          width: r * 0.44,
+          height: r * 0.34,
+        ),
+        _axiomChrome,
+        2.0,
+      );
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(
+          center: collarPt,
+          width: r * 0.58,
+          height: r * 0.44,
+        ),
+        _axiomQuantumCyan,
+        2.3,
+      );
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(
+          center: collarPt,
+          width: r * 0.48,
+          height: r * 0.36,
         ),
         Colors.white,
         1.0,
       );
+    }
 
-      if (s >= 0.0) drawEventHorizonMuzzle();
+    if (s < 0.0) {
+      drawMuzzleVortex();
+      drawFourRailsAndCore();
     } else {
-      final gaussTip = Iso3D.project(
-        cx,
-        cy,
-        r * 0.92,
-        r * 0.72,
-        torsoZ0 + r * 0.44,
-        c,
-        s,
-      );
-      Iso3D.drawLineRound(canvas, rGauntlet, gaussTip, _axiomAbyss, 3.2);
-      Iso3D.drawLineRound(canvas, rGauntlet, gaussTip, _axiomChrome, 1.6);
-      Iso3D.fillCircle(canvas, gaussTip, 2.0, _axiomCyan);
-      Iso3D.fillCircle(canvas, gaussTip, 1.0, Colors.white);
+      drawFourRailsAndCore();
+      drawMuzzleVortex();
     }
   }
 
-  /// Bespoke 3D volumetric model for **Character 2 — AXIOM-0** (`hero_axiom`, *O Demiurgo de Silício*):
-  /// 1) Grounded Silicon Demiurge with heavy digitigrade robotic legs, levitating dorsal quantum radiator
-  ///    mantle, octagonal abyssal-titanium chestplate with Matrioshka Singularity sternum core,
-  ///    stepped Gauss pauldrons, monolithic faceted Demiurge head & levitating 4D Tesseract Halo;
-  /// 2) Anatomically docked onto flying *Corcel Mag-Lev Tesseract* (`mounted == true`) with zero generic wings;
-  /// 3) Wielding the twin-rail Event-Horizon Cannon *"Kronos-Null"* (`hasUlt == true`), 360° Painter-sorted!
+  /// Bespoke 3D volumetric model for **Character 2 — AXIOM-0** (`hero_axiom`, *O Demiurgo de Silício*),
+  /// faithful to `01_axiom_0_estado_solo.png`, `02_axiom_0_estado_montado.png` &
+  /// `03_axiom_0_estado_supremo_kronos_null.png`, solved in `O(1)` via `AxiomSkeletalRig.solvePoseDP`!
   static void _renderAxiomDemiurgeHero3D(
     Canvas canvas, {
     required double cx,
@@ -3232,11 +4114,23 @@ class Units3DModels {
       );
     }
 
+    // Solve Level-2 Forward Kinematics Tree DP (`O(1)`, Zero-GC)
+    final rigArch = hasUlt
+        ? AxiomRigArchetype.heroSupremo
+        : (mounted ? AxiomRigArchetype.heroMounted : AxiomRigArchetype.heroSolo);
+    final pose = AxiomSkeletalRig.solvePoseDP(
+      archetype: rigArch,
+      visualTime: visualTime,
+      walkPhase: walkPhase,
+      isMoving: _activeAxiomIsMoving,
+    );
+
     final c = math.cos(yaw);
     final s = math.sin(yaw);
     final farSide = c >= 0.0 ? -1.0 : 1.0;
     final nearSide = -farSide;
 
+    // 1. Mount / Lower Body (360° Painter-sorted: far leg -> steed -> near leg)
     if (mounted) {
       final steedR = r * 1.04;
       final steedAlt = baseAlt - r * 0.16;
@@ -3251,30 +4145,42 @@ class Units3DModels {
         ridden: true,
         drawHeadNeck: s < 0.0,
       );
-      // Anatomical robotic leg coupling locked into lateral mag-lev clamps (far -> near)
+      // Flexed rider legs resting on lateral mag-lev stirrups
       for (var pass = 0; pass < 2; pass++) {
         final side = pass == 0 ? farSide : nearSide;
-        final hip = Iso3D.project(
+        final hipPt = Iso3D.project(
           cx,
           cy,
           -r * 0.04,
-          side * r * 0.32,
-          baseAlt + r * 0.36,
+          side * r * 0.30,
+          baseAlt + r * 0.42,
           c,
           s,
         );
-        final magClamp = Iso3D.project(
+        final kneePt = Iso3D.project(
           cx,
           cy,
-          r * 0.18,
-          side * r * 0.54,
-          baseAlt + r * 0.12,
+          r * 0.24,
+          side * r * 0.46,
+          baseAlt + r * 0.30,
           c,
           s,
         );
-        Iso3D.drawLineRound(canvas, hip, magClamp, _axiomAbyss, 3.2);
-        Iso3D.drawLineRound(canvas, hip, magClamp, _axiomChrome, 1.6);
-        Iso3D.fillCircle(canvas, magClamp, 1.9, _axiomCyan);
+        final bootPt = Iso3D.project(
+          cx,
+          cy,
+          r * 0.14,
+          side * r * 0.52,
+          baseAlt + r * 0.08,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, hipPt, kneePt, _axiomSlate, 3.8);
+        Iso3D.drawLineRound(canvas, hipPt, kneePt, _axiomChrome, 2.2);
+        Iso3D.fillCircle(canvas, kneePt, 2.1, _axiomAbyss);
+        Iso3D.drawLineRound(canvas, kneePt, bootPt, _axiomAbyss, 3.6);
+        Iso3D.drawLineRound(canvas, kneePt, bootPt, _axiomMirror, 2.0);
+        Iso3D.fillCircle(canvas, bootPt, 2.0, _axiomCyan);
       }
       if (s >= 0.0) {
         _drawAxiomSteedHeadNeck3D(
@@ -3289,32 +4195,87 @@ class Units3DModels {
         );
       }
     } else {
-      // State 1 (Solo): Heavy digitigrade/articulated robotic legs in abyssal titanium & chrome (far -> near)
+      // Grounded 3-segment robotic legs (`Thigh -> Dark Knee -> Flared Greave -> Bipartite Foot`)
       for (var pass = 0; pass < 2; pass++) {
         final side = pass == 0 ? farSide : nearSide;
-        final stride =
-            math.sin(walkPhase + (side < 0 ? 0.0 : math.pi)) * r * 0.30;
-        Iso3D.drawArticulatedLeg3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          yaw: yaw,
-          hipLx: 0,
-          hipLy: side * r * 0.30,
-          hipLz: r * 0.44,
-          footLx: stride,
-          footLy: side * r * 0.34,
-          kneeLiftZ: r * 0.18,
-          femurColor: _axiomAbyss,
-          tibiaColor: _axiomChrome,
-          jointGlow: _axiomCyan,
-          thickness: 3.2,
+        final isLeft = side < 0.0;
+        final bHip =
+            isLeft ? AxiomSkeletalRig.bHeroHipL : AxiomSkeletalRig.bHeroHipR;
+        final bKnee =
+            isLeft ? AxiomSkeletalRig.bHeroKneeL : AxiomSkeletalRig.bHeroKneeR;
+        final bAnk = isLeft
+            ? AxiomSkeletalRig.bHeroAnkleL
+            : AxiomSkeletalRig.bHeroAnkleR;
+
+        final hipPt = Iso3D.project(
+          cx,
+          cy,
+          pose.worldX[bHip] * r,
+          pose.worldY[bHip] * r,
+          baseAlt + pose.worldZ[bHip] * r,
+          c,
+          s,
         );
+        final kneePt = Iso3D.project(
+          cx,
+          cy,
+          pose.worldX[bKnee] * r,
+          pose.worldY[bKnee] * r,
+          baseAlt + pose.worldZ[bKnee] * r,
+          c,
+          s,
+        );
+        final ankX = pose.worldX[bAnk] * r;
+        final ankY = pose.worldY[bAnk] * r;
+        final ankZ = baseAlt + pose.worldZ[bAnk] * r;
+        final ankPt = Iso3D.project(cx, cy, ankX, ankY, ankZ, c, s);
+        final toeL = Iso3D.project(
+          cx,
+          cy,
+          ankX + r * 0.16,
+          ankY - r * 0.06,
+          ankZ,
+          c,
+          s,
+        );
+        final toeR = Iso3D.project(
+          cx,
+          cy,
+          ankX + r * 0.16,
+          ankY + r * 0.06,
+          ankZ,
+          c,
+          s,
+        );
+        final heelSpur = Iso3D.project(
+          cx,
+          cy,
+          ankX - r * 0.12,
+          ankY,
+          ankZ + r * 0.02,
+          c,
+          s,
+        );
+
+        // Bipartite mechanical foot + heel stabilizer
+        Iso3D.drawLineRound(canvas, ankPt, heelSpur, _axiomAbyss, 2.6);
+        Iso3D.drawLineRound(canvas, ankPt, toeL, _axiomChrome, 2.2);
+        Iso3D.drawLineRound(canvas, ankPt, toeR, _axiomChrome, 2.2);
+
+        // Beveled thigh + dark knee joint + flared silver greave
+        Iso3D.drawLineRound(canvas, hipPt, kneePt, _axiomAbyss, 4.4);
+        Iso3D.drawLineRound(canvas, hipPt, kneePt, _axiomChrome, 2.6);
+        Iso3D.fillCircle(canvas, kneePt, 2.3, _axiomAbyss);
+        Iso3D.fillCircle(canvas, kneePt, 1.0, _axiomCyan);
+        Iso3D.drawLineRound(canvas, kneePt, ankPt, _axiomSlate, 4.2);
+        Iso3D.drawLineRound(canvas, kneePt, ankPt, _axiomMirror, 2.3);
       }
     }
 
-    final torsoZ0 = baseAlt + (mounted ? r * 0.34 : r * 0.40);
-    final torsoZ1 = torsoZ0 + r * 0.78;
+    final pelZ = baseAlt + pose.worldZ[AxiomSkeletalRig.bHeroPelvis] * r;
+    final thorZ = baseAlt + pose.worldZ[AxiomSkeletalRig.bHeroThorax] * r;
+    final torsoZ0 = pelZ - r * 0.06;
+    final torsoZ1 = thorZ + r * 0.24;
 
     if (s >= 0.0) {
       _drawAxiomDemiurgeRadiatorMantle3D(
@@ -3322,61 +4283,87 @@ class Units3DModels {
         cx: cx,
         cy: cy,
         r: r,
-        torsoZ0: torsoZ0,
-        torsoZ1: torsoZ1,
+        pose: pose,
+        baseAlt: baseAlt,
+        c: c,
+        s: s,
+      );
+    }
+
+    // Far-side pauldron & arm (occluded behind torso)
+    _drawAxiomDemiurgeArmSide3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      r: r,
+      yaw: yaw,
+      baseAlt: baseAlt,
+      pose: pose,
+      side: farSide,
+      c: c,
+      s: s,
+    );
+    if (hasUlt && farSide > 0.0) {
+      _drawAxiomSupremoKronosCannon3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r,
+        baseAlt: baseAlt,
+        pose: pose,
         visualTime: visualTime,
         c: c,
         s: s,
       );
     }
 
-    // Far-side pauldron, arm & weapon (occluded behind chest/back!)
-    _drawAxiomDemiurgeLimbSide3D(
+    // Segmented abyssal-titanium pelvis & abdomen + beveled chrome-silver chestplate
+    Iso3D.drawPrism3D(
       canvas,
       cx: cx,
       cy: cy,
-      r: r,
+      sides: 6,
+      radiusBottom: r * 0.38,
+      radiusTop: r * 0.44,
+      zBottom: torsoZ0,
+      zTop: (torsoZ0 + torsoZ1) * 0.52,
       yaw: yaw,
-      torsoZ0: torsoZ0,
-      torsoZ1: torsoZ1,
-      side: farSide,
-      hasUlt: hasUlt,
-      visualTime: visualTime,
-      c: c,
-      s: s,
+      wallColor: _axiomAbyss,
+      roofColor: _axiomTitanium,
+      rimColor: _axiomSlate,
     );
-
-    // Octagonal beveled abyssal-titanium torso + Matrioshka Singularity Core on sternum
     Iso3D.drawPrism3D(
       canvas,
       cx: cx,
       cy: cy,
       sides: 8,
-      radiusBottom: r * 0.52,
-      radiusTop: r * 0.64,
-      zBottom: torsoZ0,
+      radiusBottom: r * 0.46,
+      radiusTop: r * 0.58,
+      zBottom: (torsoZ0 + torsoZ1) * 0.48,
       zTop: torsoZ1,
       yaw: yaw + math.pi * 0.125,
-      stretchX: 0.92,
+      stretchX: 0.90,
       stretchY: 1.08,
-      wallColor: _axiomAbyss,
-      roofColor: _axiomSlate,
-      rimColor: _axiomCyan,
+      wallColor: _axiomChrome,
+      roofColor: _axiomMirror,
+      rimColor: _axiomSlate,
     );
-    if (s >= -0.05) {
-      final sternumPt = Iso3D.project(
+
+    // Incandescent Circular Singularity Core on sternum (`01_axiom_0_estado_solo.png`)
+    if (s >= -0.08) {
+      final corePt = Iso3D.project(
         cx,
         cy,
-        r * 0.48,
-        0,
-        (torsoZ0 + torsoZ1) * 0.54,
+        pose.worldX[AxiomSkeletalRig.bHeroSingularityCore] * r,
+        pose.worldY[AxiomSkeletalRig.bHeroSingularityCore] * r,
+        baseAlt + pose.worldZ[AxiomSkeletalRig.bHeroSingularityCore] * r,
         c,
         s,
       );
-      Iso3D.fillCircle(canvas, sternumPt, r * 0.22, _axiomChrome);
-      Iso3D.fillCircle(canvas, sternumPt, r * 0.16, _axiomCyan);
-      Iso3D.fillCircle(canvas, sternumPt, r * 0.09, _axiomAbyss);
-      Iso3D.fillCircle(canvas, sternumPt, r * 0.04, Colors.white);
+      Iso3D.fillCircle(canvas, corePt, r * 0.23, _axiomAbyss);
+      Iso3D.strokeCircle(canvas, corePt, r * 0.22, _axiomChrome, 1.3);
+      Iso3D.fillCircle(canvas, corePt, r * 0.17, _axiomQuantumCyan);
+      Iso3D.fillCircle(canvas, corePt, r * 0.10, Colors.white);
     }
 
     if (s < 0.0) {
@@ -3385,45 +4372,46 @@ class Units3DModels {
         cx: cx,
         cy: cy,
         r: r,
-        torsoZ0: torsoZ0,
-        torsoZ1: torsoZ1,
-        visualTime: visualTime,
+        pose: pose,
+        baseAlt: baseAlt,
         c: c,
         s: s,
       );
     }
 
-    // Monolithic faceted Demiurge head + triple/linear cyan-white optical visor
-    final headZ = torsoZ1 + r * 0.02;
+    // Faceted-rounded silver Demiurge helmet + dark chin/neck + sharp horizontal cyan visor
+    final headX = pose.worldX[AxiomSkeletalRig.bHeroHead] * r;
+    final headY = pose.worldY[AxiomSkeletalRig.bHeroHead] * r;
+    final headZ = baseAlt + pose.worldZ[AxiomSkeletalRig.bHeroHead] * r - r * 0.14;
+    final headScreen = Iso3D.project(cx, cy, headX, headY, 0, c, s);
     Iso3D.drawPrism3D(
       canvas,
-      cx: cx + r * 0.06 * c,
-      cy: cy + r * 0.06 * s * Iso3D.tiltY,
-      sides: 6,
-      radiusBottom: r * 0.36,
+      cx: headScreen.dx,
+      cy: headScreen.dy,
+      sides: 8,
+      radiusBottom: r * 0.30,
       radiusTop: r * 0.28,
       zBottom: headZ,
-      zTop: headZ + r * 0.44,
-      yaw: yaw,
-      wallColor: _axiomTitanium,
+      zTop: headZ + r * 0.38,
+      yaw: yaw + math.pi / 8,
+      wallColor: _axiomChrome,
       roofColor: _axiomMirror,
-      rimColor: _axiomCyan,
+      rimColor: _axiomSlate,
     );
-    if (s >= -0.08) {
+    Iso3D.drawDome3D(
+      canvas,
+      cx: headScreen.dx,
+      cy: headScreen.dy,
+      zBase: headZ + r * 0.34,
+      radius: r * 0.25,
+      domeColor: _axiomMirror,
+    );
+    if (s >= -0.10) {
       final visorL = Iso3D.project(
         cx,
         cy,
-        r * 0.36,
-        -r * 0.20,
-        headZ + r * 0.24,
-        c,
-        s,
-      );
-      final visorC = Iso3D.project(
-        cx,
-        cy,
-        r * 0.40,
-        0,
+        headX + r * 0.28,
+        headY - r * 0.17,
         headZ + r * 0.24,
         c,
         s,
@@ -3431,75 +4419,103 @@ class Units3DModels {
       final visorR = Iso3D.project(
         cx,
         cy,
-        r * 0.36,
-        r * 0.20,
+        headX + r * 0.28,
+        headY + r * 0.17,
         headZ + r * 0.24,
         c,
         s,
       );
-      Iso3D.drawLineRound(canvas, visorL, visorR, _axiomCyan, 2.5);
-      Iso3D.drawLineRound(canvas, visorL, visorR, Colors.white, 1.1);
-      Iso3D.fillCircle(canvas, visorL, 1.2, _axiomGlow);
-      Iso3D.fillCircle(canvas, visorC, 1.5, Colors.white);
-      Iso3D.fillCircle(canvas, visorR, 1.2, _axiomGlow);
+      Iso3D.drawLineRound(canvas, visorL, visorR, _axiomAbyss, 3.0);
+      Iso3D.drawLineRound(canvas, visorL, visorR, _axiomQuantumCyan, 1.9);
+      Iso3D.drawLineRound(
+        canvas,
+        Offset(visorL.dx * 0.7 + visorR.dx * 0.3, visorL.dy * 0.7 + visorR.dy * 0.3),
+        Offset(visorL.dx * 0.3 + visorR.dx * 0.7, visorL.dy * 0.3 + visorR.dy * 0.7),
+        Colors.white,
+        0.9,
+      );
     }
 
-    // Near-side pauldron, arm & weapon (in front of torso!)
-    _drawAxiomDemiurgeLimbSide3D(
+    // Near-side pauldron, arm & two-handed Kronos-Null Supreme Cannon (in front of torso)
+    _drawAxiomDemiurgeArmSide3D(
       canvas,
       cx: cx,
       cy: cy,
       r: r,
       yaw: yaw,
-      torsoZ0: torsoZ0,
-      torsoZ1: torsoZ1,
+      baseAlt: baseAlt,
+      pose: pose,
       side: nearSide,
-      hasUlt: hasUlt,
-      visualTime: visualTime,
       c: c,
       s: s,
     );
+    if (hasUlt && nearSide > 0.0) {
+      _drawAxiomSupremoKronosCannon3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r,
+        baseAlt: baseAlt,
+        pose: pose,
+        visualTime: visualTime,
+        c: c,
+        s: s,
+      );
+    }
 
-    // Levitating 4D Tesseract Hypercube Halo above cranium (orthogonal gyroscopic rings + spinning cube)
-    final haloZ = headZ + r * 0.62 + math.sin(visualTime) * 0.85;
-    final haloCenter = Iso3D.project(cx, cy, r * 0.04, 0, haloZ, c, s);
-    canvas.save();
-    canvas.translate(haloCenter.dx, haloCenter.dy);
-    canvas.rotate(0.28 * math.sin(visualTime));
+    // Levitating 4D Tesseract Hypercube Halo (`01_axiom_0_estado_solo.png`):
+    // Horizontal glowing cyan ring + vertical gyroscopic ring enclosing a true 4D Tesseract!
+    final haloZ = baseAlt + pose.worldZ[AxiomSkeletalRig.bHeroHaloOuter] * r;
+    final haloAnchor = Iso3D.project(
+      cx,
+      cy,
+      pose.worldX[AxiomSkeletalRig.bHeroHaloOuter] * r,
+      pose.worldY[AxiomSkeletalRig.bHeroHaloOuter] * r,
+      0,
+      c,
+      s,
+    );
+    final haloScreen = Offset(haloAnchor.dx, haloAnchor.dy - haloZ * Iso3D.zScale);
+    // Horizontal ring
     Iso3D.strokeOval(
       canvas,
       Rect.fromCenter(
-        center: Offset.zero,
-        width: r * 0.90,
-        height: r * 0.90 * Iso3D.tiltY * 0.72,
+        center: haloScreen,
+        width: r * 0.96,
+        height: r * 0.96 * Iso3D.tiltY * 0.56,
       ),
-      _axiomChrome,
-      1.5,
+      _axiomQuantumCyan,
+      2.2,
     );
-    canvas.rotate(-0.56);
     Iso3D.strokeOval(
       canvas,
       Rect.fromCenter(
-        center: Offset.zero,
-        width: r * 0.72,
-        height: r * 0.72 * Iso3D.tiltY * 0.72,
+        center: haloScreen,
+        width: r * 0.92,
+        height: r * 0.92 * Iso3D.tiltY * 0.52,
       ),
-      _axiomCyan,
-      1.3,
+      Colors.white,
+      0.85,
     );
-    canvas.restore();
-    Iso3D.drawBox3D(
+    // Vertical arched ring
+    Iso3D.strokeOval(
       canvas,
-      cx: haloCenter.dx,
-      cy: haloCenter.dy,
-      yaw: yaw + visualTime,
-      zBottom: -r * 0.12,
-      zTop: r * 0.12,
-      halfLenX: r * 0.14,
-      halfWidY: r * 0.14,
-      baseColor: Iso3D.withAlpha(_axiomCyan, 0.78),
-      topColor: Colors.white,
-      rimColor: _axiomMirror,
+      Rect.fromCenter(
+        center: Offset(haloScreen.dx, haloScreen.dy - r * 0.05),
+        width: r * 0.58,
+        height: r * 0.68,
+      ),
+      _axiomGlow,
+      1.8,
+    );
+    // Inner 4D Tesseract Hypercube
+    _drawAxiomTesseract4D3D(
+      canvas,
+      cx: haloAnchor.dx,
+      cy: haloAnchor.dy,
+      zCenter: haloZ + r * 0.04,
+      outerHalf: r * 0.145,
+      spinYaw: yaw + pose.localYaw[AxiomSkeletalRig.bHeroHaloTesseract],
     );
 
     if (shieldRatio > 0.05) {
@@ -3515,29 +4531,117 @@ class Units3DModels {
     }
   }
 
+  static Offset _projectAstralDpJoint(
+    double cx,
+    double cy,
+    double r,
+    double baseAlt,
+    AstralRigArchetype arch,
+    int phaseQ,
+    int boneIndex,
+    double c,
+    double s,
+  ) {
+    final lx =
+        AstralSkeletalKinematicsDp.jointAtPhaseQ(arch, phaseQ, boneIndex, 0) *
+            r;
+    final ly =
+        AstralSkeletalKinematicsDp.jointAtPhaseQ(arch, phaseQ, boneIndex, 1) *
+            r;
+    final lz = baseAlt +
+        AstralSkeletalKinematicsDp.jointAtPhaseQ(arch, phaseQ, boneIndex, 2) *
+            r;
+    return Iso3D.project(cx, cy, lx, ly, lz, c, s);
+  }
+
   static void _drawAstralMantaWhipTail3D(
     Canvas canvas, {
     required double cx,
     required double cy,
     required double r,
     required double alt,
-    required double visualTime,
+    required int phaseQ,
     required double c,
     required double s,
   }) {
-    final whip1 = math.sin(visualTime * 2.0) * r * 0.24;
-    final whip2 = math.sin(visualTime * 2.0 - 0.85) * r * 0.44;
-    final t0 = Iso3D.project(cx, cy, -r * 0.72, 0, alt + r * 0.16, c, s);
-    final t1 = Iso3D.project(cx, cy, -r * 1.12, whip1, alt + r * 0.12, c, s);
-    final t2 =
-        Iso3D.project(cx, cy, -r * 1.48, whip2 * 0.8, alt + r * 0.08, c, s);
-    final t3 = Iso3D.project(cx, cy, -r * 1.76, whip2, alt + r * 0.05, c, s);
-    Iso3D.drawLineRound(canvas, t0, t1, _veyrChrome, 3.0);
-    Iso3D.drawLineRound(canvas, t1, t2, _veyrQuasarViolet, 2.4);
-    Iso3D.drawLineRound(canvas, t2, t3, _veyrWarpCyan, 1.9);
-    Iso3D.fillCircle(canvas, t1, 1.6, _veyrMagenta);
-    Iso3D.fillCircle(canvas, t3, 2.3, _veyrWarpCyan);
-    Iso3D.fillCircle(canvas, t3, 1.2, Colors.white);
+    const arch = AstralRigArchetype.celestialManta;
+    final tRoot = Iso3D.project(cx, cy, -r * 0.56, 0, alt + r * 0.24, c, s);
+    final t1 = _projectAstralDpJoint(
+      cx,
+      cy,
+      r,
+      alt,
+      arch,
+      phaseQ,
+      AstralSkeletalKinematicsDp.mntTailNode1,
+      c,
+      s,
+    );
+    final t2 = _projectAstralDpJoint(
+      cx,
+      cy,
+      r,
+      alt,
+      arch,
+      phaseQ,
+      AstralSkeletalKinematicsDp.mntTailNode2,
+      c,
+      s,
+    );
+    final t3 = _projectAstralDpJoint(
+      cx,
+      cy,
+      r,
+      alt,
+      arch,
+      phaseQ,
+      AstralSkeletalKinematicsDp.mntTailNode3,
+      c,
+      s,
+    );
+    final tTip = _projectAstralDpJoint(
+      cx,
+      cy,
+      r,
+      alt,
+      arch,
+      phaseQ,
+      AstralSkeletalKinematicsDp.mntTailTip,
+      c,
+      s,
+    );
+
+    // Paired bioluminescent cyan trailing tendrils at tail base (`05_mnt_alien`)
+    final farSide = c >= 0.0 ? -1.0 : 1.0;
+    for (final side in <double>[farSide, -farSide]) {
+      final f0 = Iso3D.project(
+        cx,
+        cy,
+        -r * 0.58,
+        side * r * 0.18,
+        alt + r * 0.22,
+        c,
+        s,
+      );
+      final f1 = Iso3D.project(
+        cx,
+        cy,
+        -r * 1.12,
+        side * r * 0.48,
+        alt + r * 0.28,
+        c,
+        s,
+      );
+      Iso3D.drawLineRound(canvas, f0, f1, _veyrWarpCyan, 1.3);
+    }
+
+    Iso3D.drawLineRound(canvas, tRoot, t1, _veyrIndigo, 3.6);
+    Iso3D.drawLineRound(canvas, t1, t2, _veyrQuasarViolet, 2.9);
+    Iso3D.drawLineRound(canvas, t2, t3, _veyrChromeShade, 2.2);
+    Iso3D.drawLineRound(canvas, t3, tTip, _veyrWarpCyan, 2.4);
+    Iso3D.drawLineRound(canvas, t3, tTip, Colors.white, 1.0);
+    Iso3D.fillCircle(canvas, tTip, 2.0, _veyrWarpCyan);
+    Iso3D.fillCircle(canvas, tTip, 0.95, Colors.white);
   }
 
   static void _drawAstralMantaCephalicHead3D(
@@ -3546,21 +4650,34 @@ class Units3DModels {
     required double cy,
     required double r,
     required double alt,
+    required int phaseQ,
     required double c,
     required double s,
   }) {
     final farSide = c >= 0.0 ? -1.0 : 1.0;
-    final browPt = Iso3D.project(cx, cy, r * 0.88, 0, alt + r * 0.24, c, s);
-    final prowTip = Iso3D.project(cx, cy, r * 1.18, 0, alt + r * 0.20, c, s);
-    Iso3D.drawLineRound(canvas, browPt, prowTip, _veyrChrome, 3.4);
+    final spineMid = Iso3D.project(cx, cy, r * 0.28, 0, alt + r * 0.34, c, s);
+    final browPt = Iso3D.project(cx, cy, r * 0.92, 0, alt + r * 0.24, c, s);
+    Iso3D.drawLineRound(canvas, spineMid, browPt, _veyrWarpCyan, 2.0);
+    Iso3D.drawLineRound(canvas, spineMid, browPt, Colors.white, 0.85);
+
     for (var pass = 0; pass < 2; pass++) {
       final side = pass == 0 ? farSide : -farSide;
+      // Silver-lavender cephalic horn lobes (`05_mnt_alien`)
       final hornBase = Iso3D.project(
         cx,
         cy,
-        r * 0.76,
+        r * 0.78,
         side * r * 0.30,
         alt + r * 0.22,
+        c,
+        s,
+      );
+      final hornMid = Iso3D.project(
+        cx,
+        cy,
+        r * 1.12,
+        side * r * 0.38,
+        alt + r * 0.19,
         c,
         s,
       );
@@ -3568,25 +4685,36 @@ class Units3DModels {
         cx,
         cy,
         r * 1.28,
-        side * r * 0.42,
-        alt + r * 0.18,
+        side * r * 0.24,
+        alt + r * 0.15,
         c,
         s,
       );
-      Iso3D.drawLineRound(canvas, hornBase, hornTip, _veyrChrome, 2.2);
-      Iso3D.drawLineRound(canvas, hornBase, hornTip, _veyrWarpCyan, 1.0);
+      Iso3D.drawLineRound(canvas, hornBase, hornMid, _veyrChrome, 2.6);
+      Iso3D.drawLineRound(canvas, hornMid, hornTip, _veyrQuasarViolet, 2.0);
       if (s >= -0.25) {
-        final eyePt = Iso3D.project(
+        // Double glowing cyan optic eyes per side (`05_mnt_alien`)
+        final eyeOuter = Iso3D.project(
           cx,
           cy,
-          r * 0.96,
-          side * r * 0.24,
+          r * 0.86,
+          side * r * 0.34,
           alt + r * 0.26,
           c,
           s,
         );
-        Iso3D.fillCircle(canvas, eyePt, 1.8, _veyrWarpCyan);
-        Iso3D.fillCircle(canvas, eyePt, 0.9, Colors.white);
+        final eyeInner = Iso3D.project(
+          cx,
+          cy,
+          r * 0.98,
+          side * r * 0.24,
+          alt + r * 0.24,
+          c,
+          s,
+        );
+        Iso3D.fillCircle(canvas, eyeOuter, 2.0, _veyrWarpCyan);
+        Iso3D.fillCircle(canvas, eyeOuter, 0.95, Colors.white);
+        Iso3D.fillCircle(canvas, eyeInner, 1.35, _veyrWarpCyan);
       }
     }
   }
@@ -3598,17 +4726,29 @@ class Units3DModels {
     required double r,
     required double alt,
     required double side,
-    required double visualTime,
+    required int phaseQ,
     required double c,
     required double s,
   }) {
-    final waveMid = math.sin(visualTime * 2.0) * r * 0.30;
-    final waveTip = math.sin(visualTime * 2.0 - 0.75) * r * 0.44;
+    const arch = AstralRigArchetype.celestialManta;
+    final innerIdx = side < 0
+        ? AstralSkeletalKinematicsDp.mntWingInnerL
+        : AstralSkeletalKinematicsDp.mntWingInnerR;
+    final midIdx = innerIdx + 1;
+    final tipIdx = innerIdx + 2;
+
+    final zInner =
+        AstralSkeletalKinematicsDp.jointAtPhaseQ(arch, phaseQ, innerIdx, 2) * r;
+    final zMid =
+        AstralSkeletalKinematicsDp.jointAtPhaseQ(arch, phaseQ, midIdx, 2) * r;
+    final zTip =
+        AstralSkeletalKinematicsDp.jointAtPhaseQ(arch, phaseQ, tipIdx, 2) * r;
+
     final wFront = Iso3D.project(
       cx,
       cy,
-      r * 0.56,
-      side * r * 0.28,
+      r * 0.72,
+      side * r * 0.26,
       alt + r * 0.22,
       c,
       s,
@@ -3616,39 +4756,41 @@ class Units3DModels {
     final wLeadMid = Iso3D.project(
       cx,
       cy,
-      r * 0.22,
-      side * r * 0.98,
-      alt + r * 0.30 + waveMid,
+      r * 0.28,
+      side * r * 1.02,
+      alt + zMid,
       c,
       s,
     );
     final wTip = Iso3D.project(
       cx,
       cy,
-      -r * 0.34,
-      side * r * 1.62,
-      alt + r * 0.36 + waveTip,
+      -r * 0.32,
+      side * r * 1.68,
+      alt + zTip,
       c,
       s,
     );
     final wTrailCurve = Iso3D.project(
       cx,
       cy,
-      -r * 0.78,
-      side * r * 1.04,
-      alt + r * 0.20 + waveMid * 0.5,
+      -r * 0.76,
+      side * r * 1.06,
+      alt + (zInner + zMid) * 0.46,
       c,
       s,
     );
     final wRear = Iso3D.project(
       cx,
       cy,
-      -r * 0.66,
-      side * r * 0.26,
-      alt + r * 0.16,
+      -r * 0.62,
+      side * r * 0.22,
+      alt + r * 0.20,
       c,
       s,
     );
+
+    // Nebula purple-magenta bio-astral membrane (`05_mnt_alien`)
     Iso3D.scratchPath
       ..reset()
       ..moveTo(wFront.dx, wFront.dy)
@@ -3658,19 +4800,95 @@ class Units3DModels {
     Iso3D.fillPath(
       canvas,
       Iso3D.scratchPath,
-      Iso3D.withAlpha(_veyrIndigo, 0.88),
+      Iso3D.withAlpha(_veyrIndigo, 0.92),
     );
-    // Chrome leading crescent spar + cyan-magenta bioluminescent filaments
-    Iso3D.drawLineRound(canvas, wFront, wLeadMid, _veyrChrome, 2.2);
-    Iso3D.drawLineRound(canvas, wLeadMid, wTip, _veyrWarpCyan, 1.8);
-    Iso3D.drawLineRound(canvas, wRear, wLeadMid, _veyrMagenta, 1.3);
-    Iso3D.drawLineRound(canvas, wRear, wTrailCurve, _veyrWarpCyan, 1.2);
-    Iso3D.fillCircle(canvas, wTip, 1.9, _veyrMagenta);
-    Iso3D.fillCircle(canvas, wTip, 1.0, Colors.white);
+
+    // Inner magenta nebula sheen patch
+    final wMidIn = Iso3D.project(
+      cx,
+      cy,
+      r * 0.06,
+      side * r * 0.84,
+      alt + zInner,
+      c,
+      s,
+    );
+    Iso3D.scratchPathB
+      ..reset()
+      ..moveTo(wFront.dx, wFront.dy)
+      ..lineTo(wMidIn.dx, wMidIn.dy)
+      ..lineTo(wTip.dx, wTip.dy)
+      ..lineTo(wTrailCurve.dx, wTrailCurve.dy)
+      ..close();
+    Iso3D.fillPath(
+      canvas,
+      Iso3D.scratchPathB,
+      Iso3D.withAlpha(_veyrQuasarViolet, 0.44),
+    );
+
+    // Leading edge chrome-lavender margin + cyan ventral gill-slits
+    Iso3D.drawLineRound(canvas, wFront, wLeadMid, _veyrChromeShade, 2.2);
+    Iso3D.drawLineRound(canvas, wLeadMid, wTip, _veyrMagenta, 1.8);
+    for (var g = 1; g <= 4; g++) {
+      final gt = g * 0.18;
+      final gx = wFront.dx + (wLeadMid.dx - wFront.dx) * gt;
+      final gy = wFront.dy + (wLeadMid.dy - wFront.dy) * gt + 1.4;
+      Iso3D.fillCircle(canvas, Offset(gx, gy), 1.05, _veyrWarpCyan);
+    }
+
+    // 4 parallel curved bioluminescent cyan rib filaments sweeping across the wing (`05_mnt_alien`)
+    for (var rib = 0; rib < 4; rib++) {
+      final frac = 0.16 + rib * 0.22;
+      final rStart = Iso3D.project(
+        cx,
+        cy,
+        r * (0.52 - frac * 0.96),
+        side * r * 0.24,
+        alt + r * 0.26,
+        c,
+        s,
+      );
+      final rCtrl = Iso3D.project(
+        cx,
+        cy,
+        r * (0.28 - frac * 0.82),
+        side * r * (0.78 + rib * 0.08),
+        alt + zMid,
+        c,
+        s,
+      );
+      final rEnd = Iso3D.project(
+        cx,
+        cy,
+        -r * (0.14 + frac * 0.56),
+        side * r * (1.48 - rib * 0.16),
+        alt + (rib <= 1 ? zTip : zMid),
+        c,
+        s,
+      );
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(rStart.dx, rStart.dy)
+        ..quadraticBezierTo(rCtrl.dx, rCtrl.dy, rEnd.dx, rEnd.dy);
+      Iso3D.strokePath(
+        canvas,
+        Iso3D.scratchPath,
+        _veyrWarpCyan,
+        rib == 0 ? 1.55 : 1.2,
+        round: true,
+      );
+      // Starlight speckle along nebula membrane
+      Iso3D.fillCircle(
+        canvas,
+        Offset((rCtrl.dx + rEnd.dx) * 0.5, (rCtrl.dy + rEnd.dy) * 0.5 - 1.0),
+        0.75,
+        Colors.white70,
+      );
+    }
   }
 
   /// Shared bespoke 3D sculpture of `mnt_alien` (*Arraia Celeste Nebulosa-X*),
-  /// 360° Painter-sorted (`sin(yaw)` & `cos(yaw)`) both standalone and beneath Zha'Kael!
+  /// 360° Painter-sorted (`sin(yaw)` & `cos(yaw)`) via `AstralSkeletalKinematicsDp`!
   static void _drawAstralMantaBody3D(
     Canvas canvas, {
     required double cx,
@@ -3686,6 +4904,7 @@ class Units3DModels {
     final s = math.sin(yaw);
     final farSide = c >= 0.0 ? -1.0 : 1.0;
     final nearSide = -farSide;
+    final phaseQ = AstralSkeletalKinematicsDp.quantizePhase(visualTime);
 
     if (s >= 0.0) {
       _drawAstralMantaWhipTail3D(
@@ -3694,7 +4913,7 @@ class Units3DModels {
         cy: cy,
         r: r,
         alt: alt,
-        visualTime: visualTime,
+        phaseQ: phaseQ,
         c: c,
         s: s,
       );
@@ -3705,6 +4924,7 @@ class Units3DModels {
         cy: cy,
         r: r,
         alt: alt,
+        phaseQ: phaseQ,
         c: c,
         s: s,
       );
@@ -3718,58 +4938,54 @@ class Units3DModels {
       r: r,
       alt: alt,
       side: farSide,
-      visualTime: visualTime,
+      phaseQ: phaseQ,
       c: c,
       s: s,
     );
 
-    // Armored chrome-silver & abyssal-indigo dorsal spine carapace
+    // Sculpted dorsal spine carapace in indigo-lavender & cyan bio-nerve ridge
     Iso3D.drawPrism3D(
       canvas,
       cx: cx,
       cy: cy,
       sides: 6,
-      radiusBottom: r * 0.56,
-      radiusTop: r * 0.38,
+      radiusBottom: r * 0.54,
+      radiusTop: r * 0.36,
       zBottom: alt + r * 0.08,
-      zTop: alt + r * 0.44,
+      zTop: alt + r * 0.38,
       yaw: yaw,
-      stretchX: 1.44,
-      stretchY: 0.80,
+      stretchX: 1.52,
+      stretchY: 0.74,
       wallColor: _veyrObsidian,
-      roofColor: _veyrChrome,
+      roofColor: _veyrIndigo,
       rimColor: _veyrWarpCyan,
     );
 
     if (ridden) {
-      // Sculpted chrome-violet dorsal Neural Throne coupled to Zha'Kael
+      // Dorsal Neural Throne base & far-side chrome armrest (`02_zhakael_estado_montado`)
       Iso3D.drawPrism3D(
         canvas,
-        cx: cx - r * 0.10 * c,
-        cy: cy - r * 0.10 * s * Iso3D.tiltY,
+        cx: cx - r * 0.08 * c,
+        cy: cy - r * 0.08 * s * Iso3D.tiltY,
         sides: 6,
-        radiusBottom: r * 0.38,
-        radiusTop: r * 0.32,
-        zBottom: alt + r * 0.42,
-        zTop: alt + r * 0.58,
+        radiusBottom: r * 0.42,
+        radiusTop: r * 0.36,
+        zBottom: alt + r * 0.36,
+        zTop: alt + r * 0.56,
         yaw: yaw,
-        wallColor: _veyrIndigo,
-        roofColor: _veyrChrome,
-        rimColor: _veyrMagenta,
+        wallColor: _veyrObsidian,
+        roofColor: _veyrChromeShade,
+        rimColor: _veyrWarpCyan,
       );
     } else {
-      // Standalone Nebula-X levitating astral core crystal on dorsal spine
-      Iso3D.drawCrystalOctahedron3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        zCenter: alt + r * 0.64,
-        radius: r * 0.22,
-        halfHeight: r * 0.28,
-        spinAngle: yaw + visualTime,
-        primary: _veyrQuasarViolet,
-        accent: _veyrWarpCyan,
-      );
+      // Dorsal bioluminescent spine crest along standalone Nebula-X (`05_mnt_alien`)
+      for (var sp = 0; sp < 4; sp++) {
+        final lx = r * (0.24 - sp * 0.22);
+        final p0 = Iso3D.project(cx, cy, lx, 0, alt + r * 0.36, c, s);
+        final p1 =
+            Iso3D.project(cx, cy, lx - r * 0.08, 0, alt + r * 0.50, c, s);
+        Iso3D.drawLineRound(canvas, p0, p1, _veyrWarpCyan, 1.9);
+      }
     }
 
     // Near-side bio-astral crescent wing fin (in front of dorsal spine)
@@ -3780,7 +4996,7 @@ class Units3DModels {
       r: r,
       alt: alt,
       side: nearSide,
-      visualTime: visualTime,
+      phaseQ: phaseQ,
       c: c,
       s: s,
     );
@@ -3792,7 +5008,7 @@ class Units3DModels {
         cy: cy,
         r: r,
         alt: alt,
-        visualTime: visualTime,
+        phaseQ: phaseQ,
         c: c,
         s: s,
       );
@@ -3803,10 +5019,83 @@ class Units3DModels {
         cy: cy,
         r: r,
         alt: alt,
+        phaseQ: phaseQ,
         c: c,
         s: s,
       );
     }
+  }
+
+  static void _drawAstralThroneBackrest3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double r,
+    required double baseAlt,
+    required double c,
+    required double s,
+  }) {
+    final bBotL =
+        Iso3D.project(cx, cy, -r * 0.32, -r * 0.34, baseAlt + r * 0.32, c, s);
+    final bBotR =
+        Iso3D.project(cx, cy, -r * 0.32, r * 0.34, baseAlt + r * 0.32, c, s);
+    final bTopR =
+        Iso3D.project(cx, cy, -r * 0.42, r * 0.26, baseAlt + r * 1.32, c, s);
+    final bApex =
+        Iso3D.project(cx, cy, -r * 0.46, 0.0, baseAlt + r * 1.48, c, s);
+    final bTopL =
+        Iso3D.project(cx, cy, -r * 0.42, -r * 0.26, baseAlt + r * 1.32, c, s);
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(bBotL.dx, bBotL.dy)
+      ..lineTo(bBotR.dx, bBotR.dy)
+      ..lineTo(bTopR.dx, bTopR.dy)
+      ..quadraticBezierTo(bApex.dx, bApex.dy, bTopL.dx, bTopL.dy)
+      ..close();
+    Iso3D.fillPath(canvas, Iso3D.scratchPath, _veyrObsidian);
+    Iso3D.strokePath(canvas, Iso3D.scratchPath, _veyrChrome, 2.0, round: true);
+  }
+
+  static void _drawAstralThroneArmrest3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double r,
+    required double baseAlt,
+    required double side,
+    required double c,
+    required double s,
+  }) {
+    final rearTop = Iso3D.project(
+      cx,
+      cy,
+      -r * 0.30,
+      side * r * 0.50,
+      baseAlt + r * 0.88,
+      c,
+      s,
+    );
+    final midRest = Iso3D.project(
+      cx,
+      cy,
+      r * 0.14,
+      side * r * 0.54,
+      baseAlt + r * 0.64,
+      c,
+      s,
+    );
+    final frontBase = Iso3D.project(
+      cx,
+      cy,
+      r * 0.30,
+      side * r * 0.48,
+      baseAlt + r * 0.26,
+      c,
+      s,
+    );
+    Iso3D.drawLineRound(canvas, rearTop, midRest, _veyrChrome, 3.3);
+    Iso3D.drawLineRound(canvas, midRest, frontBase, _veyrChromeShade, 3.1);
+    Iso3D.drawLineRound(canvas, rearTop, midRest, _veyrWarpCyan, 1.0);
   }
 
   static void _drawAstralHierarchMantle3D(
@@ -3814,49 +5103,57 @@ class Units3DModels {
     required double cx,
     required double cy,
     required double r,
-    required double torsoZ0,
-    required double torsoZ1,
-    required double visualTime,
+    required double baseAlt,
+    required AstralRigArchetype arch,
+    required int phaseQ,
     required double c,
     required double s,
   }) {
-    final billow = math.sin(visualTime * 2.0) * r * 0.12;
     final farSide = c >= 0.0 ? -1.0 : 1.0;
     for (var pass = 0; pass < 2; pass++) {
       final side = pass == 0 ? farSide : -farSide;
+      final mantleBone = side < 0
+          ? AstralSkeletalKinematicsDp.heroMantleLeft
+          : AstralSkeletalKinematicsDp.heroMantleRight;
+      final clothNode = _projectAstralDpJoint(
+        cx,
+        cy,
+        r,
+        baseAlt,
+        arch,
+        phaseQ,
+        mantleBone,
+        c,
+        s,
+      );
       final mTopIn = Iso3D.project(
         cx,
         cy,
-        -r * 0.26,
+        -r * 0.20,
         side * r * 0.14,
-        torsoZ1 - r * 0.06,
+        baseAlt + r * 1.04,
         c,
         s,
       );
       final mTopOut = Iso3D.project(
         cx,
         cy,
-        -r * 0.34,
+        -r * 0.26,
         side * r * 0.54,
-        torsoZ1 - r * 0.12,
+        baseAlt + r * 0.96,
         c,
         s,
       );
-      final mBotOut = Iso3D.project(
-        cx,
-        cy,
-        -r * 1.02,
-        side * r * 0.68 + billow * side,
-        torsoZ0 - r * 0.20,
-        c,
-        s,
+      final mBotOut = Offset(
+        clothNode.dx + (side * c) * r * 0.24,
+        clothNode.dy + r * 0.62 * Iso3D.zScale,
       );
       final mBotIn = Iso3D.project(
         cx,
         cy,
-        -r * 0.88,
-        side * r * 0.16,
-        torsoZ0 - r * 0.16,
+        -r * 0.46,
+        side * r * 0.14,
+        baseAlt + r * 0.22,
         c,
         s,
       );
@@ -3870,10 +5167,136 @@ class Units3DModels {
       Iso3D.fillPath(
         canvas,
         Iso3D.scratchPath,
-        Iso3D.withAlpha(_veyrObsidian, 0.84),
+        Iso3D.withAlpha(_veyrObsidian, 0.90),
       );
-      Iso3D.drawLineRound(canvas, mTopOut, mBotOut, _veyrWarpCyan, 1.3);
-      Iso3D.drawLineRound(canvas, mBotOut, mBotIn, _veyrMagenta, 1.1);
+      Iso3D.drawLineRound(canvas, mTopOut, mBotOut, _veyrWarpCyan, 1.35);
+      Iso3D.drawLineRound(canvas, mBotOut, mBotIn, _veyrQuasarViolet, 1.15);
+    }
+  }
+
+  static void _drawAstralHierarchFrontStole3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double r,
+    required double torsoZ0,
+    required double torsoZ1,
+    required double c,
+    required double s,
+  }) {
+    // Central pointed loin-tabard + twin vertical cyan-trimmed ceremonial stole panels (`01`, `02`, `03`)
+    final tabTopL =
+        Iso3D.project(cx, cy, r * 0.36, -r * 0.16, torsoZ0 + r * 0.08, c, s);
+    final tabTopR =
+        Iso3D.project(cx, cy, r * 0.36, r * 0.16, torsoZ0 + r * 0.08, c, s);
+    final tabTip =
+        Iso3D.project(cx, cy, r * 0.40, 0.0, torsoZ0 - r * 0.32, c, s);
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(tabTopL.dx, tabTopL.dy)
+      ..lineTo(tabTopR.dx, tabTopR.dy)
+      ..lineTo(tabTip.dx, tabTip.dy)
+      ..close();
+    Iso3D.fillPath(canvas, Iso3D.scratchPath, _veyrObsidian);
+    Iso3D.strokePath(canvas, Iso3D.scratchPath, _veyrWarpCyan, 1.15, round: true);
+
+    final farSide = c >= 0.0 ? -1.0 : 1.0;
+    for (final side in <double>[farSide, -farSide]) {
+      final sTopIn = Iso3D.project(
+        cx,
+        cy,
+        r * 0.34,
+        side * r * 0.18,
+        torsoZ1 - r * 0.08,
+        c,
+        s,
+      );
+      final sTopOut = Iso3D.project(
+        cx,
+        cy,
+        r * 0.28,
+        side * r * 0.42,
+        torsoZ1 - r * 0.04,
+        c,
+        s,
+      );
+      final sBotOut = Iso3D.project(
+        cx,
+        cy,
+        r * 0.32,
+        side * r * 0.44,
+        torsoZ0 - r * 0.20,
+        c,
+        s,
+      );
+      final sBotTip = Iso3D.project(
+        cx,
+        cy,
+        r * 0.38,
+        side * r * 0.26,
+        torsoZ0 - r * 0.30,
+        c,
+        s,
+      );
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(sTopIn.dx, sTopIn.dy)
+        ..lineTo(sTopOut.dx, sTopOut.dy)
+        ..lineTo(sBotOut.dx, sBotOut.dy)
+        ..lineTo(sBotTip.dx, sBotTip.dy)
+        ..close();
+      Iso3D.fillPath(canvas, Iso3D.scratchPath, _veyrIndigo);
+      Iso3D.strokePath(canvas, Iso3D.scratchPath, _veyrWarpCyan, 1.2, round: true);
+    }
+  }
+
+  static void _drawAstralDigitigradeLeg3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double r,
+    required double baseAlt,
+    required AstralRigArchetype arch,
+    required int phaseQ,
+    required bool isLeft,
+    required double c,
+    required double s,
+  }) {
+    final hipBone = isLeft
+        ? AstralSkeletalKinematicsDp.heroHipLeft
+        : AstralSkeletalKinematicsDp.heroHipRight;
+    final hip = _projectAstralDpJoint(cx, cy, r, baseAlt, arch, phaseQ, hipBone, c, s);
+    final knee =
+        _projectAstralDpJoint(cx, cy, r, baseAlt, arch, phaseQ, hipBone + 1, c, s);
+    final hock =
+        _projectAstralDpJoint(cx, cy, r, baseAlt, arch, phaseQ, hipBone + 2, c, s);
+    final foot =
+        _projectAstralDpJoint(cx, cy, r, baseAlt, arch, phaseQ, hipBone + 3, c, s);
+
+    // Thigh (`Coxa`) -> Reverse Shin (`Canela Reversa`) -> Tarsus (`Tarso`)
+    Iso3D.drawLineRound(canvas, hip, knee, _veyrIndigo, 3.2);
+    Iso3D.drawLineRound(canvas, knee, hock, _veyrChromeShade, 2.7);
+    Iso3D.drawLineRound(canvas, hock, foot, _veyrIndigo, 2.5);
+    Iso3D.fillCircle(canvas, knee, 1.35, _veyrWarpCyan);
+
+    // 3 sharp silver-chrome digitigrade claws (`01_zhakael_estado_solo`)
+    final footLx =
+        AstralSkeletalKinematicsDp.jointAtPhaseQ(arch, phaseQ, hipBone + 3, 0);
+    final footLy =
+        AstralSkeletalKinematicsDp.jointAtPhaseQ(arch, phaseQ, hipBone + 3, 1);
+    final footLz =
+        AstralSkeletalKinematicsDp.jointAtPhaseQ(arch, phaseQ, hipBone + 3, 2);
+    for (final clawIdx in const <int>[-1, 0, 1]) {
+      final clawTip = Iso3D.project(
+        cx,
+        cy,
+        (footLx + 0.14) * r,
+        (footLy + clawIdx * 0.08) * r,
+        baseAlt + (footLz - 0.08) * r,
+        c,
+        s,
+      );
+      Iso3D.drawLineRound(canvas, foot, clawTip, _veyrChrome, 1.45);
     }
   }
 
@@ -3883,248 +5306,261 @@ class Units3DModels {
     required double cy,
     required double r,
     required double yaw,
-    required double torsoZ0,
+    required double baseAlt,
     required double torsoZ1,
     required double side,
-    required bool hasUlt,
-    required double visualTime,
+    required AstralRigArchetype arch,
+    required int phaseQ,
     required double c,
     required double s,
   }) {
-    final pSide = side * 0.78;
-    final magFloat = math.sin(visualTime * 2.0 + side) * r * 0.06;
+    // 1. Magnetically floating star-speckled Crescent Pauldron (`01`, `02`, `03`)
+    final pauldronBone = side < 0
+        ? AstralSkeletalKinematicsDp.heroPauldronLeft
+        : AstralSkeletalKinematicsDp.heroPauldronRight;
+    final pCenter =
+        _projectAstralDpJoint(cx, cy, r, baseAlt, arch, phaseQ, pauldronBone, c, s);
+    final pLz =
+        AstralSkeletalKinematicsDp.jointAtPhaseQ(arch, phaseQ, pauldronBone, 2) *
+            r;
 
-    // Magnetically levitating crescent chrome-violet pauldron above shoulder!
-    final shAnchor = Iso3D.project(
+    // Flared regal shoulder collar wing with bright cyan rim
+    final collarIn = Iso3D.project(
       cx,
       cy,
-      0,
-      side * r * 0.58,
+      r * 0.10,
+      side * r * 0.28,
+      torsoZ1 + r * 0.06,
+      c,
+      s,
+    );
+    final collarOut = Iso3D.project(
+      cx,
+      cy,
+      r * 0.04,
+      side * r * 0.78,
+      torsoZ1 + r * 0.16,
+      c,
+      s,
+    );
+    final collarBack = Iso3D.project(
+      cx,
+      cy,
+      -r * 0.22,
+      side * r * 0.56,
       torsoZ1 - r * 0.04,
       c,
       s,
     );
-    final cresIn = Iso3D.project(
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(collarIn.dx, collarIn.dy)
+      ..lineTo(collarOut.dx, collarOut.dy)
+      ..lineTo(collarBack.dx, collarBack.dy)
+      ..close();
+    Iso3D.fillPath(canvas, Iso3D.scratchPath, _veyrIndigo);
+    Iso3D.drawLineRound(canvas, collarIn, collarOut, _veyrWarpCyan, 1.7);
+
+    // Upward-sweeping Crescent Blade hovering outside the shoulder
+    final cresLow = Iso3D.project(
       cx,
       cy,
-      r * 0.22,
-      pSide * r * 0.92,
-      torsoZ1 + r * 0.10 + magFloat,
+      r * 0.08,
+      side * r * 0.72,
+      baseAlt + pLz - r * 0.18,
       c,
       s,
     );
-    final cresApex = Iso3D.project(
+    final cresMidOut = Offset(
+      pCenter.dx + (c * side) * r * 0.26,
+      pCenter.dy + r * 0.04 * Iso3D.zScale,
+    );
+    final cresTip = Iso3D.project(
       cx,
       cy,
-      -r * 0.06,
-      pSide * r * 1.24,
-      torsoZ1 + r * 0.36 + magFloat,
+      -r * 0.08,
+      side * r * 1.16,
+      baseAlt + pLz + r * 0.36,
       c,
       s,
-    );
-    final cresRear = Iso3D.project(
-      cx,
-      cy,
-      -r * 0.34,
-      pSide * r * 0.96,
-      torsoZ1 + r * 0.14 + magFloat,
-      c,
-      s,
-    );
-    Iso3D.drawLineRound(
-      canvas,
-      shAnchor,
-      cresIn,
-      Iso3D.withAlpha(_veyrWarpCyan, 0.75),
-      1.2,
     );
     Iso3D.scratchPath
       ..reset()
-      ..moveTo(cresIn.dx, cresIn.dy)
+      ..moveTo(cresLow.dx, cresLow.dy)
       ..quadraticBezierTo(
-        cresApex.dx,
-        cresApex.dy - 2.2,
-        cresRear.dx,
-        cresRear.dy,
+        cresMidOut.dx,
+        cresMidOut.dy + 2.5,
+        cresTip.dx,
+        cresTip.dy,
+      )
+      ..quadraticBezierTo(
+        pCenter.dx,
+        pCenter.dy + 1.0,
+        cresLow.dx,
+        cresLow.dy,
       )
       ..close();
-    Iso3D.fillPath(canvas, Iso3D.scratchPath, _veyrChrome);
-    Iso3D.strokePath(canvas, Iso3D.scratchPath, _veyrQuasarViolet, 1.6, round: true);
-    Iso3D.fillCircle(canvas, cresApex, 1.5, _veyrWarpCyan);
+    Iso3D.fillPath(canvas, Iso3D.scratchPath, _veyrQuasarViolet);
+    Iso3D.strokePath(canvas, Iso3D.scratchPath, _veyrChrome, 1.5, round: true);
+    Iso3D.fillCircle(canvas, cresTip, 1.25, Colors.white);
 
-    if (side < 0.0) {
-      // Left articulated arm + antimatter-channeling psionic gauntlet
-      final lShoulder = Iso3D.project(
-        cx,
-        cy,
-        r * 0.04,
-        -r * 0.72,
-        torsoZ1 - r * 0.18,
-        c,
-        s,
-      );
-      final lGauntlet = Iso3D.project(
-        cx,
-        cy,
-        r * 0.48,
-        -r * 0.78,
-        torsoZ0 + r * 0.36,
-        c,
-        s,
-      );
-      Iso3D.drawLineRound(canvas, lShoulder, lGauntlet, _veyrChrome, 2.7);
-      Iso3D.fillCircle(canvas, lGauntlet, 2.5, _veyrMagenta);
-      Iso3D.fillCircle(canvas, lGauntlet, 1.3, _veyrWarpCyan);
-      return;
-    }
+    // 2. Articulated 3-joint Psionic Arm (`Shoulder -> Elbow -> Cuff -> 4-Clawed Hand`)
+    final shBone = side < 0
+        ? AstralSkeletalKinematicsDp.heroShoulderLeft
+        : AstralSkeletalKinematicsDp.heroShoulderRight;
+    final shoulder =
+        _projectAstralDpJoint(cx, cy, r, baseAlt, arch, phaseQ, shBone, c, s);
+    final elbow =
+        _projectAstralDpJoint(cx, cy, r, baseAlt, arch, phaseQ, shBone + 1, c, s);
+    final hand =
+        _projectAstralDpJoint(cx, cy, r, baseAlt, arch, phaseQ, shBone + 2, c, s);
 
-    // Right articulated arm + psionic gauntlet + Cetro de Quasar "Estrela de Veyr" (`hasUlt`)!
-    final rShoulder = Iso3D.project(
-      cx,
-      cy,
-      r * 0.04,
-      r * 0.72,
-      torsoZ1 - r * 0.18,
-      c,
-      s,
+    Iso3D.drawLineRound(canvas, shoulder, elbow, _veyrIndigo, 2.8);
+    Iso3D.drawLineRound(canvas, elbow, hand, _veyrChromeShade, 2.5);
+    // Cyan bracer cuff line along forearm
+    final cuffMid = Offset(
+      (elbow.dx + hand.dx) * 0.5,
+      (elbow.dy + hand.dy) * 0.5,
     );
-    final rGauntlet = Iso3D.project(
-      cx,
-      cy,
-      r * 0.44,
-      r * 0.76,
-      torsoZ0 + r * 0.42,
-      c,
-      s,
-    );
-    Iso3D.drawLineRound(canvas, rShoulder, rGauntlet, _veyrChrome, 2.8);
-    Iso3D.fillCircle(canvas, rGauntlet, 2.5, _veyrMagenta);
+    Iso3D.drawLineRound(canvas, cuffMid, hand, _veyrWarpCyan, 1.35);
 
-    if (hasUlt) {
-      final shaftButt = Iso3D.project(
-        cx,
-        cy,
-        -r * 0.52,
-        r * 0.84,
-        torsoZ0 + r * 0.22,
-        c,
-        s,
+    // 4-clawed psionic hand
+    for (var f = 0; f < 4; f++) {
+      final fOff = (f - 1.5) * 1.4;
+      Iso3D.drawLineRound(
+        canvas,
+        hand,
+        Offset(hand.dx + fOff * 0.7, hand.dy + 2.6 + (f == 1 || f == 2 ? 0.8 : 0.0)),
+        _veyrChrome,
+        1.1,
       );
-      final collarPt = Iso3D.project(
-        cx,
-        cy,
-        r * 1.18,
-        r * 0.64,
-        torsoZ0 + r * 0.62,
-        c,
-        s,
-      );
-      final quasarCorePt = Iso3D.project(
-        cx,
-        cy,
-        r * 1.82,
-        r * 0.54,
-        torsoZ0 + r * 0.78,
-        c,
-        s,
-      );
-      final scepterApex = Iso3D.project(
-        cx,
-        cy,
-        r * 2.12,
-        r * 0.50,
-        torsoZ0 + r * 0.84,
-        c,
-        s,
-      );
-
-      void drawQuasarScepterHead() {
-        // Gyroscopic gravitational containment rings
-        canvas.save();
-        canvas.translate(quasarCorePt.dx, quasarCorePt.dy);
-        canvas.rotate(0.35 + math.sin(visualTime) * 0.2);
-        Iso3D.strokeOval(
-          canvas,
-          Rect.fromCenter(
-            center: Offset.zero,
-            width: r * 0.62,
-            height: r * 0.34,
-          ),
-          _veyrWarpCyan,
-          1.5,
-        );
-        canvas.rotate(-0.72);
-        Iso3D.strokeOval(
-          canvas,
-          Rect.fromCenter(
-            center: Offset.zero,
-            width: r * 0.52,
-            height: r * 0.28,
-          ),
-          _veyrMagenta,
-          1.3,
-        );
-        canvas.restore();
-
-        // Twin Auriga crescent claws framing the incandescent Quasar singularity
-        for (final clawSide in const <double>[-0.24, 0.24]) {
-          final clawMid = Iso3D.project(
-            cx,
-            cy,
-            r * 1.62,
-            r * (0.56 + clawSide),
-            torsoZ0 + r * (0.76 + clawSide * 0.35),
-            c,
-            s,
-          );
-          Iso3D.drawLineRound(canvas, collarPt, clawMid, _veyrChrome, 2.1);
-          Iso3D.drawLineRound(canvas, clawMid, scepterApex, _veyrWarpCyan, 1.6);
-        }
-        Iso3D.drawCrystalOctahedron3D(
-          canvas,
-          cx: quasarCorePt.dx,
-          cy: quasarCorePt.dy,
-          zCenter: 0,
-          radius: r * 0.24,
-          halfHeight: r * 0.30,
-          spinAngle: yaw + visualTime,
-          primary: _veyrQuasarViolet,
-          accent: _veyrWarpCyan,
-        );
-        Iso3D.fillCircle(canvas, quasarCorePt, 2.1, Colors.white);
-      }
-
-      if (s < 0.0) drawQuasarScepterHead();
-
-      // Long chrome-silver & violet astral scepter shaft
-      Iso3D.drawLineRound(canvas, shaftButt, collarPt, _veyrQuasarViolet, 3.8);
-      Iso3D.drawLineRound(canvas, shaftButt, collarPt, _veyrChrome, 1.8);
-      Iso3D.fillCircle(canvas, shaftButt, 1.9, _veyrWarpCyan);
-      Iso3D.fillCircle(canvas, collarPt, 2.2, _veyrChrome);
-
-      if (s >= 0.0) drawQuasarScepterHead();
-    } else {
-      final psiFocus = Iso3D.project(
-        cx,
-        cy,
-        r * 0.88,
-        r * 0.72,
-        torsoZ0 + r * 0.46,
-        c,
-        s,
-      );
-      Iso3D.drawLineRound(canvas, rGauntlet, psiFocus, _veyrWarpCyan, 2.2);
-      Iso3D.fillCircle(canvas, psiFocus, 2.2, _veyrMagenta);
-      Iso3D.fillCircle(canvas, psiFocus, 1.1, Colors.white);
     }
   }
 
-  /// Bespoke 3D volumetric model for **Character 4 — Zha'Kael** (`hero_alien`, *Hierarca Estelar de Veyr*):
-  /// 1) Psionic Levitation above dimensional runic ring, chrome-indigo digitigrade legs, bipartite
-  ///    obsidian-violet ceremonial mantle with cyan borders, pulsing Neutron-Star chest core,
-  ///    magnetically floating crescent pauldrons, elongated Hierarch head with triple stellar tiara & orbiting Astral Orb;
-  /// 2) Anatomically coupled to the dorsal Neural Throne of *Arraia Celeste Nebulosa-X* (`mounted == true`);
-  /// 3) Wielding the *Cetro de Quasar "Estrela de Veyr"* (`hasUlt == true`), 360° Painter-sorted!
+  static void _drawHeroSupremeQuasarScepter3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double r,
+    required double baseAlt,
+    required AstralRigArchetype arch,
+    required int phaseQ,
+    required double visualTime,
+    required double c,
+    required double s,
+  }) {
+    final handPt = _projectAstralDpJoint(
+      cx,
+      cy,
+      r,
+      baseAlt,
+      arch,
+      phaseQ,
+      AstralSkeletalKinematicsDp.heroHandRight,
+      c,
+      s,
+    );
+    final collarPt = _projectAstralDpJoint(
+      cx,
+      cy,
+      r,
+      baseAlt,
+      arch,
+      phaseQ,
+      AstralSkeletalKinematicsDp.heroScepterCollar,
+      c,
+      s,
+    );
+    final crownPt = _projectAstralDpJoint(
+      cx,
+      cy,
+      r,
+      baseAlt,
+      arch,
+      phaseQ,
+      AstralSkeletalKinematicsDp.heroScepterCrown,
+      c,
+      s,
+    );
+
+    // Extend shaft downward through right hand to conical pommel spike (`03_zhakael_estado_supremo`)
+    final dxUp = crownPt.dx - handPt.dx;
+    final dyUp = crownPt.dy - handPt.dy;
+    final pommelButt = Offset(handPt.dx - dxUp * 0.66, handPt.dy - dyUp * 0.66);
+    final buttSpike = Offset(handPt.dx - dxUp * 0.82, handPt.dy - dyUp * 0.82);
+    final crownApex = Offset(crownPt.dx + dxUp * 0.34, crownPt.dy + dyUp * 0.34);
+
+    // Segmented chrome-violet shaft + conical pommel spike
+    Iso3D.drawLineRound(canvas, pommelButt, collarPt, _veyrIndigo, 3.6);
+    Iso3D.drawLineRound(canvas, pommelButt, collarPt, _veyrChrome, 1.7);
+    Iso3D.drawLineRound(canvas, pommelButt, buttSpike, _veyrChrome, 2.5);
+    Iso3D.fillCircle(canvas, pommelButt, 2.2, _veyrChromeShade);
+
+    // Median nodal ring above the grip (`03` & `09_ult_alien`)
+    canvas.save();
+    canvas.translate(collarPt.dx, collarPt.dy);
+    canvas.rotate(math.atan2(dyUp, dxUp) + math.pi * 0.5);
+    Iso3D.strokeOval(
+      canvas,
+      Rect.fromCenter(center: Offset.zero, width: r * 0.42, height: r * 0.16),
+      _veyrChrome,
+      1.6,
+    );
+    canvas.restore();
+
+    // 3 nested rotating gyroscopic rings surrounding the blazing Quasar Singularity!
+    final ringR = r * 0.48;
+    for (var k = 0; k < 3; k++) {
+      final gBone = AstralSkeletalKinematicsDp.ultGyroOuter + k;
+      final tilt = AstralSkeletalKinematicsDp.jointAtPhaseQ(
+        AstralRigArchetype.quasarScepter,
+        phaseQ,
+        gBone,
+        AstralSkeletalKinematicsDp.fRx,
+      );
+      final w = ringR * (2.0 - k * 0.32);
+      final h = w * (k == 0 ? 0.82 : 0.48);
+      canvas.save();
+      canvas.translate(crownPt.dx, crownPt.dy);
+      canvas.rotate(tilt + k * 0.65);
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(center: Offset.zero, width: w, height: h),
+        k == 0
+            ? _veyrChrome
+            : (k == 1 ? _veyrWarpCyan : _veyrQuasarViolet),
+        k == 0 ? 2.1 : 1.4,
+      );
+      canvas.restore();
+    }
+
+    // Focused apex emitter spike + glowing stellar singularity core
+    Iso3D.drawLineRound(
+      canvas,
+      Offset(crownPt.dx + dxUp * 0.18, crownPt.dy + dyUp * 0.18),
+      crownApex,
+      _veyrChrome,
+      2.6,
+    );
+    Iso3D.fillCircle(
+      canvas,
+      crownPt,
+      r * 0.22,
+      Iso3D.withAlpha(_veyrQuasarViolet, 0.72),
+    );
+    Iso3D.fillCircle(canvas, crownPt, r * 0.13, _veyrMagenta);
+    Iso3D.fillCircle(canvas, crownPt, r * 0.075, Colors.white);
+  }
+
+  /// Bespoke 3D volumetric model for **Character 4 — Zha'Kael** (`hero_alien`, *Hierarca Estelar de Veyr*),
+  /// powered by `AstralSkeletalKinematicsDp` (`O(1)` Tree-DP) and faithful to `Zha_Kael_personagem_e_tropas.jpg`:
+  /// 1) **Estado Solo:** Psionic levitation above dimensional runic ring, 4-segment digitigrade legs with 3 claws,
+  ///    obsidian-violet bipartite mantle & cyan-trimmed front ceremonial stole, Neutron-Star chest core,
+  ///    floating crescent pauldrons, 4-clawed psionic hands, elongated Hierarch head & Triple Stellar Halo (`11h, 12h, 1h`);
+  /// 2) **Estado Montado:** Seated imperially on the Dorsal Neural Throne (with high backrest & chrome armrests)
+  ///    atop *Arraia Celeste Nebulosa-X* at `Iso3D.flyingHeroBaseAltitude`;
+  /// 3) **Estado Supremo:** Wielding the monumental *Cetro de Quasar "Estrela de Veyr"* with 3 nested gyroscopic
+  ///    rings and 360° Painter occlusion across all 32 `yawQ` angles!
   static void _renderAstralHierarchHero3D(
     Canvas canvas, {
     required double cx,
@@ -4141,7 +5577,14 @@ class Units3DModels {
     required double shieldRatio,
     required bool drawGroundShadow,
   }) {
-    final psionicHover = mounted ? 0.0 : (1.5 + math.sin(visualTime) * 0.85);
+    final arch = mounted
+        ? AstralRigArchetype.hierarchMounted
+        : AstralRigArchetype.hierarchSolo;
+    final phaseQ = AstralSkeletalKinematicsDp.quantizePhase(
+      mounted ? visualTime : (walkPhase * 0.5 + visualTime * 0.5),
+    );
+
+    final psionicHover = mounted ? 0.0 : (1.6 + math.sin(visualTime) * 0.85);
     final baseAlt = mounted
         ? Iso3D.flyingHeroBaseAltitude + math.sin(visualTime) * 2.2
         : psionicHover;
@@ -4158,7 +5601,7 @@ class Units3DModels {
     }
 
     if (!mounted) {
-      // Subtle dimensional runic ring on ground plane (`Z = 0`) under Zha'Kael's psionic levitation
+      // Dimensional runic levitation ring on ground plane (`Z = 0`)
       Iso3D.strokeOval(
         canvas,
         Rect.fromCenter(
@@ -4189,20 +5632,20 @@ class Units3DModels {
         canvas,
         Rect.fromCenter(
           center: Offset(cx, auraY),
-          width: r * 2.50,
-          height: r * 2.50 * Iso3D.tiltY,
+          width: r * 2.48,
+          height: r * 2.48 * Iso3D.tiltY,
         ),
-        Iso3D.withAlpha(_veyrWarpCyan, 0.64),
-        1.8,
+        Iso3D.withAlpha(_veyrWarpCyan, 0.62),
+        1.7,
       );
       Iso3D.strokeOval(
         canvas,
         Rect.fromCenter(
           center: Offset(cx, auraY),
-          width: r * 2.10,
-          height: r * 2.10 * Iso3D.tiltY,
+          width: r * 2.08,
+          height: r * 2.08 * Iso3D.tiltY,
         ),
-        Iso3D.withAlpha(_veyrMagenta, 0.52),
+        Iso3D.withAlpha(_veyrMagenta, 0.50),
         1.2,
       );
     }
@@ -4226,90 +5669,99 @@ class Units3DModels {
         ridden: true,
         drawCephalicHead: s < 0.0,
       );
-      // Chrome-indigo digitigrade greaves coupled into the dorsal Neural Throne (`farSide -> nearSide`)
-      for (var pass = 0; pass < 2; pass++) {
-        final side = pass == 0 ? farSide : nearSide;
-        final hip = Iso3D.project(
-          cx,
-          cy,
-          -r * 0.06,
-          side * r * 0.30,
-          baseAlt + r * 0.36,
-          c,
-          s,
-        );
-        final clampPt = Iso3D.project(
-          cx,
-          cy,
-          r * 0.16,
-          side * r * 0.50,
-          baseAlt + r * 0.12,
-          c,
-          s,
-        );
-        Iso3D.drawLineRound(canvas, hip, clampPt, _veyrChrome, 2.8);
-        Iso3D.fillCircle(canvas, clampPt, 1.8, _veyrWarpCyan);
-      }
       if (s >= 0.0) {
-        _drawAstralMantaCephalicHead3D(
+        _drawAstralThroneBackrest3D(
           canvas,
           cx: cx,
           cy: cy,
-          r: mantaR,
-          alt: mantaAlt,
+          r: r,
+          baseAlt: baseAlt,
           c: c,
           s: s,
         );
       }
-    } else {
-      // State 1 (Solo): Articulated digitigrade chrome-indigo legs (`farSide -> nearSide`)
-      for (var pass = 0; pass < 2; pass++) {
-        final side = pass == 0 ? farSide : nearSide;
-        final stride =
-            math.sin(walkPhase + (side < 0 ? 0.0 : math.pi)) * r * 0.28;
-        Iso3D.drawArticulatedLeg3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          yaw: yaw,
-          hipLx: -r * 0.04,
-          hipLy: side * r * 0.28,
-          hipLz: baseAlt + r * 0.42,
-          footLx: stride,
-          footLy: side * r * 0.32,
-          kneeLiftZ: r * 0.18,
-          femurColor: _veyrChrome,
-          tibiaColor: _veyrIndigo,
-          jointGlow: _veyrWarpCyan,
-          thickness: 2.9,
-        );
-      }
-    }
-
-    final torsoZ0 = baseAlt + (mounted ? r * 0.34 : r * 0.40);
-    final torsoZ1 = torsoZ0 + r * 0.78;
-    final orbAng = yaw + visualTime;
-    final orbBehind = math.sin(orbAng) < 0.0;
-
-    void drawOrbitingAstralOrb() {
-      if (!abilityReady) return;
-      final ox = cx + math.cos(orbAng) * r * 0.94;
-      final oy = cy +
-          math.sin(orbAng) * r * 0.94 * Iso3D.tiltY -
-          (torsoZ0 + r * 0.48) * Iso3D.zScale;
-      final orbPt = Offset(ox, oy);
-      Iso3D.strokeCircle(
+      _drawAstralThroneArmrest3D(
         canvas,
-        orbPt,
-        r * 0.20,
-        Iso3D.withAlpha(_veyrWarpCyan, 0.85),
-        1.2,
+        cx: cx,
+        cy: cy,
+        r: r,
+        baseAlt: baseAlt,
+        side: farSide,
+        c: c,
+        s: s,
       );
-      Iso3D.fillCircle(canvas, orbPt, r * 0.14, _veyrMagenta);
-      Iso3D.fillCircle(canvas, orbPt, r * 0.07, Colors.white);
     }
 
-    if (orbBehind) drawOrbitingAstralOrb();
+    // 4-segment DP digitigrade legs (`farSide -> nearSide`)
+    for (var pass = 0; pass < 2; pass++) {
+      final side = pass == 0 ? farSide : nearSide;
+      _drawAstralDigitigradeLeg3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r,
+        baseAlt: baseAlt,
+        arch: arch,
+        phaseQ: phaseQ,
+        isLeft: side < 0.0,
+        c: c,
+        s: s,
+      );
+    }
+
+    if (mounted && s >= 0.0) {
+      _drawAstralMantaCephalicHead3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r * 1.04,
+        alt: baseAlt - r * 0.16,
+        phaseQ: AstralSkeletalKinematicsDp.quantizePhase(visualTime),
+        c: c,
+        s: s,
+      );
+    }
+
+    final pelvisZ = baseAlt +
+        AstralSkeletalKinematicsDp.jointAtPhaseQ(
+              arch,
+              phaseQ,
+              AstralSkeletalKinematicsDp.heroPelvisRoot,
+              2,
+            ) *
+            r;
+    final torsoZ0 = pelvisZ - r * 0.04;
+    final torsoZ1 = torsoZ0 + r * 0.74;
+
+    // Exact 360° Painter depth of the right-hand Quasar Scepter (`wy = lx*s + ly*c`)
+    final crownLx = AstralSkeletalKinematicsDp.jointAtPhaseQ(
+      arch,
+      phaseQ,
+      AstralSkeletalKinematicsDp.heroScepterCrown,
+      0,
+    );
+    final crownLy = AstralSkeletalKinematicsDp.jointAtPhaseQ(
+      arch,
+      phaseQ,
+      AstralSkeletalKinematicsDp.heroScepterCrown,
+      1,
+    );
+    final scepterBehindTorso = (crownLx * s + crownLy * c) < 0.0;
+
+    if (hasUlt && scepterBehindTorso) {
+      _drawHeroSupremeQuasarScepter3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r,
+        baseAlt: baseAlt,
+        arch: arch,
+        phaseQ: phaseQ,
+        visualTime: visualTime,
+        c: c,
+        s: s,
+      );
+    }
 
     if (s >= 0.0) {
       _drawAstralHierarchMantle3D(
@@ -4317,61 +5769,83 @@ class Units3DModels {
         cx: cx,
         cy: cy,
         r: r,
-        torsoZ0: torsoZ0,
-        torsoZ1: torsoZ1,
-        visualTime: visualTime,
+        baseAlt: baseAlt,
+        arch: arch,
+        phaseQ: phaseQ,
         c: c,
         s: s,
       );
     }
 
-    // Far-side floating crescent pauldron, arm & weapon (occluded behind torso!)
+    // Far-side floating crescent pauldron & 4-clawed psionic arm (behind torso)
     _drawAstralHierarchLimbSide3D(
       canvas,
       cx: cx,
       cy: cy,
       r: r,
       yaw: yaw,
-      torsoZ0: torsoZ0,
+      baseAlt: baseAlt,
       torsoZ1: torsoZ1,
       side: farSide,
-      hasUlt: hasUlt,
-      visualTime: visualTime,
+      arch: arch,
+      phaseQ: phaseQ,
       c: c,
       s: s,
     );
 
-    // Royal alien cuirass in abyssal indigo & mirrored chrome + pulsing Neutron-Star chest core
+    // Sculpted Hierarch cuirass + front cyan-trimmed ceremonial stole + Neutron-Star chest core
     Iso3D.drawPrism3D(
       canvas,
       cx: cx,
       cy: cy,
       sides: 6,
-      radiusBottom: r * 0.48,
-      radiusTop: r * 0.62,
+      radiusBottom: r * 0.44,
+      radiusTop: r * 0.58,
       zBottom: torsoZ0,
       zTop: torsoZ1,
       yaw: yaw,
-      stretchX: 0.90,
-      stretchY: 1.08,
-      wallColor: _veyrIndigo,
-      roofColor: _veyrChrome,
-      rimColor: _veyrQuasarViolet,
+      stretchX: 0.88,
+      stretchY: 1.06,
+      wallColor: _veyrObsidian,
+      roofColor: _veyrIndigo,
+      rimColor: _veyrWarpCyan,
     );
-    if (s >= -0.06) {
+    if (s >= -0.15) {
+      _drawAstralHierarchFrontStole3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r,
+        torsoZ0: torsoZ0,
+        torsoZ1: torsoZ1,
+        c: c,
+        s: s,
+      );
       final corePulse = 0.88 + 0.12 * math.sin(visualTime * 2.0);
       final neutronPt = Iso3D.project(
         cx,
         cy,
-        r * 0.46,
+        r * 0.44,
         0,
-        (torsoZ0 + torsoZ1) * 0.55,
+        (torsoZ0 + torsoZ1) * 0.56,
         c,
         s,
       );
-      Iso3D.fillCircle(canvas, neutronPt, r * 0.21 * corePulse, _veyrMagenta);
-      Iso3D.fillCircle(canvas, neutronPt, r * 0.14 * corePulse, _veyrWarpCyan);
-      Iso3D.fillCircle(canvas, neutronPt, r * 0.07, Colors.white);
+      Iso3D.fillCircle(
+        canvas,
+        neutronPt,
+        r * 0.25 * corePulse,
+        Iso3D.withAlpha(_veyrQuasarViolet, 0.55),
+      );
+      Iso3D.fillCircle(canvas, neutronPt, r * 0.18 * corePulse, _veyrMagenta);
+      Iso3D.fillCircle(
+        canvas,
+        neutronPt,
+        r * 0.13 * corePulse,
+        Iso3D.withAlpha(_veyrAmberIgnite, 0.52),
+      );
+      Iso3D.fillCircle(canvas, neutronPt, r * 0.10, _veyrQuasarCore);
+      Iso3D.fillCircle(canvas, neutronPt, r * 0.065, _veyrNeutronWhite);
     }
 
     if (s < 0.0) {
@@ -4380,119 +5854,204 @@ class Units3DModels {
         cx: cx,
         cy: cy,
         r: r,
-        torsoZ0: torsoZ0,
-        torsoZ1: torsoZ1,
-        visualTime: visualTime,
+        baseAlt: baseAlt,
+        arch: arch,
+        phaseQ: phaseQ,
+        c: c,
+        s: s,
+      );
+      if (mounted) {
+        _drawAstralThroneBackrest3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          r: r,
+          baseAlt: baseAlt,
+          c: c,
+          s: s,
+        );
+      }
+    }
+
+    // Triple Concentric Stellar Halo with 3 upper radial star spikes (`11h`, `12h`, `1h`)!
+    final headPt = _projectAstralDpJoint(
+      cx,
+      cy,
+      r,
+      baseAlt,
+      arch,
+      phaseQ,
+      AstralSkeletalKinematicsDp.heroCraniumHead,
+      c,
+      s,
+    );
+    final haloCenter = Offset(headPt.dx, headPt.dy - r * 0.26 * Iso3D.zScale);
+
+    void drawTripleStellarHalo() {
+      // Soft violet-cyan cosmic corona behind rings
+      Iso3D.fillCircle(
+        canvas,
+        haloCenter,
+        r * 0.64,
+        Iso3D.withAlpha(_veyrQuasarViolet, 0.22),
+      );
+      // Outer, middle, and inner concentric stellar halo rings (`01`, `02`, `03`)
+      Iso3D.strokeCircle(canvas, haloCenter, r * 0.58, _veyrWarpCyan, 2.2);
+      Iso3D.strokeCircle(canvas, haloCenter, r * 0.43, _veyrWarpCyan, 1.6);
+      Iso3D.strokeCircle(
+        canvas,
+        haloCenter,
+        r * 0.32,
+        Iso3D.withAlpha(_veyrMagenta, 0.72),
+        1.0,
+      );
+      // 3 iconic upper radial pointers (`11h`, `12h`, `1h`) + lateral star glints (`9h`, `3h`)
+      for (final angDeg in const <double>[-180.0, -125.0, -90.0, -55.0, 0.0]) {
+        final rad = angDeg * (math.pi / 180.0);
+        final isTopThree = angDeg > -150.0 && angDeg < -30.0;
+        final isNoon = angDeg == -90.0;
+        final rIn = r * (isTopThree ? 0.43 : 0.56);
+        final rOut = r * (isNoon ? 0.78 : (isTopThree ? 0.69 : 0.68));
+        Iso3D.drawLineRound(
+          canvas,
+          Offset(
+            haloCenter.dx + math.cos(rad) * rIn,
+            haloCenter.dy + math.sin(rad) * rIn,
+          ),
+          Offset(
+            haloCenter.dx + math.cos(rad) * rOut,
+            haloCenter.dy + math.sin(rad) * rOut,
+          ),
+          isNoon ? Colors.white : _veyrWarpCyan,
+          isNoon ? 2.0 : 1.4,
+        );
+      }
+    }
+
+    // Draw halo behind head when facing forward (`s >= 0`), in front when viewed from rear (`s < 0`)
+    if (s >= 0.0) drawTripleStellarHalo();
+
+    // Elongated lavender-chrome Hierarch cranium + swept lateral horn-crests + cyan eyes!
+    final headZ = baseAlt +
+        AstralSkeletalKinematicsDp.jointAtPhaseQ(
+              arch,
+              phaseQ,
+              AstralSkeletalKinematicsDp.heroCraniumHead,
+              2,
+            ) *
+            r;
+    // Far horn-crest
+    final hornFarBase = Iso3D.project(
+      cx,
+      cy,
+      r * 0.02,
+      farSide * r * 0.24,
+      headZ + r * 0.04,
+      c,
+      s,
+    );
+    final hornFarTip = Iso3D.project(
+      cx,
+      cy,
+      -r * 0.14,
+      farSide * r * 0.28,
+      headZ + r * 0.36,
+      c,
+      s,
+    );
+    Iso3D.drawLineRound(canvas, hornFarBase, hornFarTip, _veyrChromeShade, 2.0);
+
+    Iso3D.drawDome3D(
+      canvas,
+      cx: headPt.dx,
+      cy: headPt.dy + r * 0.08,
+      zBase: 0,
+      radius: r * 0.31,
+      fullSphere: true,
+      domeColor: _veyrChrome,
+      collarColor: _veyrQuasarViolet,
+    );
+
+    // Near horn-crest
+    final hornNearBase = Iso3D.project(
+      cx,
+      cy,
+      r * 0.02,
+      nearSide * r * 0.24,
+      headZ + r * 0.04,
+      c,
+      s,
+    );
+    final hornNearTip = Iso3D.project(
+      cx,
+      cy,
+      -r * 0.14,
+      nearSide * r * 0.28,
+      headZ + r * 0.36,
+      c,
+      s,
+    );
+    Iso3D.drawLineRound(canvas, hornNearBase, hornNearTip, _veyrChrome, 2.1);
+
+    if (s >= -0.08) {
+      for (final eyeSide in const <double>[-0.14, 0.14]) {
+        final eyePt = Iso3D.project(
+          cx,
+          cy,
+          r * 0.32,
+          eyeSide * r,
+          headZ - r * 0.02,
+          c,
+          s,
+        );
+        Iso3D.fillCircle(canvas, eyePt, 1.65, _veyrWarpCyan);
+        Iso3D.fillCircle(canvas, eyePt, 0.80, Colors.white);
+      }
+    }
+
+    if (s < 0.0) drawTripleStellarHalo();
+
+    if (mounted) {
+      _drawAstralThroneArmrest3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r,
+        baseAlt: baseAlt,
+        side: nearSide,
         c: c,
         s: s,
       );
     }
 
-    // Elongated Hierarch head + incandescent cyan eyes + triple stellar tiara/halo of Veyr!
-    final headZ = torsoZ1 + r * 0.04;
-    final craniumRear =
-        Iso3D.project(cx, cy, -r * 0.16, 0, headZ + r * 0.34, c, s);
-    final headPt = Iso3D.project(cx, cy, r * 0.10, 0, headZ, c, s);
-    if (s >= 0.0) {
-      Iso3D.drawLineRound(
-        canvas,
-        headPt - Offset(0, r * 0.16),
-        craniumRear,
-        _veyrChrome,
-        r * 0.42,
-      );
-    }
-    Iso3D.drawDome3D(
-      canvas,
-      cx: headPt.dx,
-      cy: headPt.dy,
-      zBase: 0,
-      radius: r * 0.34,
-      fullSphere: true,
-      domeColor: _veyrChrome,
-      collarColor: _veyrQuasarViolet,
-    );
-    if (s < 0.0) {
-      Iso3D.drawLineRound(
-        canvas,
-        headPt - Offset(0, r * 0.16),
-        craniumRear,
-        _veyrIndigo,
-        r * 0.38,
-      );
-    }
-    if (s >= -0.08) {
-      for (final eyeSide in const <double>[-0.17, 0.17]) {
-        final eyePt = Iso3D.project(
-          cx,
-          cy,
-          r * 0.36,
-          eyeSide * r,
-          headZ + r * 0.22,
-          c,
-          s,
-        );
-        Iso3D.fillCircle(canvas, eyePt, 1.7, _veyrWarpCyan);
-        Iso3D.fillCircle(canvas, eyePt, 0.85, Colors.white);
-      }
-    }
-
-    // Near-side floating crescent pauldron, arm & weapon (in front of torso!)
+    // Near-side floating crescent pauldron & 4-clawed psionic arm (in front of torso)
     _drawAstralHierarchLimbSide3D(
       canvas,
       cx: cx,
       cy: cy,
       r: r,
       yaw: yaw,
-      torsoZ0: torsoZ0,
+      baseAlt: baseAlt,
       torsoZ1: torsoZ1,
       side: nearSide,
-      hasUlt: hasUlt,
-      visualTime: visualTime,
+      arch: arch,
+      phaseQ: phaseQ,
       c: c,
       s: s,
     );
 
-    if (!orbBehind) drawOrbitingAstralOrb();
-
-    // Triple Stellar Tiara & Astral Halo of Veyr crowning Zha'Kael
-    final crownZ = headZ + r * 0.58 + math.sin(visualTime) * 0.8;
-    final crownCenter = Iso3D.project(cx, cy, r * 0.02, 0, crownZ, c, s);
-    Iso3D.strokeOval(
-      canvas,
-      Rect.fromCenter(
-        center: crownCenter,
-        width: r * 0.90,
-        height: r * 0.90 * Iso3D.tiltY,
-      ),
-      _veyrWarpCyan,
-      1.5,
-    );
-    for (final prongIdx in const <int>[-1, 0, 1]) {
-      final pBase = Iso3D.project(
-        cx,
-        cy,
-        r * 0.08,
-        prongIdx * r * 0.24,
-        headZ + r * 0.32,
-        c,
-        s,
-      );
-      final pTip = Iso3D.project(
-        cx,
-        cy,
-        r * (prongIdx == 0 ? 0.12 : 0.02),
-        prongIdx * r * 0.34,
-        headZ + r * (prongIdx == 0 ? 0.72 : 0.58),
-        c,
-        s,
-      );
-      Iso3D.drawLineRound(canvas, pBase, pTip, _veyrChrome, 1.9);
-      Iso3D.fillCircle(
+    if (hasUlt && !scepterBehindTorso) {
+      _drawHeroSupremeQuasarScepter3D(
         canvas,
-        pTip,
-        1.5,
-        prongIdx == 0 ? _veyrWarpCyan : _veyrMagenta,
+        cx: cx,
+        cy: cy,
+        r: r,
+        baseAlt: baseAlt,
+        arch: arch,
+        phaseQ: phaseQ,
+        visualTime: visualTime,
+        c: c,
+        s: s,
       );
     }
 
@@ -4514,27 +6073,76 @@ class Units3DModels {
     required double cx,
     required double cy,
     required double r,
-    required double visualTime,
+    required int phaseQ,
     required double c,
     required double s,
   }) {
-    final whip = math.sin(visualTime * 2.0) * r * 0.16;
-    final tRoot = Iso3D.project(cx, cy, -r * 0.86, 0, r * 0.56, c, s);
-    final tMid =
-        Iso3D.project(cx, cy, -r * 1.24, whip * 0.5, r * 0.68, c, s);
-    final tTip = Iso3D.project(cx, cy, -r * 1.54, whip, r * 0.82, c, s);
-    final tBladeLow =
-        Iso3D.project(cx, cy, -r * 1.34, whip * 0.8, r * 0.54, c, s);
-    Iso3D.drawLineRound(canvas, tRoot, tMid, _cyborgTitaniumMid, 3.0);
-    Iso3D.drawLineRound(canvas, tMid, tTip, _cyborgChrome, 2.2);
+    final t0 = CyborgKinematicDpTable.projectBone3D(
+      CyborgRigId.fenrirMount,
+      phaseQ,
+      CyborgKinematicDpTable.bFenrirTail0,
+      cx: cx,
+      cy: cy,
+      r: r,
+      cosYaw: c,
+      sinYaw: s,
+    );
+    final t1 = CyborgKinematicDpTable.projectBone3D(
+      CyborgRigId.fenrirMount,
+      phaseQ,
+      CyborgKinematicDpTable.bFenrirTail1,
+      cx: cx,
+      cy: cy,
+      r: r,
+      cosYaw: c,
+      sinYaw: s,
+    );
+    final t2 = CyborgKinematicDpTable.projectBone3D(
+      CyborgRigId.fenrirMount,
+      phaseQ,
+      CyborgKinematicDpTable.bFenrirTail2,
+      cx: cx,
+      cy: cy,
+      r: r,
+      cosYaw: c,
+      sinYaw: s,
+    );
+    final tUnder = Iso3D.project(
+      cx,
+      cy,
+      CyborgKinematicDpTable.boneGx(
+            CyborgRigId.fenrirMount,
+            phaseQ,
+            CyborgKinematicDpTable.bFenrirTail1,
+          ) *
+          r,
+      CyborgKinematicDpTable.boneGy(
+            CyborgRigId.fenrirMount,
+            phaseQ,
+            CyborgKinematicDpTable.bFenrirTail1,
+          ) *
+          r,
+      (CyborgKinematicDpTable.boneGz(
+                CyborgRigId.fenrirMount,
+                phaseQ,
+                CyborgKinematicDpTable.bFenrirTail1,
+              ) -
+              0.14) *
+          r,
+      c,
+      s,
+    );
+    // Curved segmented chrome-lupine tail plates
     Iso3D.scratchPath
       ..reset()
-      ..moveTo(tMid.dx, tMid.dy)
-      ..lineTo(tTip.dx, tTip.dy)
-      ..lineTo(tBladeLow.dx, tBladeLow.dy)
+      ..moveTo(t0.dx, t0.dy)
+      ..quadraticBezierTo(t1.dx, t1.dy, t2.dx, t2.dy)
+      ..lineTo(tUnder.dx, tUnder.dy)
       ..close();
-    Iso3D.fillPath(canvas, Iso3D.scratchPath, _cyborgCrimson);
-    Iso3D.drawLineRound(canvas, tMid, tTip, _cyborgAmber, 1.1);
+    Iso3D.fillPath(canvas, Iso3D.scratchPath, _cyborgTitaniumMid);
+    Iso3D.drawLineRound(canvas, t0, t1, _cyborgChromeShade, 3.2);
+    Iso3D.drawLineRound(canvas, t1, t2, _cyborgChrome, 2.3);
+    Iso3D.fillCircle(canvas, t1, 1.4, _cyborgTitaniumDark);
   }
 
   static void _drawFenrirHeadNeck3D(
@@ -4542,17 +6150,66 @@ class Units3DModels {
     required double cx,
     required double cy,
     required double r,
+    required int phaseQ,
     required double c,
     required double s,
   }) {
-    final neckPt = Iso3D.project(cx, cy, r * 0.68, 0, r * 0.64, c, s);
-    final skullPt = Iso3D.project(cx, cy, r * 1.06, 0, r * 0.78, c, s);
-    final snoutTip = Iso3D.project(cx, cy, r * 1.44, 0, r * 0.66, c, s);
-    final jawTip = Iso3D.project(cx, cy, r * 1.34, 0, r * 0.50, c, s);
+    final neckPt = CyborgKinematicDpTable.projectBone3D(
+      CyborgRigId.fenrirMount,
+      phaseQ,
+      CyborgKinematicDpTable.bFenrirNeck,
+      cx: cx,
+      cy: cy,
+      r: r,
+      cosYaw: c,
+      sinYaw: s,
+    );
+    final skullPt = CyborgKinematicDpTable.projectBone3D(
+      CyborgRigId.fenrirMount,
+      phaseQ,
+      CyborgKinematicDpTable.bFenrirSkull,
+      cx: cx,
+      cy: cy,
+      r: r,
+      cosYaw: c,
+      sinYaw: s,
+    );
+    final jawPt = CyborgKinematicDpTable.projectBone3D(
+      CyborgRigId.fenrirMount,
+      phaseQ,
+      CyborgKinematicDpTable.bFenrirMandible,
+      cx: cx,
+      cy: cy,
+      r: r,
+      cosYaw: c,
+      sinYaw: s,
+    );
+    final snoutTip = Iso3D.project(cx, cy, r * 1.46, 0, r * 0.66, c, s);
+    final throatGlow = Iso3D.project(cx, cy, r * 1.24, 0, r * 0.54, c, s);
 
-    Iso3D.drawLineRound(canvas, neckPt, skullPt, _cyborgTitaniumMid, 4.8);
-    // Hydraulic lower jaw + armored lupine snout
-    Iso3D.drawLineRound(canvas, neckPt, jawTip, _cyborgChromeShade, 2.6);
+    // Segmented armored lupine neck plates
+    Iso3D.drawLineRound(canvas, neckPt, skullPt, _cyborgTitaniumDark, 5.4);
+    Iso3D.drawLineRound(canvas, neckPt, skullPt, _cyborgChromeShade, 3.2);
+
+    // Open articulated mandible + glowing orange furnace throat + metallic fangs!
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(skullPt.dx, skullPt.dy)
+      ..lineTo(snoutTip.dx, snoutTip.dy)
+      ..lineTo(jawPt.dx, jawPt.dy)
+      ..close();
+    Iso3D.fillPath(canvas, Iso3D.scratchPath, _cyborgCrimson);
+    Iso3D.fillCircle(canvas, throatGlow, r * 0.12, _cyborgAmber);
+    Iso3D.fillCircle(canvas, throatGlow, r * 0.06, _cyborgSolarCore);
+    Iso3D.drawLineRound(canvas, neckPt, jawPt, _cyborgChromeShade, 2.6);
+
+    // Sharp metallic upper & lower fangs
+    final fangUp = Iso3D.project(cx, cy, r * 1.38, 0, r * 0.56, c, s);
+    final fangLow = Iso3D.project(cx, cy, r * 1.34, 0, r * 0.50, c, s);
+    Iso3D.drawLineRound(canvas, snoutTip, fangUp, Colors.white, 1.3);
+    Iso3D.drawLineRound(canvas, jawPt, fangLow, Colors.white, 1.2);
+
+    // Beveled chrome lupine skull & snout bridge
     Iso3D.drawDome3D(
       canvas,
       cx: skullPt.dx,
@@ -4560,35 +6217,41 @@ class Units3DModels {
       zBase: 0,
       radius: r * 0.28,
       fullSphere: true,
-      domeColor: _cyborgTitaniumDark,
-      collarColor: _cyborgChrome,
+      domeColor: _cyborgChromeShade,
+      collarColor: _cyborgTitaniumDark,
     );
     Iso3D.drawLineRound(canvas, skullPt, snoutTip, _cyborgChrome, 3.4);
-    Iso3D.fillCircle(canvas, snoutTip, 1.6, _cyborgAmber);
+    Iso3D.fillCircle(canvas, snoutTip, 1.4, _cyborgTitaniumDark);
 
-    // Pointed cyber-lupine ears (far -> near)
+    // Pointed cyber-lupine chrome ears (far -> near)
     final farEar = c >= 0.0 ? -0.22 : 0.22;
     for (final side in <double>[farEar, -farEar]) {
-      final eBase =
-          Iso3D.project(cx, cy, r * 0.96, side * r, r * 0.88, c, s);
+      final eBase = Iso3D.project(cx, cy, r * 0.96, side * r, r * 0.88, c, s);
       final eTip =
-          Iso3D.project(cx, cy, r * 0.80, side * r * 1.18, r * 1.14, c, s);
-      Iso3D.drawLineRound(canvas, eBase, eTip, _cyborgChrome, 2.0);
-      Iso3D.fillCircle(canvas, eTip, 1.1, _cyborgCrimson);
+          Iso3D.project(cx, cy, r * 0.80, side * r * 1.18, r * 1.16, c, s);
+      final eBack =
+          Iso3D.project(cx, cy, r * 0.84, side * r * 0.94, r * 0.86, c, s);
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(eBase.dx, eBase.dy)
+        ..lineTo(eTip.dx, eTip.dy)
+        ..lineTo(eBack.dx, eBack.dy)
+        ..close();
+      Iso3D.fillPath(canvas, Iso3D.scratchPath, _cyborgChrome);
+      Iso3D.drawLineRound(canvas, eBase, eTip, _cyborgTitaniumDark, 1.1);
     }
 
     if (s >= -0.25) {
-      for (final side in <double>[farEar * 0.75, -farEar * 0.75]) {
-        final optic =
-            Iso3D.project(cx, cy, r * 1.18, side * r, r * 0.78, c, s);
-        Iso3D.fillCircle(canvas, optic, 1.5, _cyborgCrimson);
-        Iso3D.fillCircle(canvas, optic, 0.8, _cyborgSolarCore);
+      for (final side in <double>[farEar * 0.78, -farEar * 0.78]) {
+        final optic = Iso3D.project(cx, cy, r * 1.18, side * r, r * 0.78, c, s);
+        Iso3D.fillCircle(canvas, optic, 1.6, _cyborgCrimson);
+        Iso3D.fillCircle(canvas, optic, 0.8, _cyborgAmber);
       }
     }
   }
 
   /// Shared bespoke 3D sculpture of `mnt_cyborg` (*Lobo Blindado Fenrir-V8*, `isFlying: false`),
-  /// depth-sorted across 360° yaw both standalone (`ridden: false`) and beneath Valéria Kross (`ridden: true`)!
+  /// driven by `CyborgKinematicDpTable` (`O(1)`) and depth-sorted across 360° yaw!
   static void _drawFenrirCyberWolf3D(
     Canvas canvas, {
     required double cx,
@@ -4604,75 +6267,119 @@ class Units3DModels {
     final s = math.sin(yaw);
     final farSide = c >= 0.0 ? -1.0 : 1.0;
     final nearSide = -farSide;
+    final phaseQ = CyborgKinematicDpTable.quantizePhase(walkPhase);
 
     void drawWolfLegsAndExhaustSide(double side) {
-      for (final lx in <double>[-r * 0.56, r * 0.52]) {
-        final step = math.sin(walkPhase + lx * 0.7 + side) * r * 0.24;
-        final footX = lx + step;
-        final footY = side * r * 0.64;
-        Iso3D.drawArticulatedLeg3D(
-          canvas,
+      final isLeft = side < 0.0;
+      final legRoots = isLeft
+          ? const <int>[
+              CyborgKinematicDpTable.bFenrirHipHL,
+              CyborgKinematicDpTable.bFenrirShoulderFL,
+            ]
+          : const <int>[
+              CyborgKinematicDpTable.bFenrirHipHR,
+              CyborgKinematicDpTable.bFenrirShoulderFR,
+            ];
+
+      for (final rootBone in legRoots) {
+        final hipPt = CyborgKinematicDpTable.projectBone3D(
+          CyborgRigId.fenrirMount,
+          phaseQ,
+          rootBone,
           cx: cx,
           cy: cy,
-          yaw: yaw,
-          hipLx: lx,
-          hipLy: side * r * 0.44,
-          hipLz: r * 0.46,
-          footLx: footX,
-          footLy: footY,
-          kneeLiftZ: r * 0.20,
-          femurColor: _cyborgTitaniumMid,
-          tibiaColor: _cyborgChromeShade,
-          jointGlow: _cyborgAmber,
-          thickness: 2.8,
+          r: r,
+          cosYaw: c,
+          sinYaw: s,
         );
-        // Heated thermo-chrome lupine paw claws at Z = 0
-        final paw = Iso3D.project(cx, cy, footX, footY, 0.0, c, s);
-        final claw =
-            Iso3D.project(cx, cy, footX + r * 0.18, footY, 0.0, c, s);
-        Iso3D.drawLineRound(canvas, paw, claw, _cyborgAmber, 1.8);
+        final kneePt = CyborgKinematicDpTable.projectBone3D(
+          CyborgRigId.fenrirMount,
+          phaseQ,
+          rootBone + 1,
+          cx: cx,
+          cy: cy,
+          r: r,
+          cosYaw: c,
+          sinYaw: s,
+        );
+        final pawGx = CyborgKinematicDpTable.boneGx(
+          CyborgRigId.fenrirMount,
+          phaseQ,
+          rootBone + 2,
+        );
+        final pawGy = CyborgKinematicDpTable.boneGy(
+          CyborgRigId.fenrirMount,
+          phaseQ,
+          rootBone + 2,
+        );
+        final pawGz = CyborgKinematicDpTable.boneGz(
+          CyborgRigId.fenrirMount,
+          phaseQ,
+          rootBone + 2,
+        ).clamp(0.0, 0.25);
+        final pawPt = Iso3D.project(
+          cx,
+          cy,
+          pawGx * r,
+          pawGy * r,
+          pawGz * r,
+          c,
+          s,
+        );
+
+        // 3-segment mechanical leg + circular chrome shoulder/hip drum + 3 sharp claws!
+        Iso3D.drawLineRound(canvas, hipPt, kneePt, _cyborgChromeShade, 3.4);
+        Iso3D.drawLineRound(canvas, kneePt, pawPt, _cyborgTitaniumMid, 2.8);
+        Iso3D.fillCircle(canvas, kneePt, 1.9, _cyborgChrome);
+        Iso3D.fillCircle(canvas, kneePt, 0.9, _cyborgCrimson);
+
+        // Iconic circular chrome shoulder/hip drum from concept sheet
+        Iso3D.fillCircle(canvas, hipPt, r * 0.20, _cyborgChromeShade);
+        Iso3D.strokeCircle(canvas, hipPt, r * 0.20, _cyborgTitaniumDark, 1.0);
+        Iso3D.strokeCircle(canvas, hipPt, r * 0.11, _cyborgCrimson, 1.1);
+
+        // 3 sharp metallic claws per paw
+        Iso3D.fillCircle(canvas, pawPt, 2.2, _cyborgTitaniumMid);
+        for (final cOff in const <double>[-0.08, 0.0, 0.08]) {
+          final clawTip = Iso3D.project(
+            cx,
+            cy,
+            (pawGx + 0.19) * r,
+            (pawGy + cOff) * r,
+            pawGz * r * 0.5,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, pawPt, clawTip, _cyborgChrome, 1.3);
+        }
       }
 
-      // 4 chrome V8 exhaust headers on this bank (total 8 headers!) + subtle smoke wisp
+      // 4 angled chrome V8 exhaust pipes on this bank (total 8 pipes!)
+      final exShift = ridden ? -0.22 : 0.0;
       for (var cyl = 0; cyl < 4; cyl++) {
-        final exLx = -r * 0.36 + cyl * (r * 0.20);
+        final exLx = (-0.38 + exShift + cyl * 0.18) * r;
         final headerBase = Iso3D.project(
           cx,
           cy,
           exLx,
-          side * r * 0.26,
-          r * 0.78,
+          side * r * 0.24,
+          r * 0.80,
           c,
           s,
         );
         final headerTip = Iso3D.project(
           cx,
           cy,
-          exLx - r * 0.14,
-          side * r * 0.60,
-          r * 0.94,
+          exLx - r * 0.15,
+          side * r * 0.56,
+          r * 1.02,
           c,
           s,
         );
-        Iso3D.drawLineRound(canvas, headerBase, headerTip, _cyborgChrome, 1.9);
+        Iso3D.drawLineRound(canvas, headerBase, headerTip, _cyborgTitaniumDark, 2.7);
+        Iso3D.drawLineRound(canvas, headerBase, headerTip, _cyborgChrome, 1.8);
         Iso3D.fillCircle(canvas, headerTip, 1.2, _cyborgAmber);
       }
-      final puffPhase = ((visualTime / (2.0 * math.pi)) + (side < 0 ? 0.0 : 0.5)) % 1.0;
-      final puffOrigin = Iso3D.project(
-        cx,
-        cy,
-        -r * 0.32,
-        side * r * 0.62,
-        r * (0.98 + puffPhase * 0.30),
-        c,
-        s,
-      );
-      Iso3D.fillCircle(
-        canvas,
-        puffOrigin,
-        1.5 + puffPhase * 1.6,
-        Iso3D.withAlpha(_cyborgChromeShade, (1.0 - puffPhase) * 0.36),
-      );
     }
 
     if (s >= 0.0) {
@@ -4681,7 +6388,7 @@ class Units3DModels {
         cx: cx,
         cy: cy,
         r: r,
-        visualTime: visualTime,
+        phaseQ: phaseQ,
         c: c,
         s: s,
       );
@@ -4691,66 +6398,72 @@ class Units3DModels {
         cx: cx,
         cy: cy,
         r: r,
+        phaseQ: phaseQ,
         c: c,
         s: s,
       );
     }
 
-    // 1. Far-side cyber-lupine legs & V8 bank (occluded behind wolf chassis)
+    // 1. Far-side cyber-lupine 3-segment legs & 4-pipe V8 bank
     drawWolfLegsAndExhaustSide(farSide);
 
-    // 2. Beveled dark-titanium & chrome armored lupine thorax + exposed dorsal V8 thermo-nuclear block
+    // 2. Armored lupine ribcage/thorax + glowing orange-red rectangular V8 dorsal block!
+    final spineBob = CyborgKinematicDpTable.boneGz(
+          CyborgRigId.fenrirMount,
+          phaseQ,
+          CyborgKinematicDpTable.bFenrirSpine,
+        ) -
+        0.52;
     Iso3D.drawBox3D(
       canvas,
       cx: cx,
       cy: cy,
       yaw: yaw,
       bx: -r * 0.06,
-      zBottom: r * 0.32,
-      zTop: r * 0.76,
-      halfLenX: r * 0.88,
-      halfWidY: r * 0.46,
-      topTaper: 0.82,
+      zBottom: r * (0.34 + spineBob),
+      zTop: r * (0.78 + spineBob),
+      halfLenX: r * 0.86,
+      halfWidY: r * 0.44,
+      topTaper: 0.84,
       baseColor: _cyborgTitaniumDark,
-      topColor: _cyborgTitaniumMid,
+      topColor: _cyborgChromeShade,
       rimColor: _cyborgChrome,
     );
-    Iso3D.drawPrism3D(
-      canvas,
-      cx: cx,
-      cy: cy,
-      sides: 6,
-      radiusBottom: r * 0.46,
-      radiusTop: r * 0.36,
-      zBottom: r * 0.42,
-      zTop: r * 0.84,
-      yaw: yaw,
-      stretchX: 1.48,
-      stretchY: 0.84,
-      wallColor: _cyborgTitaniumMid,
-      roofColor: _cyborgChromeShade,
-      rimColor: _cyborgCrimson,
-    );
 
-    // Exposed V8 Thermo-Nuclear supercharger block on dorsum
-    final v8Bx = ridden ? -r * 0.34 : -r * 0.08;
+    final v8Bx = ridden ? -r * 0.36 : -r * 0.10;
+    final v8Pulse = CyborgKinematicDpTable.boneAux(
+      CyborgRigId.fenrirMount,
+      phaseQ,
+      CyborgKinematicDpTable.bFenrirV8Block,
+    );
     Iso3D.drawBox3D(
       canvas,
       cx: cx,
       cy: cy,
       yaw: yaw,
       bx: v8Bx,
-      zBottom: r * 0.78,
-      zTop: r * 1.00,
-      halfLenX: r * 0.30,
+      zBottom: r * (0.78 + spineBob),
+      zTop: r * (0.98 + spineBob),
+      halfLenX: r * (ridden ? 0.28 : 0.34),
       halfWidY: r * 0.24,
-      topTaper: 0.86,
-      baseColor: _cyborgChromeShade,
+      topTaper: 0.90,
+      baseColor: _cyborgTitaniumMid,
       topColor: _cyborgAmber,
       rimColor: _cyborgCrimson,
     );
+    // Glowing incandescent V8 intake grate bars on dorsal block
+    final grateCenter = Iso3D.project(
+      cx,
+      cy,
+      v8Bx,
+      0,
+      r * (0.99 + spineBob),
+      c,
+      s,
+    );
+    Iso3D.fillCircle(canvas, grateCenter, r * 0.13 * v8Pulse, _cyborgSolarCore);
 
-    // 3. Near-side cyber-lupine legs & V8 bank (in front of wolf chassis)
+    // 3. Near-side cyber-lupine 3-segment legs & 4-pipe V8 bank
     drawWolfLegsAndExhaustSide(nearSide);
 
     if (s < 0.0) {
@@ -4759,7 +6472,7 @@ class Units3DModels {
         cx: cx,
         cy: cy,
         r: r,
-        visualTime: visualTime,
+        phaseQ: phaseQ,
         c: c,
         s: s,
       );
@@ -4769,96 +6482,205 @@ class Units3DModels {
         cx: cx,
         cy: cy,
         r: r,
+        phaseQ: phaseQ,
         c: c,
         s: s,
       );
     }
   }
 
-  static void _drawChromeValkyrieWings3D(
+  /// Renders Valéria Kross's **6 staggered War-Chrome & Crimson Dorsal Wing Blades (3 per wing)**
+  /// + **2 Lower Hip Thrusters shooting conical Solar-Orange flames** via `CyborgKinematicDpTable` (`O(1)`).
+  static void _drawChromeValkyrieWingsAndThrusters3D(
     Canvas canvas, {
+    required CyborgRigId rigMode,
+    required int phaseQ,
     required double cx,
     required double cy,
     required double r,
     required double torsoZ0,
     required double torsoZ1,
-    required double visualTime,
     required double c,
     required double s,
   }) {
     final farSide = c >= 0.0 ? -1.0 : 1.0;
-    final pulse = 0.85 + 0.15 * math.sin(visualTime * 2.0);
+    final jetPulse = CyborgKinematicDpTable.boneAux(
+      rigMode,
+      phaseQ,
+      CyborgKinematicDpTable.bHeroHipThrusterL,
+    );
+    final w0 = CyborgKinematicDpTable.boneAux(
+      rigMode,
+      phaseQ,
+      CyborgKinematicDpTable.bHeroWingBladeL0,
+    );
+    final w1 = CyborgKinematicDpTable.boneAux(
+      rigMode,
+      phaseQ,
+      CyborgKinematicDpTable.bHeroWingBladeL1,
+    );
+    final w2 = CyborgKinematicDpTable.boneAux(
+      rigMode,
+      phaseQ,
+      CyborgKinematicDpTable.bHeroWingBladeL2,
+    );
+
     for (var pass = 0; pass < 2; pass++) {
       final side = pass == 0 ? farSide : -farSide;
-      final wRoot = Iso3D.project(
+
+      // 1. Lower Hip Thruster Pod + Conical Solar-Orange / Yellow Flame Jet!
+      final jetNozzle = Iso3D.project(
         cx,
         cy,
-        -r * 0.28,
-        side * r * 0.20,
-        torsoZ1 - r * 0.14,
+        -r * 0.24,
+        side * r * 0.34,
+        torsoZ0 + r * 0.14,
         c,
         s,
       );
-      final wApex = Iso3D.project(
-        cx,
-        cy,
-        -r * 0.56,
-        side * r * 1.18,
-        torsoZ1 + r * 0.44,
-        c,
-        s,
-      );
-      final wOuter = Iso3D.project(
-        cx,
-        cy,
-        -r * 0.72,
-        side * r * 1.04,
-        torsoZ1 + r * 0.08,
-        c,
-        s,
-      );
-      final wLower = Iso3D.project(
+      final jetFlameOuter = Iso3D.project(
         cx,
         cy,
         -r * 0.44,
-        side * r * 0.46,
-        torsoZ0 + r * 0.16,
+        side * r * (0.64 + 0.06 * jetPulse),
+        torsoZ0 - r * (0.34 * jetPulse),
+        c,
+        s,
+      );
+      final jetDir = jetFlameOuter - jetNozzle;
+      final jetDist = jetDir.distance;
+      final jPerp = jetDist > 0.5
+          ? Offset(-jetDir.dy / jetDist, jetDir.dx / jetDist)
+          : const Offset(1.0, 0.0);
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(jetNozzle.dx + jPerp.dx * 2.3, jetNozzle.dy + jPerp.dy * 2.3)
+        ..lineTo(jetFlameOuter.dx, jetFlameOuter.dy)
+        ..lineTo(jetNozzle.dx - jPerp.dx * 2.3, jetNozzle.dy - jPerp.dy * 2.3)
+        ..close();
+      Iso3D.fillPath(canvas, Iso3D.scratchPath, _cyborgAmber);
+      Iso3D.drawLineRound(
+        canvas,
+        jetNozzle,
+        Offset(
+          jetNozzle.dx * 0.35 + jetFlameOuter.dx * 0.65,
+          jetNozzle.dy * 0.35 + jetFlameOuter.dy * 0.65,
+        ),
+        _cyborgSolarCore,
+        1.7,
+      );
+      Iso3D.fillCircle(canvas, jetNozzle, 2.1, _cyborgTitaniumMid);
+      Iso3D.fillCircle(canvas, jetNozzle, 1.0, _cyborgAmber);
+
+      // 2. Mechanical Dorsal Wing Hinge Hub + 3 Staggered War-Chrome / Crimson Blades!
+      final hubPt = Iso3D.project(
+        cx,
+        cy,
+        -r * 0.22,
+        side * r * 0.24,
+        torsoZ1 - r * 0.10,
+        c,
+        s,
+      );
+
+      // Blade 0 (Upper Longest War-Chrome Pinion)
+      final b0Tip = Iso3D.project(
+        cx,
+        cy,
+        -r * 0.54,
+        side * r * (1.36 + w0 * 0.4),
+        torsoZ1 + r * (0.62 + w0),
+        c,
+        s,
+      );
+      final b0Trail = Iso3D.project(
+        cx,
+        cy,
+        -r * 0.46,
+        side * r * 0.84,
+        torsoZ1 + r * 0.22,
         c,
         s,
       );
       Iso3D.scratchPath
         ..reset()
-        ..moveTo(wRoot.dx, wRoot.dy)
-        ..lineTo(wApex.dx, wApex.dy)
-        ..lineTo(wOuter.dx, wOuter.dy)
-        ..lineTo(wLower.dx, wLower.dy)
+        ..moveTo(hubPt.dx, hubPt.dy)
+        ..lineTo(b0Tip.dx, b0Tip.dy)
+        ..lineTo(b0Trail.dx, b0Trail.dy)
         ..close();
-      Iso3D.fillPath(
-        canvas,
-        Iso3D.scratchPath,
-        Iso3D.withAlpha(_cyborgChromeShade, 0.90),
-      );
-      Iso3D.drawLineRound(canvas, wRoot, wApex, _cyborgChrome, 2.2);
-      Iso3D.drawLineRound(canvas, wApex, wOuter, _cyborgCrimson, 1.5);
+      Iso3D.fillPath(canvas, Iso3D.scratchPath, _cyborgChrome);
+      Iso3D.drawLineRound(canvas, hubPt, b0Tip, Colors.white, 1.5);
+      Iso3D.drawLineRound(canvas, b0Tip, b0Trail, _cyborgCrimson, 1.2);
 
-      // Secondary lower feather-blade + glowing thermo-adrenal thruster nozzle
-      final fTip = Iso3D.project(
+      // Blade 1 (Middle Crimson-Edged Blade)
+      final b1Tip = Iso3D.project(
         cx,
         cy,
-        -r * 0.78,
-        side * r * 0.82,
-        torsoZ0 - r * 0.04,
+        -r * 0.62,
+        side * r * (1.42 + w1 * 0.4),
+        torsoZ1 + r * (0.28 + w1),
         c,
         s,
       );
-      Iso3D.drawLineRound(canvas, wLower, fTip, _cyborgCrimson, 2.0);
-      Iso3D.fillCircle(canvas, wLower, 2.2 * pulse, _cyborgAmber);
-      Iso3D.fillCircle(canvas, wLower, 1.1 * pulse, _cyborgSolarCore);
+      final b1Trail = Iso3D.project(
+        cx,
+        cy,
+        -r * 0.48,
+        side * r * 0.78,
+        torsoZ1 - r * 0.04,
+        c,
+        s,
+      );
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(hubPt.dx, hubPt.dy)
+        ..lineTo(b1Tip.dx, b1Tip.dy)
+        ..lineTo(b1Trail.dx, b1Trail.dy)
+        ..close();
+      Iso3D.fillPath(canvas, Iso3D.scratchPath, _cyborgChromeShade);
+      Iso3D.drawLineRound(canvas, hubPt, b1Tip, _cyborgCrimson, 1.9);
+      Iso3D.fillCircle(canvas, b1Tip, 1.3, _cyborgCrimson);
+
+      // Blade 2 (Lower Swept Feather-Blade)
+      final b2Tip = Iso3D.project(
+        cx,
+        cy,
+        -r * 0.58,
+        side * r * (1.06 + w2 * 0.3),
+        torsoZ1 - r * (0.24 - w2 * 0.8),
+        c,
+        s,
+      );
+      final b2Trail = Iso3D.project(
+        cx,
+        cy,
+        -r * 0.36,
+        side * r * 0.52,
+        torsoZ0 + r * 0.18,
+        c,
+        s,
+      );
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(hubPt.dx, hubPt.dy)
+        ..lineTo(b2Tip.dx, b2Tip.dy)
+        ..lineTo(b2Trail.dx, b2Trail.dy)
+        ..close();
+      Iso3D.fillPath(canvas, Iso3D.scratchPath, _cyborgChromeShade);
+      Iso3D.drawLineRound(canvas, b2Trail, b2Tip, _cyborgCrimson, 1.5);
+
+      // Mechanical wing hinge pivot ring
+      Iso3D.fillCircle(canvas, hubPt, 2.6, _cyborgTitaniumDark);
+      Iso3D.fillCircle(canvas, hubPt, 1.2, _cyborgAmber);
     }
   }
 
+  /// Draws one articulated shoulder pauldron (with crimson shoulder node), elbow,
+  /// and **Symmetrical Twin Forearm Cannon** (or Polearm hand grip when `hasUlt == true`).
   static void _drawChromeValkyrieLimbSide3D(
     Canvas canvas, {
+    required CyborgRigId rigMode,
+    required int phaseQ,
     required double cx,
     required double cy,
     required double r,
@@ -4867,236 +6689,260 @@ class Units3DModels {
     required double torsoZ1,
     required double side,
     required bool hasUlt,
-    required double visualTime,
     required double c,
     required double s,
   }) {
-    // Valkyrie beveled shoulder pauldron + short adrenal exhaust stack
-    final pSide = side * 0.70;
-    Iso3D.drawBox3D(
-      canvas,
-      cx: cx,
-      cy: cy,
-      yaw: yaw,
-      bx: 0,
-      by: pSide * r,
-      zBottom: torsoZ1 - r * 0.24,
-      zTop: torsoZ1 + r * 0.12,
-      halfLenX: r * 0.34,
-      halfWidY: r * 0.24,
-      topTaper: 0.84,
-      baseColor: _cyborgTitaniumDark,
-      topColor: _cyborgChrome,
-      rimColor: _cyborgCrimson,
-    );
-    final stackBase = Iso3D.project(
-      cx,
-      cy,
-      -r * 0.08,
-      pSide * r * 1.02,
-      torsoZ1 + r * 0.10,
-      c,
-      s,
-    );
-    final stackTop = Iso3D.project(
-      cx,
-      cy,
-      -r * 0.18,
-      pSide * r * 1.12,
-      torsoZ1 + r * 0.38,
-      c,
-      s,
-    );
-    Iso3D.drawLineRound(canvas, stackBase, stackTop, _cyborgTitaniumMid, 2.6);
-    Iso3D.fillCircle(canvas, stackTop, 1.5, _cyborgAmber);
-
-    if (side < 0.0) {
-      // Left articulated arm: twin-barrel thermo-kinetic arm cannon!
-      final lShoulder = Iso3D.project(
-        cx,
-        cy,
-        r * 0.04,
-        -r * 0.72,
-        torsoZ1 - r * 0.18,
-        c,
-        s,
-      );
-      final lForearm = Iso3D.project(
-        cx,
-        cy,
-        r * 0.44,
-        -r * 0.76,
-        torsoZ0 + r * 0.38,
-        c,
-        s,
-      );
-      Iso3D.drawLineRound(canvas, lShoulder, lForearm, _cyborgChromeShade, 3.0);
-      for (final bOff in const <double>[-0.06, 0.08]) {
-        final bMuzzle = Iso3D.project(
-          cx,
-          cy,
-          r * 0.90,
-          -r * (0.74 + bOff),
-          torsoZ0 + r * (0.40 + bOff),
-          c,
-          s,
-        );
-        Iso3D.drawLineRound(canvas, lForearm, bMuzzle, _cyborgTitaniumDark, 2.2);
-        Iso3D.fillCircle(canvas, bMuzzle, 1.3, _cyborgAmber);
-      }
-      return;
-    }
-
-    // Right articulated arm: seismic gauntlet OR monumental Alabarda "Ragnarok-Prime" (`hasUlt`)!
-    final rShoulder = Iso3D.project(
+    final pSide = side * 0.62;
+    final shoulderPt = Iso3D.project(
       cx,
       cy,
       r * 0.04,
-      r * 0.72,
-      torsoZ1 - r * 0.18,
+      pSide * r,
+      torsoZ1 - r * 0.10,
       c,
       s,
     );
-    final rGauntlet = Iso3D.project(
+    // Contoured chrome pauldron + glowing Crimson Shoulder Node (`01_hero_cyborg_valeria_estado_solo.png`)
+    Iso3D.drawDome3D(
+      canvas,
+      cx: shoulderPt.dx,
+      cy: shoulderPt.dy,
+      zBase: 0,
+      radius: r * 0.24,
+      fullSphere: true,
+      domeColor: _cyborgChrome,
+      collarColor: _cyborgTitaniumDark,
+    );
+    final nodePt = Iso3D.project(
       cx,
       cy,
-      r * 0.42,
-      r * 0.74,
-      torsoZ0 + r * 0.42,
+      r * 0.14,
+      pSide * r * 1.12,
+      torsoZ1 - r * 0.06,
       c,
       s,
     );
-    Iso3D.drawLineRound(canvas, rShoulder, rGauntlet, _cyborgChrome, 3.0);
-    Iso3D.fillCircle(canvas, rGauntlet, 2.5, _cyborgCrimson);
+    Iso3D.fillCircle(canvas, nodePt, 1.6, _cyborgCrimson);
+    Iso3D.fillCircle(canvas, nodePt, 0.7, _cyborgAmber);
 
     if (hasUlt) {
-      // Monumental 3D Alabarda Termo-Cinética "Ragnarok-Prime" — framed cleanly across 32 yaw angles!
-      final shaftButt = Iso3D.project(
+      // Two-handed diagonal grip on Alabarda "Ragnarok-Prime" shaft!
+      final isLeft = side < 0.0;
+      final elbowPt = Iso3D.project(
         cx,
         cy,
-        -r * 0.54,
-        r * 0.84,
-        torsoZ0 + r * 0.18,
+        r * (isLeft ? 0.22 : 0.10),
+        side * r * 0.64,
+        torsoZ0 + r * (isLeft ? 0.36 : 0.28),
         c,
         s,
       );
-      final collarPt = Iso3D.project(
+      final gripPt = Iso3D.project(
         cx,
         cy,
-        r * 1.12,
-        r * 0.62,
-        torsoZ0 + r * 0.62,
+        r * (isLeft ? 0.42 : 0.16),
+        side * r * (isLeft ? 0.16 : 0.50),
+        torsoZ0 + r * (isLeft ? 0.38 : 0.14),
         c,
         s,
       );
-      final prongUpper = Iso3D.project(
-        cx,
-        cy,
-        r * 2.04,
-        r * 0.50,
-        torsoZ0 + r * 0.90,
-        c,
-        s,
-      );
-      final prongLower = Iso3D.project(
-        cx,
-        cy,
-        r * 1.98,
-        r * 0.54,
-        torsoZ0 + r * 0.74,
-        c,
-        s,
-      );
-      final crescentTop = Iso3D.project(
-        cx,
-        cy,
-        r * 1.38,
-        r * 0.58,
-        torsoZ0 + r * 1.18,
-        c,
-        s,
-      );
-      final crescentBelly = Iso3D.project(
-        cx,
-        cy,
-        r * 1.72,
-        r * 0.54,
-        torsoZ0 + r * 0.46,
-        c,
-        s,
-      );
-      final crescentLow = Iso3D.project(
-        cx,
-        cy,
-        r * 1.20,
-        r * 0.62,
-        torsoZ0 + r * 0.24,
-        c,
-        s,
-      );
+      Iso3D.drawLineRound(canvas, shoulderPt, elbowPt, _cyborgChromeShade, 3.0);
+      Iso3D.fillCircle(canvas, elbowPt, 1.6, _cyborgTitaniumDark);
+      Iso3D.drawLineRound(canvas, elbowPt, gripPt, _cyborgChrome, 2.8);
+      Iso3D.fillCircle(canvas, gripPt, 2.0, _cyborgTitaniumDark);
+      return;
+    }
 
-      void drawRagnarokHead() {
-        // Beveled incandescent crescent axe/halberd blade (`#FB923C` -> `#FEF08A` -> `#FFFFFF`)
-        Iso3D.scratchPath
-          ..reset()
-          ..moveTo(collarPt.dx, collarPt.dy)
-          ..lineTo(crescentTop.dx, crescentTop.dy)
-          ..quadraticBezierTo(
-            crescentBelly.dx,
-            crescentBelly.dy,
-            crescentLow.dx,
-            crescentLow.dy,
-          )
-          ..close();
-        Iso3D.fillPath(canvas, Iso3D.scratchPath, _cyborgAmber);
-        Iso3D.strokePath(
-          canvas,
-          Iso3D.scratchPath,
-          _cyborgSolarCore,
-          1.8,
-          round: true,
-        );
-        Iso3D.drawLineRound(canvas, crescentTop, crescentBelly, Colors.white, 1.2);
+    // Symmetrical Twin Forearm Cannons on BOTH Left and Right Arms (`1 Estado Solo` & `2 Estado Montado`)!
+    final armSwing = CyborgKinematicDpTable.bonePitch(
+      rigMode,
+      phaseQ,
+      side < 0.0
+          ? CyborgKinematicDpTable.bHeroShoulderL
+          : CyborgKinematicDpTable.bHeroShoulderR,
+    );
+    final elbowPt = Iso3D.project(
+      cx,
+      cy,
+      r * (0.16 + armSwing * 0.4),
+      side * r * 0.74,
+      torsoZ0 + r * 0.36,
+      c,
+      s,
+    );
+    final wristPt = Iso3D.project(
+      cx,
+      cy,
+      r * (0.44 + armSwing * 0.8),
+      side * r * 0.84,
+      torsoZ0 + r * 0.18,
+      c,
+      s,
+    );
+    Iso3D.drawLineRound(canvas, shoulderPt, elbowPt, _cyborgChromeShade, 3.0);
+    Iso3D.fillCircle(canvas, elbowPt, 1.7, _cyborgTitaniumDark);
+    Iso3D.drawLineRound(canvas, elbowPt, wristPt, _cyborgChrome, 2.8);
 
-        // Twin piercing thermo-kinetic cannon prongs
-        Iso3D.drawLineRound(canvas, collarPt, prongUpper, _cyborgChrome, 2.8);
-        Iso3D.drawLineRound(canvas, collarPt, prongLower, _cyborgCrimson, 2.4);
-        Iso3D.fillCircle(canvas, prongUpper, 2.3, _cyborgAmber);
-        Iso3D.fillCircle(canvas, prongUpper, 1.2, Colors.white);
-      }
-
-      if (s < 0.0) drawRagnarokHead();
-
-      // Rear thruster counterweight + dark titanium-carbon shaft + crimson-amber reactor collar
-      Iso3D.fillCircle(canvas, shaftButt, 2.6, _cyborgAmber);
-      Iso3D.fillCircle(canvas, shaftButt, 1.3, _cyborgSolarCore);
-      Iso3D.drawLineRound(canvas, shaftButt, collarPt, _cyborgTitaniumDark, 3.8);
-      Iso3D.drawLineRound(canvas, shaftButt, collarPt, _cyborgChrome, 1.6);
-      Iso3D.fillCircle(canvas, collarPt, 3.2, _cyborgCrimson);
-      Iso3D.fillCircle(canvas, collarPt, 1.8, _cyborgSolarCore);
-
-      if (s >= 0.0) drawRagnarokHead();
-    } else {
-      // Standard seismic thermo-blade gauntlet
-      final bladeTip = Iso3D.project(
+    // Armored dark-titanium twin-barrel housing mounted along outer forearm
+    final housingRear = Iso3D.project(
+      cx,
+      cy,
+      r * (0.20 + armSwing * 0.5),
+      side * r * 0.90,
+      torsoZ0 + r * 0.34,
+      c,
+      s,
+    );
+    for (final bZ in const <double>[-0.06, 0.06]) {
+      final muzzlePt = Iso3D.project(
         cx,
         cy,
-        r * 0.92,
-        r * 0.70,
-        torsoZ0 + r * 0.48,
+        r * (0.86 + armSwing * 0.9),
+        side * r * 0.94,
+        torsoZ0 + r * (0.06 + bZ),
         c,
         s,
       );
-      Iso3D.drawLineRound(canvas, rGauntlet, bladeTip, _cyborgAmber, 2.8);
-      Iso3D.drawLineRound(canvas, rGauntlet, bladeTip, _cyborgSolarCore, 1.2);
+      Iso3D.drawLineRound(
+        canvas,
+        housingRear,
+        muzzlePt,
+        _cyborgTitaniumDark,
+        2.5,
+      );
+      Iso3D.drawLineRound(
+        canvas,
+        housingRear,
+        Offset(
+          housingRear.dx * 0.55 + muzzlePt.dx * 0.45,
+          housingRear.dy * 0.55 + muzzlePt.dy * 0.45,
+        ),
+        _cyborgChromeShade,
+        1.8,
+      );
+      Iso3D.fillCircle(canvas, muzzlePt, 1.35, _cyborgAmber);
+      Iso3D.fillCircle(canvas, muzzlePt, 0.65, _cyborgSolarCore);
     }
   }
 
-  /// Bespoke 3D volumetric model for **Character 3 — Valéria Kross** (`hero_cyborg`):
-  /// 1) Solo Valkyrie with titanium-chrome greaves, beveled breastplate + front-only Living Forge Heart,
-  ///    dorsal mechanical Valkyrie wings, exhaust pauldrons, twin-barrel arm cannon & winged V-visor helm;
-  /// 2) Anatomically mounted on the terrestrial *Lobo Blindado Fenrir-V8* (`mounted == true`, `Z = 0` shadow);
-  /// 3) Wielding the monumental *Alabarda Termo-Cinética "Ragnarok-Prime"* (`hasUlt == true`), 360° Painter-sorted!
+  /// Draws the diagonal Two-Handed **Alabarda Termo-Cinética "Ragnarok-Prime"**
+  /// held across Valéria Kross in `3 Estado Supremo` (`hasUlt == true`).
+  static void _drawValeriaTwoHandedRagnarok3D(
+    Canvas canvas, {
+    required int phaseQ,
+    required double cx,
+    required double cy,
+    required double r,
+    required double torsoZ0,
+    required double c,
+    required double s,
+  }) {
+    final sway = 0.03 *
+        math.sin((phaseQ / CyborgKinematicDpTable.kPhaseSteps) * 2.0 * math.pi);
+    final buttPt = Iso3D.project(
+      cx,
+      cy,
+      -r * 0.44,
+      r * 0.96,
+      torsoZ0 - r * 0.06,
+      c,
+      s,
+    );
+    final rearRingPt = Iso3D.project(
+      cx,
+      cy,
+      -r * 0.16,
+      r * 0.68,
+      torsoZ0 + r * 0.08,
+      c,
+      s,
+    );
+    final frontRingPt = Iso3D.project(
+      cx,
+      cy,
+      r * 0.72,
+      -r * 0.24,
+      torsoZ0 + r * (0.54 + sway),
+      c,
+      s,
+    );
+    final bladeBasePt = Iso3D.project(
+      cx,
+      cy,
+      r * 0.88,
+      -r * 0.40,
+      torsoZ0 + r * (0.62 + sway),
+      c,
+      s,
+    );
+    final spearTipPt = Iso3D.project(
+      cx,
+      cy,
+      r * 1.54,
+      -r * 0.92,
+      torsoZ0 + r * (0.98 + sway),
+      c,
+      s,
+    );
+    final crescentApexPt = Iso3D.project(
+      cx,
+      cy,
+      r * 1.48,
+      -r * 1.06,
+      torsoZ0 + r * (1.16 + sway),
+      c,
+      s,
+    );
+    final crescentBellyPt = Iso3D.project(
+      cx,
+      cy,
+      r * 1.42,
+      -r * 0.72,
+      torsoZ0 + r * (0.36 + sway),
+      c,
+      s,
+    );
+    final crescentHeelPt = Iso3D.project(
+      cx,
+      cy,
+      r * 0.88,
+      -r * 0.34,
+      torsoZ0 + r * (0.20 + sway),
+      c,
+      s,
+    );
+    final backFlukePt = Iso3D.project(
+      cx,
+      cy,
+      r * 0.82,
+      -r * 0.56,
+      torsoZ0 + r * (0.98 + sway),
+      c,
+      s,
+    );
+
+    CyborgSkeletalRig3D.drawRagnarokPrimePolearm3D(
+      canvas,
+      buttPt: buttPt,
+      rearRingPt: rearRingPt,
+      frontRingPt: frontRingPt,
+      bladeBasePt: bladeBasePt,
+      spearTipPt: spearTipPt,
+      crescentApexPt: crescentApexPt,
+      crescentBellyPt: crescentBellyPt,
+      crescentHeelPt: crescentHeelPt,
+      backFlukePt: backFlukePt,
+      headInFront: (s - c * 0.55) >= 0.0,
+      scale: (r / 13.5).clamp(0.75, 1.35),
+    );
+  }
+
+  /// Bespoke 1:1 3D volumetric model for **Valéria Kross** (`hero_cyborg` — `Cromo_Valquíria_e_tropas.jpg`):
+  /// 1) `1 Estado Solo`: 6 staggered chrome-crimson dorsal wing blades + 2 hip flame thrusters,
+  ///    symmetrical Twin Forearm Cannons on BOTH arms, contoured chrome breastplate + Living Forge
+  ///    Cardiac Core, crimson shoulder nodes, chrome kneecaps & winged V-visor helm;
+  /// 2) `2 Estado Montado`: coupled astride *Lobo Blindado Fenrir-V8* (`mounted == true`, `Z = 0` shadow);
+  /// 3) `3 Estado Supremo`: two-handed diagonal grip on *Alabarda Termo-Cinética "Ragnarok-Prime"* (`hasUlt == true`).
   static void _renderChromeValkyrieHero3D(
     Canvas canvas, {
     required double cx,
@@ -5113,14 +6959,13 @@ class Units3DModels {
     required double shieldRatio,
     required bool drawGroundShadow,
   }) {
-    // `mnt_cyborg` has `isFlying: false`: shadow is strictly projected on the ground (`Z = 0`)!
     if (drawGroundShadow || mounted) {
       Iso3D.drawGroundShadow3D(
         canvas,
         cx: cx,
         cy: cy,
-        width: r * (mounted ? 2.28 : 2.05),
-        depth: r * (mounted ? 1.92 : 1.82),
+        width: r * (mounted ? 2.28 : 2.02),
+        depth: r * (mounted ? 1.92 : 1.78),
         altitudeZ: 0.0,
       );
     }
@@ -5130,8 +6975,8 @@ class Units3DModels {
         canvas,
         Rect.fromCenter(
           center: Offset(cx, cy),
-          width: r * 2.50,
-          height: r * 2.50 * Iso3D.tiltY,
+          width: r * 2.44,
+          height: r * 2.44 * Iso3D.tiltY,
         ),
         Iso3D.withAlpha(_cyborgCrimson, 0.64),
         1.9,
@@ -5140,8 +6985,8 @@ class Units3DModels {
         canvas,
         Rect.fromCenter(
           center: Offset(cx, cy),
-          width: r * 2.06,
-          height: r * 2.06 * Iso3D.tiltY,
+          width: r * 2.02,
+          height: r * 2.02 * Iso3D.tiltY,
         ),
         Iso3D.withAlpha(_cyborgAmber, 0.54),
         1.2,
@@ -5152,9 +6997,15 @@ class Units3DModels {
     final s = math.sin(yaw);
     final farSide = c >= 0.0 ? -1.0 : 1.0;
     final nearSide = -farSide;
+    final rigMode = mounted
+        ? CyborgRigId.heroMounted
+        : (hasUlt ? CyborgRigId.heroSupreme : CyborgRigId.heroSolo);
+    final phaseQ = CyborgKinematicDpTable.quantizePhase(
+      mounted || !hasUlt ? walkPhase : visualTime,
+    );
 
     if (mounted) {
-      final wolfR = r * 1.04;
+      final wolfR = r * 1.02;
       _drawFenrirCyberWolf3D(
         canvas,
         cx: cx,
@@ -5166,29 +7017,39 @@ class Units3DModels {
         ridden: true,
         drawHeadNeck: s < 0.0,
       );
-      // Anatomical chrome thigh/stirrup coupling gripping Fenrir-V8's flanks (far -> near)
+      // Chrome armored thighs, knee guards & ankle boots gripping Fenrir-V8's flanks (far -> near)
       for (var pass = 0; pass < 2; pass++) {
         final side = pass == 0 ? farSide : nearSide;
-        final hip = Iso3D.project(
+        final hipPt = Iso3D.project(
           cx,
           cy,
-          -r * 0.02,
-          side * r * 0.34,
-          r * 0.72,
+          r * 0.04,
+          side * r * 0.32,
+          r * 0.74,
           c,
           s,
         );
-        final stirrup = Iso3D.project(
+        final kneePt = Iso3D.project(
           cx,
           cy,
-          r * 0.20,
-          side * r * 0.56,
-          r * 0.44,
+          r * 0.28,
+          side * r * 0.52,
+          r * 0.56,
           c,
           s,
         );
-        Iso3D.drawLineRound(canvas, hip, stirrup, _cyborgChrome, 3.0);
-        Iso3D.fillCircle(canvas, stirrup, 1.8, _cyborgAmber);
+        final bootPt = Iso3D.project(
+          cx,
+          cy,
+          r * 0.14,
+          side * r * 0.50,
+          r * 0.36,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, hipPt, kneePt, _cyborgChrome, 3.2);
+        Iso3D.fillCircle(canvas, kneePt, 1.9, _cyborgChrome);
+        Iso3D.drawLineRound(canvas, kneePt, bootPt, _cyborgChromeShade, 2.6);
       }
       if (s >= 0.0) {
         _drawFenrirHeadNeck3D(
@@ -5196,56 +7057,113 @@ class Units3DModels {
           cx: cx,
           cy: cy,
           r: wolfR,
+          phaseQ: CyborgKinematicDpTable.quantizePhase(walkPhase),
           c: c,
           s: s,
         );
       }
     } else {
-      // State 1 (Solo): Articulated titanium-carbon & chrome biomechanical greaves (far -> near)
+      // Articulated chrome thigh armor, knee caps & armored boots via DP (`Hip -> KneeCap -> AnkleBoot`)
       for (var pass = 0; pass < 2; pass++) {
         final side = pass == 0 ? farSide : nearSide;
-        final stride =
-            math.sin(walkPhase + (side < 0 ? 0.0 : math.pi)) * r * 0.30;
-        Iso3D.drawArticulatedLeg3D(
-          canvas,
+        final rootBone = side < 0.0
+            ? CyborgKinematicDpTable.bHeroHipL
+            : CyborgKinematicDpTable.bHeroHipR;
+        final hipPt = CyborgKinematicDpTable.projectBone3D(
+          rigMode,
+          phaseQ,
+          rootBone,
           cx: cx,
           cy: cy,
-          yaw: yaw,
-          hipLx: 0,
-          hipLy: side * r * 0.28,
-          hipLz: r * 0.44,
-          footLx: stride,
-          footLy: side * r * 0.32,
-          kneeLiftZ: r * 0.16,
-          femurColor: _cyborgTitaniumDark,
-          tibiaColor: _cyborgChrome,
-          jointGlow: _cyborgAmber,
-          thickness: 3.1,
+          r: r,
+          cosYaw: c,
+          sinYaw: s,
         );
+        final kneePt = CyborgKinematicDpTable.projectBone3D(
+          rigMode,
+          phaseQ,
+          rootBone + 1,
+          cx: cx,
+          cy: cy,
+          r: r,
+          cosYaw: c,
+          sinYaw: s,
+        );
+        final bootGx = CyborgKinematicDpTable.boneGx(rigMode, phaseQ, rootBone + 2);
+        final bootGy = CyborgKinematicDpTable.boneGy(rigMode, phaseQ, rootBone + 2);
+        final bootGz = CyborgKinematicDpTable.boneGz(rigMode, phaseQ, rootBone + 2)
+            .clamp(0.0, 0.22);
+        final bootPt = Iso3D.project(
+          cx,
+          cy,
+          bootGx * r,
+          bootGy * r,
+          bootGz * r,
+          c,
+          s,
+        );
+        final toePt = Iso3D.project(
+          cx,
+          cy,
+          (bootGx + 0.14) * r,
+          bootGy * r,
+          bootGz * r * 0.4,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, hipPt, kneePt, _cyborgChromeShade, 3.5);
+        Iso3D.drawLineRound(canvas, kneePt, bootPt, _cyborgChrome, 3.0);
+        // Beveled chrome knee guard
+        Iso3D.fillCircle(canvas, kneePt, 2.0, _cyborgChrome);
+        Iso3D.strokeCircle(canvas, kneePt, 2.0, _cyborgTitaniumDark, 0.9);
+        // Armored chrome boot
+        Iso3D.drawLineRound(canvas, bootPt, toePt, _cyborgChrome, 2.8);
       }
     }
 
-    final torsoZ0 = mounted ? r * 0.68 : r * 0.40;
-    final torsoZ1 = torsoZ0 + r * 0.74;
+    final pelvisBob = CyborgKinematicDpTable.boneGz(
+          rigMode,
+          phaseQ,
+          CyborgKinematicDpTable.bHeroPelvisRoot,
+        ) -
+        0.44;
+    final torsoZ0 = (mounted ? r * 0.72 : r * 0.44) + pelvisBob * r * 0.35;
+    final torsoZ1 = torsoZ0 + r * 0.72;
 
-    // Dorsal Valkyrie mechanical wings behind torso when facing forward (`s >= 0`)
-    if (s >= 0.0) {
-      _drawChromeValkyrieWings3D(
+    if (hasUlt && s < 0.0) {
+      _drawValeriaTwoHandedRagnarok3D(
         canvas,
+        phaseQ: phaseQ,
         cx: cx,
         cy: cy,
         r: r,
         torsoZ0: torsoZ0,
-        torsoZ1: torsoZ1,
-        visualTime: visualTime,
         c: c,
         s: s,
       );
     }
 
-    // Far-side pauldron, arm & weapon (occluded behind chest/back!)
+    // 6-Blade Wings + 2 Hip Thrusters behind torso when facing forward (`s >= 0`)
+    if (s >= 0.0) {
+      _drawChromeValkyrieWingsAndThrusters3D(
+        canvas,
+        rigMode: rigMode,
+        phaseQ: phaseQ,
+        cx: cx,
+        cy: cy,
+        r: r,
+        torsoZ0: torsoZ0,
+        torsoZ1: torsoZ1,
+        c: c,
+        s: s,
+      );
+    }
+
+    // Far-side pauldron, elbow & Twin Forearm Cannon / Polearm grip
     _drawChromeValkyrieLimbSide3D(
       canvas,
+      rigMode: rigMode,
+      phaseQ: phaseQ,
       cx: cx,
       cy: cy,
       r: r,
@@ -5254,103 +7172,125 @@ class Units3DModels {
       torsoZ1: torsoZ1,
       side: farSide,
       hasUlt: hasUlt,
-      visualTime: visualTime,
       c: c,
       s: s,
     );
 
-    // Beveled hexagonal carbon-steel & brushed-chrome breastplate + Living Forge Cardiac Core (front only!)
+    // Sleek dark-titanium waist with crimson intercostal ribs + sculpted chrome breastplate!
     Iso3D.drawPrism3D(
       canvas,
       cx: cx,
       cy: cy,
       sides: 6,
-      radiusBottom: r * 0.48,
-      radiusTop: r * 0.60,
+      radiusBottom: r * 0.34,
+      radiusTop: r * 0.44,
       zBottom: torsoZ0,
+      zTop: torsoZ0 + r * 0.34,
+      yaw: yaw,
+      stretchX: 0.88,
+      stretchY: 0.96,
+      wallColor: _cyborgTitaniumDark,
+      roofColor: _cyborgTitaniumMid,
+      rimColor: _cyborgCrimson,
+    );
+    Iso3D.drawPrism3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      sides: 6,
+      radiusBottom: r * 0.44,
+      radiusTop: r * 0.54,
+      zBottom: torsoZ0 + r * 0.30,
       zTop: torsoZ1,
       yaw: yaw,
       stretchX: 0.92,
-      stretchY: 1.08,
-      wallColor: _cyborgTitaniumMid,
+      stretchY: 1.06,
+      wallColor: _cyborgChromeShade,
       roofColor: _cyborgChrome,
-      rimColor: _cyborgCrimson,
+      rimColor: _cyborgTitaniumDark,
     );
+
+    // Circular Orange-Crimson Living Forge Cardiac Core on sternum (`s >= -0.05`)
     if (s >= -0.05) {
-      final heartPulse = 0.88 + 0.12 * math.sin(visualTime * 2.0);
+      final heartPulse = CyborgKinematicDpTable.boneAux(
+        rigMode,
+        phaseQ,
+        CyborgKinematicDpTable.bHeroChestForgeCore,
+      );
       final sternumPt = Iso3D.project(
         cx,
         cy,
-        r * 0.47,
+        r * 0.44,
         0,
-        (torsoZ0 + torsoZ1) * 0.54,
+        torsoZ0 + r * 0.48,
         c,
         s,
       );
-      Iso3D.fillCircle(canvas, sternumPt, r * 0.21 * heartPulse, _cyborgAmber);
-      Iso3D.fillCircle(canvas, sternumPt, r * 0.15 * heartPulse, _cyborgCrimson);
-      Iso3D.fillCircle(canvas, sternumPt, r * 0.07, Colors.white);
+      Iso3D.fillCircle(canvas, sternumPt, r * 0.22 * heartPulse, _cyborgCrimson);
+      Iso3D.fillCircle(canvas, sternumPt, r * 0.15 * heartPulse, _cyborgAmber);
+      Iso3D.fillCircle(canvas, sternumPt, r * 0.08 * heartPulse, _cyborgSolarCore);
     }
 
-    // Dorsal Valkyrie mechanical wings in front of back armor when facing away (`s < 0`)
+    // 6-Blade Wings + 2 Hip Thrusters in front of back armor when facing away (`s < 0`)
     if (s < 0.0) {
-      _drawChromeValkyrieWings3D(
+      _drawChromeValkyrieWingsAndThrusters3D(
         canvas,
+        rigMode: rigMode,
+        phaseQ: phaseQ,
         cx: cx,
         cy: cy,
         r: r,
         torsoZ0: torsoZ0,
         torsoZ1: torsoZ1,
-        visualTime: visualTime,
         c: c,
         s: s,
       );
     }
 
-    // Polished Chrome-Valkyrie helm + lateral cranial wings (`farSide` -> dome -> `nearSide`) + front V-visor!
-    final headZ = torsoZ1 + r * 0.02;
+    // Closed Chrome Valkyrie Helmet + Crimson Forehead Node + Glowing Crimson V-Visor + Lateral Fins!
+    final headZ = torsoZ1 + r * 0.04;
     final headPt = Iso3D.project(cx, cy, r * 0.06, 0, headZ, c, s);
-    void drawCranialWing(double wSide) {
+    void drawCranialEarFin(double wSide) {
       final wBase = Iso3D.project(
         cx,
         cy,
         r * 0.02,
-        wSide * r * 0.30,
-        headZ + r * 0.18,
+        wSide * r * 0.28,
+        headZ + r * 0.14,
         c,
         s,
       );
       final wTip = Iso3D.project(
         cx,
         cy,
-        -r * 0.24,
-        wSide * r * 0.62,
-        headZ + r * 0.54,
+        -r * 0.16,
+        wSide * r * 0.48,
+        headZ + r * 0.56,
         c,
         s,
       );
-      Iso3D.drawLineRound(canvas, wBase, wTip, _cyborgChrome, 2.3);
-      Iso3D.fillCircle(canvas, wTip, 1.2, _cyborgCrimson);
+      Iso3D.drawLineRound(canvas, wBase, wTip, _cyborgChrome, 2.2);
+      Iso3D.drawLineRound(canvas, wBase, wTip, _cyborgTitaniumDark, 0.8);
     }
 
-    drawCranialWing(farSide);
+    drawCranialEarFin(farSide);
     Iso3D.drawDome3D(
       canvas,
       cx: headPt.dx,
       cy: headPt.dy,
       zBase: 0,
-      radius: r * 0.35,
+      radius: r * 0.34,
       fullSphere: true,
       domeColor: _cyborgChrome,
-      collarColor: _cyborgCrimson,
+      collarColor: _cyborgTitaniumDark,
     );
     if (s >= -0.08) {
       final vLeft = Iso3D.project(
         cx,
         cy,
-        r * 0.34,
-        -r * 0.22,
-        headZ + r * 0.26,
+        r * 0.33,
+        -r * 0.21,
+        headZ + r * 0.24,
         c,
         s,
       );
@@ -5359,28 +7299,41 @@ class Units3DModels {
         cy,
         r * 0.38,
         0,
-        headZ + r * 0.16,
+        headZ + r * 0.15,
         c,
         s,
       );
       final vRight = Iso3D.project(
         cx,
         cy,
-        r * 0.34,
-        r * 0.22,
-        headZ + r * 0.26,
+        r * 0.33,
+        r * 0.21,
+        headZ + r * 0.24,
         c,
         s,
       );
-      Iso3D.drawLineRound(canvas, vLeft, vMid, _cyborgCrimson, 2.4);
-      Iso3D.drawLineRound(canvas, vMid, vRight, _cyborgCrimson, 2.4);
-      Iso3D.fillCircle(canvas, vMid, 1.1, _cyborgSolarCore);
+      final browGem = Iso3D.project(
+        cx,
+        cy,
+        r * 0.31,
+        0,
+        headZ + r * 0.32,
+        c,
+        s,
+      );
+      Iso3D.drawLineRound(canvas, vLeft, vMid, _cyborgCrimson, 2.6);
+      Iso3D.drawLineRound(canvas, vMid, vRight, _cyborgCrimson, 2.6);
+      Iso3D.drawLineRound(canvas, vLeft, vMid, _cyborgAmber, 1.0);
+      Iso3D.drawLineRound(canvas, vMid, vRight, _cyborgAmber, 1.0);
+      Iso3D.fillCircle(canvas, browGem, 1.3, _cyborgCrimson);
     }
-    drawCranialWing(nearSide);
+    drawCranialEarFin(nearSide);
 
-    // Near-side pauldron, arm & weapon (in front of torso!)
+    // Near-side pauldron, elbow & Twin Forearm Cannon / Polearm grip
     _drawChromeValkyrieLimbSide3D(
       canvas,
+      rigMode: rigMode,
+      phaseQ: phaseQ,
       cx: cx,
       cy: cy,
       r: r,
@@ -5389,25 +7342,22 @@ class Units3DModels {
       torsoZ1: torsoZ1,
       side: nearSide,
       hasUlt: hasUlt,
-      visualTime: visualTime,
       c: c,
       s: s,
     );
 
-    // Biomechanical tactical halo/crest crowning the Valkyrie helm
-    final crestZ = headZ + r * 0.56 + math.sin(visualTime) * 0.6;
-    final crestCenter = Iso3D.project(cx, cy, 0, 0, crestZ, c, s);
-    Iso3D.strokeOval(
-      canvas,
-      Rect.fromCenter(
-        center: crestCenter,
-        width: r * 0.78,
-        height: r * 0.78 * Iso3D.tiltY,
-      ),
-      _cyborgCrimson,
-      1.6,
-    );
-    Iso3D.fillCircle(canvas, crestCenter, 1.5, _cyborgAmber);
+    if (hasUlt && s >= 0.0) {
+      _drawValeriaTwoHandedRagnarok3D(
+        canvas,
+        phaseQ: phaseQ,
+        cx: cx,
+        cy: cy,
+        r: r,
+        torsoZ0: torsoZ0,
+        c: c,
+        s: s,
+      );
+    }
 
     if (shieldRatio > 0.05) {
       Iso3D.drawEnergyShieldSphere3D(
@@ -5432,15 +7382,53 @@ class Units3DModels {
     required double c,
     required double s,
   }) {
-    final whip = math.sin(visualTime * 2.0 + 2.4) * r * 0.24;
-    final basePt =
-        Iso3D.project(cx, cy, -r * 1.12, whip * 0.5, alt + r * 0.16, c, s);
+    final whip =
+        PhageOmegaSkeletonRig.sampleWhipWave(3, visualTime * 2.0 + 1.8) *
+            r *
+            0.16;
+    final tailRoot =
+        Iso3D.project(cx, cy, -r * 1.08, whip * 0.35, alt + r * 0.16, c, s);
+    final finUpper = Iso3D.project(
+      cx,
+      cy,
+      -r * 1.38,
+      whip * 0.7 - r * 0.22,
+      alt + r * 0.38,
+      c,
+      s,
+    );
+    final finLower = Iso3D.project(
+      cx,
+      cy,
+      -r * 1.34,
+      whip * 0.7 + r * 0.20,
+      alt - r * 0.02,
+      c,
+      s,
+    );
     final tipPt =
-        Iso3D.project(cx, cy, -r * 1.56, whip, alt + r * 0.08, c, s);
-    Iso3D.drawLineRound(canvas, basePt, tipPt, _phageTeal, 3.0);
-    Iso3D.drawLineRound(canvas, basePt, tipPt, _phageAcid, 1.3);
-    Iso3D.fillCircle(canvas, tipPt, 2.2, _phageMagenta);
-    Iso3D.fillCircle(canvas, tipPt, 1.1, Colors.white);
+        Iso3D.project(cx, cy, -r * 1.54, whip, alt + r * 0.12, c, s);
+
+    // Caudal membranous bio-fin (`04_mnt_virus_serpente_quantica_helicoide.png`)
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(tailRoot.dx, tailRoot.dy)
+      ..lineTo(finUpper.dx, finUpper.dy)
+      ..lineTo(tipPt.dx, tipPt.dy)
+      ..lineTo(finLower.dx, finLower.dy)
+      ..close();
+    Iso3D.fillPath(
+      canvas,
+      Iso3D.scratchPath,
+      Iso3D.withAlpha(_phageTurquoise, 0.42),
+    );
+    Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageNeonPink, 1.0, round: true);
+
+    // Helical cyber-stinger spine
+    Iso3D.drawLineRound(canvas, tailRoot, tipPt, _phageChitin, 3.0);
+    Iso3D.drawLineRound(canvas, tailRoot, tipPt, _phageTurquoise, 1.4);
+    Iso3D.fillCircle(canvas, tipPt, 2.0, _phageCyanCore);
+    Iso3D.fillCircle(canvas, tipPt, 0.95, Colors.white);
   }
 
   static void _drawPhageSerpentHead3D(
@@ -5450,76 +7438,174 @@ class Units3DModels {
     required double r,
     required double yaw,
     required double alt,
+    required double visualTime,
     required double c,
     required double s,
   }) {
     final farSide = c >= 0.0 ? -1.0 : 1.0;
+    final nearSide = -farSide;
+    final flutter =
+        PhageOmegaSkeletonRig.sampleLut(PhageOmegaSkeletonRig.finFlutter, visualTime * 2.0) *
+            r *
+            0.09;
 
-    void drawMandible(double side) {
-      final jawRoot = Iso3D.project(
+    // Large rayed pectoral wing-fins sweeping from behind the viper jaws (`04_mnt_virus`)
+    void drawPectoralFin(double side) {
+      final fRoot = Iso3D.project(
         cx,
         cy,
-        r * 0.96,
+        r * 0.68,
         side * r * 0.24,
-        alt + r * 0.26,
-        c,
-        s,
-      );
-      final jawMid = Iso3D.project(
-        cx,
-        cy,
-        r * 1.28,
-        side * r * 0.36,
-        alt + r * 0.24,
-        c,
-        s,
-      );
-      final jawTip = Iso3D.project(
-        cx,
-        cy,
-        r * 1.48,
-        side * r * 0.18,
         alt + r * 0.18,
         c,
         s,
       );
-      Iso3D.drawLineRound(canvas, jawRoot, jawMid, _phageTeal, 2.5);
-      Iso3D.drawLineRound(canvas, jawMid, jawTip, _phageAcid, 2.0);
-      Iso3D.fillCircle(canvas, jawTip, 1.4, Colors.white);
+      final fLead = Iso3D.project(
+        cx,
+        cy,
+        r * 0.24,
+        side * r * 1.08,
+        alt + r * 0.10 + flutter,
+        c,
+        s,
+      );
+      final fMid = Iso3D.project(
+        cx,
+        cy,
+        -r * 0.08,
+        side * r * 0.86,
+        alt + r * 0.02 + flutter * 0.6,
+        c,
+        s,
+      );
+      final fTrail = Iso3D.project(
+        cx,
+        cy,
+        r * 0.26,
+        side * r * 0.28,
+        alt + r * 0.08,
+        c,
+        s,
+      );
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(fRoot.dx, fRoot.dy)
+        ..lineTo(fLead.dx, fLead.dy)
+        ..lineTo(fMid.dx, fMid.dy)
+        ..lineTo(fTrail.dx, fTrail.dy)
+        ..close();
+      Iso3D.fillPath(
+        canvas,
+        Iso3D.scratchPath,
+        Iso3D.withAlpha(_phageTurquoise, 0.50),
+      );
+      Iso3D.drawLineRound(canvas, fRoot, fLead, _phageNeonPink, 1.6);
+      Iso3D.drawLineRound(canvas, fRoot, fMid, _phageCyanCore, 1.0);
     }
 
-    drawMandible(farSide);
+    drawPectoralFin(farSide);
 
-    final headCenter =
-        Iso3D.project(cx, cy, r * 0.96, 0, alt + r * 0.16, c, s);
-    Iso3D.drawPrism3D(
+    // Dorsal neck crest fin rising behind skull
+    final crestRoot = Iso3D.project(cx, cy, r * 0.58, 0, alt + r * 0.34, c, s);
+    final crestTip = Iso3D.project(cx, cy, r * 0.32, 0, alt + r * 0.72, c, s);
+    final crestBack = Iso3D.project(cx, cy, r * 0.36, 0, alt + r * 0.28, c, s);
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(crestRoot.dx, crestRoot.dy)
+      ..lineTo(crestTip.dx, crestTip.dy)
+      ..lineTo(crestBack.dx, crestBack.dy)
+      ..close();
+    Iso3D.fillPath(
       canvas,
-      cx: headCenter.dx,
-      cy: headCenter.dy,
-      sides: 6,
-      radiusBottom: r * 0.42,
-      radiusTop: r * 0.28,
-      zBottom: 0,
-      zTop: r * 0.36,
-      yaw: yaw,
-      stretchX: 1.25,
-      wallColor: _phageAbyss,
-      roofColor: _phageChitin,
-      rimColor: _phageMagenta,
+      Iso3D.scratchPath,
+      Iso3D.withAlpha(_phageTurquoise, 0.58),
     );
-    final coreEye =
-        Iso3D.project(cx, cy, r * 1.10, 0, alt + r * 0.38, c, s);
-    Iso3D.fillCircle(canvas, coreEye, r * 0.15, _phageMagenta);
-    Iso3D.fillCircle(canvas, coreEye, r * 0.08, _phageAcid);
-    Iso3D.fillCircle(canvas, coreEye, r * 0.04, Colors.white);
+    Iso3D.drawLineRound(canvas, crestRoot, crestTip, _phageCyanCore, 1.3);
 
-    drawMandible(-farSide);
+    // Open articulated lower jaw + glowing cyan oral maw + curved viper fang-tongue
+    final jawHinge = Iso3D.project(cx, cy, r * 0.78, 0, alt + r * 0.10, c, s);
+    final lowerJawTip =
+        Iso3D.project(cx, cy, r * 1.24, 0, alt - r * 0.04, c, s);
+    final upperSnout =
+        Iso3D.project(cx, cy, r * 1.34, 0, alt + r * 0.18, c, s);
+    final tongueMid =
+        Iso3D.project(cx, cy, r * 1.38, nearSide * r * 0.06, alt + r * 0.04, c, s);
+    final tongueTip =
+        Iso3D.project(cx, cy, r * 1.54, nearSide * r * 0.10, alt - r * 0.12, c, s);
+
+    // Bioluminescent cyan throat glow
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(jawHinge.dx, jawHinge.dy)
+      ..lineTo(upperSnout.dx, upperSnout.dy)
+      ..lineTo(lowerJawTip.dx, lowerJawTip.dy)
+      ..close();
+    Iso3D.fillPath(
+      canvas,
+      Iso3D.scratchPath,
+      Iso3D.withAlpha(_phageTurquoise, 0.72),
+    );
+    Iso3D.drawLineRound(canvas, jawHinge, lowerJawTip, _phageGunmetalDark, 2.8);
+    Iso3D.drawLineRound(canvas, jawHinge, lowerJawTip, _phageMagenta, 1.1);
+
+    // Curved glowing cyan viper tongue/stinger
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(jawHinge.dx, jawHinge.dy)
+      ..quadraticBezierTo(tongueMid.dx, tongueMid.dy, tongueTip.dx, tongueTip.dy);
+    Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageTurquoise, 2.1, round: true);
+    Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageCyanCore, 1.0, round: true);
+
+    // Sleek tapered armored cyber-viper cranium + beveled magenta dorsal plates
+    final skullRear = Iso3D.project(cx, cy, r * 0.66, 0, alt + r * 0.28, c, s);
+    final skullBrowL =
+        Iso3D.project(cx, cy, r * 0.96, -r * 0.30, alt + r * 0.26, c, s);
+    final skullBrowR =
+        Iso3D.project(cx, cy, r * 0.96, r * 0.30, alt + r * 0.26, c, s);
+    final skullCrown =
+        Iso3D.project(cx, cy, r * 0.92, 0, alt + r * 0.42, c, s);
+
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(skullRear.dx, skullRear.dy)
+      ..lineTo(skullBrowL.dx, skullBrowL.dy)
+      ..lineTo(upperSnout.dx, upperSnout.dy)
+      ..lineTo(skullBrowR.dx, skullBrowR.dy)
+      ..close();
+    Iso3D.fillPath(canvas, Iso3D.scratchPath, _phageGunmetalMid);
+    Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageMagenta, 1.3, round: true);
+
+    // Magenta dorsal armor crest plate along the viper snout
+    Iso3D.drawLineRound(canvas, skullCrown, upperSnout, _phageNeonPink, 2.6);
+    Iso3D.drawLineRound(canvas, skullRear, skullCrown, _phageMagenta, 3.0);
+
+    // Crisp white viper fangs hanging from upper jaw
+    for (final fSide in const <double>[-0.14, 0.14]) {
+      final f0 =
+          Iso3D.project(cx, cy, r * 1.24, fSide * r, alt + r * 0.16, c, s);
+      final f1 =
+          Iso3D.project(cx, cy, r * 1.26, fSide * r, alt + r * 0.06, c, s);
+      Iso3D.drawLineRound(canvas, f0, f1, Colors.white, 1.2);
+    }
+
+    // Slanted glowing cyan-turquoise viper eyes (`04_mnt_virus`)
+    for (final eSide in <double>[farSide * 0.24, nearSide * 0.24]) {
+      if ((eSide * c) < -0.18 * r) continue;
+      final eRear =
+          Iso3D.project(cx, cy, r * 1.00, eSide * r, alt + r * 0.27, c, s);
+      final eFwd =
+          Iso3D.project(cx, cy, r * 1.15, eSide * r * 0.85, alt + r * 0.23, c, s);
+      Iso3D.drawLineRound(canvas, eRear, eFwd, _phageCyanCore, 2.0);
+      Iso3D.fillCircle(canvas, eFwd, 0.9, Colors.white);
+    }
+
+    drawPectoralFin(nearSide);
   }
 
   /// Shared bespoke 3D sculpture of `mnt_virus` (*Serpente Quântica Helicoide*):
-  /// Counter-rotating double-helix body with nucleotide bridges, lateral holographic bio-fins,
-  /// nanoviral tail stinger & armored Capsid-Viper head — strictly ordered `back-to-front`
-  /// by `sin(yaw)` & `cos(yaw)` across all `360°`!
+  /// Intertwined double-helix armored ribbons (`Strand A` magenta-violet + `Strand B` cyan-obsidian)
+  /// bridged by glowing DNA base-pair rungs (`|||`), undulating rayed dorsal bio-fins,
+  /// caudal cyber-stinger & armored Capsid-Viper head — strictly ordered `back-to-front` across `360°`!
   static void _drawPhageHelixSerpentBody3D(
     Canvas canvas, {
     required double cx,
@@ -5535,11 +7621,7 @@ class Units3DModels {
   }) {
     final c = math.cos(yaw);
     final s = math.sin(yaw);
-    final farSide = c >= 0.0 ? -1.0 : 1.0;
 
-    // Longitudinal Painter's order (`wy = lx * s`):
-    // `s >= 0` -> tail (`lx < 0`) is far, head (`lx > 0`) is near (`seg = 5..1`).
-    // `s < 0`  -> head (`lx > 0`) is far, tail (`lx < 0`) is near (`seg = 1..5`).
     if (s >= 0.0) {
       _drawPhageSerpentStinger3D(
         canvas,
@@ -5559,124 +7641,156 @@ class Units3DModels {
         r: r,
         yaw: yaw,
         alt: alt,
+        visualTime: visualTime,
         c: c,
         s: s,
       );
     }
 
-    const bodySegs = 5;
+    const bodySegs = 6;
     for (var step = 0; step < bodySegs; step++) {
-      final seg = s >= 0.0 ? (bodySegs - 1 - step) : step; // 0 = front neck, 4 = rear
+      final seg = s >= 0.0 ? (bodySegs - 1 - step) : step; // 0 = front neck, 5 = tail
       final t = seg / (bodySegs - 1);
-      final lx = r * (0.72 - t * 1.72);
+      final lx = r * (0.68 - t * 1.72);
       final nextSeg = s >= 0.0 ? (seg - 1) : (seg + 1);
-      final phase = visualTime * 2.0 + seg * 1.08;
-      final amp = r * (0.46 - t * 0.12);
-      final lyA = math.sin(phase) * amp;
-      final lzOffA = math.cos(phase) * r * 0.24;
-      final zMid = alt + r * (0.28 - t * 0.06);
+      final phase = visualTime * 2.0 + seg * 1.12;
+      final ampY = r * (0.42 - t * 0.12);
+      final ampZ = r * (0.24 - t * 0.06);
 
-      // Lateral holographic bio-fins on central segments (`seg = 1, 2, 3`)
-      void drawBioFin(double side) {
-        if (seg < 1 || seg > 3) return;
-        final finFlap = math.sin(visualTime * 2.0 + seg * 0.9) * r * 0.18;
-        final fRoot =
-            Iso3D.project(cx, cy, lx + r * 0.14, side * r * 0.24, zMid, c, s);
-        final fTip = Iso3D.project(
+      final sinP =
+          PhageOmegaSkeletonRig.sampleLut(PhageOmegaSkeletonRig.helixSin, phase);
+      final cosP =
+          PhageOmegaSkeletonRig.sampleLut(PhageOmegaSkeletonRig.helixCos, phase);
+      final lyA = sinP * ampY;
+      final lzOffA = cosP * ampZ;
+      final zMid = alt + r * (0.26 - t * 0.07);
+
+      // Undulating translucent cyan dorsal/ventral membranous fins on coil crests
+      if (seg >= 1 && seg <= 4) {
+        final finWave = PhageOmegaSkeletonRig.sampleLut(
+              PhageOmegaSkeletonRig.finFlutter,
+              visualTime * 2.0 + seg * 0.85,
+            ) *
+            r *
+            0.12;
+        final isUpperFin = seg.isOdd;
+        final fRoot = Iso3D.project(
           cx,
           cy,
-          lx - r * 0.16,
-          side * r * (1.16 - seg * 0.12),
-          zMid + r * 0.22 + finFlap,
+          lx + r * 0.14,
+          lyA * 0.45,
+          zMid + (isUpperFin ? ampZ * 0.8 : -ampZ * 0.7),
+          c,
+          s,
+        );
+        final fApex = Iso3D.project(
+          cx,
+          cy,
+          lx - r * 0.10,
+          lyA * 0.75 + finWave,
+          zMid + (isUpperFin ? r * 0.50 : -r * 0.34),
           c,
           s,
         );
         final fTrail = Iso3D.project(
           cx,
           cy,
-          lx - r * 0.36,
-          side * r * 0.28,
-          zMid - r * 0.04,
+          lx - r * 0.32,
+          lyA * 0.30,
+          zMid + (isUpperFin ? ampZ * 0.5 : -ampZ * 0.4),
           c,
           s,
         );
         Iso3D.scratchPath
           ..reset()
           ..moveTo(fRoot.dx, fRoot.dy)
-          ..lineTo(fTip.dx, fTip.dy)
+          ..lineTo(fApex.dx, fApex.dy)
           ..lineTo(fTrail.dx, fTrail.dy)
           ..close();
         Iso3D.fillPath(
           canvas,
           Iso3D.scratchPath,
-          Iso3D.withAlpha(seg.isOdd ? _phageTeal : _phageMagenta, 0.56),
+          Iso3D.withAlpha(_phageTurquoise, 0.40),
         );
-        Iso3D.drawLineRound(canvas, fRoot, fTip, _phageAcid, 1.1);
+        Iso3D.drawLineRound(canvas, fRoot, fApex, _phageCyanCore, 1.0);
       }
 
-      drawBioFin(farSide);
-
-      final corePt = Iso3D.project(cx, cy, lx, 0, zMid, c, s);
       final ptA = Iso3D.project(cx, cy, lx, lyA, zMid + lzOffA, c, s);
       final ptB = Iso3D.project(cx, cy, lx, -lyA, zMid - lzOffA, c, s);
 
-      // Connect helix strands to adjacent segment toward camera
       if (nextSeg >= 0 && nextSeg < bodySegs) {
         final nt = nextSeg / (bodySegs - 1);
-        final nlx = r * (0.72 - nt * 1.72);
-        final nPhase = visualTime * 2.0 + nextSeg * 1.08;
-        final nAmp = r * (0.46 - nt * 0.12);
-        final nlyA = math.sin(nPhase) * nAmp;
-        final nlzOffA = math.cos(nPhase) * r * 0.24;
-        final nzMid = alt + r * (0.28 - nt * 0.06);
+        final nlx = r * (0.68 - nt * 1.72);
+        final nPhase = visualTime * 2.0 + nextSeg * 1.12;
+        final nAmpY = r * (0.42 - nt * 0.12);
+        final nAmpZ = r * (0.24 - nt * 0.06);
+        final nSin = PhageOmegaSkeletonRig.sampleLut(
+          PhageOmegaSkeletonRig.helixSin,
+          nPhase,
+        );
+        final nCos = PhageOmegaSkeletonRig.sampleLut(
+          PhageOmegaSkeletonRig.helixCos,
+          nPhase,
+        );
+        final nlyA = nSin * nAmpY;
+        final nlzOffA = nCos * nAmpZ;
+        final nzMid = alt + r * (0.26 - nt * 0.07);
         final nPtA = Iso3D.project(cx, cy, nlx, nlyA, nzMid + nlzOffA, c, s);
         final nPtB = Iso3D.project(cx, cy, nlx, -nlyA, nzMid - nlzOffA, c, s);
-        final nCore = Iso3D.project(cx, cy, nlx, 0, nzMid, c, s);
 
-        Iso3D.drawLineRound(canvas, corePt, nCore, _phageAbyss, 4.2);
-        final aIsFar = (lyA * c) <= (-lyA * c);
-        if (aIsFar) {
-          Iso3D.drawLineRound(canvas, ptA, nPtA, primary, 2.8);
-          Iso3D.drawLineRound(canvas, ptB, nPtB, accent, 2.6);
+        // Glowing DNA nucleotide base-pair rungs (`|||`) bridging the two open helix ribbons!
+        for (final sub in const <double>[0.28, 0.68]) {
+          final rxA = ptA.dx + (nPtA.dx - ptA.dx) * sub;
+          final ryA = ptA.dy + (nPtA.dy - ptA.dy) * sub;
+          final rxB = ptB.dx + (nPtB.dx - ptB.dx) * sub;
+          final ryB = ptB.dy + (nPtB.dy - ptB.dy) * sub;
+          final rMid = Offset((rxA + rxB) * 0.5, (ryA + ryB) * 0.5);
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(rxA, ryA),
+            rMid,
+            Iso3D.withAlpha(_phageNeonPink, 0.88),
+            1.6,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            rMid,
+            Offset(rxB, ryB),
+            Iso3D.withAlpha(_phageCyanCore, 0.90),
+            1.6,
+          );
+        }
+
+        // Depth-ordered intertwined armored ribbons (farther strand first, nearer strand on top!)
+        final wyA = ((lyA + nlyA) * 0.5) * c;
+        final ribW = (3.4 - t * 0.9).clamp(1.8, 3.6);
+        void drawStrandA() {
+          Iso3D.drawLineRound(canvas, ptA, nPtA, _phageChitin, ribW + 1.2);
+          Iso3D.drawLineRound(canvas, ptA, nPtA, _phageMagenta, ribW * 0.65);
+        }
+
+        void drawStrandB() {
+          Iso3D.drawLineRound(canvas, ptB, nPtB, _phageGunmetalMid, ribW + 1.1);
+          Iso3D.drawLineRound(canvas, ptB, nPtB, _phageTurquoise, ribW * 0.62);
+        }
+
+        if (wyA <= 0.0) {
+          drawStrandA();
+          drawStrandB();
         } else {
-          Iso3D.drawLineRound(canvas, ptB, nPtB, accent, 2.6);
-          Iso3D.drawLineRound(canvas, ptA, nPtA, primary, 2.8);
+          drawStrandB();
+          drawStrandA();
         }
       }
 
-      // Quantum nucleotide base-pair bridge across the double helix!
+      // Base-pair rung at node
       Iso3D.drawLineRound(
         canvas,
         ptA,
         ptB,
-        Iso3D.withAlpha(_phageAcid, 0.80),
+        Iso3D.withAlpha(_phageCyanCore, 0.82),
         1.5,
       );
-      Iso3D.fillCircle(canvas, corePt, r * (0.20 - t * 0.05), _phageChitin);
-      final aNodeFar = (lyA * c) <= (-lyA * c);
-      if (aNodeFar) {
-        Iso3D.fillCircle(canvas, ptA, 2.1, _phageRoseCore);
-        Iso3D.fillCircle(canvas, ptB, 2.1, _phageAcid);
-      } else {
-        Iso3D.fillCircle(canvas, ptB, 2.1, _phageAcid);
-        Iso3D.fillCircle(canvas, ptA, 2.1, _phageRoseCore);
-      }
-
-      if (!ridden && seg == 1) {
-        Iso3D.drawCrystalOctahedron3D(
-          canvas,
-          cx: corePt.dx,
-          cy: corePt.dy,
-          zCenter: r * 0.24,
-          radius: r * 0.20,
-          halfHeight: r * 0.26,
-          spinAngle: yaw + visualTime,
-          primary: _phageMagenta,
-          accent: _phageTeal,
-        );
-      }
-
-      drawBioFin(-farSide);
     }
 
     if (s < 0.0) {
@@ -5698,303 +7812,394 @@ class Units3DModels {
         r: r,
         yaw: yaw,
         alt: alt,
+        visualTime: visualTime,
         c: c,
         s: s,
       );
     }
   }
 
-  static void _drawPhageDorsalTentacle3D(
-    Canvas canvas, {
-    required double cx,
-    required double cy,
-    required double r,
-    required double torsoZ0,
-    required double torsoZ1,
-    required int idx,
-    required double visualTime,
-    required double c,
-    required double s,
-  }) {
-    final side = idx < 2 ? -1.0 : 1.0;
-    final isUpper = idx.isOdd;
-    final sway = math.sin(visualTime * 2.0 + idx * 1.45) * r * 0.14;
-    final root = Iso3D.project(
-      cx,
-      cy,
-      -r * 0.24,
-      side * r * (isUpper ? 0.26 : 0.34),
-      isUpper ? torsoZ1 - r * 0.12 : torsoZ0 + r * 0.32,
-      c,
-      s,
-    );
-    final mid = Iso3D.project(
-      cx,
-      cy,
-      -r * 0.62,
-      side * r * (isUpper ? 0.86 : 1.02) + sway,
-      isUpper ? torsoZ1 + r * 0.34 : torsoZ0 + r * 0.56,
-      c,
-      s,
-    );
-    final claw = Iso3D.project(
-      cx,
-      cy,
-      r * (isUpper ? 0.12 : -0.18),
-      side * r * (isUpper ? 1.08 : 1.18) + sway * 0.7,
-      isUpper ? torsoZ1 + r * 0.48 : torsoZ0 + r * 0.38,
-      c,
-      s,
-    );
+  /// Renders one of Nyx-Phage's 4 multi-bone S-curved dorsal tentacles from the
+  /// DP memoized `PhageOmegaSkeletonRig` bone table (`b0 .. b0 + 3`):
+  /// dark obsidian-violet at the root transitioning into neon-magenta bioluminescence at the curled tip!
+  static void _drawNyxDpDorsalTentacle3D(Canvas canvas, int tentacleIdx) {
+    final b0 = 18 + tentacleIdx * 4;
+    final sx = PhageOmegaSkeletonRig.screenX;
+    final sy = PhageOmegaSkeletonRig.screenY;
+
+    final pRoot = Offset(sx[2], sy[2]); // Thorax anchor
+    final p0 = Offset(sx[b0], sy[b0]);
+    final p1 = Offset(sx[b0 + 1], sy[b0 + 1]);
+    final p2 = Offset(sx[b0 + 2], sy[b0 + 2]);
+    final p3 = Offset(sx[b0 + 3], sy[b0 + 3]);
+
+    // Root-to-mid S-curve: dark bio-capsid sheath with subtle cyan underside dots
     Iso3D.scratchPath
       ..reset()
-      ..moveTo(root.dx, root.dy)
-      ..quadraticBezierTo(mid.dx, mid.dy, claw.dx, claw.dy);
+      ..moveTo(pRoot.dx, pRoot.dy)
+      ..quadraticBezierTo(p0.dx, p0.dy, p1.dx, p1.dy);
+    Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageAbyss, 3.2, round: true);
     Iso3D.strokePath(
       canvas,
       Iso3D.scratchPath,
-      isUpper ? _phageMagenta : _phageChitin,
-      2.4,
+      _phageArmorLit,
+      1.4,
+      round: true,
+    );
+    Iso3D.fillCircle(canvas, p1, 1.0, _phageTurquoise);
+
+    // Mid-to-distal whip: glowing neon-magenta transition
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(p1.dx, p1.dy)
+      ..quadraticBezierTo(p2.dx, p2.dy, p3.dx, p3.dy);
+    Iso3D.strokePath(
+      canvas,
+      Iso3D.scratchPath,
+      Iso3D.withAlpha(_phageMagenta, 0.52),
+      4.2,
       round: true,
     );
     Iso3D.strokePath(
       canvas,
       Iso3D.scratchPath,
-      _phageTeal,
-      1.0,
+      _phageMagenta,
+      2.3,
       round: true,
     );
-    Iso3D.fillCircle(canvas, claw, 2.0, _phageAcid);
-    Iso3D.fillCircle(canvas, claw, 1.0, Colors.white);
+    Iso3D.strokePath(
+      canvas,
+      Iso3D.scratchPath,
+      _phageNeonPink,
+      1.1,
+      round: true,
+    );
+    Iso3D.fillCircle(canvas, p3, 1.9, _phageNeonPink);
+    Iso3D.fillCircle(canvas, p3, 0.95, _phageRoseCore);
   }
 
-  static void _drawPhageOmegaLimbSide3D(
+  /// Renders the radiant cyan-turquoise Holographic Omega (`Ω`) Halo behind
+  /// Nyx-Phage's head & shoulders in `Estado Supremo` (`03_nyx_phage_supremo.png`).
+  static void _drawNyxOmegaHoloHalo3D(
+    Canvas canvas, {
+    required double r,
+    required double c,
+    required double s,
+  }) {
+    final haloX = PhageOmegaSkeletonRig.screenX[5];
+    final haloY = PhageOmegaSkeletonRig.screenY[5];
+    final haloR = r * 0.68;
+    // Foreshorten horizontal width slightly when viewed from pure side (`|s|` small)
+    final rx = haloR * (0.55 + 0.45 * s.abs());
+    final ry = haloR;
+
+    final oval = Rect.fromCenter(
+      center: Offset(haloX, haloY),
+      width: rx * 2.0,
+      height: ry * 2.0,
+    );
+
+    // Outer turquoise bloom + crisp cyan-white Omega horseshoe arc (`130° -> 410°`, open at bottom!)
+    const startAng = 0.72 * math.pi;
+    const sweepAng = 1.56 * math.pi;
+    Iso3D.strokeArc(
+      canvas,
+      oval,
+      startAng,
+      sweepAng,
+      Iso3D.withAlpha(_phageTurquoise, 0.42),
+      5.4,
+    );
+    Iso3D.strokeArc(
+      canvas,
+      oval,
+      startAng,
+      sweepAng,
+      _phageTurquoise,
+      2.6,
+    );
+    Iso3D.strokeArc(
+      canvas,
+      oval,
+      startAng,
+      sweepAng,
+      _phageCyanCore,
+      1.2,
+    );
+
+    // Horizontal Omega (`Ω`) base feet/serifs on left & right lower ends
+    final footY = haloY + math.sin(startAng) * ry;
+    final footInnerX = math.cos(startAng).abs() * rx;
+    final footOuterX = rx * 1.24;
+    for (final dir in const <double>[-1.0, 1.0]) {
+      final pIn = Offset(haloX + dir * footInnerX, footY);
+      final pOut = Offset(haloX + dir * footOuterX, footY);
+      Iso3D.drawLineRound(
+        canvas,
+        pIn,
+        pOut,
+        Iso3D.withAlpha(_phageTurquoise, 0.48),
+        4.4,
+      );
+      Iso3D.drawLineRound(canvas, pIn, pOut, _phageCyanCore, 2.0);
+    }
+
+    // Cardinal geometric holographic compass spikes (zenith, left, right)
+    final topIn = Offset(haloX, haloY - ry * 0.86);
+    final topOut = Offset(haloX, haloY - ry * 1.28);
+    Iso3D.drawLineRound(canvas, topIn, topOut, _phageCyanCore, 1.7);
+    for (final dir in const <double>[-1.0, 1.0]) {
+      final sIn = Offset(haloX + dir * rx * 0.88, haloY);
+      final sOut = Offset(haloX + dir * rx * 1.32, haloY);
+      Iso3D.drawLineRound(canvas, sIn, sOut, _phageCyanCore, 1.5);
+    }
+  }
+
+  /// Renders the two-handed diagonally wielded **Foice Molecular "Paciente Zero-Ω"**
+  /// from the DP-solved bone chain (`34: ScytheButt`, `35: ScytheHub`, `36: ScytheApex`),
+  /// strictly matching `03_nyx_phage_supremo.png`!
+  static void _drawNyxWieldedMolecularScythe3D(
     Canvas canvas, {
     required double cx,
     required double cy,
     required double r,
-    required double yaw,
-    required double torsoZ0,
-    required double torsoZ1,
-    required double side,
-    required bool hasUlt,
     required double visualTime,
     required double c,
     required double s,
   }) {
-    // Faceted bio-capsid shoulder pauldron + injector spine
-    final pSide = side * 0.68;
+    final mx = PhageOmegaSkeletonRig.modelX;
+    final my = PhageOmegaSkeletonRig.modelY;
+    final mz = PhageOmegaSkeletonRig.modelZ;
+    final sx = PhageOmegaSkeletonRig.screenX;
+    final sy = PhageOmegaSkeletonRig.screenY;
+
+    final buttPt = Offset(sx[34], sy[34]);
+    final hubPt = Offset(sx[35], sy[35]);
+    final apexPt = Offset(sx[36], sy[36]);
+
+    // Forked cyan-turquoise crystalline butt prongs (`03_nyx_phage_supremo.png` upper-left!)
+    final prongA = Iso3D.project(
+      cx,
+      cy,
+      mx[34] - 0.18 * r,
+      my[34] + 0.16 * r,
+      mz[34] + 0.12 * r,
+      c,
+      s,
+    );
+    final prongB = Iso3D.project(
+      cx,
+      cy,
+      mx[34] - 0.12 * r,
+      my[34] + 0.24 * r,
+      mz[34] - 0.02 * r,
+      c,
+      s,
+    );
+    Iso3D.drawLineRound(canvas, buttPt, prongA, _phageCyanCore, 2.0);
+    Iso3D.drawLineRound(canvas, buttPt, prongB, _phageTurquoise, 1.8);
+
+    // Curved crescent plasma blade (`upperHorn -> outerApex -> lowerBeak`)
+    final upperHorn = Iso3D.project(
+      cx,
+      cy,
+      mx[35] + 0.16 * r,
+      my[35] - 0.36 * r,
+      mz[35] + 0.78 * r,
+      c,
+      s,
+    );
+    final lowerBeak = Iso3D.project(
+      cx,
+      cy,
+      mx[35] + 0.04 * r,
+      my[35] + 0.22 * r,
+      mz[35] - 0.34 * r,
+      c,
+      s,
+    );
+    final innerBelly = Iso3D.project(
+      cx,
+      cy,
+      mx[35] + 0.20 * r,
+      my[35] - 0.08 * r,
+      mz[35] + 0.14 * r,
+      c,
+      s,
+    );
+
+    void drawCrescentBlade() {
+      // Translucent magenta-cyan plasma body
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(upperHorn.dx, upperHorn.dy)
+        ..quadraticBezierTo(apexPt.dx, apexPt.dy, lowerBeak.dx, lowerBeak.dy)
+        ..quadraticBezierTo(innerBelly.dx, innerBelly.dy, upperHorn.dx, upperHorn.dy)
+        ..close();
+      Iso3D.fillPath(
+        canvas,
+        Iso3D.scratchPath,
+        Iso3D.withAlpha(_phageMagenta, 0.76),
+      );
+      Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageTurquoise, 1.8, round: true);
+
+      // Internal DNA base-pair rungs inside the crescent blade (`03_nyx_phage_supremo.png`!)
+      for (final bt in const <double>[0.28, 0.50, 0.72]) {
+        final inv = 1.0 - bt;
+        final ox = inv * inv * upperHorn.dx +
+            2.0 * inv * bt * apexPt.dx +
+            bt * bt * lowerBeak.dx;
+        final oy = inv * inv * upperHorn.dy +
+            2.0 * inv * bt * apexPt.dy +
+            bt * bt * lowerBeak.dy;
+        final ix = hubPt.dx + (ox - hubPt.dx) * 0.56;
+        final iy = hubPt.dy + (oy - hubPt.dy) * 0.56;
+        Iso3D.drawLineRound(
+          canvas,
+          Offset(ix, iy),
+          Offset(ox, oy),
+          Iso3D.withAlpha(_phageCyanCore, 0.85),
+          1.1,
+        );
+      }
+
+      // Incandescent cyan-white atomic cleavage edge + crackling bio-electric arc
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(upperHorn.dx, upperHorn.dy)
+        ..quadraticBezierTo(apexPt.dx, apexPt.dy, lowerBeak.dx, lowerBeak.dy);
+      Iso3D.strokePath(
+        canvas,
+        Iso3D.scratchPath,
+        _phageTurquoise,
+        2.8,
+        round: true,
+      );
+      Iso3D.strokePath(canvas, Iso3D.scratchPath, Colors.white, 1.1, round: true);
+      Iso3D.fillCircle(canvas, upperHorn, 1.4, _phageCyanCore);
+      Iso3D.fillCircle(canvas, lowerBeak, 1.6, Colors.white);
+    }
+
+    if (s < 0.0) drawCrescentBlade();
+
+    // Diagonal intertwined DNA double-helix shaft (`buttPt -> hubPt`)
+    final dxS = hubPt.dx - buttPt.dx;
+    final dyS = hubPt.dy - buttPt.dy;
+    final lenS = math.sqrt(dxS * dxS + dyS * dyS);
+    final nxS = lenS > 0.5 ? -dyS / lenS : 0.0;
+    final nyS = lenS > 0.5 ? dxS / lenS : 1.0;
+
+    Iso3D.drawLineRound(
+      canvas,
+      buttPt,
+      hubPt,
+      Iso3D.withAlpha(_phageTurquoise, 0.45),
+      3.8,
+    );
+    const helixSteps = 6;
+    for (var k = 0; k < helixSteps; k++) {
+      final t0 = k / helixSteps;
+      final t1 = (k + 1) / helixSteps;
+      final w0 = PhageOmegaSkeletonRig.sampleLut(
+            PhageOmegaSkeletonRig.helixSin,
+            visualTime * 2.0 + t0 * math.pi * 3.0,
+          ) *
+          2.2;
+      final w1 = PhageOmegaSkeletonRig.sampleLut(
+            PhageOmegaSkeletonRig.helixSin,
+            visualTime * 2.0 + t1 * math.pi * 3.0,
+          ) *
+          2.2;
+      final b0x = buttPt.dx + dxS * t0;
+      final b0y = buttPt.dy + dyS * t0;
+      final b1x = buttPt.dx + dxS * t1;
+      final b1y = buttPt.dy + dyS * t1;
+
+      Iso3D.drawLineRound(
+        canvas,
+        Offset(b0x + nxS * w0, b0y + nyS * w0),
+        Offset(b1x + nxS * w1, b1y + nyS * w1),
+        _phageNeonPink,
+        1.5,
+      );
+      Iso3D.drawLineRound(
+        canvas,
+        Offset(b0x - nxS * w0, b0y - nyS * w0),
+        Offset(b1x - nxS * w1, b1y - nyS * w1),
+        _phageCyanCore,
+        1.4,
+      );
+    }
+
+    if (s >= 0.0) drawCrescentBlade();
+  }
+
+  /// Renders one articulated shoulder pauldron + arm (`Shoulder -> Elbow -> Gauntlet`)
+  /// of **Nyx-Phage** from the DP memoization table (`side < 0` => Left `12..14`, `side > 0` => Right `15..17`).
+  static void _drawNyxDpArmAndPauldron3D(
+    Canvas canvas, {
+    required double r,
+    required double yaw,
+    required double side,
+    required bool hasUlt,
+    required double c,
+    required double s,
+  }) {
+    final sx = PhageOmegaSkeletonRig.screenX;
+    final sy = PhageOmegaSkeletonRig.screenY;
+    final bShoulder = side < 0 ? 12 : 15;
+    final bElbow = bShoulder + 1;
+    final bHand = bShoulder + 2;
+
+    final pShoulder = Offset(sx[bShoulder], sy[bShoulder]);
+    final pElbow = Offset(sx[bElbow], sy[bElbow]);
+    final pHand = Offset(sx[bHand], sy[bHand]);
+
+    // Faceted bio-capsid shoulder pauldron with glowing neon-magenta upper plate (`01_nyx_phage_solo.png`)
     Iso3D.drawPrism3D(
       canvas,
-      cx: cx + (-pSide * r * s),
-      cy: cy + (pSide * r * c) * Iso3D.tiltY,
+      cx: pShoulder.dx,
+      cy: pShoulder.dy + r * 0.08 * Iso3D.zScale,
       sides: 6,
-      radiusBottom: r * 0.28,
-      radiusTop: r * 0.20,
-      zBottom: torsoZ1 - r * 0.24,
-      zTop: torsoZ1 + r * 0.10,
+      radiusBottom: r * 0.25,
+      radiusTop: r * 0.19,
+      zBottom: 0,
+      zTop: r * 0.22,
       yaw: yaw,
       wallColor: _phageAbyss,
       roofColor: _phageMagenta,
-      rimColor: _phageTeal,
+      rimColor: _phageNeonPink,
     );
 
-    if (side < 0.0) {
-      // Left arm + pulsing nanoviral emitter focus
-      final lShoulder = Iso3D.project(
-        cx,
-        cy,
-        r * 0.06,
-        -r * 0.70,
-        torsoZ1 - r * 0.16,
-        c,
-        s,
-      );
-      final lEmitter = Iso3D.project(
-        cx,
-        cy,
-        r * 0.52,
-        -r * 0.76,
-        torsoZ0 + r * 0.38,
-        c,
-        s,
-      );
-      Iso3D.drawLineRound(canvas, lShoulder, lEmitter, _phageChitin, 2.7);
-      Iso3D.strokeCircle(canvas, lEmitter, r * 0.22, _phageMagenta, 1.1);
-      Iso3D.fillCircle(canvas, lEmitter, 2.5, _phageTeal);
-      Iso3D.fillCircle(canvas, lEmitter, 1.3, _phageAcid);
-      return;
-    }
+    // Sculpted upper arm (`Shoulder -> Elbow`) + beveled forearm gauntlet (`Elbow -> Hand`)
+    Iso3D.drawLineRound(canvas, pShoulder, pElbow, _phageAbyss, 3.3);
+    Iso3D.drawLineRound(canvas, pShoulder, pElbow, _phageArmorLit, 1.6);
+    Iso3D.fillCircle(canvas, pElbow, 1.5, _phageChitin);
 
-    // Right arm + Wielded Weapon (`Foice Molecular "Paciente Zero-Ω"` when `hasUlt`)
-    final rShoulder = Iso3D.project(
-      cx,
-      cy,
-      r * 0.06,
-      r * 0.70,
-      torsoZ1 - r * 0.16,
-      c,
-      s,
+    Iso3D.drawLineRound(canvas, pElbow, pHand, _phageChitin, 3.0);
+    Iso3D.drawLineRound(canvas, pElbow, pHand, _phageTurquoise, 1.1);
+
+    // Clawed gauntlet hand + viral energy spark (when unarmed) or grip highlight (when wielding Foice)
+    Iso3D.fillCircle(canvas, pHand, 1.9, _phageAbyss);
+    Iso3D.fillCircle(
+      canvas,
+      pHand,
+      hasUlt ? 1.3 : 1.6,
+      hasUlt ? _phageCyanCore : _phageNeonPink,
     );
-    final rGauntlet = Iso3D.project(
-      cx,
-      cy,
-      r * 0.44,
-      r * 0.72,
-      torsoZ0 + r * 0.42,
-      c,
-      s,
-    );
-    Iso3D.drawLineRound(canvas, rShoulder, rGauntlet, _phageChitin, 2.7);
-    Iso3D.fillCircle(canvas, rGauntlet, 2.2, _phageMagenta);
-
-    if (hasUlt) {
-      final shaftButt = Iso3D.project(
-        cx,
-        cy,
-        -r * 0.52,
-        r * 0.80,
-        torsoZ0 + r * 0.18,
-        c,
-        s,
-      );
-      final hubPt = Iso3D.project(
-        cx,
-        cy,
-        r * 1.26,
-        r * 0.56,
-        torsoZ0 + r * 0.70,
-        c,
-        s,
-      );
-      final hornBack = Iso3D.project(
-        cx,
-        cy,
-        r * 1.02,
-        r * 0.90,
-        torsoZ0 + r * 0.94,
-        c,
-        s,
-      );
-      final bladeApex = Iso3D.project(
-        cx,
-        cy,
-        r * 2.04,
-        r * 0.40,
-        torsoZ0 + r * 0.82,
-        c,
-        s,
-      );
-      final bladeBeak = Iso3D.project(
-        cx,
-        cy,
-        r * 1.72,
-        -r * 0.20,
-        torsoZ0 + r * 0.58,
-        c,
-        s,
-      );
-      final innerCurve = Iso3D.project(
-        cx,
-        cy,
-        r * 1.48,
-        r * 0.26,
-        torsoZ0 + r * 0.68,
-        c,
-        s,
-      );
-
-      void drawScytheCrescent() {
-        Iso3D.scratchPath
-          ..reset()
-          ..moveTo(hornBack.dx, hornBack.dy)
-          ..quadraticBezierTo(
-            bladeApex.dx,
-            bladeApex.dy,
-            bladeBeak.dx,
-            bladeBeak.dy,
-          )
-          ..quadraticBezierTo(
-            innerCurve.dx,
-            innerCurve.dy,
-            hubPt.dx,
-            hubPt.dy,
-          )
-          ..close();
-        Iso3D.fillPath(
-          canvas,
-          Iso3D.scratchPath,
-          Iso3D.withAlpha(_phageMagenta, 0.88),
-        );
-        Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageTeal, 1.8, round: true);
-        // Incandescent white-emerald atomic cleavage edge along outer arc
-        Iso3D.scratchPath
-          ..reset()
-          ..moveTo(hornBack.dx, hornBack.dy)
-          ..quadraticBezierTo(
-            bladeApex.dx,
-            bladeApex.dy,
-            bladeBeak.dx,
-            bladeBeak.dy,
-          );
-        Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageAcid, 2.2, round: true);
-        Iso3D.strokePath(canvas, Iso3D.scratchPath, Colors.white, 1.0, round: true);
-        Iso3D.fillCircle(canvas, bladeBeak, 2.4, _phageAcid);
-        Iso3D.fillCircle(canvas, bladeBeak, 1.2, Colors.white);
-      }
-
-      if (s < 0.0) drawScytheCrescent();
-
-      // Helical bio-quantum shaft + capsid collar crystal
-      Iso3D.drawLineRound(canvas, shaftButt, hubPt, _phageAbyss, 3.8);
-      Iso3D.drawLineRound(canvas, shaftButt, hubPt, _phageTeal, 1.8);
-      for (var h = 1; h <= 3; h++) {
-        final ht = h * 0.25;
-        final hx = shaftButt.dx + (hubPt.dx - shaftButt.dx) * ht;
-        final hy = shaftButt.dy + (hubPt.dy - shaftButt.dy) * ht;
-        Iso3D.fillCircle(
-          canvas,
-          Offset(hx, hy),
-          1.6,
-          h.isOdd ? _phageMagenta : _phageAcid,
-        );
-      }
-      Iso3D.drawCrystalOctahedron3D(
-        canvas,
-        cx: hubPt.dx,
-        cy: hubPt.dy,
-        zCenter: 0,
-        radius: r * 0.22,
-        halfHeight: r * 0.28,
-        spinAngle: yaw + visualTime,
-        primary: _phageMagenta,
-        accent: _phageTeal,
-      );
-
-      if (s >= 0.0) drawScytheCrescent();
-    } else {
-      final injectorTip = Iso3D.project(
-        cx,
-        cy,
-        r * 0.92,
-        r * 0.66,
-        torsoZ0 + r * 0.46,
-        c,
-        s,
-      );
-      Iso3D.drawLineRound(canvas, rGauntlet, injectorTip, _phageMagenta, 2.4);
-      Iso3D.fillCircle(canvas, injectorTip, 1.8, _phageAcid);
-    }
   }
 
-  /// Bespoke 3D volumetric model for **Character 6 — Nyx-Phage** (`hero_virus`):
-  /// 0) `Solo`: Hovering bio-quantum Sovereign with segmented dark/magenta capsid mantle,
-  ///    translucent thoracic chamber housing a glowing double-helix, 4 depth-sorted dorsal
-  ///    synaptic tentacles (`360°`), crowned icosahedral cranium with triple quantum visor & nanoviral emitter;
-  /// 1) `Montado`: Anatomically coupled onto the flying *Serpente Quântica Helicoide* (`mounted == true`)
-  ///    with viral sync rings and back-to-front ordering across `0..2π`;
-  /// 2) `Supremo`: Surrounded by an expanded Omega Bio-Quantum Halo and wielding the curved crescent
-  ///    *Foice Molecular "Paciente Zero-Ω"* (`hasUlt == true`)!
+  /// Bespoke 3D skeletal-volumetric model for **Character 6 — Nyx-Phage** (`hero_virus`),
+  /// 100% faithful to `Nyx_Phage_personagem_e_tropas.jpg` and solved in `O(B)` via
+  /// `PhageOmegaSkeletonRig.solveNyxSovereignPoseDp` without recursion:
+  /// - `Solo`: Grounded contrapposto bipedal stride (`Hip -> Knee -> Greave -> Boot`),
+  ///   sculpted obsidian-violet bio-capsid armor with magenta vascular seams, translucent
+  ///   thoracic DNA double-helix window, 4 S-curved 4-bone dorsal tentacles, faceted pauldrons,
+  ///   crowned diamond/icosahedral helmet & cyan-turquoise `V`-visor;
+  /// - `Montado`: Flexed knees anatomically astride *Serpente Quântica Helicoide* encircled
+  ///   by a sweeping translucent cyan-turquoise orbital vortex halo;
+  /// - `Supremo`: Radiant cyan-turquoise Holographic Omega (`Ω`) Halo behind head/shoulders +
+  ///   two-handed diagonal grip on *Foice Molecular "Paciente Zero-Ω"*!
   static void _renderPhageOmegaHero3D(
     Canvas canvas, {
     required double cx,
@@ -6011,17 +8216,27 @@ class Units3DModels {
     required double shieldRatio,
     required bool drawGroundShadow,
   }) {
+    final c = math.cos(yaw);
+    final s = math.sin(yaw);
+    final farSide = c >= 0.0 ? -1.0 : 1.0;
+    final nearSide = -farSide;
+
     final baseAlt = mounted
-        ? Iso3D.flyingHeroBaseAltitude + math.sin(visualTime) * 2.2
-        : 2.0 + math.sin(visualTime) * 0.8;
+        ? Iso3D.flyingHeroBaseAltitude +
+            PhageOmegaSkeletonRig.sampleLut(
+                  PhageOmegaSkeletonRig.helixSin,
+                  visualTime,
+                ) *
+                2.0
+        : 0.0;
 
     if (drawGroundShadow || !mounted) {
       Iso3D.drawGroundShadow3D(
         canvas,
         cx: cx,
         cy: cy,
-        width: r * (mounted ? 2.20 : 2.00),
-        depth: r * (mounted ? 1.88 : 1.80),
+        width: r * (mounted ? 2.16 : 1.88),
+        depth: r * (mounted ? 1.82 : 1.68),
         altitudeZ: baseAlt,
       );
     }
@@ -6032,45 +8247,92 @@ class Units3DModels {
         canvas,
         Rect.fromCenter(
           center: Offset(cx, auraY),
-          width: r * (hasUlt ? 2.54 : 2.38),
-          height: r * (hasUlt ? 2.54 : 2.38) * Iso3D.tiltY,
+          width: r * (hasUlt ? 2.32 : 2.18),
+          height: r * (hasUlt ? 2.32 : 2.18) * Iso3D.tiltY,
         ),
-        Iso3D.withAlpha(_phageMagenta, hasUlt ? 0.72 : 0.56),
-        1.8,
+        Iso3D.withAlpha(_phageMagenta, hasUlt ? 0.68 : 0.50),
+        1.6,
       );
       Iso3D.strokeOval(
         canvas,
         Rect.fromCenter(
           center: Offset(cx, auraY),
-          width: r * 1.98,
-          height: r * 1.98 * Iso3D.tiltY,
+          width: r * 1.82,
+          height: r * 1.82 * Iso3D.tiltY,
         ),
-        Iso3D.withAlpha(_phageTeal, 0.54),
-        1.2,
+        Iso3D.withAlpha(_phageTurquoise, 0.52),
+        1.1,
       );
-      if (hasUlt) {
-        for (var k = 0; k < 4; k++) {
-          final oa = yaw + visualTime + k * (math.pi * 0.5);
-          final ox = cx + math.cos(oa) * r * 1.24;
-          final oy = auraY + math.sin(oa) * r * 1.24 * Iso3D.tiltY;
-          Iso3D.fillCircle(
-            canvas,
-            Offset(ox, oy),
-            1.8,
-            k.isEven ? _phageAcid : _phageRoseCore,
-          );
-        }
-      }
     }
 
-    final c = math.cos(yaw);
-    final s = math.sin(yaw);
-    final farSide = c >= 0.0 ? -1.0 : 1.0;
-    final nearSide = -farSide;
+    // Solve all 37 bones of Nyx-Phage once in `O(B)` bottom-up DP!
+    PhageOmegaSkeletonRig.solveNyxSovereignPoseDp(
+      cx: cx,
+      cy: cy,
+      r: r,
+      baseAltitudeZ: baseAlt,
+      cosYaw: c,
+      sinYaw: s,
+      visualTime: visualTime,
+      walkPhase: walkPhase,
+      isMoving: walkPhase != 0.0,
+      mounted: mounted,
+      hasUlt: hasUlt,
+    );
+
+    final sx = PhageOmegaSkeletonRig.screenX;
+    final sy = PhageOmegaSkeletonRig.screenY;
+
+    // Helper for articulated humanoid leg (`Hip -> Knee -> Boot`)
+    void drawHumanoidLeg(int bHip) {
+      final pHip = Offset(sx[bHip], sy[bHip]);
+      final pKnee = Offset(sx[bHip + 1], sy[bHip + 1]);
+      final pBoot = Offset(sx[bHip + 2], sy[bHip + 2]);
+
+      // Sculpted obsidian-violet thigh + glowing magenta vertical seam
+      Iso3D.drawLineRound(canvas, pHip, pKnee, _phageAbyss, 4.0);
+      Iso3D.drawLineRound(canvas, pHip, pKnee, _phageArmorLit, 2.0);
+      Iso3D.drawLineRound(canvas, pHip, pKnee, _phageMagenta, 0.85);
+
+      // Tapered shin greave + combat boot
+      Iso3D.drawLineRound(canvas, pKnee, pBoot, _phageObsidian, 3.5);
+      Iso3D.drawLineRound(canvas, pKnee, pBoot, _phageChitin, 1.8);
+      Iso3D.fillCircle(canvas, pBoot, 2.0, _phageAbyss);
+      Iso3D.fillCircle(canvas, pBoot, 0.9, _phageMagenta);
+
+      // Magenta-rimmed rounded knee armor (`01_nyx_phage_solo.png`)
+      Iso3D.fillCircle(canvas, pKnee, 1.9, _phageMagenta);
+      Iso3D.fillCircle(canvas, pKnee, 1.0, _phageNeonPink);
+    }
 
     if (mounted) {
-      final serpR = r * 1.02;
-      final serpAlt = baseAlt - r * 0.18;
+      final serpR = r * 0.98;
+      final serpAlt = baseAlt - r * 0.14;
+
+      // Rear arc of the sweeping cyan-turquoise orbital vortex halo (`02_nyx_phage_montado.png`)
+      final vortexCenter = Offset(cx, cy - (baseAlt + r * 0.42) * Iso3D.zScale);
+      final vortexRect = Rect.fromCenter(
+        center: vortexCenter,
+        width: r * 2.58,
+        height: r * 2.16,
+      );
+      Iso3D.strokeArc(
+        canvas,
+        vortexRect,
+        math.pi * 0.88,
+        math.pi * 1.18,
+        Iso3D.withAlpha(_phageTurquoise, 0.34),
+        3.2,
+      );
+      Iso3D.strokeArc(
+        canvas,
+        vortexRect,
+        math.pi * 0.92,
+        math.pi * 1.10,
+        Iso3D.withAlpha(_phageCyanCore, 0.62),
+        1.2,
+      );
+
       _drawPhageHelixSerpentBody3D(
         canvas,
         cx: cx,
@@ -6084,41 +8346,11 @@ class Units3DModels {
         ridden: true,
         drawHead: s < 0.0,
       );
-      // Viral sync ring + rider carapace greaves coupled to the Serpent's dorsal nodes
-      final syncCenter = Offset(cx, cy - (baseAlt + r * 0.16) * Iso3D.zScale);
-      Iso3D.strokeOval(
-        canvas,
-        Rect.fromCenter(
-          center: syncCenter,
-          width: r * 1.26,
-          height: r * 1.26 * Iso3D.tiltY,
-        ),
-        Iso3D.withAlpha(_phageAcid, 0.70),
-        1.3,
-      );
-      for (var pass = 0; pass < 2; pass++) {
-        final side = pass == 0 ? farSide : nearSide;
-        final hip = Iso3D.project(
-          cx,
-          cy,
-          -r * 0.04,
-          side * r * 0.30,
-          baseAlt + r * 0.34,
-          c,
-          s,
-        );
-        final clampPt = Iso3D.project(
-          cx,
-          cy,
-          r * 0.18,
-          side * r * 0.48,
-          baseAlt + r * 0.10,
-          c,
-          s,
-        );
-        Iso3D.drawLineRound(canvas, hip, clampPt, _phageAbyss, 2.8);
-        Iso3D.fillCircle(canvas, clampPt, 1.8, _phageTeal);
-      }
+
+      // Far-side flexed rider leg -> near-side flexed rider leg
+      drawHumanoidLeg(farSide < 0 ? 6 : 9);
+      drawHumanoidLeg(nearSide < 0 ? 6 : 9);
+
       if (s >= 0.0) {
         _drawPhageSerpentHead3D(
           canvas,
@@ -6127,257 +8359,237 @@ class Units3DModels {
           r: serpR,
           yaw: yaw,
           alt: serpAlt,
+          visualTime: visualTime,
           c: c,
           s: s,
         );
       }
     } else {
-      // State 0 (Solo): Segmented dark/magenta capsid mantle skirt & articulated bio-legs
-      for (var pass = 0; pass < 2; pass++) {
-        final side = pass == 0 ? farSide : nearSide;
-        final stride =
-            math.sin(walkPhase + (side < 0 ? 0.0 : math.pi)) * r * 0.24;
-        final hip = Iso3D.project(
-          cx,
-          cy,
-          0,
-          side * r * 0.26,
-          baseAlt + r * 0.36,
-          c,
-          s,
-        );
-        final knee = Iso3D.project(
-          cx,
-          cy,
-          stride * 0.6 + r * 0.08,
-          side * r * 0.34,
-          baseAlt + r * 0.18,
-          c,
-          s,
-        );
-        final foot = Iso3D.project(
-          cx,
-          cy,
-          stride,
-          side * r * 0.28,
-          baseAlt * 0.35,
-          c,
-          s,
-        );
-        Iso3D.drawLineRound(canvas, hip, knee, _phageAbyss, 2.8);
-        Iso3D.drawLineRound(canvas, knee, foot, _phageTeal, 2.2);
-        Iso3D.fillCircle(canvas, knee, 1.5, _phageMagenta);
+      // Grounded bipedal contrapposto legs (`farSide` leg behind `nearSide` leg!)
+      drawHumanoidLeg(farSide < 0 ? 6 : 9);
+      drawHumanoidLeg(nearSide < 0 ? 6 : 9);
+    }
+
+    // In Supreme State (`hasUlt`), draw the Holographic Omega (`Ω`) Halo behind Nyx-Phage when facing camera (`s >= 0`)!
+    if (hasUlt && s >= 0.0) {
+      _drawNyxOmegaHoloHalo3D(canvas, r: r, c: c, s: s);
+    }
+
+    // Sort all 4 DP dorsal tentacles by their midpoint camera depth `depthWy[b0 + 1]`
+    for (var k = 0; k < 4; k++) {
+      PhageOmegaSkeletonRig.sortIdx[k] = k;
+      PhageOmegaSkeletonRig.sortDepth[k] =
+          PhageOmegaSkeletonRig.depthWy[18 + k * 4 + 1];
+    }
+    PhageOmegaSkeletonRig.sortScratchByDepthAsc(4);
+
+    // 1. Dorsal S-tentacles behind torso (`wy < 0`)
+    for (var n = 0; n < 4; n++) {
+      if (PhageOmegaSkeletonRig.sortDepth[n] < 0.0) {
+        _drawNyxDpDorsalTentacle3D(canvas, PhageOmegaSkeletonRig.sortIdx[n]);
       }
-      Iso3D.drawPrism3D(
+    }
+
+    // 2. Wielded Scythe behind torso when facing away (`s < 0`), plus far-side arm
+    if (hasUlt && s < 0.0) {
+      _drawNyxWieldedMolecularScythe3D(
         canvas,
         cx: cx,
         cy: cy,
-        sides: 6,
-        radiusBottom: r * 0.58,
-        radiusTop: r * 0.40,
-        zBottom: baseAlt + r * 0.14,
-        zTop: baseAlt + r * 0.46,
-        yaw: yaw,
-        wallColor: _phageObsidian,
-        roofColor: _phageAbyss,
-        rimColor: _phageMagenta,
+        r: r,
+        visualTime: visualTime,
+        c: c,
+        s: s,
       );
     }
-
-    final torsoZ0 = baseAlt + (mounted ? r * 0.32 : r * 0.40);
-    final torsoZ1 = torsoZ0 + r * 0.76;
-
-    // Sort 4 dorsal synaptic tentacles by exact screen depth `wy = lx * s + ly * c`
-    for (var k = 0; k < 4; k++) {
-      final side = k < 2 ? -1.0 : 1.0;
-      final ly = side * r * (k.isOdd ? 0.62 : 0.74);
-      const lxFactor = -0.34;
-      _depthIdx[k] = k;
-      _depthVal[k] = (lxFactor * r) * s + ly * c;
-    }
-    _sortDepthIndicesAsc(4);
-
-    // 1. Dorsal tentacles behind torso (`wy < 0`)
-    for (var n = 0; n < 4; n++) {
-      if (_depthVal[n] < 0.0) {
-        _drawPhageDorsalTentacle3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          r: r,
-          torsoZ0: torsoZ0,
-          torsoZ1: torsoZ1,
-          idx: _depthIdx[n],
-          visualTime: visualTime,
-          c: c,
-          s: s,
-        );
-      }
-    }
-
-    // 2. Far-side pauldron, arm & weapon (occluded behind chest/back)
-    _drawPhageOmegaLimbSide3D(
+    _drawNyxDpArmAndPauldron3D(
       canvas,
-      cx: cx,
-      cy: cy,
       r: r,
       yaw: yaw,
-      torsoZ0: torsoZ0,
-      torsoZ1: torsoZ1,
       side: farSide,
       hasUlt: hasUlt,
-      visualTime: visualTime,
       c: c,
       s: s,
     );
 
-    // 3. Faceted hexagonal bio-quantum torso + translucent thoracic double-helix chamber
+    // 3. Sculpted Pelvis & Athletic Obsidian-Violet Bio-Capsid Torso + Translucent Chest DNA Double-Helix
+    final pelvisZ = PhageOmegaSkeletonRig.modelZ[0];
+    final thoraxZ = PhageOmegaSkeletonRig.modelZ[2];
+    final torsoZ0 = pelvisZ - r * 0.06;
+    final torsoZ1 = thoraxZ + r * 0.24;
+
+    // Armored pelvic waist plate
     Iso3D.drawPrism3D(
       canvas,
       cx: cx,
       cy: cy,
       sides: 6,
-      radiusBottom: r * 0.48,
-      radiusTop: r * 0.58,
-      zBottom: torsoZ0,
+      radiusBottom: r * 0.32,
+      radiusTop: r * 0.36,
+      zBottom: torsoZ0 - r * 0.08,
+      zTop: torsoZ0 + r * 0.12,
+      yaw: yaw,
+      wallColor: _phageObsidian,
+      roofColor: _phageAbyss,
+      rimColor: _phageMagenta,
+    );
+
+    // Sculpted hexagonal bio-capsid chest armor
+    Iso3D.drawPrism3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      sides: 6,
+      radiusBottom: r * 0.36,
+      radiusTop: r * 0.48,
+      zBottom: torsoZ0 + r * 0.08,
       zTop: torsoZ1,
       yaw: yaw,
-      stretchX: 0.90,
+      stretchX: 0.88,
       stretchY: 1.06,
       wallColor: _phageAbyss,
       roofColor: _phageChitin,
       rimColor: _phageMagenta,
     );
+
+    // Curved cervical dorsal horn/fin behind right shoulder (`01_nyx_phage_solo.png`)
+    final hornRoot =
+        Iso3D.project(cx, cy, -r * 0.08, -r * 0.28, torsoZ1 - r * 0.04, c, s);
+    final hornTip =
+        Iso3D.project(cx, cy, -r * 0.22, -r * 0.42, torsoZ1 + r * 0.34, c, s);
+    Iso3D.drawLineRound(canvas, hornRoot, hornTip, _phageArmorLit, 2.2);
+    Iso3D.drawLineRound(canvas, hornRoot, hornTip, _phageNeonPink, 0.9);
+
+    // Front Sternal Translucent Chamber housing the Cyan-Magenta DNA Double-Helix (`s >= -0.06`)!
     if (s >= -0.06) {
-      final chestBottom =
-          Iso3D.project(cx, cy, r * 0.44, 0, torsoZ0 + r * 0.18, c, s);
+      final chestBot =
+          Iso3D.project(cx, cy, r * 0.38, 0, torsoZ0 + r * 0.14, c, s);
       final chestTop =
-          Iso3D.project(cx, cy, r * 0.46, 0, torsoZ1 - r * 0.14, c, s);
+          Iso3D.project(cx, cy, r * 0.42, 0, torsoZ1 - r * 0.10, c, s);
       final chestMid = Offset(
-        (chestBottom.dx + chestTop.dx) * 0.5,
-        (chestBottom.dy + chestTop.dy) * 0.5,
+        (chestBot.dx + chestTop.dx) * 0.5,
+        (chestBot.dy + chestTop.dy) * 0.5,
       );
       Iso3D.fillOval(
         canvas,
         Rect.fromCenter(
           center: chestMid,
-          width: r * 0.42,
-          height: r * 0.52,
+          width: r * 0.36,
+          height: r * 0.50,
         ),
-        Iso3D.withAlpha(_phageTeal, 0.34),
+        Iso3D.withAlpha(_phageMagenta, 0.36),
       );
-      // Glowing miniature double-helix inside thoracic core!
-      final hL0 =
-          Iso3D.project(cx, cy, r * 0.46, -r * 0.12, torsoZ0 + r * 0.22, c, s);
-      final hR1 =
-          Iso3D.project(cx, cy, r * 0.47, r * 0.12, torsoZ1 - r * 0.18, c, s);
-      final hR0 =
-          Iso3D.project(cx, cy, r * 0.46, r * 0.12, torsoZ0 + r * 0.22, c, s);
-      final hL1 =
-          Iso3D.project(cx, cy, r * 0.47, -r * 0.12, torsoZ1 - r * 0.18, c, s);
-      Iso3D.drawLineRound(canvas, hL0, hR1, _phageMagenta, 1.5);
-      Iso3D.drawLineRound(canvas, hR0, hL1, _phageAcid, 1.4);
-      Iso3D.fillCircle(canvas, chestMid, r * 0.08, Colors.white);
-    }
-
-    // 4. Dorsal tentacles in front of torso (`wy >= 0` when viewed from rear)
-    for (var n = 0; n < 4; n++) {
-      if (_depthVal[n] >= 0.0) {
-        _drawPhageDorsalTentacle3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          r: r,
-          torsoZ0: torsoZ0,
-          torsoZ1: torsoZ1,
-          idx: _depthIdx[n],
-          visualTime: visualTime,
-          c: c,
-          s: s,
-        );
+      // 2-turn figure-8 DNA double helix inside the sternum!
+      for (var turn = 0; turn < 2; turn++) {
+        final zA = torsoZ0 + r * (0.16 + turn * 0.20);
+        final zB = zA + r * 0.20;
+        final l0 = Iso3D.project(cx, cy, r * 0.41, -r * 0.10, zA, c, s);
+        final r1 = Iso3D.project(cx, cy, r * 0.42, r * 0.10, zB, c, s);
+        final r0 = Iso3D.project(cx, cy, r * 0.41, r * 0.10, zA, c, s);
+        final l1 = Iso3D.project(cx, cy, r * 0.42, -r * 0.10, zB, c, s);
+        Iso3D.drawLineRound(canvas, l0, r1, _phageCyanCore, 1.3);
+        Iso3D.drawLineRound(canvas, r0, l1, _phageNeonPink, 1.2);
       }
     }
 
-    // 5. Crowned Icosahedral Capsid Head + Triple Quantum Visor
-    final headZ = torsoZ1 + r * 0.02;
-    final headBase = Iso3D.project(cx, cy, r * 0.06, 0, headZ, c, s);
+    // 4. Dorsal S-tentacles in front of back armor (`wy >= 0`)
+    for (var n = 0; n < 4; n++) {
+      if (PhageOmegaSkeletonRig.sortDepth[n] >= 0.0) {
+        _drawNyxDpDorsalTentacle3D(canvas, PhageOmegaSkeletonRig.sortIdx[n]);
+      }
+    }
+
+    // 5. Prismatic Diamond/Icosahedral Helmet + Sagittal Crest + Cyan-Turquoise `V`-Visor!
+    final headZ = torsoZ1 + r * 0.03;
+    final headBase = Iso3D.project(cx, cy, r * 0.05, 0, headZ, c, s);
     Iso3D.drawPrism3D(
       canvas,
       cx: headBase.dx,
       cy: headBase.dy,
       sides: 6,
-      radiusBottom: r * 0.34,
-      radiusTop: r * 0.24,
+      radiusBottom: r * 0.31,
+      radiusTop: r * 0.22,
       zBottom: 0,
-      zTop: r * 0.42,
+      zTop: r * 0.38,
       yaw: yaw,
       wallColor: _phageChitin,
-      roofColor: _phageMagenta,
-      rimColor: _phageTeal,
+      roofColor: _phageArmorLit,
+      rimColor: _phageNeonPink,
     );
+    // Pointed diamond crown apex + lateral crown hornlets (`01_nyx_phage_solo.png`)
+    final crownApex =
+        Iso3D.project(cx, cy, r * 0.04, 0, headZ + r * 0.50, c, s);
+    final browLeft =
+        Iso3D.project(cx, cy, r * 0.14, -r * 0.28, headZ + r * 0.30, c, s);
+    final browRight =
+        Iso3D.project(cx, cy, r * 0.14, r * 0.28, headZ + r * 0.30, c, s);
+    final browCenter =
+        Iso3D.project(cx, cy, r * 0.31, 0, headZ + r * 0.27, c, s);
+    Iso3D.drawLineRound(canvas, browLeft, crownApex, _phageNeonPink, 1.3);
+    Iso3D.drawLineRound(canvas, browRight, crownApex, _phageNeonPink, 1.3);
+    Iso3D.drawLineRound(canvas, browCenter, crownApex, _phageMagenta, 1.5);
+
+    // Glowing Cyan-Turquoise `V`-Visor (`#2DD4BF` + `#67E8F9`) on front face!
     if (s >= -0.08) {
-      for (final vy in const <double>[-0.15, 0.0, 0.15]) {
-        final eyePt = Iso3D.project(
-          cx,
-          cy,
-          r * 0.36,
-          vy * r,
-          headZ + r * (vy == 0.0 ? 0.26 : 0.21),
-          c,
-          s,
-        );
-        Iso3D.fillCircle(
-          canvas,
-          eyePt,
-          vy == 0.0 ? 1.6 : 1.2,
-          vy == 0.0 ? _phageAcid : _phageTeal,
-        );
-      }
+      final vL =
+          Iso3D.project(cx, cy, r * 0.29, -r * 0.20, headZ + r * 0.26, c, s);
+      final vR =
+          Iso3D.project(cx, cy, r * 0.29, r * 0.20, headZ + r * 0.26, c, s);
+      final vChin =
+          Iso3D.project(cx, cy, r * 0.33, 0, headZ + r * 0.08, c, s);
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(vL.dx, vL.dy)
+        ..lineTo(vR.dx, vR.dy)
+        ..lineTo(vChin.dx, vChin.dy)
+        ..close();
+      Iso3D.fillPath(canvas, Iso3D.scratchPath, _phageTurquoise);
+      Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageCyanCore, 1.1, round: true);
+      Iso3D.drawLineRound(canvas, browCenter, vChin, _phageMagenta, 0.9);
     }
 
-    // 6. Near-side pauldron, arm & weapon (in front of torso!)
-    _drawPhageOmegaLimbSide3D(
+    // 6. Near-side arm & two-handed Foice Molecular when facing camera (`s >= 0`)!
+    _drawNyxDpArmAndPauldron3D(
       canvas,
-      cx: cx,
-      cy: cy,
       r: r,
       yaw: yaw,
-      torsoZ0: torsoZ0,
-      torsoZ1: torsoZ1,
       side: nearSide,
       hasUlt: hasUlt,
-      visualTime: visualTime,
       c: c,
       s: s,
     );
-
-    // 7. Levitating Icosahedral Quantum Crown (expanded in Supreme State 2!)
-    final crownZ = headZ + r * (hasUlt ? 0.68 : 0.60) + math.sin(visualTime) * 0.8;
-    final crownCenter = Iso3D.project(cx, cy, r * 0.04, 0, crownZ, c, s);
-    Iso3D.strokeOval(
-      canvas,
-      Rect.fromCenter(
-        center: crownCenter,
-        width: r * (hasUlt ? 1.00 : 0.82),
-        height: r * (hasUlt ? 1.00 : 0.82) * Iso3D.tiltY,
-      ),
-      _phageMagenta,
-      1.6,
-    );
-    if (hasUlt) {
-      Iso3D.strokeOval(
+    if (hasUlt && s >= 0.0) {
+      _drawNyxWieldedMolecularScythe3D(
         canvas,
-        Rect.fromCenter(
-          center: crownCenter,
-          width: r * 0.72,
-          height: r * 0.72 * Iso3D.tiltY,
-        ),
-        _phageAcid,
-        1.2,
+        cx: cx,
+        cy: cy,
+        r: r,
+        visualTime: visualTime,
+        c: c,
+        s: s,
       );
     }
-    Iso3D.fillCircle(canvas, crownCenter, 1.9, _phageTeal);
-    Iso3D.fillCircle(canvas, crownCenter, 1.0, Colors.white);
+
+    // When viewed from behind (`s < 0`), Holographic Omega (`Ω`) Halo is nearer than Nyx-Phage's back!
+    if (hasUlt && s < 0.0) {
+      _drawNyxOmegaHoloHalo3D(canvas, r: r, c: c, s: s);
+    }
+
+    // Front orbital vortex particles in Mounted state (`02_nyx_phage_montado.png`)
+    if (mounted) {
+      final vortexCenter = Offset(cx, cy - (baseAlt + r * 0.42) * Iso3D.zScale);
+      for (var k = 0; k < 3; k++) {
+        final ang = visualTime * 1.5 + k * 2.05;
+        final px = vortexCenter.dx + math.cos(ang) * r * 1.24;
+        final py = vortexCenter.dy + math.sin(ang) * r * 0.96;
+        Iso3D.fillCircle(
+          canvas,
+          Offset(px, py),
+          1.4,
+          k.isEven ? _phageCyanCore : _phageNeonPink,
+        );
+      }
+    }
 
     if (shieldRatio > 0.05) {
       Iso3D.drawEnergyShieldSphere3D(
@@ -6385,9 +8597,9 @@ class Units3DModels {
         cx: cx,
         cy: cy,
         zCenter: torsoZ0 + r * 0.36,
-        radius: r * 1.48,
+        radius: r * 1.44,
         shieldColor: primary,
-        intensity: (0.45 + shieldRatio * 0.45).clamp(0.35, 0.9),
+        intensity: (0.42 + shieldRatio * 0.44).clamp(0.32, 0.88),
       );
     }
   }
@@ -6408,6 +8620,7 @@ class Units3DModels {
     required bool abilityReady,
     required double shieldRatio,
     bool drawGroundShadow = true,
+    double recoilProgress = 0.0,
   }) {
     if (faction == FactionId.solarHuman) {
       _renderSolarArchonHero3D(
@@ -6425,6 +8638,7 @@ class Units3DModels {
         abilityReady: abilityReady,
         shieldRatio: shieldRatio,
         drawGroundShadow: drawGroundShadow,
+        recoilProgress: recoilProgress,
       );
       return;
     }
@@ -6734,204 +8948,123 @@ class Units3DModels {
 
     switch (faction) {
       case FactionId.solarHuman:
-        // `bld_solar` — Engenheiro Sináptico Lúmen-4: 6x6 pearl-gold synaptic engineer
-        // with panoramic cyan bubble canopy, articulated molecular-matrix arm & pulsing rear photonic capacitor!
-        _drawWheelsOrTracks3D(
-          canvas,
+        // `bld_solar` — Engenheiro Sináptico Lúmen-4 (`04_bld_solar_engenheiro_sinaptico_lumen_4.png`):
+        // Heavy 6x6 pearl-gold synaptic engineering vehicle driven by `SolarSkeletalRig.engineer` (`O(1)` DP):
+        // - 3 large treaded wheel pairs with golden rims & phase-staggered vertical bogie suspension;
+        // - Angular beveled panoramic cyan-glass cab + white-platinum utility cabin + front bumper fog lights;
+        // - Roof-left 3-DOF articulated robotic crane (`crane_turret_mount -> boom -> forearm -> dual gripper`);
+        // - Dual rear horizontal glowing cyan capacitor cylinders in a golden dorsal cradle!
+        final engRig = SolarSkeletalRig.engineer;
+        engRig.solveEngineerPose(
           cx: cx,
           cy: cy,
-          yaw: yaw,
-          halfLen: r * 1.06,
-          halfWid: r * 0.68,
-          wheelPairs: 3,
-          isTracked: false,
-          hubColor: _solarGold,
+          r: r,
+          cosYaw: c,
+          sinYaw: s,
+          visualTime: visualTime,
+          walkPhase: walkPhase,
         );
-        Iso3D.drawBox3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          yaw: yaw,
-          bx: -r * 0.08,
-          by: 0,
-          zBottom: 2.2,
-          zTop: r * 0.56,
-          halfLenX: r * 0.96,
-          halfWidY: r * 0.60,
-          topTaper: 0.90,
-          baseColor: _solarPlatinum,
-          topColor: _solarPearl,
-          rimColor: _solarGold,
-        );
-        void drawRearCapacitor() {
-          final capPulse = 0.72 + 0.28 * math.sin(visualTime * 2.0);
-          final capPt = Iso3D.project(cx, cy, -r * 0.46, 0, r * 0.56, c, s);
-          Iso3D.drawDome3D(
-            canvas,
-            cx: capPt.dx,
-            cy: capPt.dy,
-            zBase: 0,
-            radius: r * 0.36,
-            fullSphere: true,
-            domeColor: _solarCyan,
-            collarColor: _solarGold,
-          );
-          Iso3D.fillCircle(
-            canvas,
-            Offset(capPt.dx, capPt.dy - r * 0.18),
-            r * 0.16 * capPulse,
-            _solarCore,
-          );
-          final farRib = c >= 0.0 ? -0.46 : 0.46;
-          for (var pass = 0; pass < 2; pass++) {
-            final side = pass == 0 ? farRib : -farRib;
-            final rib0 =
-                Iso3D.project(cx, cy, -r * 0.78, side * r, r * 0.56, c, s);
-            final rib1 =
-                Iso3D.project(cx, cy, -r * 0.14, side * r, r * 0.88, c, s);
-            Iso3D.drawLineRound(canvas, rib0, rib1, _solarGold, 1.8);
-          }
-        }
-
-        void drawFrontCabinAndArm() {
-          final cabPt = Iso3D.project(cx, cy, r * 0.52, 0, r * 0.56, c, s);
-          final armBase =
-              Iso3D.project(cx, cy, r * 0.78, r * 0.26, r * 0.48, c, s);
-          final armElbow = Iso3D.project(
-            cx,
-            cy,
-            r * 1.12,
-            r * 0.34,
-            r * 0.78 + math.sin(visualTime) * r * 0.08,
-            c,
-            s,
-          );
-          final armTip =
-              Iso3D.project(cx, cy, r * 1.44, r * 0.10, r * 0.54, c, s);
-          void drawArm() {
-            Iso3D.drawLineRound(canvas, armBase, armElbow, _solarGold, 2.5);
-            Iso3D.drawLineRound(canvas, armElbow, armTip, _solarPearl, 2.0);
-            Iso3D.fillCircle(canvas, armTip, 2.6, _solarCyan);
-            Iso3D.fillCircle(canvas, armTip, 1.3, Colors.white);
-          }
-
-          if (s < 0.0) drawArm();
-          Iso3D.drawDome3D(
-            canvas,
-            cx: cabPt.dx,
-            cy: cabPt.dy,
-            zBase: 0,
-            radius: r * 0.42,
-            domeColor: _solarCyan,
-            collarColor: _solarPearl,
-          );
-          if (s >= 0.0) drawArm();
-        }
-
-        if (s >= 0.0) {
-          drawRearCapacitor();
-          drawFrontCabinAndArm();
-        } else {
-          drawFrontCabinAndArm();
-          drawRearCapacitor();
-        }
-
-      case FactionId.chromeCyborg:
-        // `bld_cyborg` — Tecno-Forjador Vulcano-7: 360° Painter-sorted 8x8 heavy truck (`images.jpg`),
-        // 4 wheel pairs with amber hubs, rear ribbed crucible bed with glowing molten slag/Mana,
-        // forward beveled armored cab with front-only crimson visor & articulated servo-hydraulic plasma welding arm!
         final farSide = c >= 0.0 ? -1.0 : 1.0;
         final nearSide = -farSide;
 
-        void drawSideWheels(double side) {
-          for (var p = 0; p < 4; p++) {
-            final t = (p / 3.0) * 2.0 - 1.0;
-            final wx = t * r * 0.84;
-            final pt = Iso3D.project(cx, cy, wx, side * r * 0.70, 2.4, c, s);
-            Iso3D.fillCircle(canvas, pt, 3.2, const Color(0xFF09090B));
-            Iso3D.fillCircle(canvas, pt, 1.4, _cyborgAmber);
+        void drawAxleWheelsSide(double side) {
+          const axleBones = <int>[
+            LumenEngineerRig.bAxleRearWheels,
+            LumenEngineerRig.bAxleMidWheels,
+            LumenEngineerRig.bAxleFrontWheels,
+          ];
+          for (var a = 0; a < 3; a++) {
+            final idx = s >= 0.0 ? a : (2 - a);
+            final b = axleBones[idx];
+            final pt = Iso3D.project(
+              cx,
+              cy,
+              engRig.worldLx(b),
+              side * r * 0.68,
+              engRig.worldLz(b) + r * 0.06,
+              c,
+              s,
+            );
+            Iso3D.fillCircle(canvas, pt, r * 0.24, const Color(0xFF0F172A));
+            Iso3D.strokeCircle(canvas, pt, r * 0.16, _solarGold, 1.3);
+            Iso3D.fillCircle(canvas, pt, r * 0.07, _solarPlatinum);
           }
         }
 
-        void drawRearCrucible() {
+        void drawDualRearCapacitors() {
+          final zCh = engRig.worldLz(LumenEngineerRig.bChassis6x6);
+          // Golden dorsal cargo cradle
           Iso3D.drawBox3D(
             canvas,
             cx: cx,
             cy: cy,
             yaw: yaw,
-            bx: -r * 0.30,
+            bx: -r * 0.44,
             by: 0,
-            zBottom: 2.6,
-            zTop: r * 0.80,
-            halfLenX: r * 0.66,
-            halfWidY: r * 0.62,
+            zBottom: zCh + r * 0.26,
+            zTop: zCh + r * 0.62,
+            halfLenX: r * 0.50,
+            halfWidY: r * 0.54,
             topTaper: 0.90,
-            baseColor: _cyborgTitaniumDark,
-            topColor: _cyborgTitaniumMid,
-            rimColor: _cyborgChromeShade,
+            baseColor: _solarGold,
+            topColor: _solarCore,
+            rimColor: _solarPearl,
           );
-          // Incandescent molten slag / Mana glowing inside crucible bed
-          final slagPt = Iso3D.project(cx, cy, -r * 0.30, 0, r * 0.82, c, s);
-          final slagPulse = 0.86 + 0.14 * math.sin(visualTime * 2.0);
-          Iso3D.fillOval(
-            canvas,
-            Rect.fromCenter(
-              center: slagPt,
-              width: r * 0.86 * slagPulse,
-              height: r * 0.56 * Iso3D.tiltY * slagPulse,
-            ),
-            _cyborgCrimson,
-          );
-          Iso3D.fillOval(
-            canvas,
-            Rect.fromCenter(
-              center: slagPt,
-              width: r * 0.54 * slagPulse,
-              height: r * 0.34 * Iso3D.tiltY * slagPulse,
-            ),
-            _cyborgAmber,
-          );
-          Iso3D.fillCircle(canvas, slagPt, r * 0.14, _cyborgSolarCore);
+          // Twin horizontal glowing cyan cylindrical capacitor cores (`far -> near`)
+          final capPulse = 0.84 + 0.16 * math.sin(visualTime * 2.0);
+          for (var pass = 0; pass < 2; pass++) {
+            final side = pass == 0 ? farSide : nearSide;
+            final cRear = Iso3D.project(
+              cx,
+              cy,
+              -r * 0.82,
+              side * r * 0.46,
+              zCh + r * 0.44,
+              c,
+              s,
+            );
+            final cFront = Iso3D.project(
+              cx,
+              cy,
+              -r * 0.14,
+              side * r * 0.46,
+              zCh + r * 0.44,
+              c,
+              s,
+            );
+            Iso3D.drawLineRound(
+              canvas,
+              cRear,
+              cFront,
+              _solarCyan,
+              3.4 * capPulse,
+            );
+            Iso3D.drawLineRound(canvas, cRear, cFront, Colors.white, 1.3);
+            Iso3D.fillCircle(canvas, cRear, 1.8, _solarGold);
+            Iso3D.fillCircle(canvas, cFront, 1.8, _solarGold);
+          }
         }
 
-        void drawForwardCabAndWelder() {
-          final armBase = Iso3D.project(
-            cx,
-            cy,
-            r * 0.66,
-            r * 0.48,
-            r * 0.62,
-            c,
-            s,
+        void drawAngularPanoramicCab() {
+          final zCh = engRig.worldLz(LumenEngineerRig.bChassis6x6);
+          // White-platinum mid utility compartment behind windshield
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: yaw,
+            bx: r * 0.18,
+            by: 0,
+            zBottom: zCh + r * 0.28,
+            zTop: zCh + r * 0.68,
+            halfLenX: r * 0.26,
+            halfWidY: r * 0.52,
+            topTaper: 0.92,
+            baseColor: _solarPlatinum,
+            topColor: _solarPearl,
+            rimColor: _solarGold,
           );
-          final armElbow = Iso3D.project(
-            cx,
-            cy,
-            r * 1.06,
-            r * 0.54,
-            r * 0.96 + math.sin(visualTime) * r * 0.08,
-            c,
-            s,
-          );
-          final armTorch = Iso3D.project(
-            cx,
-            cy,
-            r * 1.40,
-            r * 0.18,
-            r * 0.64,
-            c,
-            s,
-          );
-
-          void drawWelderArm() {
-            Iso3D.drawLineRound(canvas, armBase, armElbow, _cyborgAmber, 2.7);
-            Iso3D.drawLineRound(canvas, armElbow, armTorch, _cyborgChrome, 2.1);
-            Iso3D.fillCircle(canvas, armTorch, 2.6, _cyborgCrimson);
-            Iso3D.fillCircle(canvas, armTorch, 1.3, _cyborgSolarCore);
-          }
-
-          if (farSide > 0.0 || s < -0.25) drawWelderArm();
-
+          // Angular beveled forward panoramic cyan-glass cockpit (`04`)
           Iso3D.drawBox3D(
             canvas,
             cx: cx,
@@ -6939,435 +9072,1085 @@ class Units3DModels {
             yaw: yaw,
             bx: r * 0.62,
             by: 0,
-            zBottom: 2.6,
-            zTop: r * 0.94,
-            halfLenX: r * 0.38,
-            halfWidY: r * 0.56,
-            topTaper: 0.80,
-            baseColor: _cyborgTitaniumMid,
-            topColor: _cyborgChrome,
-            rimColor: _cyborgCrimson,
+            zBottom: zCh + r * 0.22,
+            zTop: zCh + r * 0.62,
+            halfLenX: r * 0.34,
+            halfWidY: r * 0.50,
+            topTaper: 0.74,
+            baseColor: _solarGold,
+            topColor: _solarCyan,
+            rimColor: _solarPearl,
           );
-          if (s >= -0.10) {
-            final vL = Iso3D.project(cx, cy, r * 0.96, -r * 0.34, r * 0.72, c, s);
-            final vR = Iso3D.project(cx, cy, r * 0.96, r * 0.34, r * 0.72, c, s);
-            Iso3D.drawLineRound(canvas, vL, vR, _cyborgCrimson, 2.4);
-            Iso3D.drawLineRound(canvas, vL, vR, _cyborgSolarCore, 0.9);
+          // Sloped front cyan panoramic windshield + silver bumper with cyan fog lights
+          if (s >= -0.25) {
+            final wsBL = Iso3D.project(
+              cx,
+              cy,
+              r * 0.94,
+              -r * 0.38,
+              zCh + r * 0.28,
+              c,
+              s,
+            );
+            final wsBR = Iso3D.project(
+              cx,
+              cy,
+              r * 0.94,
+              r * 0.38,
+              zCh + r * 0.28,
+              c,
+              s,
+            );
+            final wsTR = Iso3D.project(
+              cx,
+              cy,
+              r * 0.56,
+              r * 0.34,
+              zCh + r * 0.60,
+              c,
+              s,
+            );
+            final wsTL = Iso3D.project(
+              cx,
+              cy,
+              r * 0.56,
+              -r * 0.34,
+              zCh + r * 0.60,
+              c,
+              s,
+            );
+            Iso3D.scratchPath
+              ..reset()
+              ..moveTo(wsBL.dx, wsBL.dy)
+              ..lineTo(wsBR.dx, wsBR.dy)
+              ..lineTo(wsTR.dx, wsTR.dy)
+              ..lineTo(wsTL.dx, wsTL.dy)
+              ..close();
+            Iso3D.fillPath(
+              canvas,
+              Iso3D.scratchPath,
+              Iso3D.withAlpha(_solarCyan, 0.88),
+            );
+            Iso3D.drawLineRound(canvas, wsTL, wsBR, Colors.white, 1.0);
+            for (final hlSide in const <double>[-0.34, 0.34]) {
+              final hl = Iso3D.project(
+                cx,
+                cy,
+                r * 1.02,
+                hlSide * r,
+                zCh + r * 0.12,
+                c,
+                s,
+              );
+              Iso3D.fillCircle(canvas, hl, 1.6, _solarCyan);
+              Iso3D.fillCircle(canvas, hl, 0.8, Colors.white);
+            }
           }
-
-          if (nearSide > 0.0 && s >= -0.25) drawWelderArm();
         }
 
-        drawSideWheels(farSide);
+        void drawRoofLeft3DofCrane() {
+          final mountPt = engRig.screenPt(LumenEngineerRig.bCraneTurretMount);
+          final boomPt = engRig.screenPt(LumenEngineerRig.bCraneBoom);
+          final forearmPt = engRig.screenPt(LumenEngineerRig.bCraneForearm);
+          final gripPt = engRig.screenPt(LumenEngineerRig.bSynapticGripper);
+
+          Iso3D.fillCircle(canvas, mountPt, 2.4, _solarPlatinumShade);
+          Iso3D.drawLineRound(canvas, mountPt, boomPt, _solarGold, 2.8);
+          Iso3D.drawLineRound(canvas, mountPt, boomPt, _solarUndersuit, 1.1);
+          Iso3D.fillCircle(canvas, boomPt, 2.0, _solarPearl);
+          Iso3D.fillCircle(canvas, boomPt, 1.0, _solarCyan);
+          Iso3D.drawLineRound(canvas, boomPt, forearmPt, _solarGold, 2.4);
+          Iso3D.drawLineRound(canvas, forearmPt, gripPt, _solarPlatinum, 2.0);
+          // Dual curved mechanical pincer claws (`garra dupla`)
+          Iso3D.fillCircle(canvas, gripPt, 1.9, _solarPlatinumShade);
+          for (final clawSign in const <double>[-1.0, 1.0]) {
+            final clawTip = Offset(
+              gripPt.dx + clawSign * r * 0.14,
+              gripPt.dy + r * 0.16,
+            );
+            Iso3D.drawLineRound(canvas, gripPt, clawTip, _solarPearl, 1.5);
+          }
+          Iso3D.fillCircle(canvas, gripPt, 1.0, _solarCyan);
+        }
+
+        // 1. Far-side 3 bogie wheels
+        drawAxleWheelsSide(farSide);
+        // 2. Crane behind cab when left flank (`y < 0`) is on the far side (`c >= 0`)
+        if (c >= 0.0) drawRoofLeft3DofCrane();
+
+        // 3. Lower pearl-gold 6x6 chassis bed & flared fenders
+        final zChassis = engRig.worldLz(LumenEngineerRig.bChassis6x6);
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          bx: 0.0,
+          by: 0.0,
+          zBottom: zChassis - r * 0.06,
+          zTop: zChassis + r * 0.28,
+          halfLenX: r * 1.02,
+          halfWidY: r * 0.62,
+          topTaper: 0.94,
+          baseColor: _solarPlatinumShade,
+          topColor: _solarGold,
+          rimColor: _solarPearl,
+        );
+
+        // 4. Longitudinal back-to-front ordering of rear capacitors vs angular cab
         if (s >= 0.0) {
-          drawRearCrucible();
-          drawForwardCabAndWelder();
+          drawDualRearCapacitors();
+          drawAngularPanoramicCab();
         } else {
-          drawForwardCabAndWelder();
-          drawRearCrucible();
+          drawAngularPanoramicCab();
+          drawDualRearCapacitors();
         }
-        drawSideWheels(nearSide);
 
-      case FactionId.axiomMachine:
-        // `bld_axiom` — Drone Arquimedes-X (`ol4.jpg`): 360° Painter-sorted octagonal
-        // dark-titanium & silver orbital drone, ventral annular mag-lev thruster,
-        // rear Tesseract capacitor matrix, upper cyan optic dome & 2 articulated laser-pincer arms!
-        final hover = 4.2 + math.sin(visualTime * 2.0) * 1.4;
+        // 5. Crane in front of cab when left flank (`y < 0`) is on the near side (`c < 0`)
+        if (c < 0.0) drawRoofLeft3DofCrane();
+        // 6. Near-side 3 bogie wheels
+        drawAxleWheelsSide(nearSide);
+
+      case FactionId.chromeCyborg:
+        // `bld_cyborg` — Tecno-Forjador Vulcano-7 (`04_bld_cyborg_tecno_forjador_vulcano_7.png`):
+        // 360° Painter-sorted 8x8 heavy truck driven by `CyborgKinematicDpTable` (`O(1)`):
+        // 4 treaded wheel axles with suspension oscillation, beveled military cab with dual dark
+        // windshields + front grille + amber headlights, open rear crucible bed with bubbling
+        // yellow-orange molten magma + smoke, and 4-joint dorsal crane + dual pincer claw over magma!
         final farSide = c >= 0.0 ? -1.0 : 1.0;
         final nearSide = -farSide;
-
-        // Ventral annular mag-lev thruster
-        final ringOuterZ = cy - (hover - 1.2) * Iso3D.zScale;
-        Iso3D.strokeOval(
-          canvas,
-          Rect.fromCenter(
-            center: Offset(cx, ringOuterZ),
-            width: r * 1.44,
-            height: r * 1.44 * Iso3D.tiltY,
-          ),
-          _axiomCyan,
-          2.2,
-        );
-        final ringInnerZ = cy - (hover - 0.8) * Iso3D.zScale;
-        Iso3D.strokeOval(
-          canvas,
-          Rect.fromCenter(
-            center: Offset(cx, ringInnerZ),
-            width: r * 0.84,
-            height: r * 0.84 * Iso3D.tiltY,
-          ),
-          _axiomLaser,
-          1.4,
+        final phaseQ = CyborgKinematicDpTable.quantizePhase(walkPhase);
+        final magmaPulse = CyborgKinematicDpTable.boneAux(
+          CyborgRigId.vulcanoBuilder,
+          phaseQ,
+          CyborgKinematicDpTable.bVulcanoCrucibleBed,
         );
 
-        void drawRearTesseractCapacitors() {
+        void drawSideWheels8x8(double side) {
+          for (var ax = 0; ax < 4; ax++) {
+            final wx = CyborgKinematicDpTable.boneGx(
+                  CyborgRigId.vulcanoBuilder,
+                  phaseQ,
+                  CyborgKinematicDpTable.bVulcanoAxle0 + ax,
+                ) *
+                r;
+            final wz = (0.20 +
+                    CyborgKinematicDpTable.boneGz(
+                      CyborgRigId.vulcanoBuilder,
+                      phaseQ,
+                      CyborgKinematicDpTable.bVulcanoAxle0 + ax,
+                    ))
+                .clamp(0.12, 0.34) *
+                r;
+            final pt = Iso3D.project(cx, cy, wx, side * r * 0.72, wz, c, s);
+            Iso3D.fillCircle(canvas, pt, r * 0.25, const Color(0xFF18181B));
+            Iso3D.strokeCircle(canvas, pt, r * 0.25, _cyborgTitaniumMid, 1.1);
+            Iso3D.fillCircle(
+              canvas,
+              pt,
+              r * 0.11,
+              ax <= 1 ? _cyborgAmber : _cyborgChromeShade,
+            );
+          }
+          // Glowing orange lower crucible thermal conduit on rear flank
+          final pipe0 = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.18,
+            side * r * 0.66,
+            r * 0.34,
+            c,
+            s,
+          );
+          final pipe1 = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.92,
+            side * r * 0.60,
+            r * 0.42,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, pipe0, pipe1, _cyborgAmber, 1.7);
+        }
+
+        void drawRearMagmaCrucible() {
           Iso3D.drawBox3D(
             canvas,
             cx: cx,
             cy: cy,
             yaw: yaw,
-            bx: -r * 0.56,
+            bx: -r * 0.38,
             by: 0,
-            zBottom: hover + r * 0.12,
-            zTop: hover + r * 0.54,
-            halfLenX: r * 0.28,
-            halfWidY: r * 0.48,
-            topTaper: 0.84,
-            baseColor: _axiomHullDark,
-            topColor: _axiomSilver,
-            rimColor: _axiomCyan,
+            zBottom: r * 0.22,
+            zTop: r * 0.84,
+            halfLenX: r * 0.62,
+            halfWidY: r * 0.62,
+            topTaper: 1.06,
+            baseColor: _cyborgTitaniumDark,
+            topColor: _cyborgTitaniumMid,
+            rimColor: _cyborgChromeShade,
           );
-          final capYaw = yaw + visualTime * 0.85;
-          final capAnchor =
-              Iso3D.project(cx, cy, -r * 0.58, 0, 0, c, s);
-          Iso3D.drawBox3D(
+          // Open rectangular bubbling yellow-orange molten magma pool on crucible roof!
+          final m0 = Iso3D.project(cx, cy, -r * 0.86, -r * 0.48, r * 0.85, c, s);
+          final m1 = Iso3D.project(cx, cy, r * 0.10, -r * 0.48, r * 0.85, c, s);
+          final m2 = Iso3D.project(cx, cy, r * 0.10, r * 0.48, r * 0.85, c, s);
+          final m3 = Iso3D.project(cx, cy, -r * 0.86, r * 0.48, r * 0.85, c, s);
+          Iso3D.scratchPath
+            ..reset()
+            ..moveTo(m0.dx, m0.dy)
+            ..lineTo(m1.dx, m1.dy)
+            ..lineTo(m2.dx, m2.dy)
+            ..lineTo(m3.dx, m3.dy)
+            ..close();
+          Iso3D.fillPath(canvas, Iso3D.scratchPath, _cyborgAmber);
+          Iso3D.strokePath(canvas, Iso3D.scratchPath, _cyborgCrimson, 1.4);
+
+          final poolCenter = Iso3D.project(cx, cy, -r * 0.38, 0, r * 0.86, c, s);
+          Iso3D.fillOval(
             canvas,
-            cx: capAnchor.dx,
-            cy: capAnchor.dy,
-            yaw: capYaw,
-            zBottom: hover + r * 0.58,
-            zTop: hover + r * 0.88,
-            halfLenX: r * 0.18,
-            halfWidY: r * 0.18,
-            baseColor: _axiomCyan,
-            topColor: Colors.white,
-            rimColor: _axiomChrome,
+            Rect.fromCenter(
+              center: poolCenter,
+              width: r * 0.72 * magmaPulse,
+              height: r * 0.48 * Iso3D.tiltY * magmaPulse,
+            ),
+            _cyborgSolarCore,
+          );
+          // Rising dark foundry smoke puff above molten magma
+          final smokeT = ((visualTime / (2.0 * math.pi)) * 2.0) % 1.0;
+          final smokePt = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.48,
+            0,
+            r * (0.98 + smokeT * 0.56),
+            c,
+            s,
+          );
+          Iso3D.fillCircle(
+            canvas,
+            smokePt,
+            2.0 + smokeT * 2.4,
+            Iso3D.withAlpha(const Color(0xFF52525B), (1.0 - smokeT) * 0.42),
           );
         }
 
-        void drawFrontCompilerArms() {
-          for (final side in <double>[farSide, nearSide]) {
-            final shoulder = Iso3D.project(
-              cx,
-              cy,
-              r * 0.58,
-              side * r * 0.46,
-              hover + r * 0.26,
-              c,
-              s,
-            );
-            final armSwing =
-                math.sin(visualTime * 2.0 + (side < 0 ? 0.0 : 1.5)) *
-                    r *
-                    0.06;
-            final elbow = Iso3D.project(
-              cx,
-              cy,
-              r * 0.96,
-              side * r * 0.56,
-              hover + r * 0.34 + armSwing,
-              c,
-              s,
-            );
-            final wrist = Iso3D.project(
-              cx,
-              cy,
-              r * 1.28,
-              side * r * 0.26,
-              hover + r * 0.22,
-              c,
-              s,
-            );
-            final jawUpper = Iso3D.project(
-              cx,
-              cy,
-              r * 1.44,
-              side * r * 0.14,
-              hover + r * 0.30,
-              c,
-              s,
-            );
-            final jawLower = Iso3D.project(
-              cx,
-              cy,
-              r * 1.44,
-              side * r * 0.22,
-              hover + r * 0.12,
-              c,
-              s,
-            );
-            Iso3D.drawLineRound(canvas, shoulder, elbow, _axiomHullMid, 2.5);
-            Iso3D.fillCircle(canvas, elbow, 1.8, _axiomCyan);
-            Iso3D.drawLineRound(canvas, elbow, wrist, _axiomChrome, 2.1);
-            Iso3D.drawLineRound(canvas, wrist, jawUpper, _axiomLaser, 1.5);
-            Iso3D.drawLineRound(canvas, wrist, jawLower, _axiomLaser, 1.5);
-            Iso3D.fillCircle(canvas, jawUpper, 1.4, Colors.white);
-          }
-          final weldSpark =
-              Iso3D.project(cx, cy, r * 1.42, 0, hover + r * 0.21, c, s);
-          Iso3D.fillCircle(
-            canvas,
-            weldSpark,
-            1.7 + 0.6 * math.sin(visualTime * 3.0).abs(),
-            _axiomLaser,
+        void drawDorsalCrane4Joints() {
+          final jBase = CyborgKinematicDpTable.projectBone3D(
+            CyborgRigId.vulcanoBuilder,
+            phaseQ,
+            CyborgKinematicDpTable.bVulcanoCraneBase,
+            cx: cx,
+            cy: cy,
+            r: r,
+            cosYaw: c,
+            sinYaw: s,
           );
-          Iso3D.fillCircle(canvas, weldSpark, 0.9, Colors.white);
+          final jBoom = CyborgKinematicDpTable.projectBone3D(
+            CyborgRigId.vulcanoBuilder,
+            phaseQ,
+            CyborgKinematicDpTable.bVulcanoCraneBoom,
+            cx: cx,
+            cy: cy,
+            r: r,
+            cosYaw: c,
+            sinYaw: s,
+          );
+          final jFore = CyborgKinematicDpTable.projectBone3D(
+            CyborgRigId.vulcanoBuilder,
+            phaseQ,
+            CyborgKinematicDpTable.bVulcanoCraneForearm,
+            cx: cx,
+            cy: cy,
+            r: r,
+            cosYaw: c,
+            sinYaw: s,
+          );
+          final jClaw = CyborgKinematicDpTable.projectBone3D(
+            CyborgRigId.vulcanoBuilder,
+            phaseQ,
+            CyborgKinematicDpTable.bVulcanoDualPincer,
+            cx: cx,
+            cy: cy,
+            r: r,
+            cosYaw: c,
+            sinYaw: s,
+          );
+          final pincerOpen = CyborgKinematicDpTable.boneAux(
+            CyborgRigId.vulcanoBuilder,
+            phaseQ,
+            CyborgKinematicDpTable.bVulcanoDualPincer,
+          );
+
+          Iso3D.drawLineRound(canvas, jBase, jBoom, _cyborgTitaniumMid, 3.4);
+          Iso3D.drawLineRound(canvas, jBase, jBoom, _cyborgChromeShade, 1.8);
+          Iso3D.fillCircle(canvas, jBoom, 2.0, _cyborgChrome);
+          Iso3D.drawLineRound(canvas, jBoom, jFore, _cyborgChromeShade, 2.8);
+          Iso3D.fillCircle(canvas, jFore, 1.7, _cyborgAmber);
+          Iso3D.drawLineRound(canvas, jFore, jClaw, _cyborgTitaniumMid, 2.2);
+          // Open dual chrome pincer claws hovering above magma pool
+          final spread = 2.6 + pincerOpen * 1.4;
+          Iso3D.drawLineRound(
+            canvas,
+            jClaw,
+            Offset(jClaw.dx - spread, jClaw.dy + 3.6),
+            _cyborgChrome,
+            1.6,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            jClaw,
+            Offset(jClaw.dx + spread, jClaw.dy + 3.6),
+            _cyborgChrome,
+            1.6,
+          );
+        }
+
+        void drawForwardMilitaryCab() {
+          // Main cab cabin
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: yaw,
+            bx: r * 0.48,
+            by: 0,
+            zBottom: r * 0.24,
+            zTop: r * 0.94,
+            halfLenX: r * 0.34,
+            halfWidY: r * 0.56,
+            topTaper: 0.84,
+            baseColor: _cyborgTitaniumMid,
+            topColor: _cyborgChromeShade,
+            rimColor: _cyborgChrome,
+          );
+          // Forward stepped armored engine hood & heavy bumper
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: yaw,
+            bx: r * 0.88,
+            by: 0,
+            zBottom: r * 0.20,
+            zTop: r * 0.62,
+            halfLenX: r * 0.22,
+            halfWidY: r * 0.54,
+            topTaper: 0.92,
+            baseColor: _cyborgTitaniumDark,
+            topColor: _cyborgChromeShade,
+            rimColor: _cyborgChrome,
+          );
+          if (s >= -0.14) {
+            // Dual dark armored windshields + front radiator grille + amber headlights!
+            for (final wSide in const <double>[-0.24, 0.24]) {
+              final wL = Iso3D.project(
+                cx,
+                cy,
+                r * 0.80,
+                (wSide - 0.14) * r,
+                r * 0.74,
+                c,
+                s,
+              );
+              final wR = Iso3D.project(
+                cx,
+                cy,
+                r * 0.80,
+                (wSide + 0.14) * r,
+                r * 0.74,
+                c,
+                s,
+              );
+              Iso3D.drawLineRound(canvas, wL, wR, const Color(0xFF18181B), 2.8);
+              Iso3D.drawLineRound(canvas, wL, wR, _cyborgCrimson, 0.9);
+            }
+            for (final hSide in const <double>[-0.38, 0.38]) {
+              final lamp = Iso3D.project(
+                cx,
+                cy,
+                r * 1.10,
+                hSide * r,
+                r * 0.42,
+                c,
+                s,
+              );
+              Iso3D.fillCircle(canvas, lamp, 1.6, _cyborgAmber);
+              Iso3D.fillCircle(canvas, lamp, 0.8, _cyborgSolarCore);
+            }
+          }
+        }
+
+        drawSideWheels8x8(farSide);
+        if (s >= 0.0) {
+          drawRearMagmaCrucible();
+          drawDorsalCrane4Joints();
+          drawForwardMilitaryCab();
+        } else {
+          drawForwardMilitaryCab();
+          drawRearMagmaCrucible();
+          drawDorsalCrane4Joints();
+        }
+        drawSideWheels8x8(nearSide);
+
+      case FactionId.axiomMachine:
+        // `bld_axiom` — Drone Arquimedes-X (`04_bld_axiom_drone_arquimedes_x.png`):
+        // Beveled octagonal chrome-silver & dark-titanium hull with top circular servo ring + vertical
+        // antenna, large front circular cyan optical lens in beveled bezel, 2 rear cylindrical thrusters
+        // with cyan jet plumes, 2 ventral laser emitters & 2 lower multi-articulated manipulator arms
+        // (`Shoulder -> Elbow -> Wrist -> Dual Pincers`) solved via `AxiomSkeletalRig` (`O(1)` DP)!
+        final pose = AxiomSkeletalRig.solvePoseDP(
+          archetype: AxiomRigArchetype.droneBuilder,
+          visualTime: visualTime,
+          isMoving: _activeAxiomIsMoving,
+        );
+        final pIdx = AxiomSkeletalRig.lookupPhaseIndex(visualTime);
+        final pincerOpen = AxiomSkeletalRig.dpDronePincerOpen[pIdx] * r;
+        final plumePulse = AxiomSkeletalRig.dpNacelleThrustPulse[pIdx];
+        final hover = 3.2 + pose.worldZ[AxiomSkeletalRig.bDroneHull] * r;
+        final farSide = c >= 0.0 ? -1.0 : 1.0;
+        final nearSide = -farSide;
+
+        void drawRearThrustersAndSidePods(double side) {
+          // Lateral cylindrical auxiliary emitter pod (`04_bld_axiom_drone_arquimedes_x.png`)
+          final podIn =
+              Iso3D.project(cx, cy, -r * 0.06, side * r * 0.68, hover + r * 0.24, c, s);
+          final podOut =
+              Iso3D.project(cx, cy, -r * 0.02, side * r * 1.12, hover + r * 0.16, c, s);
+          Iso3D.drawLineRound(canvas, podIn, podOut, _axiomTitanium, 4.4);
+          Iso3D.drawLineRound(canvas, podIn, podOut, _axiomChrome, 2.5);
+          Iso3D.fillCircle(canvas, podOut, 1.5, _axiomQuantumCyan);
+
+          // Rear thruster nozzle + cyan ionic jet plume
+          final bThr = side < 0
+              ? AxiomSkeletalRig.bDroneThrusterL
+              : AxiomSkeletalRig.bDroneThrusterR;
+          final thrX = pose.worldX[bThr] * r;
+          final thrY = pose.worldY[bThr] * r;
+          final thrZ = 3.2 + pose.worldZ[bThr] * r;
+          final nozIn = Iso3D.project(cx, cy, thrX + r * 0.22, thrY, thrZ, c, s);
+          final nozOut = Iso3D.project(cx, cy, thrX, thrY, thrZ, c, s);
+          final plumeTip = Iso3D.project(
+            cx,
+            cy,
+            thrX - r * (0.48 + 0.22 * plumePulse),
+            thrY,
+            thrZ + r * 0.04,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            nozOut,
+            plumeTip,
+            Iso3D.withAlpha(_axiomQuantumCyan, 0.44),
+            5.2,
+          );
+          Iso3D.drawLineRound(canvas, nozOut, plumeTip, _axiomGlow, 2.4);
+          Iso3D.drawLineRound(canvas, nozIn, nozOut, _axiomAbyss, 5.2);
+          Iso3D.drawLineRound(canvas, nozIn, nozOut, _axiomChrome, 3.1);
+          Iso3D.fillCircle(canvas, nozOut, 1.6, Colors.white);
+        }
+
+        void drawManipulatorArmAndLaser(double side) {
+          final isLeft = side < 0.0;
+          // Ventral laser emitter barrel
+          final bLas = isLeft
+              ? AxiomSkeletalRig.bDroneLaserL
+              : AxiomSkeletalRig.bDroneLaserR;
+          final lRoot = Iso3D.project(
+            cx,
+            cy,
+            r * 0.18,
+            side * r * 0.28,
+            hover + r * 0.04,
+            c,
+            s,
+          );
+          final lTip = Iso3D.project(
+            cx,
+            cy,
+            pose.worldX[bLas] * r + r * 0.28,
+            pose.worldY[bLas] * r,
+            3.2 + pose.worldZ[bLas] * r - r * 0.08,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, lRoot, lTip, _axiomAbyss, 3.2);
+          Iso3D.drawLineRound(canvas, lRoot, lTip, _axiomChrome, 1.7);
+          Iso3D.fillCircle(canvas, lTip, 2.0, _axiomQuantumCyan);
+          Iso3D.fillCircle(canvas, lTip, 0.9, Colors.white);
+
+          // Multi-articulated 3-joint manipulator arm + dual glowing pincers
+          final bSh = isLeft
+              ? AxiomSkeletalRig.bDroneShoulderL
+              : AxiomSkeletalRig.bDroneShoulderR;
+          final bEl = isLeft
+              ? AxiomSkeletalRig.bDroneElbowL
+              : AxiomSkeletalRig.bDroneElbowR;
+          final bWr = isLeft
+              ? AxiomSkeletalRig.bDroneWristL
+              : AxiomSkeletalRig.bDroneWristR;
+          final bTip = isLeft
+              ? AxiomSkeletalRig.bDronePincerTipL
+              : AxiomSkeletalRig.bDronePincerTipR;
+
+          final shPt = Iso3D.project(
+            cx,
+            cy,
+            pose.worldX[bSh] * r,
+            pose.worldY[bSh] * r,
+            3.2 + pose.worldZ[bSh] * r,
+            c,
+            s,
+          );
+          final elPt = Iso3D.project(
+            cx,
+            cy,
+            pose.worldX[bEl] * r,
+            pose.worldY[bEl] * r,
+            3.2 + pose.worldZ[bEl] * r,
+            c,
+            s,
+          );
+          final wrPt = Iso3D.project(
+            cx,
+            cy,
+            pose.worldX[bWr] * r,
+            pose.worldY[bWr] * r,
+            3.2 + pose.worldZ[bWr] * r,
+            c,
+            s,
+          );
+          final tipX = pose.worldX[bTip] * r;
+          final tipY = pose.worldY[bTip] * r;
+          final tipZ = 3.2 + pose.worldZ[bTip] * r;
+          final jawA =
+              Iso3D.project(cx, cy, tipX, tipY - pincerOpen, tipZ + r * 0.05, c, s);
+          final jawB =
+              Iso3D.project(cx, cy, tipX, tipY + pincerOpen, tipZ - r * 0.05, c, s);
+
+          Iso3D.drawLineRound(canvas, shPt, elPt, _axiomAbyss, 3.0);
+          Iso3D.drawLineRound(canvas, shPt, elPt, _axiomChrome, 1.7);
+          Iso3D.fillCircle(canvas, elPt, 1.8, _axiomSlate);
+          Iso3D.drawLineRound(canvas, elPt, wrPt, _axiomAbyss, 2.8);
+          Iso3D.drawLineRound(canvas, elPt, wrPt, _axiomMirror, 1.6);
+          Iso3D.fillCircle(canvas, wrPt, 1.8, _axiomChrome);
+          Iso3D.drawLineRound(canvas, wrPt, jawA, _axiomChrome, 1.7);
+          Iso3D.drawLineRound(canvas, wrPt, jawB, _axiomChrome, 1.7);
+          Iso3D.fillCircle(canvas, jawA, 1.35, _axiomQuantumCyan);
+          Iso3D.fillCircle(canvas, jawB, 1.35, _axiomQuantumCyan);
         }
 
         if (s >= 0.0) {
-          drawRearTesseractCapacitors();
-        } else {
-          drawFrontCompilerArms();
+          drawRearThrustersAndSidePods(farSide);
+          drawRearThrustersAndSidePods(nearSide);
         }
+        drawManipulatorArmAndLaser(farSide);
 
-        // Octagonal dark-titanium & mirrored-silver orbital hull
+        // Beveled octagonal chrome-silver & dark-titanium main body (`04_bld_axiom_drone_arquimedes_x.png`)
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 8,
-          radiusBottom: r * 0.88,
-          radiusTop: r * 0.66,
+          radiusBottom: r * 0.80,
+          radiusTop: r * 0.84,
           zBottom: hover,
-          zTop: hover + r * 0.54,
+          zTop: hover + r * 0.42,
           yaw: yaw + math.pi / 8,
-          stretchX: 1.08,
-          wallColor: _axiomHullDark,
-          roofColor: _axiomSilver,
-          rimColor: _axiomCyan,
+          wallColor: _axiomSlate,
+          roofColor: _axiomChrome,
+          rimColor: _axiomMirror,
         );
-        // Upper cyan optic compilation dome
-        final domeAnchor =
-            Iso3D.project(cx, cy, r * 0.10, 0, hover + r * 0.54, c, s);
-        Iso3D.drawDome3D(
-          canvas,
-          cx: domeAnchor.dx,
-          cy: domeAnchor.dy,
-          zBase: 0,
-          radius: r * 0.36,
-          domeColor: _axiomCyan,
-          collarColor: _axiomChrome,
-        );
-
-        if (s >= 0.0) {
-          drawFrontCompilerArms();
-        } else {
-          drawRearTesseractCapacitors();
-        }
-
-      case FactionId.astralAlien:
-        // `bld_alien` — Tecelão Astral Acólito-9 (`ol4.jpg`): 360° Painter-sorted levitating
-        // chrome-violet weaver probe with crescent-shield carapace, dorsal cyan warp core &
-        // 3 articulated dimensional-weaving arms converging on a frontal focal prism!
-        final hover = 4.2 + math.sin(visualTime * 2.0) * 1.4;
-        final farSide = c >= 0.0 ? -1.0 : 1.0;
-        final nearSide = -farSide;
-
-        // Ventral warp-levitation ring
-        Iso3D.strokeOval(
-          canvas,
-          Rect.fromCenter(
-            center: Offset(cx, cy - (hover - 1.0) * Iso3D.zScale),
-            width: r * 1.38,
-            height: r * 1.38 * Iso3D.tiltY,
-          ),
-          Iso3D.withAlpha(_veyrWarpCyan, 0.72),
-          1.6,
-        );
-
-        void drawRearCrescentProngs() {
-          for (final side in <double>[farSide, nearSide]) {
-            final pBase = Iso3D.project(
-              cx,
-              cy,
-              -r * 0.34,
-              side * r * 0.54,
-              hover + r * 0.24,
-              c,
-              s,
-            );
-            final pTip = Iso3D.project(
-              cx,
-              cy,
-              -r * 0.88,
-              side * r * 0.78,
-              hover + r * 0.36,
-              c,
-              s,
-            );
-            Iso3D.drawLineRound(canvas, pBase, pTip, _veyrChromeShade, 2.6);
-            Iso3D.fillCircle(canvas, pTip, 1.5, _veyrQuasarViolet);
-          }
-        }
-
-        void drawWeavingArmsAndPrism() {
-          final prismFocal = Iso3D.project(
-            cx,
-            cy,
-            r * 1.32,
-            0,
-            hover + r * 0.28 + math.sin(visualTime * 2.0) * r * 0.05,
-            c,
-            s,
-          );
-          // 1) Far lateral weaving arm, 2) Dorsal third weaving arm, 3) Near lateral weaving arm
-          for (var armIdx = 0; armIdx < 3; armIdx++) {
-            final isDorsal = armIdx == 1;
-            final side = armIdx == 0 ? farSide : (armIdx == 2 ? nearSide : 0.0);
-            final shoulder = Iso3D.project(
-              cx,
-              cy,
-              isDorsal ? r * 0.36 : r * 0.52,
-              side * r * 0.52,
-              hover + (isDorsal ? r * 0.58 : r * 0.26),
-              c,
-              s,
-            );
-            final elbow = Iso3D.project(
-              cx,
-              cy,
-              r * 0.94,
-              side * r * 0.62,
-              hover +
-                  (isDorsal ? r * 0.68 : r * 0.30) +
-                  math.sin(visualTime * 2.0 + armIdx * 1.1) * r * 0.05,
-              c,
-              s,
-            );
-            Iso3D.drawLineRound(canvas, shoulder, elbow, _veyrChrome, 2.2);
-            Iso3D.fillCircle(canvas, elbow, 1.5, _veyrQuasarViolet);
-            Iso3D.drawLineRound(canvas, elbow, prismFocal, _veyrWarpCyan, 1.6);
-          }
-          Iso3D.fillCircle(canvas, prismFocal, 2.9, _veyrMagenta);
-          Iso3D.fillCircle(canvas, prismFocal, 1.8, _veyrWarpCyan);
-          Iso3D.fillCircle(canvas, prismFocal, 0.95, _veyrNeutronWhite);
-        }
-
-        if (s >= 0.0) {
-          drawRearCrescentProngs();
-        } else {
-          drawWeavingArmsAndPrism();
-        }
-
-        // Crescent-shielded chrome-violet carapace + dorsal cyan warp core
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
-          sides: 6,
-          radiusBottom: r * 0.86,
-          radiusTop: r * 0.62,
-          zBottom: hover,
-          zTop: hover + r * 0.54,
-          yaw: yaw,
-          stretchX: 1.06,
-          stretchY: 1.14,
-          wallColor: _veyrIndigo,
-          roofColor: _veyrChrome,
-          rimColor: _veyrQuasarViolet,
-        );
-        final coreAnchor =
-            Iso3D.project(cx, cy, r * 0.04, 0, hover + r * 0.54, c, s);
-        Iso3D.drawDome3D(
-          canvas,
-          cx: coreAnchor.dx,
-          cy: coreAnchor.dy,
-          zBase: 0,
-          radius: r * 0.34,
-          domeColor: _veyrWarpCyan,
-          collarColor: _veyrChromeShade,
-        );
-        Iso3D.fillCircle(
-          canvas,
-          Offset(coreAnchor.dx, coreAnchor.dy - r * 0.14),
-          r * 0.12,
-          _veyrNeutronWhite,
+          sides: 8,
+          radiusBottom: r * 0.84,
+          radiusTop: r * 0.66,
+          zBottom: hover + r * 0.42,
+          zTop: hover + r * 0.62,
+          yaw: yaw + math.pi / 8,
+          wallColor: _axiomChrome,
+          roofColor: _axiomMirror,
+          rimColor: _axiomSlate,
         );
 
-        if (s >= 0.0) {
-          drawWeavingArmsAndPrism();
-        } else {
-          drawRearCrescentProngs();
+        // Top circular dark-titanium tech hatch + vertical telemetry mast
+        final roofCenter = Offset(cx, cy - (hover + r * 0.62) * Iso3D.zScale);
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: roofCenter,
+            width: r * 0.66,
+            height: r * 0.66 * Iso3D.tiltY,
+          ),
+          _axiomAbyss,
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: roofCenter,
+            width: r * 0.42,
+            height: r * 0.42 * Iso3D.tiltY,
+          ),
+          _axiomChrome,
+          1.3,
+        );
+        final antTop = Offset(roofCenter.dx, roofCenter.dy - r * 0.48 * Iso3D.zScale);
+        Iso3D.drawLineRound(canvas, roofCenter, antTop, _axiomAbyss, 2.2);
+        Iso3D.drawLineRound(canvas, roofCenter, antTop, _axiomMirror, 1.1);
+
+        // Large front circular cyan optical lens in beveled housing (`s >= -0.22`)
+        if (s >= -0.22) {
+          final eyePt = Iso3D.project(
+            cx,
+            cy,
+            pose.worldX[AxiomSkeletalRig.bDroneOpticEye] * r,
+            0,
+            hover + r * 0.30,
+            c,
+            s,
+          );
+          Iso3D.fillCircle(canvas, eyePt, r * 0.30, _axiomChrome);
+          Iso3D.fillCircle(canvas, eyePt, r * 0.23, _axiomAbyss);
+          Iso3D.strokeCircle(canvas, eyePt, r * 0.17, _axiomQuantumCyan, 1.7);
+          Iso3D.fillCircle(canvas, eyePt, r * 0.10, _axiomGlow);
+          Iso3D.fillCircle(
+            canvas,
+            Offset(eyePt.dx - r * 0.04, eyePt.dy - r * 0.04),
+            r * 0.045,
+            Colors.white,
+          );
         }
 
+        drawManipulatorArmAndLaser(nearSide);
+        if (s < 0.0) {
+          drawRearThrustersAndSidePods(farSide);
+          drawRearThrustersAndSidePods(nearSide);
+        }
+
+      case FactionId.astralAlien:
+        // `bld_alien` — Tecelão Astral Acólito-9 (`04_bld_alien_tecelao_astral_acolito_9.png`):
+        // Spherical brushed-chrome core with large glowing cyan front optic lens, top holo-hatch,
+        // ventral thruster cone, flanked by 2 tall curved vertical crescent shields `( o )` &
+        // 3 multi-articulated mechanical arms solved via `2-Bone IK` in `AstralSkeletalKinematicsDp`!
+        const arch = AstralRigArchetype.weaverAcolyte;
+        final phaseQ = AstralSkeletalKinematicsDp.quantizePhase(visualTime);
+        final hover = 3.8 +
+            AstralSkeletalKinematicsDp.jointAtPhaseQ(
+                  arch,
+                  phaseQ,
+                  AstralSkeletalKinematicsDp.bldCoreSphere,
+                  2,
+                ) *
+                r;
+        final farSide = c >= 0.0 ? -1.0 : 1.0;
+        final nearSide = -farSide;
+
+        void drawVerticalCrescentShield(double side) {
+          final sMid =
+              Iso3D.project(cx, cy, 0.0, side * r * 0.72, hover, c, s);
+          final sTop = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.14,
+            side * r * 0.44,
+            hover + r * 0.86,
+            c,
+            s,
+          );
+          final sBot = Iso3D.project(
+            cx,
+            cy,
+            r * 0.08,
+            side * r * 0.48,
+            hover - r * 0.56,
+            c,
+            s,
+          );
+          final sOuter = Offset(
+            sMid.dx + (c * side) * r * 0.28,
+            sMid.dy,
+          );
+          Iso3D.scratchPath
+            ..reset()
+            ..moveTo(sBot.dx, sBot.dy)
+            ..quadraticBezierTo(sOuter.dx, sOuter.dy, sTop.dx, sTop.dy)
+            ..quadraticBezierTo(sMid.dx, sMid.dy, sBot.dx, sBot.dy)
+            ..close();
+          Iso3D.fillPath(
+            canvas,
+            Iso3D.scratchPath,
+            side == farSide ? _veyrChromeShade : _veyrChrome,
+          );
+          Iso3D.strokePath(
+            canvas,
+            Iso3D.scratchPath,
+            _veyrWarpCyan,
+            1.25,
+            round: true,
+          );
+        }
+
+        void drawIkWeaverArm(int shoulderBone) {
+          final sh = _projectAstralDpJoint(
+            cx,
+            cy,
+            r,
+            3.8,
+            arch,
+            phaseQ,
+            shoulderBone,
+            c,
+            s,
+          );
+          final el = _projectAstralDpJoint(
+            cx,
+            cy,
+            r,
+            3.8,
+            arch,
+            phaseQ,
+            shoulderBone + 1,
+            c,
+            s,
+          );
+          final pi = _projectAstralDpJoint(
+            cx,
+            cy,
+            r,
+            3.8,
+            arch,
+            phaseQ,
+            shoulderBone + 2,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, sh, el, _veyrChromeShade, 2.3);
+          Iso3D.fillCircle(canvas, el, 1.45, _veyrWarpCyan);
+          Iso3D.drawLineRound(canvas, el, pi, _veyrChrome, 2.0);
+          // Crescent pincer claw tip (`04_bld_alien`)
+          Iso3D.strokeArc(
+            canvas,
+            Rect.fromCenter(center: pi, width: r * 0.36, height: r * 0.32),
+            -0.8,
+            3.8,
+            _veyrChrome,
+            1.7,
+          );
+          Iso3D.fillCircle(canvas, pi, 1.15, _veyrWarpCyan);
+        }
+
+        final farArmBone = farSide < 0
+            ? AstralSkeletalKinematicsDp.bldShoulderLeft
+            : AstralSkeletalKinematicsDp.bldShoulderRight;
+        final nearArmBone = farSide < 0
+            ? AstralSkeletalKinematicsDp.bldShoulderRight
+            : AstralSkeletalKinematicsDp.bldShoulderLeft;
+
+        // 1. Far arm + far tall crescent shield `( o )`
+        drawIkWeaverArm(farArmBone);
+        drawVerticalCrescentShield(farSide);
+        if (s < 0.0) {
+          drawIkWeaverArm(AstralSkeletalKinematicsDp.bldShoulderVentral);
+        }
+
+        // 2. Ventral thruster cone + spherical brushed-chrome core + top cyan holo-hatch + front cyan optic lens
+        final ventTop = Iso3D.project(cx, cy, 0, 0, hover - r * 0.36, c, s);
+        final ventTip = Iso3D.project(cx, cy, 0, 0, hover - r * 0.72, c, s);
+        Iso3D.drawLineRound(canvas, ventTop, ventTip, _veyrIndigo, 3.4);
+        Iso3D.drawLineRound(canvas, ventTop, ventTip, _veyrWarpCyan, 1.4);
+
+        final sphereScreen = Offset(cx, cy - (hover - r * 0.26) * Iso3D.zScale);
+        Iso3D.drawDome3D(
+          canvas,
+          cx: sphereScreen.dx,
+          cy: sphereScreen.dy,
+          zBase: 0,
+          radius: r * 0.56,
+          fullSphere: true,
+          domeColor: _veyrChrome,
+          collarColor: _veyrIndigo,
+        );
+        // Top circular cyan holo-hatch (`04_bld_alien`)
+        final topHatch = Offset(cx, cy - (hover + r * 0.44) * Iso3D.zScale);
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: topHatch,
+            width: r * 0.44,
+            height: r * 0.44 * Iso3D.tiltY,
+          ),
+          _veyrWarpCyan,
+        );
+        // Large circular front cyan optic lens (`04_bld_alien`)
+        if (s >= -0.20) {
+          final lensPt =
+              Iso3D.project(cx, cy, r * 0.48, 0.0, hover + r * 0.02, c, s);
+          Iso3D.fillCircle(canvas, lensPt, r * 0.30, _veyrObsidian);
+          Iso3D.fillCircle(canvas, lensPt, r * 0.24, _veyrWarpCyan);
+          Iso3D.fillCircle(canvas, lensPt, r * 0.11, Colors.white);
+        }
+
+        // 3. Ventral & near IK arms + near tall crescent shield
+        if (s >= 0.0) {
+          drawIkWeaverArm(AstralSkeletalKinematicsDp.bldShoulderVentral);
+        }
+        drawVerticalCrescentShield(nearSide);
+        drawIkWeaverArm(nearArmBone);
+
       case FactionId.gaiaMonster:
-        // `bld_gaia` — Simbionte Construtor Larva-Mestre: 360° Painter-sorted hexapod
-        // scarab-larval bio-weaver with 6 chitinous legs, luminous Mana-sap abdomen & crystal mandibles!
+        // `bld_gaia` — Simbionte Construtor Larva-Mestre (`bld_gaia_larva_mestre.png`):
+        // 360° Painter-sorted hexapod driven by `GaiaFeralSkeletonRig` (`larvaHexapod` DP):
+        // 6 grey-ivory segmented legs in alternating tripod gait (`{L0,R1,L2}` vs `{R0,L1,R2}`),
+        // large globose translucent lime-green bioluminescent abdomen with pulsing ribs,
+        // polished dark-emerald divided pronotum, luminous green eyes & curved bone-grey pincer mandibles!
         final farSide = c >= 0.0 ? -1.0 : 1.0;
         final nearSide = -farSide;
         final legOrder =
             s >= 0.0 ? const <int>[0, 1, 2] : const <int>[2, 1, 0];
+        final phase = GaiaFeralSkeletonRig.phaseFromVisualTime(visualTime);
+        final dpBase = GaiaFeralSkeletonRig.poseBase(
+          GaiaRigArchetype.larvaHexapod,
+          isMoving: _activeGaiaIsMoving,
+          phase: phase,
+        );
+        final pelvisZ =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chPelvisBobZ);
+        final jawOpen =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chJawOpen);
 
         void drawSymbioteLegs(double side) {
+          final isLeft = side < 0.0;
           for (final leg in legOrder) {
-            final lx = (leg - 1) * r * 0.50;
-            final step =
-                math.sin(walkPhase + leg * 1.2 + (side < 0 ? 0.0 : math.pi)) *
-                    r *
-                    0.18;
-            Iso3D.drawArticulatedLeg3D(
-              canvas,
-              cx: cx,
-              cy: cy,
-              yaw: yaw,
-              hipLx: lx,
-              hipLy: side * r * 0.40,
-              hipLz: r * 0.34,
-              footLx: lx + step,
-              footLy: side * r * 0.96,
-              kneeLiftZ: r * 0.22,
-              femurColor: _gaiaCarapaceMid,
-              tibiaColor: _gaiaLime,
-              jointGlow: _gaiaSynapseCyan,
-              thickness: 2.0,
+            // Alternating tripod membership: Tripod A = {L0, R1, L2}; Tripod B = {R0, L1, R2}
+            final inTripodA = isLeft ? (leg != 1) : (leg == 1);
+            final stride = GaiaFeralSkeletonRig.at(
+              dpBase,
+              inTripodA
+                  ? GaiaFeralSkeletonRig.chTripodAStrideX
+                  : GaiaFeralSkeletonRig.chTripodBStrideX,
             );
+            final lift = GaiaFeralSkeletonRig.at(
+              dpBase,
+              inTripodA
+                  ? GaiaFeralSkeletonRig.chTripodALiftZ
+                  : GaiaFeralSkeletonRig.chTripodBLiftZ,
+            );
+            final knee = GaiaFeralSkeletonRig.at(
+              dpBase,
+              inTripodA
+                  ? GaiaFeralSkeletonRig.chTripodAKneeZ
+                  : GaiaFeralSkeletonRig.chTripodBKneeZ,
+            );
+            final microLag = GaiaFeralSkeletonRig.at(
+              dpBase,
+              GaiaFeralSkeletonRig.chHexFrontLag + leg,
+            );
+
+            final lx = (leg - 1) * r * 0.46;
+            final footLx = lx + (stride + microLag) * r + (leg == 2 ? r * 0.10 : 0.0);
+            final footLy = side * r * (leg == 2 ? 0.84 : 0.96);
+            final hipPt = Iso3D.project(
+              cx,
+              cy,
+              lx,
+              side * r * 0.38,
+              r * (0.32 + pelvisZ),
+              c,
+              s,
+            );
+            final kneePt = Iso3D.project(
+              cx,
+              cy,
+              (lx + footLx) * 0.50,
+              side * r * 0.68,
+              r * (0.34 + pelvisZ + knee),
+              c,
+              s,
+            );
+            final footPt =
+                Iso3D.project(cx, cy, footLx, footLy, lift * r, c, s);
+
+            Iso3D.drawLineRound(
+              canvas,
+              hipPt,
+              kneePt,
+              const Color(0xFF8C8E89),
+              2.3,
+            );
+            Iso3D.drawLineRound(canvas, kneePt, footPt, _gaiaBoneTan, 1.9);
+            Iso3D.fillCircle(canvas, kneePt, 1.2, _gaiaEmerald);
+            if (leg == 2) {
+              // Hooked front掘/builder pincer-claw tip (`bld_gaia_larva_mestre.png`)
+              final hookPt = Iso3D.project(
+                cx,
+                cy,
+                footLx + r * 0.14,
+                footLy * 0.90,
+                lift * r,
+                c,
+                s,
+              );
+              Iso3D.drawLineRound(canvas, footPt, hookPt, _gaiaIvory, 1.4);
+            }
           }
         }
 
         void drawManaSapAbdomen() {
-          final abdPt =
-              Iso3D.project(cx, cy, -r * 0.48, 0, r * 0.48, c, s);
+          final abd0 =
+              GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chAbdSeg0);
+          final abd1 =
+              GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chAbdSeg1);
+          final abdPt = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.42,
+            0,
+            r * (0.50 + pelvisZ + abd0 * 0.35),
+            c,
+            s,
+          );
+          // Large globose translucent lime-green bioluminescent abdomen
           Iso3D.drawDome3D(
             canvas,
             cx: abdPt.dx,
             cy: abdPt.dy,
             zBase: 0,
-            radius: r * 0.46,
+            radius: r * (0.54 + abd1 * 0.32),
             fullSphere: true,
             domeColor: _gaiaLime,
             collarColor: _gaiaEmerald,
           );
-          final sapCore =
-              Iso3D.project(cx, cy, -r * 0.52, 0, r * 0.56, c, s);
+          final sapCore = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.38,
+            0,
+            r * (0.60 + pelvisZ),
+            c,
+            s,
+          );
           Iso3D.fillCircle(
             canvas,
             sapCore,
-            r * 0.16,
-            Iso3D.withAlpha(_gaiaAmber, 0.88),
+            r * 0.24,
+            Iso3D.withAlpha(const Color(0xFFFEF08A), 0.85),
           );
+          // 3 pulsing chitinous abdominal rib bands (`bld_gaia_larva_mestre.png`)
+          for (final ribX in const <double>[-0.24, -0.44, -0.64]) {
+            final rL = Iso3D.project(
+              cx,
+              cy,
+              ribX * r,
+              -r * 0.44,
+              r * (0.44 + pelvisZ),
+              c,
+              s,
+            );
+            final rTop = Iso3D.project(
+              cx,
+              cy,
+              ribX * r,
+              0,
+              r * (0.86 + pelvisZ + abd1 * 0.28),
+              c,
+              s,
+            );
+            final rR = Iso3D.project(
+              cx,
+              cy,
+              ribX * r,
+              r * 0.44,
+              r * (0.44 + pelvisZ),
+              c,
+              s,
+            );
+            Iso3D.scratchPath
+              ..reset()
+              ..moveTo(rL.dx, rL.dy)
+              ..quadraticBezierTo(rTop.dx, rTop.dy, rR.dx, rR.dy);
+            Iso3D.strokePath(
+              canvas,
+              Iso3D.scratchPath,
+              Iso3D.withAlpha(_gaiaEmerald, 0.72),
+              1.3,
+              round: true,
+            );
+          }
         }
 
-        void drawWeavingMandibles() {
+        void drawWeavingMandiblesAndHead() {
+          final headPt = Iso3D.project(
+            cx,
+            cy,
+            r * 0.58,
+            0,
+            r * (0.36 + pelvisZ),
+            c,
+            s,
+          );
           void drawSingleMandible(double side) {
+            final spread = 0.14 + jawOpen * 0.14;
             final p0 = Iso3D.project(
               cx,
               cy,
               r * 0.68,
-              side * r * 0.34,
-              r * 0.40,
+              side * r * 0.28,
+              r * (0.32 + pelvisZ),
+              c,
+              s,
+            );
+            final pMid = Iso3D.project(
+              cx,
+              cy,
+              r * 0.92,
+              side * r * (0.24 + spread * 0.45),
+              r * (0.28 + pelvisZ),
               c,
               s,
             );
             final p1 = Iso3D.project(
               cx,
               cy,
-              r * 1.18,
-              side * r * 0.16,
-              r * 0.36,
+              r * 1.12,
+              side * r * (spread * 0.55),
+              r * (0.26 + pelvisZ),
               c,
               s,
             );
-            Iso3D.drawLineRound(canvas, p0, p1, _gaiaIvory, 2.2);
+            Iso3D.drawLineRound(canvas, p0, pMid, _gaiaBoneTan, 2.2);
+            Iso3D.drawLineRound(canvas, pMid, p1, _gaiaIvory, 1.8);
           }
 
           drawSingleMandible(farSide);
-          final sparkPt = Iso3D.project(cx, cy, r * 1.16, 0, r * 0.38, c, s);
-          Iso3D.fillCircle(
+          Iso3D.drawDome3D(
             canvas,
-            sparkPt,
-            1.8 + math.sin(visualTime * 2.0).abs() * 0.8,
-            _gaiaSynapseCyan,
+            cx: headPt.dx,
+            cy: headPt.dy,
+            zBase: 0,
+            radius: r * 0.24,
+            fullSphere: true,
+            domeColor: const Color(0xFF3F5E56),
           );
+          if (s >= -0.25) {
+            for (final eSide in const <double>[-0.18, 0.18]) {
+              final eyePt = Iso3D.project(
+                cx,
+                cy,
+                r * 0.68,
+                eSide * r,
+                r * (0.40 + pelvisZ),
+                c,
+                s,
+              );
+              Iso3D.fillCircle(canvas, eyePt, 1.8, _gaiaLime);
+              Iso3D.fillCircle(canvas, eyePt, 0.9, _gaiaEmerald);
+            }
+          }
           drawSingleMandible(nearSide);
         }
 
@@ -7375,116 +10158,384 @@ class Units3DModels {
         if (s >= 0.0) {
           drawManaSapAbdomen();
         } else {
-          drawWeavingMandibles();
+          drawWeavingMandiblesAndHead();
         }
-        // Beveled chitinous cephalothorax
+        // Polished dark-emerald divided scarab pronotum with glowing cyan-emerald suture!
+        final pronotumPt = Iso3D.project(cx, cy, r * 0.22, 0, 0, c, s);
         Iso3D.drawPrism3D(
           canvas,
-          cx: Iso3D.project(cx, cy, r * 0.22, 0, 0, c, s).dx,
-          cy: Iso3D.project(cx, cy, r * 0.22, 0, 0, c, s).dy,
-          sides: 6,
-          radiusBottom: r * 0.54,
+          cx: pronotumPt.dx,
+          cy: pronotumPt.dy,
+          sides: 8,
+          radiusBottom: r * 0.50,
           radiusTop: r * 0.40,
-          zBottom: r * 0.24,
-          zTop: r * 0.72,
+          zBottom: r * (0.24 + pelvisZ),
+          zTop: r * (0.68 + pelvisZ),
           yaw: yaw,
-          stretchX: 1.14,
+          stretchX: 1.10,
           wallColor: _gaiaCarapaceDark,
           roofColor: _gaiaCarapaceMid,
-          rimColor: _gaiaLime,
+          rimColor: _gaiaEmerald,
+        );
+        final sutureRear = Iso3D.project(
+          cx,
+          cy,
+          -r * 0.06,
+          0,
+          r * (0.69 + pelvisZ),
+          c,
+          s,
+        );
+        final sutureFront = Iso3D.project(
+          cx,
+          cy,
+          r * 0.48,
+          0,
+          r * (0.66 + pelvisZ),
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(
+          canvas,
+          sutureRear,
+          sutureFront,
+          Iso3D.withAlpha(_gaiaSynapseCyan, 0.85),
+          1.4,
         );
         if (s >= 0.0) {
-          drawWeavingMandibles();
+          drawWeavingMandiblesAndHead();
         } else {
           drawManaSapAbdomen();
         }
         drawSymbioteLegs(nearSide);
 
       case FactionId.phageVirus:
-        // `bld_virus` — Vetor Replicante Cápside-Alfa: T4 Bacteriophage constructor with
-        // 6 articulated injector legs sorted back-to-front in 360°, metallic cervical collar,
-        // faceted icosahedral capsid head housing visible quantum DNA & forward replicator beam!
+        // `bld_virus` — Vetor Replicante Cápside-Alfa (`05_bld_virus_vetor_replicante_capside_alfa.png`):
+        // Authentic T4 Bacteriophage constructor with 6 high-knee slender arachnid legs in DP tripod gait,
+        // inclined translucent hypodermic syringe under the hexagonal baseplate (cyan-magenta serum + plunger),
+        // ringed contractile metallic sheath with neck fibers & translucent icosahedral capsid head housing
+        // a visible vertical cyan-magenta DNA double-helix!
         for (var k = 0; k < 6; k++) {
-          final la = yaw + 0.32 + k * (math.pi / 3.0);
-          _depthIdx[k] = k;
-          _depthVal[k] = math.sin(la); // exact `wy` ordering on unit circle!
+          final la = yaw + 0.30 + k * (math.pi / 3.0);
+          PhageOmegaSkeletonRig.sortIdx[k] = k;
+          PhageOmegaSkeletonRig.sortDepth[k] = math.sin(la);
         }
-        _sortDepthIndicesAsc(6);
+        PhageOmegaSkeletonRig.sortScratchByDepthAsc(6);
 
-        void drawPhageLeg(int idx) {
-          final la = yaw + 0.32 + idx * (math.pi / 3.0);
-          final step = math.sin(walkPhase + idx * 1.15) * r * 0.14;
-          Iso3D.drawArticulatedLeg3D(
-            canvas,
-            cx: cx,
-            cy: cy,
-            yaw: la,
-            hipLx: r * 0.28,
-            hipLy: 0,
-            hipLz: r * 0.40,
-            footLx: r * 1.06 + step,
-            footLy: 0,
-            kneeLiftZ: r * 0.30,
-            femurColor: _phageChitin,
-            tibiaColor: _phageTeal,
-            jointGlow: _phageMagenta,
-            thickness: 2.0,
+        void drawBacteriophageLeg(int idx) {
+          final la = yaw + 0.30 + idx * (math.pi / 3.0);
+          final cla = math.cos(la);
+          final sla = math.sin(la);
+          // Alternating hexapod tripod gait: legs {0, 2, 4} vs {1, 3, 5}
+          final tripodPhase = walkPhase + ((idx & 1) == 0 ? 0.0 : math.pi);
+          final reach = PhageOmegaSkeletonRig.sampleLut(
+                PhageOmegaSkeletonRig.tripodReach,
+                tripodPhase,
+              ) *
+              r *
+              0.11;
+          final lift = PhageOmegaSkeletonRig.sampleLut(
+                PhageOmegaSkeletonRig.tripodLift,
+                tripodPhase,
+              ) *
+              r *
+              0.14;
+
+          final coxa =
+              Iso3D.project(cx, cy, r * 0.28, 0, r * 0.28, cla, sla);
+          final highKnee = Iso3D.project(
+            cx,
+            cy,
+            r * 0.64 + reach * 0.45,
+            0,
+            r * 0.62 + lift * 0.6,
+            cla,
+            sla,
           );
+          final ankle = Iso3D.project(
+            cx,
+            cy,
+            r * 0.98 + reach * 0.85,
+            0,
+            r * 0.20 + lift * 0.8,
+            cla,
+            sla,
+          );
+          final footTip = Iso3D.project(
+            cx,
+            cy,
+            r * 1.12 + reach,
+            0,
+            lift,
+            cla,
+            sla,
+          );
+
+          // Ground contact shadow under grounded tripod feet
+          if (lift < 0.4) {
+            Iso3D.fillCircle(canvas, footTip, 1.5, const Color(0x55020617));
+          }
+          // Ascending femur -> high magenta-ringed knee -> slender tapered metallic tibia
+          Iso3D.drawLineRound(canvas, coxa, highKnee, _phageGunmetalMid, 2.3);
+          Iso3D.drawLineRound(canvas, coxa, highKnee, _phageArmorLit, 0.9);
+          Iso3D.drawLineRound(canvas, highKnee, ankle, _phageGunmetalDark, 2.0);
+          Iso3D.drawLineRound(canvas, ankle, footTip, _phageChitin, 1.4);
+          Iso3D.fillCircle(canvas, coxa, 1.3, _phageMagenta);
+          Iso3D.fillCircle(canvas, highKnee, 1.6, _phageMagenta);
+          Iso3D.fillCircle(canvas, highKnee, 0.8, _phageNeonPink);
+          Iso3D.fillCircle(canvas, ankle, 1.1, _phageNeonPink);
         }
 
-        void drawReplicatorProbe() {
-          final pBase = Iso3D.project(cx, cy, r * 0.34, 0, r * 0.42, c, s);
-          final pTip = Iso3D.project(cx, cy, r * 1.32, 0, r * 0.32, c, s);
-          Iso3D.drawLineRound(canvas, pBase, pTip, _phageTeal, 2.4);
-          Iso3D.drawLineRound(canvas, pBase, pTip, _phageAcid, 1.0);
-          Iso3D.fillCircle(canvas, pTip, 2.3, _phageMagenta);
-          Iso3D.fillCircle(canvas, pTip, 1.1, Colors.white);
+        void drawVentralHypodermicSyringe() {
+          final stroke = PhageOmegaSkeletonRig.sampleLut(
+                PhageOmegaSkeletonRig.plungerStroke,
+                visualTime * 2.0,
+              ) *
+              r *
+              0.08;
+          final plungerEnd =
+              Iso3D.project(cx, cy, r * 0.10 - stroke, 0, r * 0.24, c, s);
+          final barrelRear =
+              Iso3D.project(cx, cy, r * 0.24, 0, r * 0.21, c, s);
+          final barrelMid =
+              Iso3D.project(cx, cy, r * 0.54, 0, r * 0.14, c, s);
+          final barrelFront =
+              Iso3D.project(cx, cy, r * 0.82, 0, r * 0.08, c, s);
+          final nozzleTip =
+              Iso3D.project(cx, cy, r * 0.96, 0, r * 0.05, c, s);
+          final needleTip =
+              Iso3D.project(cx, cy, r * 1.38, 0, -r * 0.04, c, s);
+
+          // Plunger rod + translucent bicolor glass barrel (cyan-emerald rear -> neon-magenta front)
+          Iso3D.drawLineRound(
+            canvas,
+            plungerEnd,
+            barrelRear,
+            _phageGunmetalLit,
+            1.8,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            barrelRear,
+            barrelFront,
+            _phageGunmetalDark,
+            4.8,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            barrelRear,
+            barrelMid,
+            _phageTurquoise,
+            3.2,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            barrelMid,
+            barrelFront,
+            _phageNeonPink,
+            3.2,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            barrelRear,
+            barrelFront,
+            const Color(0x88FFFFFF),
+            0.9,
+          );
+          // Nozzle hub + sharp metallic hypodermic needle
+          Iso3D.drawLineRound(
+            canvas,
+            barrelFront,
+            nozzleTip,
+            _phageTurquoise,
+            2.2,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            nozzleTip,
+            needleTip,
+            const Color(0xFFE2E8F0),
+            1.1,
+          );
+          Iso3D.fillCircle(canvas, barrelRear, 1.6, _phageMagenta);
         }
 
-        // 1. Far bacteriophage legs (`wy < 0`)
+        // 1. Far bacteriophage legs (`wy < 0`) & syringe when facing away (`s < 0`)
         for (var n = 0; n < 6; n++) {
-          if (_depthVal[n] < 0.0) drawPhageLeg(_depthIdx[n]);
+          if (PhageOmegaSkeletonRig.sortDepth[n] < 0.0) {
+            drawBacteriophageLeg(PhageOmegaSkeletonRig.sortIdx[n]);
+          }
         }
-        if (s < 0.0) drawReplicatorProbe();
+        if (s < 0.0) drawVentralHypodermicSyringe();
 
-        // 2. Contractile tail sheath + metallic cervical collar + faceted icosahedral capsid head
-        Iso3D.drawCoolingTowerOrCylinder3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          radiusBottom: r * 0.28,
-          radiusTop: r * 0.24,
-          zBottom: r * 0.18,
-          zTop: r * 0.64,
-          waistScale: 0.86,
-          bodyColor: _phageAbyss,
-          bandColor: _phageTeal,
-          innerCoreColor: _phageAcid,
-        );
+        // 2. Hexagonal basal plate + ringed contractile metallic sheath + lateral collar fibers
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 6,
-          radiusBottom: r * 0.62,
-          radiusTop: r * 0.44,
-          zBottom: r * 0.62,
-          zTop: r * 1.24,
+          radiusBottom: r * 0.36,
+          radiusTop: r * 0.30,
+          zBottom: r * 0.18,
+          zTop: r * 0.34,
           yaw: yaw,
-          wallColor: _phageChitin,
-          roofColor: _phageMagenta,
-          rimColor: _phageTeal,
+          wallColor: _phageGunmetalDark,
+          roofColor: _phageGunmetalMid,
+          rimColor: _phageMagenta,
         );
-        // Visible quantum DNA spark inside translucent capsid window
-        final dnaCenter = Offset(cx, cy - r * 0.94 * Iso3D.zScale);
-        Iso3D.fillCircle(canvas, dnaCenter, r * 0.20, Iso3D.withAlpha(_phageTeal, 0.72));
-        Iso3D.fillCircle(canvas, dnaCenter, r * 0.11, _phageAcid);
-        Iso3D.fillCircle(canvas, dnaCenter, r * 0.05, Colors.white);
+        Iso3D.drawCoolingTowerOrCylinder3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          radiusBottom: r * 0.18,
+          radiusTop: r * 0.16,
+          zBottom: r * 0.32,
+          zTop: r * 0.78,
+          waistScale: 0.94,
+          bodyColor: _phageGunmetalMid,
+          bandColor: _phageTurquoise,
+          innerCoreColor: _phageMagenta,
+        );
+        // Vertical magenta sheath core + 4 metallic contractile rings + 2 collar whiskers
+        final sheathBot = Offset(cx, cy - r * 0.35 * Iso3D.zScale);
+        final sheathTop = Offset(cx, cy - r * 0.76 * Iso3D.zScale);
+        Iso3D.drawLineRound(canvas, sheathBot, sheathTop, _phageMagenta, 1.5);
+        for (var ring = 1; ring <= 4; ring++) {
+          final rz = r * (0.34 + ring * 0.09);
+          final ry = cy - rz * Iso3D.zScale;
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(cx - r * 0.16, ry),
+            Offset(cx + r * 0.16, ry),
+            _phageCyanCore,
+            0.9,
+          );
+        }
+        for (final wSide in const <double>[-1.0, 1.0]) {
+          final w0 = Offset(cx + wSide * r * 0.18, cy - r * 0.76 * Iso3D.zScale);
+          final w1 = Offset(cx + wSide * r * 0.34, cy - r * 0.54 * Iso3D.zScale);
+          Iso3D.drawLineRound(canvas, w0, w1, _phageNeonPink, 1.2);
+        }
 
-        // 3. Near bacteriophage legs (`wy >= 0`) & forward replicator needle
-        if (s >= 0.0) drawReplicatorProbe();
+        // 3. Large Translucent Icosahedral Capsid Head + Internal Vertical DNA Double-Helix!
+        final capCenterZ = r * 1.12;
+        final capMidY = cy - capCenterZ * Iso3D.zScale;
+        final capTop = Offset(cx, cy - r * 1.50 * Iso3D.zScale);
+        final capBot = Offset(cx, cy - r * 0.76 * Iso3D.zScale);
+        final capUL = Offset(cx - r * 0.48, capMidY - r * 0.16);
+        final capUR = Offset(cx + r * 0.48, capMidY - r * 0.16);
+        final capLL = Offset(cx - r * 0.48, capMidY + r * 0.16);
+        final capLR = Offset(cx + r * 0.48, capMidY + r * 0.16);
+        final eqL = Offset(cx - r * 0.22, capMidY - r * 0.02);
+        final eqR = Offset(cx + r * 0.22, capMidY - r * 0.02);
+
+        // Translucent dark-cyan crystal capsid hull
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(capTop.dx, capTop.dy)
+          ..lineTo(capUR.dx, capUR.dy)
+          ..lineTo(capLR.dx, capLR.dy)
+          ..lineTo(capBot.dx, capBot.dy)
+          ..lineTo(capLL.dx, capLL.dy)
+          ..lineTo(capUL.dx, capUL.dy)
+          ..close();
+        Iso3D.fillPath(
+          canvas,
+          Iso3D.scratchPath,
+          const Color(0xD813222E),
+        );
+        // Inner cyan bioluminescent quantum cloud
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(cx, capMidY),
+            width: r * 0.62,
+            height: r * 0.56,
+          ),
+          Iso3D.withAlpha(_phageTeal, 0.30),
+        );
+
+        // Visible vertical 2-turn DNA Double-Helix inside the translucent capsid (`05_bld_virus.png`)!
+        const dnaSteps = 6;
+        for (var d = 0; d < dnaSteps; d++) {
+          final t0 = d / dnaSteps;
+          final t1 = (d + 1) / dnaSteps;
+          final y0 = capBot.dy - (capBot.dy - capTop.dy) * (0.16 + 0.68 * t0);
+          final y1 = capBot.dy - (capBot.dy - capTop.dy) * (0.16 + 0.68 * t1);
+          final xOff0 = PhageOmegaSkeletonRig.sampleLut(
+                PhageOmegaSkeletonRig.helixSin,
+                visualTime + t0 * math.pi * 2.0,
+              ) *
+              r *
+              0.14;
+          final xOff1 = PhageOmegaSkeletonRig.sampleLut(
+                PhageOmegaSkeletonRig.helixSin,
+                visualTime + t1 * math.pi * 2.0,
+              ) *
+              r *
+              0.14;
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(cx + xOff0, y0),
+            Offset(cx - xOff0, y0),
+            Iso3D.withAlpha(_phageCyanCore, 0.72),
+            0.9,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(cx + xOff0, y0),
+            Offset(cx + xOff1, y1),
+            _phageCyanCore,
+            1.4,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(cx - xOff0, y0),
+            Offset(cx - xOff1, y1),
+            _phageNeonPink,
+            1.3,
+          );
+        }
+
+        // Crisp neon-magenta icosahedral triangle facets (`05_bld_virus.png` signature!)
+        Iso3D.strokePath(
+          canvas,
+          Iso3D.scratchPath,
+          _phageNeonPink,
+          1.5,
+          round: true,
+        );
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(capTop.dx, capTop.dy)
+          ..lineTo(eqL.dx, eqL.dy)
+          ..lineTo(capBot.dx, capBot.dy)
+          ..moveTo(capTop.dx, capTop.dy)
+          ..lineTo(eqR.dx, eqR.dy)
+          ..lineTo(capBot.dx, capBot.dy)
+          ..moveTo(capUL.dx, capUL.dy)
+          ..lineTo(eqL.dx, eqL.dy)
+          ..lineTo(eqR.dx, eqR.dy)
+          ..lineTo(capUR.dx, capUR.dy)
+          ..moveTo(capLL.dx, capLL.dy)
+          ..lineTo(eqL.dx, eqL.dy)
+          ..moveTo(capLR.dx, capLR.dy)
+          ..lineTo(eqR.dx, eqR.dy);
+        Iso3D.strokePath(
+          canvas,
+          Iso3D.scratchPath,
+          Iso3D.withAlpha(_phageMagenta, 0.88),
+          1.15,
+          round: true,
+        );
+        Iso3D.fillCircle(canvas, capTop, 1.3, Colors.white);
+
+        // 4. Forward hypodermic syringe (`s >= 0`) & near bacteriophage legs (`wy >= 0`)
+        if (s >= 0.0) drawVentralHypodermicSyringe();
         for (var n = 0; n < 6; n++) {
-          if (_depthVal[n] >= 0.0) drawPhageLeg(_depthIdx[n]);
+          if (PhageOmegaSkeletonRig.sortDepth[n] >= 0.0) {
+            drawBacteriophageLeg(PhageOmegaSkeletonRig.sortIdx[n]);
+          }
         }
 
       case FactionId.neutral:
@@ -7678,544 +10729,1021 @@ class Units3DModels {
     final s = math.sin(yaw);
 
     if (faction == FactionId.axiomMachine) {
-      // `mon_axiom` — Aracno-Chaos Polimórfico (`7AY3QUFDZVPHZKCJSAODGQ5PJQ.png`):
-      // 360° Painter-sorted quadruped arachnid walker (4 multi-articulated legs sorted back-to-front,
-      // beveled lower chassis, multi-plate cephalothorax + specular chrome dome, front red/cyan
-      // optical sensor array & twin sub-frontal polymorphic Gauss cannons)!
-      const chaosCrimson = _axiomOpticRed;
+      // `mon_axiom` — Aracno-Chaos Polimórfico (`06_mon_axiom_aracno_chaos_polimorfico.png`):
+      // Angular multi-plate chrome-silver cephalothorax with sloped front visor bearing 4 glowing
+      // cyan optical eyes + 2 sub-chin rotary blasters, 2 heavy shoulder-mounted Gauss/autocannon
+      // weapon pods with cyan cooling slits, and 4 multi-segmented arachnid legs (`Coxa -> Femur ->
+      // Knee -> Armored Silver Tibia -> Clawed Tarsus`) driven by `2+2` diagonal DP gait!
+      final pose = AxiomSkeletalRig.solvePoseDP(
+        archetype: AxiomRigArchetype.arachnoChaos,
+        visualTime: visualTime,
+        walkPhase: walkPhase,
+        isMoving: _activeAxiomIsMoving,
+      );
       final farSide = c >= 0.0 ? -1.0 : 1.0;
       final nearSide = -farSide;
-      final firstLx = s >= 0.0 ? -r * 0.54 : r * 0.54;
-      final secondLx = -firstLx;
+      final rowOrder = s >= 0.0 ? const <int>[1, 0] : const <int>[0, 1]; // Rear -> Front
+
+      void drawChaosLeg(int leg) {
+        final bCox = AxiomSkeletalRig.chaosLegCoxa(leg);
+        final bKn = AxiomSkeletalRig.chaosLegKnee(leg);
+        final bTib = AxiomSkeletalRig.chaosLegTibia(leg);
+        final bTar = AxiomSkeletalRig.chaosLegTarsus(leg);
+
+        final coxPt = Iso3D.project(
+          cx,
+          cy,
+          pose.worldX[bCox] * r,
+          pose.worldY[bCox] * r,
+          pose.worldZ[bCox] * r,
+          c,
+          s,
+        );
+        final knPt = Iso3D.project(
+          cx,
+          cy,
+          pose.worldX[bKn] * r,
+          pose.worldY[bKn] * r,
+          pose.worldZ[bKn] * r,
+          c,
+          s,
+        );
+        final tibPt = Iso3D.project(
+          cx,
+          cy,
+          pose.worldX[bTib] * r,
+          pose.worldY[bTib] * r,
+          pose.worldZ[bTib] * r,
+          c,
+          s,
+        );
+        final tarPt = Iso3D.project(
+          cx,
+          cy,
+          pose.worldX[bTar] * r,
+          pose.worldY[bTar] * r,
+          pose.worldZ[bTar] * r,
+          c,
+          s,
+        );
+
+        // Clawed tarsus pad + dark femur + circular servo knee + broad silver-armored tibia shield
+        Iso3D.fillCircle(canvas, tarPt, 2.0, _axiomAbyss);
+        Iso3D.drawLineRound(canvas, coxPt, knPt, _axiomAbyss, 3.8);
+        Iso3D.drawLineRound(canvas, coxPt, knPt, _axiomSlate, 2.2);
+        Iso3D.fillCircle(canvas, knPt, 2.2, _axiomAbyss);
+        Iso3D.fillCircle(canvas, knPt, 0.95, _axiomChrome);
+        Iso3D.drawLineRound(canvas, knPt, tibPt, _axiomAbyss, 4.6);
+        Iso3D.drawLineRound(canvas, knPt, tibPt, _axiomMirror, 2.7);
+        Iso3D.drawLineRound(canvas, tibPt, tarPt, _axiomAbyss, 3.2);
+        Iso3D.drawLineRound(canvas, tibPt, tarPt, _axiomChrome, 1.6);
+      }
 
       void drawChaosLegsSide(double side) {
-        for (final lx in <double>[firstLx, secondLx]) {
-          final phaseOff =
-              (lx < 0 ? 0.0 : math.pi * 0.55) + (side < 0 ? 0.0 : math.pi);
-          final step = math.sin(walkPhase + phaseOff) * r * 0.26;
-          final coxa = Iso3D.project(
-            cx,
-            cy,
-            lx * 0.48,
-            side * r * 0.36,
-            r * 0.44,
-            c,
-            s,
-          );
-          final hip = Iso3D.project(
-            cx,
-            cy,
-            lx * 0.68,
-            side * r * 0.52,
-            r * 0.52,
-            c,
-            s,
-          );
-          Iso3D.drawLineRound(canvas, coxa, hip, _axiomHullMid, 3.2);
-          Iso3D.drawArticulatedLeg3D(
-            canvas,
-            cx: cx,
-            cy: cy,
-            yaw: yaw,
-            hipLx: lx * 0.68,
-            hipLy: side * r * 0.52,
-            hipLz: r * 0.52,
-            footLx: lx * 1.48 + step,
-            footLy: side * r * 1.30,
-            kneeLiftZ: r * 0.50,
-            femurColor: _axiomChrome,
-            tibiaColor: chaosCrimson,
-            jointGlow: _axiomCyan,
-            thickness: 2.7,
-          );
+        final sideBit = side < 0.0 ? 0 : 1; // 0=Left, 1=Right
+        for (final row in rowOrder) {
+          // row 0 = Front (legs 0, 1); row 1 = Rear (legs 2, 3)
+          drawChaosLeg(row * 2 + sideBit);
         }
       }
 
-      void drawPolymorphicTwinCannons() {
-        for (final side in <double>[farSide * 0.30, nearSide * 0.30]) {
-          final b0 =
-              Iso3D.project(cx, cy, r * 0.42, side * r, r * 0.34, c, s);
-          final b1 =
-              Iso3D.project(cx, cy, r * 1.24, side * r * 0.82, r * 0.30, c, s);
-          Iso3D.drawLineRound(canvas, b0, b1, _axiomHullDark, 2.8);
-          Iso3D.drawLineRound(canvas, b0, b1, _axiomSilver, 1.4);
-          Iso3D.fillCircle(canvas, b1, 1.6, _axiomLaser);
-        }
+      void drawShoulderWeaponPod(double side) {
+        final podY = side * r * 0.64;
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          bx: -r * 0.14,
+          by: podY,
+          zBottom: r * 0.56,
+          zTop: r * 0.88,
+          halfLenX: r * 0.46,
+          halfWidY: r * 0.18,
+          topTaper: 0.84,
+          baseColor: _axiomSlate,
+          topColor: _axiomChrome,
+          rimColor: _axiomMirror,
+        );
+        final bStart = Iso3D.project(cx, cy, r * 0.28, podY, r * 0.70, c, s);
+        final bEnd = Iso3D.project(cx, cy, r * 1.16, podY * 0.92, r * 0.64, c, s);
+        Iso3D.drawLineRound(canvas, bStart, bEnd, _axiomAbyss, 3.8);
+        Iso3D.drawLineRound(canvas, bStart, bEnd, _axiomChrome, 2.0);
+        Iso3D.drawLineRound(
+          canvas,
+          Offset(bStart.dx * 0.5 + bEnd.dx * 0.5, bStart.dy * 0.5 + bEnd.dy * 0.5),
+          bEnd,
+          _axiomQuantumCyan,
+          0.95,
+        );
+        Iso3D.fillCircle(canvas, bEnd, 1.5, _axiomAbyss);
       }
 
-      // 1. Far-side articulated legs
+      // 1. Far-side legs & far shoulder Gauss pod
       drawChaosLegsSide(farSide);
-      if (s < 0.0) drawPolymorphicTwinCannons();
+      drawShoulderWeaponPod(farSide);
 
-      // 2. Beveled lower dark-titanium octagonal chassis
-      Iso3D.drawPrism3D(
+      // 2. Angular multi-plate chrome-silver & dark-titanium cephalothorax (`06_mon_axiom...`)
+      final swayY = pose.worldY[AxiomSkeletalRig.bChaosPelvis] * r;
+      final bodyAnchor = Iso3D.project(cx, cy, 0, swayY, 0, c, s);
+      Iso3D.drawBox3D(
         canvas,
-        cx: cx,
-        cy: cy,
-        sides: 8,
-        radiusBottom: r * 0.64,
-        radiusTop: r * 0.74,
-        zBottom: r * 0.26,
-        zTop: r * 0.52,
-        yaw: yaw + math.pi / 8,
-        wallColor: _axiomHullDark,
-        roofColor: _axiomHullMid,
-        rimColor: _axiomCyan,
-      );
-
-      // 3. Multi-plate armored cephalothorax collar + bulbous specular chrome dome
-      Iso3D.drawPrism3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        sides: 8,
-        radiusBottom: r * 0.72,
-        radiusTop: r * 0.58,
-        zBottom: r * 0.52,
-        zTop: r * 0.72,
+        cx: bodyAnchor.dx,
+        cy: bodyAnchor.dy,
         yaw: yaw,
-        stretchX: 1.08,
-        wallColor: _axiomHullMid,
-        roofColor: _axiomSilver,
+        bx: -r * 0.08,
+        zBottom: r * 0.26,
+        zTop: r * 0.56,
+        halfLenX: r * 0.68,
+        halfWidY: r * 0.50,
+        topTaper: 0.94,
+        baseColor: _axiomAbyss,
+        topColor: _axiomSlate,
         rimColor: _axiomChrome,
       );
-      Iso3D.drawDome3D(
+      Iso3D.drawPrism3D(
         canvas,
-        cx: cx,
-        cy: cy,
-        zBase: r * 0.66,
-        radius: r * 0.62,
-        fullSphere: true,
-        domeColor: _axiomSilver,
-        collarColor: _axiomCyan,
+        cx: bodyAnchor.dx,
+        cy: bodyAnchor.dy,
+        sides: 8,
+        radiusBottom: r * 0.68,
+        radiusTop: r * 0.50,
+        zBottom: r * 0.52,
+        zTop: r * 0.90,
+        yaw: yaw + math.pi / 8,
+        stretchX: 1.16,
+        stretchY: 0.88,
+        wallColor: _axiomChrome,
+        roofColor: _axiomMirror,
+        rimColor: _axiomSlate,
       );
 
-      // 4. Front red/cyan Chaos optical sensor matrix (`s >= -0.10`)
-      if (s >= -0.10) {
-        final eyeCenter =
-            Iso3D.project(cx, cy, r * 0.60, 0, r * 0.80, c, s);
-        Iso3D.fillCircle(canvas, eyeCenter, 2.3, chaosCrimson);
-        Iso3D.fillCircle(canvas, eyeCenter, 1.0, Colors.white);
-        for (final side in const <double>[-0.28, 0.28]) {
-          final subEye =
-              Iso3D.project(cx, cy, r * 0.52, side * r, r * 0.76, c, s);
-          Iso3D.fillCircle(canvas, subEye, 1.5, _axiomLaser);
+      // Sloped front visor with 4 circular glowing cyan optical lenses + 2 ventral chin blasters
+      if (s >= -0.22) {
+        for (final side in const <double>[-0.24, 0.24]) {
+          final chin0 = Iso3D.project(
+            bodyAnchor.dx,
+            bodyAnchor.dy,
+            r * 0.48,
+            side * r,
+            r * 0.30,
+            c,
+            s,
+          );
+          final chin1 = Iso3D.project(
+            bodyAnchor.dx,
+            bodyAnchor.dy,
+            r * 0.84,
+            side * r * 0.90,
+            r * 0.22,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, chin0, chin1, _axiomAbyss, 2.8);
+          Iso3D.drawLineRound(canvas, chin0, chin1, _axiomChrome, 1.3);
+        }
+        for (final eyeOff in const <(double, double, double)>[
+          (0.64, -0.30, 0.64),
+          (0.70, -0.13, 0.56),
+          (0.70, 0.13, 0.56),
+          (0.64, 0.30, 0.64),
+        ]) {
+          final ePt = Iso3D.project(
+            bodyAnchor.dx,
+            bodyAnchor.dy,
+            eyeOff.$1 * r,
+            eyeOff.$2 * r,
+            eyeOff.$3 * r,
+            c,
+            s,
+          );
+          Iso3D.fillCircle(canvas, ePt, 2.2, _axiomAbyss);
+          Iso3D.fillCircle(canvas, ePt, 1.4, _axiomQuantumCyan);
+          Iso3D.fillCircle(canvas, ePt, 0.65, Colors.white);
         }
       }
 
-      if (s >= 0.0) drawPolymorphicTwinCannons();
-      // 5. Near-side articulated legs
+      // 3. Near shoulder Gauss pod & near-side legs
+      drawShoulderWeaponPod(nearSide);
       drawChaosLegsSide(nearSide);
       return;
     }
 
     if (faction == FactionId.solarHuman) {
-      // `mon_solar` — Serafim de Plasma Vivente: levitating astral guardian with
-      // 6 seraphic wings in 3 stepped pairs (gold, cyan, solar-white), faceted octahedral-humanoid
-      // body, and gyroscopic noospheric Ophanim rings orbiting the chest!
-      final flap = math.sin(visualTime * 2.0) * r * 0.34;
-      final wingGold = Iso3D.withAlpha(_solarGold, 0.84);
-      final wingCyan = Iso3D.withAlpha(_solarCyan, 0.86);
-      final wingWhite = Iso3D.withAlpha(_solarCore, 0.90);
+      // `mon_solar` — Serafim de Plasma Vivente (`06_mon_solar_serafim_de_plasma_vivente.png`):
+      // Ethereal levitating silver-white luminous HUMANOID angel (sculpted head + halo, chest with
+      // glowing cyan heart-core, open arms & sculpted hovering legs/feet — NOT a plain polyhedron!),
+      // 6 radiant cyan-white plasma wings with golden root-pinions driven by `SolarSkeletalRig.seraphim` DP,
+      // and 2 thin luminous cyan-white runic Ophanim rings wrapping 3D around the body!
+      final sRig = SolarSkeletalRig.seraphim;
+      sRig.solveSeraphimPose(
+        cx: cx,
+        cy: cy,
+        r: r,
+        alt: alt,
+        cosYaw: c,
+        sinYaw: s,
+        visualTime: visualTime,
+      );
       final farSide = c >= 0.0 ? -1.0 : 1.0;
       final nearSide = -farSide;
+      final wingPlasmaOuter = Iso3D.withAlpha(_solarCyan, 0.84);
+      final wingPlasmaCore = Iso3D.withAlpha(Colors.white, 0.92);
 
       void drawSeraphWingsSide(double side) {
+        final isLeft = side < 0.0;
+        final tipBones = isLeft
+            ? const <int>[
+                SeraphimRig.bWingPairLowerL,
+                SeraphimRig.bWingPairMidL,
+                SeraphimRig.bWingPairUpperL,
+              ]
+            : const <int>[
+                SeraphimRig.bWingPairLowerR,
+                SeraphimRig.bWingPairMidR,
+                SeraphimRig.bWingPairUpperR,
+              ];
         for (var tier = 0; tier < 3; tier++) {
-          final zOff = tier * r * 0.32;
-          final span = tier == 1 ? 1.72 : (tier == 0 ? 1.38 : 1.16);
-          final sweepX = -r * (0.28 + tier * 0.18);
-          final phaseSign = tier == 1 ? 1.0 : (tier == 0 ? -0.75 : 0.60);
-          final wCol =
-              tier == 0 ? wingGold : (tier == 1 ? wingCyan : wingWhite);
+          final zRoot = sRig.worldLz(SeraphimRig.bHumanoidTorso) +
+              (tier - 1) * r * 0.14;
           final root = Iso3D.project(
             cx,
             cy,
-            0,
-            side * r * 0.22,
-            alt + r * 0.34 + zOff,
+            -r * 0.06,
+            side * r * 0.20,
+            zRoot,
             c,
             s,
           );
-          final mid = Iso3D.project(
-            cx,
-            cy,
-            r * 0.08,
-            side * r * span * 0.62,
-            alt + r * 0.66 + zOff + flap * phaseSign * 0.6,
-            c,
-            s,
+          final tip = sRig.screenPt(tipBones[tier]);
+          final pinion = Offset(
+            root.dx + (tip.dx - root.dx) * 0.36,
+            root.dy + (tip.dy - root.dy) * 0.34 - r * 0.06,
           );
-          final tip = Iso3D.project(
-            cx,
-            cy,
-            sweepX,
-            side * r * span,
-            alt + r * 0.86 + zOff + flap * phaseSign,
-            c,
-            s,
+          final trail = Offset(
+            root.dx + (tip.dx - root.dx) * 0.42,
+            root.dy + (tip.dy - root.dy) * 0.46 + r * 0.16,
           );
-          final trail = Iso3D.project(
-            cx,
-            cy,
-            -r * 0.72,
-            side * r * (span * 0.38),
-            alt + r * 0.22 + zOff,
-            c,
-            s,
-          );
+          // Radiant cyan-white plasma feather blade
           Iso3D.scratchPath
             ..reset()
             ..moveTo(root.dx, root.dy)
-            ..lineTo(mid.dx, mid.dy)
+            ..lineTo(pinion.dx, pinion.dy)
             ..lineTo(tip.dx, tip.dy)
             ..lineTo(trail.dx, trail.dy)
             ..close();
-          Iso3D.fillPath(canvas, Iso3D.scratchPath, wCol);
-          Iso3D.drawLineRound(canvas, root, tip, Colors.white, 1.1);
+          Iso3D.fillPath(canvas, Iso3D.scratchPath, wingPlasmaOuter);
+          Iso3D.drawLineRound(canvas, pinion, tip, wingPlasmaCore, 1.8);
+          // Golden root-pinion frame (`06`)
+          Iso3D.drawLineRound(canvas, root, pinion, _solarGold, 2.4);
+          Iso3D.drawLineRound(canvas, root, pinion, _solarCore, 1.0);
         }
       }
 
-      // 1. Far-side 3 seraphic wings (behind body)
-      drawSeraphWingsSide(farSide);
+      void drawOphanimRingArc({required bool frontHalf}) {
+        final ringACenter = sRig.screenPt(SeraphimRig.bOphanimRingA);
+        final ringBCenter = sRig.screenPt(SeraphimRig.bOphanimRingB);
+        final startAngle = frontHalf ? 0.0 : math.pi;
+        for (var idx = 0; idx < 2; idx++) {
+          final ctr = idx == 0 ? ringACenter : ringBCenter;
+          final w = r * (idx == 0 ? 1.66 : 1.24);
+          final h = w * Iso3D.tiltY * 0.56;
+          final tilt = (idx == 0 ? 0.20 : -0.16) +
+              0.10 * math.sin(visualTime + idx * 1.4);
+          canvas.save();
+          canvas.translate(ctr.dx, ctr.dy);
+          canvas.rotate(tilt);
+          Iso3D.strokeArc(
+            canvas,
+            Rect.fromCenter(center: Offset.zero, width: w, height: h),
+            startAngle,
+            math.pi,
+            Iso3D.withAlpha(_solarCyan, frontHalf ? 0.88 : 0.48),
+            frontHalf ? 2.1 : 1.4,
+          );
+          Iso3D.strokeArc(
+            canvas,
+            Rect.fromCenter(center: Offset.zero, width: w, height: h),
+            startAngle,
+            math.pi,
+            Iso3D.withAlpha(Colors.white, frontHalf ? 0.90 : 0.44),
+            0.9,
+          );
+          canvas.restore();
+        }
+      }
 
-      // 2. Faceted octahedral-humanoid seraphic torso + solar heart + visored crown
+      void drawSeraphArm(double side) {
+        final isLeft = side < 0.0;
+        final sh = sRig.screenPt(
+          isLeft ? SeraphimRig.bArmL : SeraphimRig.bArmR,
+        );
+        final hand = sRig.screenPt(
+          isLeft ? SeraphimRig.bForearmHandL : SeraphimRig.bForearmHandR,
+        );
+        final elbow = Offset(
+          (sh.dx + hand.dx) * 0.5,
+          (sh.dy + hand.dy) * 0.5 - r * 0.03,
+        );
+        Iso3D.drawLineRound(canvas, sh, elbow, _solarPlatinum, 2.6);
+        Iso3D.drawLineRound(canvas, elbow, hand, Colors.white, 2.2);
+        Iso3D.fillCircle(canvas, sh, 1.8, _solarGold);
+        Iso3D.fillCircle(canvas, hand, 1.4, _solarCyan);
+      }
+
+      // 1. Back half of the 2 inclined Ophanim rings + far-side 3 plasma wings + far arm
+      drawOphanimRingArc(frontHalf: false);
+      drawSeraphWingsSide(farSide);
+      drawSeraphArm(farSide);
+
+      // 2. Sculpted silver-white humanoid hovering legs & feet (`far -> near`)
+      final pelvisPt = sRig.screenPt(SeraphimRig.bAstralPelvis);
+      for (var pass = 0; pass < 2; pass++) {
+        final side = pass == 0 ? farSide : nearSide;
+        final isLeft = side < 0.0;
+        final knee = sRig.screenPt(
+          isLeft ? SeraphimRig.bLegL : SeraphimRig.bLegR,
+        );
+        final foot = sRig.screenPt(
+          isLeft ? SeraphimRig.bShinFootL : SeraphimRig.bShinFootR,
+        );
+        final hip = Offset(
+          pelvisPt.dx + side * r * 0.10 * c,
+          pelvisPt.dy + side * r * 0.10 * s * Iso3D.tiltY,
+        );
+        Iso3D.drawLineRound(canvas, hip, knee, _solarPlatinum, 3.0);
+        Iso3D.drawLineRound(canvas, hip, knee, Colors.white, 1.5);
+        Iso3D.drawLineRound(canvas, knee, foot, _solarPearl, 2.4);
+        Iso3D.fillCircle(canvas, foot, 1.4, Colors.white);
+      }
+
+      // 3. Sculpted luminous silver-white humanoid torso + cyan lattice + glowing cyan heart-core (`06`)
+      final zPelvis = sRig.worldLz(SeraphimRig.bAstralPelvis);
+      final zChestTop = zPelvis + r * 0.52;
       Iso3D.drawPrism3D(
         canvas,
         cx: cx,
         cy: cy,
         sides: 6,
-        radiusBottom: r * 0.42,
-        radiusTop: r * 0.54,
-        zBottom: alt + r * 0.24,
-        zTop: alt + r * 0.94,
+        radiusBottom: r * 0.28,
+        radiusTop: r * 0.38,
+        zBottom: zPelvis - r * 0.06,
+        zTop: zChestTop,
         yaw: yaw,
+        stretchX: 0.84,
+        stretchY: 1.06,
         wallColor: _solarPlatinum,
-        roofColor: _solarPearl,
-        rimColor: _solarGold,
+        roofColor: Colors.white,
+        rimColor: _solarCyan,
       );
-      Iso3D.drawCrystalOctahedron3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        zCenter: alt + r * 0.62,
-        radius: r * 0.44,
-        halfHeight: r * 0.64,
-        spinAngle: yaw + visualTime,
-        primary: _solarCyan,
-        accent: _solarGold,
-      );
-      final helmPt = Iso3D.project(cx, cy, r * 0.06, 0, alt + r * 0.96, c, s);
+      if (s >= -0.10) {
+        final heartPt = Iso3D.project(
+          cx,
+          cy,
+          r * 0.30,
+          0,
+          zPelvis + r * 0.30,
+          c,
+          s,
+        );
+        Iso3D.fillCircle(canvas, heartPt, r * 0.14, _solarCyan);
+        Iso3D.fillCircle(canvas, heartPt, r * 0.07, Colors.white);
+      }
+
+      // 4. Sculpted oval luminous angelic head + floating circular white-gold halo (`06`)
+      final headPt = sRig.screenPt(SeraphimRig.bHeadHalo);
       Iso3D.drawDome3D(
         canvas,
-        cx: helmPt.dx,
-        cy: helmPt.dy,
+        cx: headPt.dx,
+        cy: headPt.dy,
         zBase: 0,
-        radius: r * 0.26,
+        radius: r * 0.23,
         fullSphere: true,
-        domeColor: _solarPearl,
-        collarColor: _solarGold,
+        domeColor: Colors.white,
+        collarColor: _solarCyan,
+      );
+      if (s >= -0.12) {
+        final faceGlow = Offset(headPt.dx + c * 1.2, headPt.dy + 0.5);
+        Iso3D.fillCircle(
+          canvas,
+          faceGlow,
+          r * 0.10,
+          Iso3D.withAlpha(_solarCyan, 0.75),
+        );
+      }
+      final haloCenter = Offset(headPt.dx, headPt.dy - r * 0.34);
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(
+          center: haloCenter,
+          width: r * 0.62,
+          height: r * 0.62 * Iso3D.tiltY * 0.72,
+        ),
+        Colors.white,
+        1.8,
+      );
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(
+          center: haloCenter,
+          width: r * 0.54,
+          height: r * 0.54 * Iso3D.tiltY * 0.72,
+        ),
+        _solarCyan,
+        0.9,
       );
 
-      // 3. Near-side 3 seraphic wings (in front of body)
+      // 5. Near arm + near-side 3 plasma wings + front half of the 2 Ophanim rings!
+      drawSeraphArm(nearSide);
       drawSeraphWingsSide(nearSide);
-
-      // 4. Intersecting gyroscopic noospheric Ophanim rings orbiting the chest
-      final chestCenter = Offset(cx, cy - (alt + r * 0.64) * Iso3D.zScale);
-      for (var ringIdx = 0; ringIdx < 2; ringIdx++) {
-        final tilt = (ringIdx == 0 ? 0.42 : -0.42) +
-            math.sin(visualTime + ringIdx * 1.5) * 0.22;
-        canvas.save();
-        canvas.translate(chestCenter.dx, chestCenter.dy);
-        canvas.rotate(tilt);
-        Iso3D.strokeOval(
-          canvas,
-          Rect.fromCenter(
-            center: Offset.zero,
-            width: r * 1.62,
-            height: r * 1.62 * Iso3D.tiltY * 0.62,
-          ),
-          Iso3D.withAlpha(ringIdx == 0 ? _solarGold : _solarCyan, 0.82),
-          1.5,
-        );
-        final eyeAng = visualTime + ringIdx * math.pi;
-        final ex = math.cos(eyeAng) * r * 0.81;
-        final ey = math.sin(eyeAng) * r * 0.81 * Iso3D.tiltY * 0.31;
-        Iso3D.fillCircle(canvas, Offset(ex, ey), 2.0, Colors.white);
-        canvas.restore();
-      }
+      drawOphanimRingArc(frontHalf: true);
       return;
     }
 
     if (faction == FactionId.astralAlien) {
-      // `mon_alien` — Leviatã do Vácuo Estelar: 360° Painter-sorted cosmic abyssal predator
-      // in low levitation, 5-segment chitin-crystalline indigo-violet carapace, cyan dorsal spines,
-      // pulsing thoracic antimatter core & sinusoidal gravitational tentacles/mandibles!
+      // `mon_alien` — Leviatã do Vácuo Estelar (`06_mon_alien_leviata_do_vacuo_estelar.png`):
+      // 7-segment cosmic serpent-arthropod in Tree-DP traveling wave (`AstralSkeletalKinematicsDp`),
+      // overlapping star-speckled crystalline-chitinous dorsal plates, swept cyan dorsal fin-crests,
+      // angular crystalline head with mandibles + 4 tendrils, metachronal ventral appendages & trifurcated tail!
+      const arch = AstralRigArchetype.voidLeviathan;
+      final phaseQ = AstralSkeletalKinematicsDp.quantizePhase(
+        walkPhase * 0.5 + visualTime * 0.5,
+      );
       final farSide = c >= 0.0 ? -1.0 : 1.0;
       final nearSide = -farSide;
 
-      void drawGravitationalTentacles(double side) {
-        for (var idx = 0; idx < 2; idx++) {
-          final baseLx = idx == 0 ? r * 0.44 : -r * 0.14;
-          final lash = math.sin(
-                visualTime * 2.0 + idx * 1.4 + (side < 0 ? 0.0 : math.pi),
-              ) *
-              r *
-              0.24;
-          final t0 = Iso3D.project(
+      void drawTrifurcatedTail() {
+        final tailRoot = _projectAstralDpJoint(
+          cx,
+          cy,
+          r,
+          alt,
+          arch,
+          phaseQ,
+          AstralSkeletalKinematicsDp.monSeg6TailBase,
+          c,
+          s,
+        );
+        for (var f = 0; f < 3; f++) {
+          final tip = _projectAstralDpJoint(
             cx,
             cy,
-            baseLx,
-            side * r * 0.40,
-            alt + r * 0.36,
+            r,
+            alt,
+            arch,
+            phaseQ,
+            AstralSkeletalKinematicsDp.monTailCenter + f,
             c,
             s,
           );
-          final tMid = Iso3D.project(
-            cx,
-            cy,
-            baseLx + r * 0.18,
-            side * r * 0.88 + lash * 0.5,
-            alt + r * 0.24,
-            c,
-            s,
+          final mid = Offset(
+            (tailRoot.dx + tip.dx) * 0.5,
+            (tailRoot.dy + tip.dy) * 0.5 - (f - 1) * 2.2,
           );
-          final tTip = Iso3D.project(
-            cx,
-            cy,
-            baseLx - r * 0.10 + lash,
-            side * r * 1.20,
-            alt + r * 0.08,
-            c,
-            s,
+          Iso3D.scratchPath
+            ..reset()
+            ..moveTo(tailRoot.dx, tailRoot.dy)
+            ..quadraticBezierTo(mid.dx, mid.dy, tip.dx, tip.dy);
+          Iso3D.strokePath(
+            canvas,
+            Iso3D.scratchPath,
+            f == 0 ? _veyrQuasarViolet : _veyrIndigo,
+            2.1,
+            round: true,
           );
-          Iso3D.drawLineRound(canvas, t0, tMid, _veyrIndigo, 2.6);
-          Iso3D.drawLineRound(canvas, tMid, tTip, _veyrQuasarViolet, 1.9);
-          Iso3D.fillCircle(canvas, tTip, 1.4, _veyrWarpCyan);
+          Iso3D.fillCircle(canvas, tip, 1.3, _veyrWarpCyan);
         }
       }
 
-      void drawQuasarMandibles() {
+      void drawHeadMandiblesAndTendrils() {
+        final headLx = AstralSkeletalKinematicsDp.jointAtPhaseQ(
+          arch,
+          phaseQ,
+          AstralSkeletalKinematicsDp.monHeadSeg0,
+          0,
+        );
+        final headLy = AstralSkeletalKinematicsDp.jointAtPhaseQ(
+          arch,
+          phaseQ,
+          AstralSkeletalKinematicsDp.monHeadSeg0,
+          1,
+        );
+        final headLz = AstralSkeletalKinematicsDp.jointAtPhaseQ(
+          arch,
+          phaseQ,
+          AstralSkeletalKinematicsDp.monHeadSeg0,
+          2,
+        );
         for (final side in <double>[farSide, nearSide]) {
-          final jaw0 = Iso3D.project(
+          // Articulated crystalline mandible + curving prehensile tendril
+          final jawBase = Iso3D.project(
             cx,
             cy,
-            r * 0.96,
-            side * r * 0.34,
-            alt + r * 0.44,
-            c,
-            s,
-          );
-          final jawMid = Iso3D.project(
-            cx,
-            cy,
-            r * 1.32,
-            side * r * 0.48,
-            alt + r * 0.40,
+            (headLx + 0.18) * r,
+            (headLy + side * 0.24) * r,
+            alt + (headLz - 0.06) * r,
             c,
             s,
           );
           final jawTip = Iso3D.project(
             cx,
             cy,
-            r * 1.56,
-            side * r * 0.18,
-            alt + r * 0.36,
+            (headLx + 0.58) * r,
+            (headLy + side * 0.14) * r,
+            alt + (headLz - 0.14) * r,
             c,
             s,
           );
-          Iso3D.drawLineRound(canvas, jaw0, jawMid, _veyrChrome, 2.5);
-          Iso3D.drawLineRound(canvas, jawMid, jawTip, _veyrMagenta, 2.0);
-          Iso3D.fillCircle(canvas, jawTip, 1.3, _veyrWarpCyan);
+          final tendrilTip = Iso3D.project(
+            cx,
+            cy,
+            (headLx + 0.44) * r,
+            (headLy + side * 0.48) * r,
+            alt + (headLz - 0.26) * r,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, jawBase, jawTip, _veyrWarpCyan, 2.0);
+          Iso3D.drawLineRound(canvas, jawBase, tendrilTip, _veyrQuasarViolet, 1.7);
+          if (s >= -0.25) {
+            final eyePt = Iso3D.project(
+              cx,
+              cy,
+              (headLx + 0.26) * r,
+              (headLy + side * 0.22) * r,
+              alt + (headLz + 0.04) * r,
+              c,
+              s,
+            );
+            Iso3D.fillCircle(canvas, eyePt, 1.65, _veyrWarpCyan);
+            Iso3D.fillCircle(canvas, eyePt, 0.75, Colors.white);
+          }
         }
-        final mawPt = Iso3D.project(cx, cy, r * 1.26, 0, alt + r * 0.42, c, s);
-        Iso3D.fillCircle(canvas, mawPt, 2.2, _veyrMagenta);
-        Iso3D.fillCircle(canvas, mawPt, 1.1, _veyrQuasarCore);
       }
 
-      drawGravitationalTentacles(farSide);
-      if (s < 0.0) drawQuasarMandibles();
+      if (s >= 0.0) {
+        drawTrifurcatedTail();
+      } else {
+        drawHeadMandiblesAndTendrils();
+      }
 
-      for (var stepIdx = 0; stepIdx < 5; stepIdx++) {
-        final seg = s >= 0.0 ? (4 - stepIdx) : stepIdx;
-        final t = seg / 4.0;
-        final lx = r * (0.88 - t * 2.04);
-        final sway =
-            math.sin(visualTime * 2.0 + seg * 0.95) * r * (0.10 + t * 0.28);
+      // 7 crystalline-chitinous segments ordered strictly back-to-front (`6..0` or `0..6`)
+      for (var stepIdx = 0; stepIdx < 7; stepIdx++) {
+        final seg = s >= 0.0 ? (6 - stepIdx) : stepIdx;
+        final t = seg / 6.0;
+        final lx =
+            AstralSkeletalKinematicsDp.jointAtPhaseQ(arch, phaseQ, seg, 0) * r;
+        final ly =
+            AstralSkeletalKinematicsDp.jointAtPhaseQ(arch, phaseQ, seg, 1) * r;
         final lz = alt +
-            r * (0.48 - t * 0.14) +
-            math.cos(visualTime * 2.0 + seg) * 1.2;
-        final segAnchor = Iso3D.project(cx, cy, lx, sway, 0, c, s);
-        final segR = r * (0.58 - t * 0.24);
+            AstralSkeletalKinematicsDp.jointAtPhaseQ(arch, phaseQ, seg, 2) * r;
+        final segR = r * (seg == 0 ? 0.56 : (0.54 - t * 0.24));
+
+        void drawVentralAppendage(double side) {
+          if (seg == 0 || seg == 6) return;
+          final beat =
+              math.sin(visualTime * 2.0 - seg * 0.8 + (side < 0 ? 0.0 : 1.2)) *
+                  r *
+                  0.12;
+          final a0 = Iso3D.project(
+            cx,
+            cy,
+            lx,
+            ly + side * segR * 0.70,
+            lz - segR * 0.28,
+            c,
+            s,
+          );
+          final a1 = Iso3D.project(
+            cx,
+            cy,
+            lx - r * (seg <= 2 ? 0.34 : 0.16),
+            ly + side * (segR * (seg <= 2 ? 1.55 : 1.05)) + beat,
+            lz - segR * (seg <= 2 ? 0.78 : 0.54),
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            a0,
+            a1,
+            seg <= 2 ? _veyrQuasarViolet : _veyrWarpCyan,
+            seg <= 2 ? 2.0 : 1.5,
+          );
+          Iso3D.fillCircle(canvas, a1, 1.0, _veyrWarpCyan);
+        }
+
+        drawVentralAppendage(farSide);
+
+        final segGround = Iso3D.project(cx, cy, lx, ly, 0, c, s);
         Iso3D.drawPrism3D(
           canvas,
-          cx: segAnchor.dx,
-          cy: segAnchor.dy,
+          cx: segGround.dx,
+          cy: segGround.dy,
           sides: 6,
           radiusBottom: segR,
-          radiusTop: segR * 0.78,
-          zBottom: lz - segR * 0.35,
-          zTop: lz + segR * 0.52,
+          radiusTop: segR * (seg == 0 ? 0.62 : 0.78),
+          zBottom: lz - segR * 0.32,
+          zTop: lz + segR * 0.48,
           yaw: yaw,
+          stretchX: seg == 0 ? 1.36 : 1.05,
           wallColor: seg.isEven ? _veyrObsidian : _veyrIndigo,
-          roofColor: seg == 0 ? _veyrChrome : _veyrQuasarViolet,
-          rimColor: seg == 0 ? _veyrWarpCyan : _veyrChromeShade,
+          roofColor: seg == 0 ? _veyrQuasarViolet : _veyrIndigo,
+          rimColor: _veyrWarpCyan,
         );
-        final spBase =
-            Iso3D.project(cx, cy, lx, sway, lz + segR * 0.52, c, s);
-        final spTip = Iso3D.project(
-          cx,
-          cy,
-          lx - r * 0.14,
-          sway,
-          lz + segR * 1.12,
-          c,
-          s,
-        );
-        Iso3D.drawLineRound(canvas, spBase, spTip, _veyrWarpCyan, 2.0);
-        Iso3D.fillCircle(canvas, spTip, 1.1, _veyrNeutronWhite);
-        if (seg == 1) {
-          final corePt =
-              Iso3D.project(cx, cy, lx, sway, lz + segR * 0.56, c, s);
-          Iso3D.fillCircle(canvas, corePt, segR * 0.38, _veyrMagenta);
-          Iso3D.fillCircle(canvas, corePt, segR * 0.20, _veyrQuasarCore);
+
+        // Swept-back cyan-tipped dorsal crystalline fin-crest (`06_mon_alien`)
+        if (seg >= 1 && seg <= 5) {
+          final finH = seg <= 2 ? 1.18 : 0.88;
+          final fBase =
+              Iso3D.project(cx, cy, lx + r * 0.06, ly, lz + segR * 0.44, c, s);
+          final fTip = Iso3D.project(
+            cx,
+            cy,
+            lx - r * 0.22,
+            ly,
+            lz + segR * finH,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, fBase, fTip, _veyrWarpCyan, 2.3);
+          Iso3D.fillCircle(canvas, fTip, 1.0, Colors.white);
         }
+
+        drawVentralAppendage(nearSide);
       }
 
-      if (s >= 0.0) drawQuasarMandibles();
-      drawGravitationalTentacles(nearSide);
+      if (s >= 0.0) {
+        drawHeadMandiblesAndTendrils();
+      } else {
+        drawTrifurcatedTail();
+      }
       return;
     }
 
     if (faction == FactionId.gaiaMonster) {
-      // `mon_gaia` — Carnifex Dracônico Esmeralda: 360° theropod-draconic apex predator
-      // with counter-balancing tail, digitigrade hind legs, twin scythe fore-claws, dorsal crystal spines & neuro-acid jaws!
+      // `mon_gaia` — Carnifex Dracônico Esmeralda (`mon_gaia_carnifex_draconico.png`):
+      // 360° theropod-velociraptor apex predator driven by `GaiaFeralSkeletonRig` (`carnifexTheropod` DP):
+      // forward-leaning scaled emerald torso + beige-green underbelly, 2 digitigrade 3-segment hind legs + 3 talons,
+      // 2 raptorial hunter arms with 3 long curved scythe claws, continuous dorsal spine row,
+      // S-curved 4-vertebra DP tail & draconic skull with toothed articulated jaws + glowing neuro-acid throat!
       final farSide = c >= 0.0 ? -1.0 : 1.0;
       final nearSide = -farSide;
+      final phase = GaiaFeralSkeletonRig.phaseFromVisualTime(visualTime);
+      final dpBase = GaiaFeralSkeletonRig.poseBase(
+        GaiaRigArchetype.carnifexTheropod,
+        isMoving: _activeGaiaIsMoving,
+        phase: phase,
+      );
+      final pelvisZ =
+          GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chPelvisBobZ) * r;
+      final jawOpen =
+          GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chJawOpen);
 
       void drawCarnifexTail() {
-        final whip = math.sin(walkPhase) * r * 0.22;
-        final t0 = Iso3D.project(cx, cy, -r * 0.56, 0, r * 0.54, c, s);
-        final t1 =
-            Iso3D.project(cx, cy, -r * 1.06, whip * 0.5, r * 0.48, c, s);
-        final t2 = Iso3D.project(cx, cy, -r * 1.48, whip, r * 0.42, c, s);
-        Iso3D.drawLineRound(canvas, t0, t1, _gaiaCarapaceMid, 3.4);
-        Iso3D.drawLineRound(canvas, t1, t2, _gaiaEmerald, 2.3);
-        Iso3D.fillCircle(canvas, t2, 1.8, _gaiaLime);
+        final y0 =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail0Y) * r;
+        final z0 =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail0Z) * r;
+        final y1 =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail1Y) * r;
+        final z1 =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail1Z) * r;
+        final y2 =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail2Y) * r;
+        final z2 =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail2Z) * r;
+        final y3 =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail3Y) * r;
+        final z3 =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail3Z) * r;
+
+        final baseZ = r * 0.56 + pelvisZ;
+        final v0 = Iso3D.project(cx, cy, -r * 0.52, y0 * 0.35, baseZ + z0, c, s);
+        final v1 = Iso3D.project(
+          cx,
+          cy,
+          -r * 0.88,
+          y1 * 0.72,
+          baseZ + r * 0.10 + z1,
+          c,
+          s,
+        );
+        final v2 = Iso3D.project(
+          cx,
+          cy,
+          -r * 1.24,
+          y2 * 0.95,
+          baseZ + r * 0.24 + z2,
+          c,
+          s,
+        );
+        final v3 = Iso3D.project(
+          cx,
+          cy,
+          -r * 1.56,
+          y3,
+          baseZ + r * 0.20 + z3,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, v0, v1, _gaiaCarapaceDark, 4.0);
+        Iso3D.drawLineRound(canvas, v0, v1, _gaiaCarapaceMid, 2.6);
+        Iso3D.drawLineRound(canvas, v1, v2, _gaiaCarapaceMid, 3.0);
+        Iso3D.drawLineRound(canvas, v2, v3, _gaiaEmerald, 2.0);
       }
 
       void drawCarnifexLimbs(double side) {
-        final stride =
-            math.sin(walkPhase + (side < 0 ? 0.0 : math.pi)) * r * 0.26;
-        // Powerful digitigrade hind leg
-        Iso3D.drawArticulatedLeg3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          yaw: yaw,
-          hipLx: -r * 0.16,
-          hipLy: side * r * 0.40,
-          hipLz: r * 0.52,
-          footLx: -r * 0.10 + stride,
-          footLy: side * r * 0.66,
-          kneeLiftZ: r * 0.26,
-          femurColor: _gaiaCarapaceDark,
-          tibiaColor: _gaiaEmerald,
-          jointGlow: _gaiaLime,
-          thickness: 2.9,
+        final isLeft = side < 0.0;
+        final strideX = GaiaFeralSkeletonRig.at(
+              dpBase,
+              isLeft
+                  ? GaiaFeralSkeletonRig.chLeftLegStrideX
+                  : GaiaFeralSkeletonRig.chRightLegStrideX,
+            ) *
+            r;
+        final liftZ = GaiaFeralSkeletonRig.at(
+              dpBase,
+              isLeft
+                  ? GaiaFeralSkeletonRig.chLeftLegLiftZ
+                  : GaiaFeralSkeletonRig.chRightLegLiftZ,
+            ) *
+            r;
+        final kneeFlex = GaiaFeralSkeletonRig.at(
+              dpBase,
+              isLeft
+                  ? GaiaFeralSkeletonRig.chLeftKneeFlexZ
+                  : GaiaFeralSkeletonRig.chRightKneeFlexZ,
+            ) *
+            r;
+        final armSwing = GaiaFeralSkeletonRig.at(
+              dpBase,
+              isLeft
+                  ? GaiaFeralSkeletonRig.chLeftArmSwingX
+                  : GaiaFeralSkeletonRig.chRightArmSwingX,
+            ) *
+            r;
+
+        // 3-segment digitigrade raptor hind leg (`femur -> knee -> tarsometatarsus -> 3 talons`)
+        final hipPt = Iso3D.project(
+          cx,
+          cy,
+          -r * 0.14,
+          side * r * 0.38,
+          r * 0.54 + pelvisZ,
+          c,
+          s,
         );
-        // Twin scythe-like raptorial fore-talons (far -> near)
+        final kneePt = Iso3D.project(
+          cx,
+          cy,
+          r * 0.10 + strideX * 0.45,
+          side * r * 0.52,
+          r * 0.42 + pelvisZ + kneeFlex * 0.50,
+          c,
+          s,
+        );
+        final hockPt = Iso3D.project(
+          cx,
+          cy,
+          -r * 0.24 + strideX * 0.72,
+          side * r * 0.56,
+          r * 0.22 + liftZ * 0.80,
+          c,
+          s,
+        );
+        final footLx = -r * 0.08 + strideX;
+        final footLy = side * r * 0.58;
+        final footPt = Iso3D.project(cx, cy, footLx, footLy, liftZ, c, s);
+
+        Iso3D.drawLineRound(canvas, hipPt, kneePt, _gaiaCarapaceMid, 3.6);
+        Iso3D.drawLineRound(canvas, kneePt, hockPt, _gaiaCarapaceDark, 2.8);
+        Iso3D.drawLineRound(canvas, hockPt, footPt, _gaiaCarapaceMid, 2.5);
+        for (final tOff in const <double>[-0.08, 0.0, 0.08]) {
+          final talonTip = Iso3D.project(
+            cx,
+            cy,
+            footLx + r * 0.18,
+            footLy + tOff * r,
+            liftZ,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, footPt, talonTip, _gaiaIvory, 1.4);
+        }
+
+        // Hunter forelimb with 3 long curved scythe claws (`mon_gaia_carnifex_draconico.png`)
         final shoulder = Iso3D.project(
           cx,
           cy,
-          r * 0.46,
-          side * r * 0.42,
-          r * 0.62,
+          r * 0.42,
+          side * r * 0.40,
+          r * 0.60 + pelvisZ,
           c,
           s,
         );
         final elbow = Iso3D.project(
           cx,
           cy,
-          r * 0.68,
-          side * r * 0.64,
-          r * 0.46,
+          r * 0.56 + armSwing * 0.5,
+          side * r * 0.56,
+          r * 0.44 + pelvisZ,
           c,
           s,
         );
-        Iso3D.drawLineRound(canvas, shoulder, elbow, _gaiaEmerald, 2.3);
+        final wrist = Iso3D.project(
+          cx,
+          cy,
+          r * 0.78 + armSwing,
+          side * r * 0.50,
+          r * 0.36 + pelvisZ,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, shoulder, elbow, _gaiaCarapaceMid, 2.6);
+        Iso3D.drawLineRound(canvas, elbow, wrist, _gaiaEmerald, 2.2);
+
         final clawOrder = c >= 0.0
-            ? const <double>[-0.08, 0.10]
-            : const <double>[0.10, -0.08];
+            ? const <double>[-0.10, 0.0, 0.10]
+            : const <double>[0.10, 0.0, -0.10];
         for (final clawOff in clawOrder) {
-          final scytheTip = Iso3D.project(
+          final midCurve = Iso3D.project(
             cx,
             cy,
-            r * 1.18,
-            side * r * (0.40 + clawOff),
-            r * (0.28 + clawOff * 0.4),
+            r * 1.00 + armSwing,
+            side * r * (0.48 + clawOff),
+            r * (0.30 + clawOff * 0.18) + pelvisZ,
             c,
             s,
           );
-          Iso3D.drawLineRound(canvas, elbow, scytheTip, _gaiaIvory, 2.0);
-          Iso3D.fillCircle(canvas, scytheTip, 1.2, _gaiaLime);
+          final scytheTip = Iso3D.project(
+            cx,
+            cy,
+            r * 1.08 + armSwing,
+            side * r * (0.44 + clawOff),
+            r * (0.08 + clawOff * 0.22) + pelvisZ,
+            c,
+            s,
+          );
+          Iso3D.scratchPath
+            ..reset()
+            ..moveTo(wrist.dx, wrist.dy)
+            ..quadraticBezierTo(
+              midCurve.dx,
+              midCurve.dy,
+              scytheTip.dx,
+              scytheTip.dy,
+            );
+          Iso3D.strokePath(
+            canvas,
+            Iso3D.scratchPath,
+            _gaiaLime,
+            1.7,
+            round: true,
+          );
         }
       }
 
       void drawCarnifexHeadJaws() {
-        final neck = Iso3D.project(cx, cy, r * 0.66, 0, r * 0.74, c, s);
-        final skull = Iso3D.project(cx, cy, r * 1.06, 0, r * 0.84, c, s);
-        void drawJawSide(double side) {
-          final jawTip = Iso3D.project(
+        final headDz =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chHeadPitchZ) *
+                r;
+        final headDy =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chHeadYawY) * r;
+        final neck = Iso3D.project(
+          cx,
+          cy,
+          r * 0.62,
+          headDy * 0.5,
+          r * 0.72 + pelvisZ,
+          c,
+          s,
+        );
+        final skull = Iso3D.project(
+          cx,
+          cy,
+          r * 0.96,
+          headDy,
+          r * 0.86 + pelvisZ + headDz,
+          c,
+          s,
+        );
+        final snoutTip = Iso3D.project(
+          cx,
+          cy,
+          r * 1.42,
+          headDy,
+          r * 0.82 + pelvisZ + headDz,
+          c,
+          s,
+        );
+        final lowerJawTip = Iso3D.project(
+          cx,
+          cy,
+          r * 1.36,
+          headDy,
+          r * (0.68 - jawOpen * 0.14) + pelvisZ + headDz,
+          c,
+          s,
+        );
+
+        // Glowing lime-green neuro-acid throat + toothed upper & lower jaws
+        Iso3D.drawLineRound(canvas, neck, skull, _gaiaCarapaceMid, 4.4);
+        final acidMaw = Offset(
+          (snoutTip.dx + lowerJawTip.dx) * 0.5,
+          (snoutTip.dy + lowerJawTip.dy) * 0.5,
+        );
+        Iso3D.drawLineRound(canvas, skull, acidMaw, _gaiaLime, 2.4);
+        Iso3D.drawLineRound(canvas, skull, lowerJawTip, _gaiaBoneTan, 2.3);
+        Iso3D.drawLineRound(canvas, skull, snoutTip, _gaiaEmerald, 3.4);
+        // Serrated ivory teeth along upper & lower jaw (`mon_gaia_carnifex_draconico.png`)
+        for (final t in const <double>[0.45, 0.72, 0.94]) {
+          final toothU = Offset.lerp(skull, snoutTip, t)!;
+          final toothL = Offset.lerp(skull, lowerJawTip, t)!;
+          Iso3D.fillCircle(canvas, Offset(toothU.dx, toothU.dy + 1.1), 0.9, _gaiaIvory);
+          Iso3D.fillCircle(canvas, Offset(toothL.dx, toothL.dy - 0.9), 0.8, _gaiaIvory);
+        }
+        // Cranial crest spines + amber predator eye
+        for (final cxOff in const <double>[0.82, 0.96]) {
+          final cBase = Iso3D.project(
             cx,
             cy,
-            r * 1.40,
-            side * r * 0.20,
-            r * 0.74,
+            cxOff * r,
+            headDy,
+            r * 0.90 + pelvisZ + headDz,
             c,
             s,
           );
-          Iso3D.drawLineRound(canvas, skull, jawTip, _gaiaIvory, 1.9);
+          final cTip = Iso3D.project(
+            cx,
+            cy,
+            (cxOff - 0.16) * r,
+            headDy,
+            r * 1.06 + pelvisZ + headDz,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, cBase, cTip, _gaiaEmerald, 1.8);
         }
-
-        drawJawSide(farSide);
-        Iso3D.drawLineRound(canvas, neck, skull, _gaiaCarapaceMid, 4.2);
-        final acidMaw = Iso3D.project(cx, cy, r * 1.24, 0, r * 0.76, c, s);
-        Iso3D.fillCircle(canvas, acidMaw, 2.0, _gaiaLime);
-        Iso3D.fillCircle(canvas, acidMaw, 1.0, _gaiaSynapseCyan);
-        drawJawSide(nearSide);
+        if (s >= -0.30) {
+          final eyePt = Iso3D.project(
+            cx,
+            cy,
+            r * 1.08,
+            headDy + nearSide * r * 0.18,
+            r * 0.86 + pelvisZ + headDz,
+            c,
+            s,
+          );
+          Iso3D.fillCircle(canvas, eyePt, 1.5, _gaiaAmber);
+        }
       }
 
       if (s >= 0.0) drawCarnifexTail();
       drawCarnifexLimbs(farSide);
       if (s < 0.0) drawCarnifexHeadJaws();
 
-      // Forward-lunging armored theropod torso + luminescent dorsal crystal spine row
+      // Warm beige-green underbelly + forward-leaning scaled emerald theropod torso
+      final bellyRear =
+          Iso3D.project(cx, cy, -r * 0.36, 0, r * 0.34 + pelvisZ, c, s);
+      final bellyFront =
+          Iso3D.project(cx, cy, r * 0.56, 0, r * 0.44 + pelvisZ, c, s);
+      Iso3D.drawLineRound(canvas, bellyRear, bellyFront, _gaiaBoneTan, 4.2);
+
       Iso3D.drawPrism3D(
         canvas,
         cx: cx,
         cy: cy,
         sides: 6,
-        radiusBottom: r * 0.74,
-        radiusTop: r * 0.52,
-        zBottom: r * 0.34,
-        zTop: r * 0.88,
+        radiusBottom: r * 0.72,
+        radiusTop: r * 0.50,
+        zBottom: r * 0.36 + pelvisZ,
+        zTop: r * 0.86 + pelvisZ,
         yaw: yaw,
         stretchX: 1.26,
-        stretchY: 0.82,
+        stretchY: 0.80,
         wallColor: _gaiaCarapaceDark,
         roofColor: _gaiaCarapaceMid,
         rimColor: _gaiaEmerald,
       );
+      // Continuous serrated dorsal spine row (`mon_gaia_carnifex_draconico.png`)
       final spineOrder = s >= 0.0
-          ? const <double>[-0.48, -0.14, 0.20, 0.52]
-          : const <double>[0.52, 0.20, -0.14, -0.48];
+          ? const <double>[-0.50, -0.26, -0.02, 0.22, 0.46]
+          : const <double>[0.46, 0.22, -0.02, -0.26, -0.50];
       for (final sx in spineOrder) {
-        final spBase = Iso3D.project(cx, cy, sx * r, 0, r * 0.88, c, s);
-        final spTip =
-            Iso3D.project(cx, cy, (sx - 0.14) * r, 0, r * 1.30, c, s);
-        Iso3D.drawLineRound(canvas, spBase, spTip, _gaiaLime, 2.3);
-        Iso3D.fillCircle(canvas, spTip, 1.2, _gaiaSynapseCyan);
+        final spBase =
+            Iso3D.project(cx, cy, sx * r, 0, r * 0.86 + pelvisZ, c, s);
+        final spTip = Iso3D.project(
+          cx,
+          cy,
+          (sx - 0.12) * r,
+          0,
+          r * 1.12 + pelvisZ,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, spBase, spTip, _gaiaEmerald, 2.2);
+        Iso3D.fillCircle(canvas, spTip, 1.0, _gaiaLime);
       }
 
       if (s >= 0.0) drawCarnifexHeadJaws();
@@ -8225,297 +11753,751 @@ class Units3DModels {
     }
 
     if (faction == FactionId.chromeCyborg) {
-      // `mon_cyborg` — Quimera Cromo-Carniceira: 360° Painter-sorted biomechanical assault predator
-      // with muscular-hydraulic articulated legs, serrated twin thermal fore-claws, ribbed carapace,
-      // pressurized synthetic blood dorsal chamber, armored predator skull & dorsal plasma/flame cannon!
+      // `mon_cyborg` — Quimera Cromo-Carniceira (`06_mon_cyborg_quimera_cromo_carniceira.png`):
+      // 360° Painter-sorted biomechanical predator driven by `CyborgKinematicDpTable` (`O(1)`):
+      // striated hunchbacked thorax, long forelimbs with 3 long incandescent orange-fire claws,
+      // digitigrade hind legs, dorsal cylindrical flamethrower cannon with fire jet, and
+      // 6-segment biomechanical scorpion tail arching over the back with incandescent stinger!
       final farSide = c >= 0.0 ? -1.0 : 1.0;
       final nearSide = -farSide;
+      final phaseQ = CyborgKinematicDpTable.quantizePhase(walkPhase);
+      final flamePulse = CyborgKinematicDpTable.boneAux(
+        CyborgRigId.chimeraMonster,
+        phaseQ,
+        CyborgKinematicDpTable.bChimeraFlameCannon,
+      );
 
       void drawChimeraFlank(double side) {
-        for (final lx in <double>[-r * 0.48, r * 0.44]) {
-          final step = math.sin(walkPhase + lx * 0.8 + side) * r * 0.24;
-          Iso3D.drawArticulatedLeg3D(
+        final isLeft = side < 0.0;
+        // 1. Digitigrade mechanical hind leg + circular hip drum + 3 orange claws
+        final hindBone = isLeft
+            ? CyborgKinematicDpTable.bChimeraHindLegL
+            : CyborgKinematicDpTable.bChimeraHindLegR;
+        final hipPt = CyborgKinematicDpTable.projectBone3D(
+          CyborgRigId.chimeraMonster,
+          phaseQ,
+          hindBone,
+          cx: cx,
+          cy: cy,
+          r: r,
+          cosYaw: c,
+          sinYaw: s,
+        );
+        final hockPt = Iso3D.project(
+          cx,
+          cy,
+          -r * 0.68,
+          side * r * 0.62,
+          r * 0.28,
+          c,
+          s,
+        );
+        final footGx = CyborgKinematicDpTable.boneGx(
+          CyborgRigId.chimeraMonster,
+          phaseQ,
+          hindBone + 1,
+        );
+        final footGy = CyborgKinematicDpTable.boneGy(
+          CyborgRigId.chimeraMonster,
+          phaseQ,
+          hindBone + 1,
+        );
+        final footPt = Iso3D.project(
+          cx,
+          cy,
+          footGx * r,
+          footGy * r,
+          0.0,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, hipPt, hockPt, _cyborgChromeShade, 3.2);
+        Iso3D.drawLineRound(canvas, hockPt, footPt, _cyborgTitaniumMid, 2.6);
+        Iso3D.fillCircle(canvas, hipPt, r * 0.18, _cyborgChromeShade);
+        Iso3D.strokeCircle(canvas, hipPt, r * 0.10, _cyborgAmber, 1.0);
+        for (final cOff in const <double>[-0.08, 0.0, 0.08]) {
+          final hClaw = Iso3D.project(
+            cx,
+            cy,
+            (footGx + 0.18) * r,
+            (footGy + cOff) * r,
+            0.0,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, footPt, hClaw, _cyborgAmber, 1.3);
+        }
+
+        // 2. Long muscular forelimb + 3 Long Incandescent Orange-Fire Claws (`TripleFireClawsL/R`)!
+        final foreBone = isLeft
+            ? CyborgKinematicDpTable.bChimeraForeArmL
+            : CyborgKinematicDpTable.bChimeraForeArmR;
+        final shPt = Iso3D.project(
+          cx,
+          cy,
+          r * 0.28,
+          side * r * 0.44,
+          r * 0.50,
+          c,
+          s,
+        );
+        final elbowPt = CyborgKinematicDpTable.projectBone3D(
+          CyborgRigId.chimeraMonster,
+          phaseQ,
+          foreBone,
+          cx: cx,
+          cy: cy,
+          r: r,
+          cosYaw: c,
+          sinYaw: s,
+        );
+        final wristGx = CyborgKinematicDpTable.boneGx(
+          CyborgRigId.chimeraMonster,
+          phaseQ,
+          foreBone + 1,
+        );
+        final wristGy = CyborgKinematicDpTable.boneGy(
+          CyborgRigId.chimeraMonster,
+          phaseQ,
+          foreBone + 1,
+        );
+        final wristGz = CyborgKinematicDpTable.boneGz(
+          CyborgRigId.chimeraMonster,
+          phaseQ,
+          foreBone + 1,
+        ).clamp(0.08, 0.40);
+        final wristPt = Iso3D.project(
+          cx,
+          cy,
+          wristGx * r,
+          wristGy * r,
+          wristGz * r,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, shPt, elbowPt, _cyborgChromeShade, 3.4);
+        Iso3D.drawLineRound(canvas, elbowPt, wristPt, _cyborgChrome, 2.9);
+        Iso3D.fillCircle(canvas, wristPt, 2.0, _cyborgTitaniumDark);
+
+        // 3 long curved incandescent orange-fire claws
+        for (var cl = -1; cl <= 1; cl++) {
+          final clawTip = Iso3D.project(
+            cx,
+            cy,
+            (wristGx + 0.42 - cl.abs() * 0.05) * r,
+            (wristGy + cl * 0.14) * r,
+            (wristGz - 0.14) * r,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, wristPt, clawTip, _cyborgAmber, 2.0);
+          Iso3D.drawLineRound(
             canvas,
-            cx: cx,
-            cy: cy,
-            yaw: yaw,
-            hipLx: lx,
-            hipLy: side * r * 0.44,
-            hipLz: r * 0.44,
-            footLx: lx + step,
-            footLy: side * r * 0.96,
-            kneeLiftZ: r * 0.28,
-            femurColor: _cyborgCrimson,
-            tibiaColor: _cyborgTitaniumDark,
-            jointGlow: _cyborgAmber,
-            thickness: 2.6,
+            Offset(
+              wristPt.dx * 0.45 + clawTip.dx * 0.55,
+              wristPt.dy * 0.45 + clawTip.dy * 0.55,
+            ),
+            clawTip,
+            _cyborgSolarCore,
+            1.0,
           );
         }
-        // Twin serrated incandescent thermal fore-claws
-        final clawRoot = Iso3D.project(
-          cx,
-          cy,
-          r * 0.68,
-          side * r * 0.46,
-          r * 0.46,
-          c,
-          s,
-        );
-        final clawOuter = Iso3D.project(
-          cx,
-          cy,
-          r * 1.42,
-          side * r * 0.64,
-          r * 0.34,
-          c,
-          s,
-        );
-        final clawInner = Iso3D.project(
-          cx,
-          cy,
-          r * 1.34,
-          side * r * 0.36,
-          r * 0.30,
-          c,
-          s,
-        );
-        Iso3D.drawLineRound(canvas, clawRoot, clawOuter, _cyborgChrome, 2.5);
-        Iso3D.drawLineRound(canvas, clawRoot, clawInner, _cyborgAmber, 2.0);
-        Iso3D.fillCircle(canvas, clawOuter, 1.3, _cyborgSolarCore);
       }
 
       void drawChimeraHead() {
-        final headPt = Iso3D.project(cx, cy, r * 0.96, 0, r * 0.64, c, s);
-        final fangTip = Iso3D.project(cx, cy, r * 1.34, 0, r * 0.52, c, s);
+        final headPt = CyborgKinematicDpTable.projectBone3D(
+          CyborgRigId.chimeraMonster,
+          phaseQ,
+          CyborgKinematicDpTable.bChimeraSkull,
+          cx: cx,
+          cy: cy,
+          r: r,
+          cosYaw: c,
+          sinYaw: s,
+        );
+        final snoutPt = Iso3D.project(cx, cy, r * 1.28, 0, r * 0.50, c, s);
+        final jawPt = Iso3D.project(cx, cy, r * 1.18, 0, r * 0.34, c, s);
+        Iso3D.drawLineRound(canvas, headPt, jawPt, _cyborgCrimson, 2.8);
         Iso3D.drawDome3D(
           canvas,
           cx: headPt.dx,
           cy: headPt.dy,
           zBase: 0,
-          radius: r * 0.28,
+          radius: r * 0.27,
           fullSphere: true,
-          domeColor: _cyborgTitaniumDark,
-          collarColor: _cyborgCrimson,
+          domeColor: _cyborgChromeShade,
+          collarColor: _cyborgTitaniumDark,
         );
-        Iso3D.drawLineRound(canvas, headPt, fangTip, _cyborgChrome, 2.8);
+        Iso3D.drawLineRound(canvas, headPt, snoutPt, _cyborgChrome, 3.0);
         if (s >= -0.20) {
-          final optic = Iso3D.project(cx, cy, r * 1.16, 0, r * 0.68, c, s);
-          Iso3D.fillCircle(canvas, optic, 1.6, _cyborgCrimson);
-          Iso3D.fillCircle(canvas, optic, 0.8, _cyborgSolarCore);
+          for (final ey in const <double>[-0.14, 0.14]) {
+            final optic =
+                Iso3D.project(cx, cy, r * 1.06, ey * r, r * 0.60, c, s);
+            Iso3D.fillCircle(canvas, optic, 1.4, _cyborgCrimson);
+          }
         }
       }
 
-      void drawDorsalPlasmaCannon() {
-        final bloodTankPt = Iso3D.project(cx, cy, -r * 0.34, 0, r * 0.86, c, s);
-        final cBreech = Iso3D.project(cx, cy, -r * 0.08, 0, r * 1.06, c, s);
-        final cMuzzle = Iso3D.project(cx, cy, r * 1.18, 0, r * 1.10, c, s);
-        if (s >= 0.0) {
-          Iso3D.drawDome3D(
-            canvas,
-            cx: bloodTankPt.dx,
-            cy: bloodTankPt.dy,
-            zBase: 0,
-            radius: r * 0.24,
-            fullSphere: true,
-            domeColor: _cyborgCrimson,
-            collarColor: _cyborgChrome,
+      void drawScorpionTail6Segs() {
+        var prevPt = Iso3D.project(cx, cy, -r * 0.52, 0, r * 0.52, c, s);
+        for (var seg = 0; seg < 6; seg++) {
+          final curPt = CyborgKinematicDpTable.projectBone3D(
+            CyborgRigId.chimeraMonster,
+            phaseQ,
+            CyborgKinematicDpTable.bChimeraTailSeg0 + seg,
+            cx: cx,
+            cy: cy,
+            r: r,
+            cosYaw: c,
+            sinYaw: s,
           );
+          final thick = (3.4 - seg * 0.26).clamp(1.8, 3.6);
+          Iso3D.drawLineRound(canvas, prevPt, curPt, _cyborgTitaniumDark, thick + 0.9);
+          Iso3D.drawLineRound(canvas, prevPt, curPt, _cyborgChromeShade, thick);
+          Iso3D.fillCircle(canvas, curPt, thick * 0.45, _cyborgTitaniumMid);
+          prevPt = curPt;
         }
-        Iso3D.drawLineRound(canvas, cBreech, cMuzzle, _cyborgTitaniumDark, 4.0);
-        Iso3D.drawLineRound(canvas, cBreech, cMuzzle, _cyborgChrome, 2.0);
-        Iso3D.fillCircle(canvas, cMuzzle, 3.0, _cyborgAmber);
-        Iso3D.fillCircle(canvas, cMuzzle, 1.5, _cyborgSolarCore);
-        if (s < 0.0) {
-          Iso3D.drawDome3D(
-            canvas,
-            cx: bloodTankPt.dx,
-            cy: bloodTankPt.dy,
-            zBase: 0,
-            radius: r * 0.24,
-            fullSphere: true,
-            domeColor: _cyborgCrimson,
-            collarColor: _cyborgChrome,
-          );
-        }
+        // Incandescent Orange-Fire Scorpion Stinger & Twin Flame Barbs!
+        final stingerPt = CyborgKinematicDpTable.projectBone3D(
+          CyborgRigId.chimeraMonster,
+          phaseQ,
+          CyborgKinematicDpTable.bChimeraStinger,
+          cx: cx,
+          cy: cy,
+          r: r,
+          cosYaw: c,
+          sinYaw: s,
+        );
+        final flameTip = Iso3D.project(
+          cx,
+          cy,
+          (CyborgKinematicDpTable.boneGx(
+                    CyborgRigId.chimeraMonster,
+                    phaseQ,
+                    CyborgKinematicDpTable.bChimeraStinger,
+                  ) +
+                  0.42 * flamePulse) *
+              r,
+          CyborgKinematicDpTable.boneGy(
+                CyborgRigId.chimeraMonster,
+                phaseQ,
+                CyborgKinematicDpTable.bChimeraStinger,
+              ) *
+              r,
+          (CyborgKinematicDpTable.boneGz(
+                    CyborgRigId.chimeraMonster,
+                    phaseQ,
+                    CyborgKinematicDpTable.bChimeraStinger,
+                  ) +
+                  0.10) *
+              r,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, prevPt, stingerPt, _cyborgAmber, 2.8);
+        Iso3D.drawLineRound(canvas, stingerPt, flameTip, _cyborgAmber, 3.0);
+        Iso3D.drawLineRound(canvas, stingerPt, flameTip, _cyborgSolarCore, 1.5);
       }
 
+      void drawDorsalFlamethrower() {
+        final breech = Iso3D.project(cx, cy, -r * 0.22, -r * 0.10, r * 0.98, c, s);
+        final muzzle = Iso3D.project(cx, cy, r * 0.72, -r * 0.10, r * 0.96, c, s);
+        final jetTip = Iso3D.project(
+          cx,
+          cy,
+          r * (1.28 + 0.24 * flamePulse),
+          -r * 0.10,
+          r * 0.88,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, breech, muzzle, _cyborgTitaniumDark, 4.6);
+        Iso3D.drawLineRound(canvas, breech, muzzle, _cyborgChromeShade, 2.6);
+        Iso3D.fillCircle(canvas, muzzle, 2.2, _cyborgAmber);
+        // Blazing muzzle fire jet
+        Iso3D.drawLineRound(canvas, muzzle, jetTip, _cyborgAmber, 3.6 * flamePulse);
+        Iso3D.drawLineRound(
+          canvas,
+          muzzle,
+          Offset(muzzle.dx * 0.35 + jetTip.dx * 0.65, muzzle.dy * 0.35 + jetTip.dy * 0.65),
+          _cyborgSolarCore,
+          1.8,
+        );
+      }
+
+      if (s >= 0.0) drawScorpionTail6Segs();
       drawChimeraFlank(farSide);
       if (s < 0.0) drawChimeraHead();
 
-      // Ribbed armored biomechanical predator carapace
+      // Striated biomechanical predator carapace
       Iso3D.drawPrism3D(
         canvas,
         cx: cx,
         cy: cy,
         sides: 6,
-        radiusBottom: r * 0.72,
-        radiusTop: r * 0.52,
-        zBottom: r * 0.32,
-        zTop: r * 0.88,
+        radiusBottom: r * 0.68,
+        radiusTop: r * 0.50,
+        zBottom: r * 0.34,
+        zTop: r * 0.86,
         yaw: yaw,
-        stretchX: 1.28,
-        stretchY: 0.84,
+        stretchX: 1.24,
+        stretchY: 0.82,
         wallColor: _cyborgTitaniumDark,
-        roofColor: _cyborgTitaniumMid,
-        rimColor: _cyborgCrimson,
+        roofColor: _cyborgChromeShade,
+        rimColor: _cyborgTitaniumMid,
       );
-      drawDorsalPlasmaCannon();
+      drawDorsalFlamethrower();
 
       if (s >= 0.0) drawChimeraHead();
       drawChimeraFlank(nearSide);
+      if (s < 0.0) drawScorpionTail6Segs();
       return;
     }
 
     if (faction == FactionId.phageVirus) {
-      // `mon_virus` — Aberração Polimórfica Phage-X: polymorphic chimera of assimilated matter
-      // with depth-sorted articulated limbs, asymmetric beveled carapace, infected cyber-blades,
-      // whipping magenta/emerald tentacles & pulsing bioluminescent energy pustules!
-      const legLx = <double>[-0.50, -0.50, 0.48, 0.48];
-      const legSide = <double>[-1.0, 1.0, -1.0, 1.0];
-      for (var k = 0; k < 4; k++) {
-        _depthIdx[k] = k;
-        _depthVal[k] = (legLx[k] * r) * s + (legSide[k] * r * 0.65) * c;
-      }
-      _sortDepthIndicesAsc(4);
-
-      void drawAberrationLimb(int idx) {
-        final lx = legLx[idx] * r;
-        final side = legSide[idx];
-        final step = math.sin(walkPhase + idx * 1.35) * r * 0.22;
-        Iso3D.drawArticulatedLeg3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          yaw: yaw,
-          hipLx: lx,
-          hipLy: side * r * 0.42,
-          hipLz: r * 0.40,
-          footLx: lx + step,
-          footLy: side * r * 0.98,
-          kneeLiftZ: r * 0.28,
-          femurColor: _phageAbyss,
-          tibiaColor: idx.isEven ? _phageTeal : _phageMagenta,
-          jointGlow: _phageAcid,
-          thickness: 2.5,
-        );
-      }
-
+      // `mon_virus` — Aberração Polimórfica Phage-X (`06_mon_virus_aberracao_polimorfica_phage_x.png`):
+      // Hunched bipedal xenomorphic predator on 2 reverse-jointed digitigrade hind legs with 3 talons,
+      // ribbed chitinous thorax, elongated curved glossy xenomorphic skull with cyan eye slits & magenta oral tendrils,
+      // 3 large glowing cyan-turquoise & magenta dorsal bio-sacs with curved horns, 6 whipping dorsal tentacles,
+      // and 2 massive serrated mantis scythe-blade forearms with incandescent cyan-white edges — 100% sorted in 360°!
       final farSide = c >= 0.0 ? -1.0 : 1.0;
-      void drawAssimilatedBladeAndTentacle(double side) {
-        // Infected cyber-blade arm extending forward
-        final bShoulder =
-            Iso3D.project(cx, cy, r * 0.56, side * r * 0.52, r * 0.56, c, s);
-        final bElbow =
-            Iso3D.project(cx, cy, r * 0.96, side * r * 0.72, r * 0.48, c, s);
-        final bTip =
-            Iso3D.project(cx, cy, r * 1.44, side * r * 0.36, r * 0.38, c, s);
-        Iso3D.drawLineRound(canvas, bShoulder, bElbow, _phageChitin, 2.6);
-        Iso3D.drawLineRound(
-          canvas,
-          bElbow,
-          bTip,
-          side < 0 ? _phageTeal : _phageMagenta,
-          2.4,
-        );
-        Iso3D.fillCircle(canvas, bTip, 1.5, _phageAcid);
+      final nearSide = -farSide;
+      final sacScale = PhageOmegaSkeletonRig.sampleLut(
+        PhageOmegaSkeletonRig.sacPulse,
+        visualTime * 2.0,
+      );
 
-        // Whipping dorsal tentacle
-        final lash = math.sin(visualTime * 2.0 + side * 1.4) * r * 0.28;
-        final tRoot =
-            Iso3D.project(cx, cy, -r * 0.24, side * r * 0.36, r * 0.84, c, s);
-        final tMid = Iso3D.project(
+      void drawDigitigradeHindLeg(double side) {
+        final legPhase = walkPhase + (side < 0 ? 0.0 : math.pi);
+        final stride = PhageOmegaSkeletonRig.sampleLut(
+              PhageOmegaSkeletonRig.digitigradeStride,
+              legPhase,
+            ) *
+            r *
+            0.20;
+        final hockLift = PhageOmegaSkeletonRig.sampleLut(
+              PhageOmegaSkeletonRig.digitigradeHockLift,
+              legPhase,
+            ) *
+            r *
+            0.10;
+
+        final hip = Iso3D.project(
           cx,
           cy,
-          r * 0.28,
-          side * r * 0.96 + lash,
-          r * 1.18,
+          -r * 0.10,
+          side * r * 0.36,
+          r * 0.50,
           c,
           s,
         );
-        final tTip = Iso3D.project(
+        final fwdKnee = Iso3D.project(
           cx,
           cy,
-          r * 1.08,
-          side * r * 0.84 + lash * 0.6,
-          r * 0.96,
+          r * 0.20 + stride * 0.55,
+          side * r * 0.44,
+          r * 0.34 + hockLift * 0.5,
+          c,
+          s,
+        );
+        final rearHock = Iso3D.project(
+          cx,
+          cy,
+          -r * 0.22 + stride * 0.40,
+          side * r * 0.42,
+          r * 0.24 + hockLift,
+          c,
+          s,
+        );
+        final ankle = Iso3D.project(
+          cx,
+          cy,
+          r * 0.14 + stride,
+          side * r * 0.38,
+          r * 0.03,
+          c,
+          s,
+        );
+
+        // Muscular striated thigh -> reverse-jointed hock -> metatarsus
+        Iso3D.drawLineRound(canvas, hip, fwdKnee, _phageAbyss, 4.0);
+        Iso3D.drawLineRound(canvas, hip, fwdKnee, _phageArmorLit, 1.8);
+        Iso3D.drawLineRound(canvas, fwdKnee, rearHock, _phageChitin, 3.2);
+        Iso3D.drawLineRound(canvas, rearHock, ankle, _phageAbyss, 2.7);
+        // 3 raptor talons fanning forward
+        for (final tOff in const <double>[-0.14, 0.0, 0.14]) {
+          final clawTip = Iso3D.project(
+            cx,
+            cy,
+            r * 0.36 + stride,
+            (side * 0.38 + tOff) * r,
+            0.0,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, ankle, clawTip, _phageArmorLit, 1.5);
+        }
+      }
+
+      void drawMantisScytheArm(double side) {
+        final slash = PhageOmegaSkeletonRig.sampleLut(
+              PhageOmegaSkeletonRig.scytheSlash,
+              visualTime * 2.0 + (side < 0 ? 0.0 : 2.1),
+            ) *
+            r *
+            0.14;
+        final shoulder = Iso3D.project(
+          cx,
+          cy,
+          r * 0.26,
+          side * r * 0.48,
+          r * 0.68,
+          c,
+          s,
+        );
+        final elbow = Iso3D.project(
+          cx,
+          cy,
+          r * 0.54 + slash * 0.4,
+          side * r * 0.72,
+          r * 0.52,
+          c,
+          s,
+        );
+        final elbowSpike = Iso3D.project(
+          cx,
+          cy,
+          r * 0.38,
+          side * r * 0.86,
+          r * 0.78,
+          c,
+          s,
+        );
+        final wrist = Iso3D.project(
+          cx,
+          cy,
+          r * 0.82 + slash * 0.7,
+          side * r * 0.58,
+          r * 0.36,
+          c,
+          s,
+        );
+        final thumbHook = Iso3D.project(
+          cx,
+          cy,
+          r * 0.94 + slash * 0.7,
+          side * r * 0.32,
+          r * 0.38,
+          c,
+          s,
+        );
+        final bladeBelly = Iso3D.project(
+          cx,
+          cy,
+          r * 1.18 + slash,
+          side * r * 0.54,
+          r * 0.18,
+          c,
+          s,
+        );
+        final bladeTip = Iso3D.project(
+          cx,
+          cy,
+          r * 1.46 + slash,
+          side * r * 0.24,
+          r * 0.04,
+          c,
+          s,
+        );
+
+        // Muscular bicep + upward cyan-tipped elbow spur + inner mantis hook
+        Iso3D.drawLineRound(canvas, shoulder, elbow, _phageChitin, 3.6);
+        Iso3D.drawLineRound(canvas, shoulder, elbow, _phageArmorLit, 1.5);
+        Iso3D.drawLineRound(canvas, elbow, elbowSpike, _phageTurquoise, 1.8);
+        Iso3D.drawLineRound(canvas, elbow, wrist, _phageGunmetalMid, 3.2);
+        Iso3D.drawLineRound(canvas, wrist, thumbHook, _phageArmorLit, 1.6);
+
+        // Curved serrated mantis scythe-blade (`06_mon_virus` glowing cyan-white tip!)
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(wrist.dx, wrist.dy)
+          ..quadraticBezierTo(
+            bladeBelly.dx,
+            bladeBelly.dy,
+            bladeTip.dx,
+            bladeTip.dy,
+          )
+          ..lineTo(
+            (wrist.dx + bladeBelly.dx) * 0.5,
+            (wrist.dy + bladeBelly.dy) * 0.5 - 2.2,
+          )
+          ..close();
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, _phageGunmetalLit);
+        Iso3D.drawLineRound(canvas, wrist, bladeBelly, _phageGunmetalDark, 2.4);
+        Iso3D.drawLineRound(canvas, bladeBelly, bladeTip, _phageTurquoise, 2.8);
+        Iso3D.drawLineRound(canvas, bladeBelly, bladeTip, _phageCyanCore, 1.4);
+        Iso3D.fillCircle(canvas, bladeTip, 1.3, Colors.white);
+      }
+
+      // 6 Whipping Dorsal Tentacles sorted individually by camera depth `wy`
+      const tentSides = <double>[-1.0, -1.0, -0.6, 0.6, 1.0, 1.0];
+      const tentZ = <double>[0.82, 0.60, 0.92, 0.90, 0.80, 0.58];
+      for (var k = 0; k < 6; k++) {
+        final ly = tentSides[k] * r * 0.68;
+        final lx = -r * 0.38;
+        PhageOmegaSkeletonRig.sortIdx[k] = k;
+        PhageOmegaSkeletonRig.sortDepth[k] = lx * s + ly * c;
+      }
+      PhageOmegaSkeletonRig.sortScratchByDepthAsc(6);
+
+      void drawWhippingTentacle(int tIdx) {
+        final tSide = tentSides[tIdx];
+        final z0 = tentZ[tIdx] * r;
+        final w1 = PhageOmegaSkeletonRig.sampleWhipWave(
+              1,
+              visualTime * 2.0 + tIdx * 1.05,
+            ) *
+            r *
+            0.16;
+        final w3 = PhageOmegaSkeletonRig.sampleWhipWave(
+              3,
+              visualTime * 2.0 + tIdx * 1.05,
+            ) *
+            r *
+            0.20;
+        final p0 =
+            Iso3D.project(cx, cy, -r * 0.16, tSide * r * 0.28, z0, c, s);
+        final p1 = Iso3D.project(
+          cx,
+          cy,
+          -r * 0.58,
+          tSide * r * 0.82 + w1,
+          z0 + r * 0.22,
+          c,
+          s,
+        );
+        final p2 = Iso3D.project(
+          cx,
+          cy,
+          -r * 0.88,
+          tSide * r * 1.08 + w3,
+          z0 - r * 0.04,
           c,
           s,
         );
         Iso3D.scratchPath
           ..reset()
-          ..moveTo(tRoot.dx, tRoot.dy)
-          ..quadraticBezierTo(tMid.dx, tMid.dy, tTip.dx, tTip.dy);
+          ..moveTo(p0.dx, p0.dy)
+          ..quadraticBezierTo(p1.dx, p1.dy, p2.dx, p2.dy);
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageAbyss, 2.8, round: true);
         Iso3D.strokePath(
           canvas,
           Iso3D.scratchPath,
-          side < 0 ? _phageMagenta : _phageTeal,
-          2.1,
+          _phageMagenta,
+          1.4,
           round: true,
         );
-        Iso3D.fillCircle(canvas, tTip, 1.8, _phageAcid);
+        Iso3D.fillCircle(canvas, p2, 1.5, _phageNeonPink);
       }
 
-      for (var n = 0; n < 4; n++) {
-        if (_depthVal[n] < 0.0) drawAberrationLimb(_depthIdx[n]);
-      }
-      drawAssimilatedBladeAndTentacle(farSide);
+      // 3 Large Bioluminescent Dorsal Sacs (`06_mon_virus`: 2 upper shoulder sacs + 1 lower flank sac)
+      const sacCoords = <(double, double, double, double)>[
+        (-0.06, -0.44, 0.96, 0.30), // Upper-left shoulder sac
+        (-0.06, 0.44, 0.96, 0.30), // Upper-right shoulder sac
+        (-0.24, 0.62, 0.72, 0.22), // Lower lateral sac
+      ];
+      void drawBioSac(int sIdx) {
+        final sc = sacCoords[sIdx];
+        final sacCenter =
+            Iso3D.project(cx, cy, sc.$1 * r, sc.$2 * r, sc.$3 * r, c, s);
+        final hornTip = Iso3D.project(
+          cx,
+          cy,
+          (sc.$1 - 0.16) * r,
+          sc.$2 * 1.18 * r,
+          (sc.$3 + 0.38) * r,
+          c,
+          s,
+        );
+        final sr = sc.$4 * r * sacScale;
 
-      // Asymmetric polymorphic carapace + mutated dorsal shoulder hump
+        // Curved dorsal chitinous horn crowning the bio-sac
+        Iso3D.drawLineRound(canvas, sacCenter, hornTip, _phageGunmetalMid, 2.6);
+        Iso3D.drawLineRound(canvas, sacCenter, hornTip, _phageCyanCore, 1.0);
+
+        // Dark chitinous calyx rim + glowing cyan-turquoise outer membrane + neon-magenta core!
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: sacCenter,
+            width: sr * 1.85,
+            height: sr * 2.25,
+          ),
+          _phageAbyss,
+        );
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: sacCenter,
+            width: sr * 1.42,
+            height: sr * 1.78,
+          ),
+          _phageTurquoise,
+        );
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(sacCenter.dx, sacCenter.dy + sr * 0.20),
+            width: sr * 0.95,
+            height: sr * 1.10,
+          ),
+          _phageNeonPink,
+        );
+        Iso3D.fillCircle(
+          canvas,
+          Offset(sacCenter.dx - sr * 0.18, sacCenter.dy - sr * 0.24),
+          sr * 0.24,
+          Colors.white,
+        );
+      }
+
+      void drawXenomorphSkull() {
+        final neck = Iso3D.project(cx, cy, r * 0.24, 0, r * 0.72, c, s);
+        final craniumBack =
+            Iso3D.project(cx, cy, r * 0.04, 0, r * 0.94, c, s);
+        final snoutTip =
+            Iso3D.project(cx, cy, r * 0.84, 0, r * 0.54, c, s);
+        final jawChin =
+            Iso3D.project(cx, cy, r * 0.62, 0, r * 0.44, c, s);
+
+        // Elongated curved glossy xenomorphic cranium
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(craniumBack.dx, craniumBack.dy)
+          ..quadraticBezierTo(
+            (neck.dx + snoutTip.dx) * 0.5,
+            craniumBack.dy - r * 0.14,
+            snoutTip.dx,
+            snoutTip.dy,
+          )
+          ..lineTo(jawChin.dx, jawChin.dy)
+          ..lineTo(neck.dx, neck.dy)
+          ..close();
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, _phageAbyss);
+        Iso3D.strokePath(
+          canvas,
+          Iso3D.scratchPath,
+          _phageArmorLit,
+          1.3,
+          round: true,
+        );
+        // Glossy cranial ridge + slanted cyan eye slits
+        Iso3D.drawLineRound(canvas, craniumBack, snoutTip, _phageRoseCore, 1.0);
+        final eye0 = Iso3D.project(
+          cx,
+          cy,
+          r * 0.58,
+          nearSide * r * 0.14,
+          r * 0.62,
+          c,
+          s,
+        );
+        final eye1 = Iso3D.project(
+          cx,
+          cy,
+          r * 0.74,
+          nearSide * r * 0.08,
+          r * 0.56,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, eye0, eye1, _phageCyanCore, 1.6);
+
+        // 2 writhing neon-magenta oral tendrils under the jaws (`06_mon_virus.png`)
+        for (final mSide in const <double>[-0.18, 0.18]) {
+          final mMid = Iso3D.project(
+            cx,
+            cy,
+            r * 0.80,
+            mSide * 1.6 * r,
+            r * 0.36,
+            c,
+            s,
+          );
+          final mTip = Iso3D.project(
+            cx,
+            cy,
+            r * 0.72,
+            mSide * 1.2 * r,
+            r * 0.22,
+            c,
+            s,
+          );
+          Iso3D.scratchPath
+            ..reset()
+            ..moveTo(jawChin.dx, jawChin.dy)
+            ..quadraticBezierTo(mMid.dx, mMid.dy, mTip.dx, mTip.dy);
+          Iso3D.strokePath(
+            canvas,
+            Iso3D.scratchPath,
+            _phageNeonPink,
+            1.6,
+            round: true,
+          );
+        }
+      }
+
+      // --- Strict 360° Painter's Order Assembly ---
+      // 1. Far-side tentacles, hind leg, scythe arm, and far dorsal sacs
+      for (var n = 0; n < 6; n++) {
+        if (PhageOmegaSkeletonRig.sortDepth[n] < 0.0) {
+          drawWhippingTentacle(PhageOmegaSkeletonRig.sortIdx[n]);
+        }
+      }
+      drawDigitigradeHindLeg(farSide);
+      drawMantisScytheArm(farSide);
+      for (var sIdx = 0; sIdx < 3; sIdx++) {
+        final sc = sacCoords[sIdx];
+        if ((sc.$1 * s + sc.$2 * c) < 0.0) drawBioSac(sIdx);
+      }
+      if (s < 0.0) drawXenomorphSkull();
+
+      // 2. Hunched ribbed chitinous thorax + glowing magenta sternal muscle core
       Iso3D.drawPrism3D(
         canvas,
         cx: cx,
         cy: cy,
         sides: 6,
-        radiusBottom: r * 0.86,
-        radiusTop: r * 0.58,
-        zBottom: r * 0.28,
-        zTop: r * 0.88,
-        yaw: yaw + 0.18,
-        stretchX: 1.18,
+        radiusBottom: r * 0.44,
+        radiusTop: r * 0.54,
+        zBottom: r * 0.40,
+        zTop: r * 0.86,
+        yaw: yaw,
+        stretchX: 1.16,
+        stretchY: 0.94,
         wallColor: _phageAbyss,
         roofColor: _phageChitin,
-        rimColor: _phageMagenta,
+        rimColor: _phageArmorLit,
       );
-      Iso3D.drawBox3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        yaw: yaw - 0.14,
-        bx: r * 0.18,
-        by: -r * 0.16,
-        zBottom: r * 0.66,
-        zTop: r * 1.06,
-        halfLenX: r * 0.44,
-        halfWidY: r * 0.34,
-        topTaper: 0.72,
-        baseColor: _phageChitin,
-        topColor: _phageMagenta,
-        rimColor: _phageTeal,
-      );
-      // Pulsing bioluminescent viral pustules across dorsal carapace
-      final pustulePulse = 0.78 + 0.22 * math.sin(visualTime * 2.0);
-      for (final pOff in const <(double, double, double)>[
-        (-0.36, 0.22, 0.86),
-        (0.14, 0.26, 0.92),
-        (0.56, 0.0, 0.74),
-      ]) {
-        final pPt = Iso3D.project(
-          cx,
-          cy,
-          pOff.$1 * r,
-          pOff.$2 * r,
-          pOff.$3 * r,
-          c,
-          s,
-        );
-        Iso3D.fillCircle(canvas, pPt, 2.3 * pustulePulse, _phageAcid);
-        Iso3D.fillCircle(canvas, pPt, 1.1, Colors.white);
+      if (s >= -0.10) {
+        final pectPt = Iso3D.project(cx, cy, r * 0.48, 0, r * 0.62, c, s);
+        Iso3D.fillCircle(canvas, pectPt, r * 0.16, _phageMagenta);
+        Iso3D.fillCircle(canvas, pectPt, r * 0.08, _phageNeonPink);
       }
 
-      drawAssimilatedBladeAndTentacle(-farSide);
-      for (var n = 0; n < 4; n++) {
-        if (_depthVal[n] >= 0.0) drawAberrationLimb(_depthIdx[n]);
+      // 3. Front xenomorph skull, near dorsal sacs, near tentacles, near hind leg & near mantis scythe!
+      if (s >= 0.0) drawXenomorphSkull();
+      for (var sIdx = 0; sIdx < 3; sIdx++) {
+        final sc = sacCoords[sIdx];
+        if ((sc.$1 * s + sc.$2 * c) >= 0.0) drawBioSac(sIdx);
       }
+      for (var n = 0; n < 6; n++) {
+        if (PhageOmegaSkeletonRig.sortDepth[n] >= 0.0) {
+          drawWhippingTentacle(PhageOmegaSkeletonRig.sortIdx[n]);
+        }
+      }
+      drawDigitigradeHindLeg(nearSide);
+      drawMantisScytheArm(nearSide);
       return;
     }
 
@@ -8606,6 +12588,7 @@ class Units3DModels {
     required Color accent,
     required double visualTime,
     required double walkPhase,
+    double recoilProgress = 0.0,
   }) {
     Iso3D.drawGroundShadow3D(
       canvas,
@@ -8621,42 +12604,118 @@ class Units3DModels {
 
     switch (faction) {
       case FactionId.chromeCyborg:
-        // `mac_cyborg` — Mecha Assaltante Centurião-Valkyr (`gameon_nota-outlive25`):
-        // True separation between articulated bipedal legs/pelvis (`yaw`, `c`) and 360° rotating
-        // upper torso (`turretYaw`, `tc`, `ts`), armored crimson-visor cockpit, 2 elevated shoulder
-        // thermobaric missile pods (`farTurretSide` -> torso -> `nearTurretSide`), twin rotary arm cannons & dorsal exhausts!
+        // `mac_cyborg` — Mecha Assaltante Centurião-Valkyr (`07_mac_cyborg_mecha_centuriao_valkyr.png`):
+        // Driven by `CyborgKinematicDpTable` (`O(1)`):
+        // - Reverse-knee digitigrade legs (`Hip -> ReverseKnee -> Ankle -> ThreeToeFoot`) oriented in `yaw`;
+        // - 360° rotating upper torso (`turretYaw`, `tc`, `ts`) with forward-projecting angular dark-glass canopy;
+        // - 2 rectangular shoulder missile pods with `2x3` (6) crimson warheads each + upper vertical micro-cells;
+        // - 2 articulated arms equipped with twin multi-barrel Rotary Gatling Cannons on BOTH arms!
+        final phaseQ = CyborgKinematicDpTable.quantizePhase(walkPhase);
         final farLegSide = c >= 0.0 ? -1.0 : 1.0;
         final nearLegSide = -farLegSide;
+
         for (final side in <double>[farLegSide, nearLegSide]) {
-          final stride =
-              math.sin(walkPhase + (side < 0 ? 0.0 : math.pi)) * r * 0.30;
-          Iso3D.drawArticulatedLeg3D(
-            canvas,
+          final isLeft = side < 0.0;
+          final baseBone = isLeft
+              ? CyborgKinematicDpTable.bMechHipL
+              : CyborgKinematicDpTable.bMechHipR;
+          final hipPt = CyborgKinematicDpTable.projectBone3D(
+            CyborgRigId.centurionMech,
+            phaseQ,
+            baseBone,
             cx: cx,
             cy: cy,
-            yaw: yaw,
-            hipLx: 0,
-            hipLy: side * r * 0.44,
-            hipLz: r * 0.56,
-            footLx: stride,
-            footLy: side * r * 0.54,
-            kneeLiftZ: r * 0.22,
-            femurColor: _cyborgChromeShade,
-            tibiaColor: _cyborgTitaniumDark,
-            jointGlow: _cyborgAmber,
-            thickness: 3.6,
+            r: r,
+            cosYaw: c,
+            sinYaw: s,
           );
+          final kneePt = CyborgKinematicDpTable.projectBone3D(
+            CyborgRigId.centurionMech,
+            phaseQ,
+            baseBone + 1,
+            cx: cx,
+            cy: cy,
+            r: r,
+            cosYaw: c,
+            sinYaw: s,
+          );
+          final anklePt = CyborgKinematicDpTable.projectBone3D(
+            CyborgRigId.centurionMech,
+            phaseQ,
+            baseBone + 2,
+            cx: cx,
+            cy: cy,
+            r: r,
+            cosYaw: c,
+            sinYaw: s,
+          );
+          final footGx = CyborgKinematicDpTable.boneGx(
+            CyborgRigId.centurionMech,
+            phaseQ,
+            baseBone + 3,
+          );
+          final footGy = CyborgKinematicDpTable.boneGy(
+            CyborgRigId.centurionMech,
+            phaseQ,
+            baseBone + 3,
+          );
+          final footPt = Iso3D.project(
+            cx,
+            cy,
+            footGx * r,
+            footGy * r,
+            0.0,
+            c,
+            s,
+          );
+
+          // 3 front mechanical claws + rear stabilizer heel pad at Z = 0
+          final heelPt = Iso3D.project(
+            cx,
+            cy,
+            (footGx - 0.16) * r,
+            footGy * r,
+            0.0,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, footPt, heelPt, _cyborgTitaniumMid, 2.4);
+          for (final tOff in const <double>[-0.11, 0.0, 0.11]) {
+            final toePt = Iso3D.project(
+              cx,
+              cy,
+              (footGx + 0.22) * r,
+              (footGy + tOff) * r,
+              0.0,
+              c,
+              s,
+            );
+            Iso3D.drawLineRound(canvas, footPt, toePt, _cyborgChromeShade, 2.0);
+          }
+
+          // Reverse-knee digitigrade leg segments: Hip -> Forward Knee -> Rearward Hock/Ankle -> Foot
+          Iso3D.drawLineRound(canvas, hipPt, kneePt, _cyborgChromeShade, 4.2);
+          Iso3D.drawLineRound(canvas, kneePt, anklePt, _cyborgTitaniumMid, 3.6);
+          Iso3D.drawLineRound(canvas, anklePt, footPt, _cyborgChromeShade, 3.4);
+          Iso3D.fillCircle(canvas, kneePt, 2.3, _cyborgChrome);
+          Iso3D.fillCircle(canvas, anklePt, 2.1, _cyborgTitaniumDark);
+          Iso3D.strokeCircle(canvas, anklePt, 2.1, _cyborgChromeShade, 0.9);
         }
-        // Armored lower pelvis block oriented with `yaw`
+
+        final pelvisZ = CyborgKinematicDpTable.boneGz(
+          CyborgRigId.centurionMech,
+          phaseQ,
+          CyborgKinematicDpTable.bMechPelvisGyro,
+        );
         Iso3D.drawBox3D(
           canvas,
           cx: cx,
           cy: cy,
           yaw: yaw,
-          zBottom: r * 0.42,
-          zTop: r * 0.60,
-          halfLenX: r * 0.42,
-          halfWidY: r * 0.48,
+          zBottom: r * (pelvisZ - 0.10),
+          zTop: r * (pelvisZ + 0.08),
+          halfLenX: r * 0.40,
+          halfWidY: r * 0.46,
           baseColor: _cyborgTitaniumDark,
           topColor: _cyborgTitaniumMid,
           rimColor: _cyborgChromeShade,
@@ -8665,42 +12724,33 @@ class Units3DModels {
         final farTurretSide = tc >= 0.0 ? -1.0 : 1.0;
         final nearTurretSide = -farTurretSide;
 
-        void drawDorsalExhausts() {
-          for (final side in <double>[farTurretSide * 0.30, nearTurretSide * 0.30]) {
-            final vBot =
-                Iso3D.project(cx, cy, -r * 0.56, side * r, r * 0.72, tc, ts);
-            final vTop =
-                Iso3D.project(cx, cy, -r * 0.66, side * r, r * 1.24, tc, ts);
-            Iso3D.drawLineRound(canvas, vBot, vTop, _cyborgTitaniumMid, 3.0);
-            Iso3D.fillCircle(canvas, vTop, 1.6, _cyborgAmber);
-          }
-        }
-
         void drawMechFlankWeapons(double side) {
-          // Twin rotary Gatling arm cannons (`ts`-sorted along arm axis)
+          final isLeft = side < 0.0;
+          final gatBone = isLeft
+              ? CyborgKinematicDpTable.bMechGatlingArmL
+              : CyborgKinematicDpTable.bMechGatlingArmR;
+          final recoil = CyborgKinematicDpTable.boneGx(
+                CyborgRigId.centurionMech,
+                phaseQ,
+                gatBone,
+              ) -
+              1.00;
+
+          // Articulated upper arm -> ammo drum -> twin multi-barrel Rotary Gatling Cannons!
           final shoulderPt = Iso3D.project(
             cx,
             cy,
-            r * 0.06,
+            r * 0.02,
             side * r * 0.76,
-            r * 0.96,
+            r * 0.94,
             tc,
             ts,
           );
-          final muzzleUpper = Iso3D.project(
+          final elbowDrum = Iso3D.project(
             cx,
             cy,
-            r * 1.18,
-            side * r * 0.74,
-            r * 0.88,
-            tc,
-            ts,
-          );
-          final muzzleLower = Iso3D.project(
-            cx,
-            cy,
-            r * 1.14,
-            side * r * 0.74,
+            -r * 0.10,
+            side * r * 0.84,
             r * 0.76,
             tc,
             ts,
@@ -8708,332 +12758,459 @@ class Units3DModels {
           Iso3D.drawLineRound(
             canvas,
             shoulderPt,
-            muzzleUpper,
-            _cyborgChrome,
-            2.8,
+            elbowDrum,
+            _cyborgTitaniumMid,
+            3.4,
           );
-          Iso3D.drawLineRound(
-            canvas,
-            shoulderPt,
-            muzzleLower,
-            _cyborgTitaniumDark,
-            2.6,
-          );
-          Iso3D.fillCircle(canvas, muzzleUpper, 1.8, _cyborgAmber);
-          Iso3D.fillCircle(canvas, muzzleLower, 1.6, _cyborgCrimson);
-
-          // Elevated shoulder thermobaric missile pod + front-facing crimson warheads
           Iso3D.drawBox3D(
             canvas,
             cx: cx,
             cy: cy,
             yaw: turretYaw,
-            bx: -r * 0.08,
-            by: side * r * 0.70,
+            bx: r * (0.16 + recoil),
+            by: side * r * 0.82,
+            zBottom: r * 0.66,
+            zTop: r * 0.90,
+            halfLenX: r * 0.24,
+            halfWidY: r * 0.16,
+            baseColor: _cyborgTitaniumMid,
+            topColor: _cyborgChromeShade,
+            rimColor: _cyborgChrome,
+          );
+
+          for (final bZ in const <double>[0.84, 0.71]) {
+            final bRoot = Iso3D.project(
+              cx,
+              cy,
+              r * (0.36 + recoil),
+              side * r * 0.82,
+              r * bZ,
+              tc,
+              ts,
+            );
+            final bClamp = Iso3D.project(
+              cx,
+              cy,
+              r * (0.78 + recoil),
+              side * r * 0.82,
+              r * (bZ - 0.02),
+              tc,
+              ts,
+            );
+            final bMuzzle = Iso3D.project(
+              cx,
+              cy,
+              r * (1.16 + recoil),
+              side * r * 0.82,
+              r * (bZ - 0.04),
+              tc,
+              ts,
+            );
+            Iso3D.drawLineRound(canvas, bRoot, bMuzzle, _cyborgTitaniumDark, 3.0);
+            Iso3D.drawLineRound(canvas, bRoot, bMuzzle, _cyborgChromeShade, 1.5);
+            Iso3D.fillCircle(canvas, bClamp, 1.5, _cyborgChrome);
+            Iso3D.fillCircle(canvas, bMuzzle, 1.6, _cyborgTitaniumDark);
+            Iso3D.fillCircle(canvas, bMuzzle, 0.8, _cyborgAmber);
+          }
+
+          // Rectangular Shoulder Missile Pod with `2x3` grid of 6 red warheads!
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: turretYaw,
+            bx: -r * 0.06,
+            by: side * r * 0.72,
             zBottom: r * 1.06,
             zTop: r * 1.48,
-            halfLenX: r * 0.36,
-            halfWidY: r * 0.26,
-            topTaper: 0.90,
+            halfLenX: r * 0.42,
+            halfWidY: r * 0.24,
+            topTaper: 0.92,
             baseColor: _cyborgTitaniumMid,
-            topColor: _cyborgChrome,
-            rimColor: _cyborgCrimson,
+            topColor: _cyborgChromeShade,
+            rimColor: _cyborgChrome,
           );
           if (ts >= -0.15) {
-            for (final wz in const <double>[1.18, 1.36]) {
-              for (final wy in const <double>[-0.09, 0.09]) {
+            for (final wz in const <double>[1.15, 1.27, 1.39]) {
+              for (final wy in const <double>[-0.08, 0.08]) {
                 final wh = Iso3D.project(
                   cx,
                   cy,
-                  r * 0.30,
-                  (side * 0.70 + wy) * r,
+                  r * 0.37,
+                  (side * 0.72 + wy) * r,
                   r * wz,
                   tc,
                   ts,
                 );
-                Iso3D.fillCircle(canvas, wh, 1.3, _cyborgCrimson);
+                Iso3D.fillCircle(canvas, wh, 1.25, _cyborgCrimson);
               }
             }
           }
         }
 
-        if (ts >= 0.0) drawDorsalExhausts();
         drawMechFlankWeapons(farTurretSide);
 
-        // Independently rotating armored mech torso + front-facing crimson cockpit visor
+        // 360° rotating armored mech torso + inner vertical missile cells + forward angular glass canopy!
         Iso3D.drawBox3D(
           canvas,
           cx: cx,
           cy: cy,
           yaw: turretYaw,
+          bx: -r * 0.04,
           zBottom: r * 0.58,
-          zTop: r * 1.20,
-          halfLenX: r * 0.56,
-          halfWidY: r * 0.64,
+          zTop: r * 1.22,
+          halfLenX: r * 0.52,
+          halfWidY: r * 0.56,
           topTaper: 0.88,
           baseColor: _cyborgTitaniumDark,
           topColor: _cyborgChromeShade,
-          rimColor: _cyborgCrimson,
+          rimColor: _cyborgChrome,
         );
-        if (ts >= -0.10) {
-          final cL = Iso3D.project(cx, cy, r * 0.54, -r * 0.32, r * 0.96, tc, ts);
-          final cM = Iso3D.project(cx, cy, r * 0.60, 0, r * 0.90, tc, ts);
-          final cR = Iso3D.project(cx, cy, r * 0.54, r * 0.32, r * 0.96, tc, ts);
-          Iso3D.drawLineRound(canvas, cL, cM, _cyborgCrimson, 2.8);
-          Iso3D.drawLineRound(canvas, cM, cR, _cyborgCrimson, 2.8);
-          Iso3D.fillCircle(canvas, cM, 1.3, _cyborgSolarCore);
+        // Forward-projecting angular armored dark-glass cockpit canopy (`07_mac_cyborg_mecha_centuriao_valkyr.png`)
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: turretYaw,
+          bx: r * 0.44,
+          zBottom: r * 0.68,
+          zTop: r * 1.08,
+          halfLenX: r * 0.24,
+          halfWidY: r * 0.30,
+          topTaper: 0.76,
+          baseColor: _cyborgTitaniumMid,
+          topColor: const Color(0xFF292524),
+          rimColor: _cyborgChrome,
+        );
+        if (ts >= -0.12) {
+          final noseBarL =
+              Iso3D.project(cx, cy, r * 0.66, -r * 0.16, r * 0.76, tc, ts);
+          final noseBarR =
+              Iso3D.project(cx, cy, r * 0.66, r * 0.16, r * 0.76, tc, ts);
+          Iso3D.drawLineRound(canvas, noseBarL, noseBarR, _cyborgAmber, 2.0);
         }
 
         drawMechFlankWeapons(nearTurretSide);
-        if (ts < 0.0) drawDorsalExhausts();
 
       case FactionId.astralAlien:
-        // `mac_alien` — Trípode Gravitacional Arconte-Veyr (`outlive2.jpg`):
-        // 3 long multi-articulated biomechanical legs strictly sorted in `O(1)` by screen `Y` depth,
-        // lower gravity-well generator ring & independent 360° (`turretYaw`) crescent chrome-violet
-        // dome-head with central Quasar Eye & twin lateral antimatter cannons!
-        final a0 = yaw;
-        final a1 = yaw + (2.0 * math.pi / 3.0);
-        final a2 = yaw + (4.0 * math.pi / 3.0);
-        final d0 = math.sin(a0);
-        final d1 = math.sin(a1);
-        final d2 = math.sin(a2);
-        var i0 = 0;
-        var i1 = 1;
-        var i2 = 2;
-        var v0 = d0;
-        var v1 = d1;
-        var v2 = d2;
-        if (v0 > v1) {
-          final ti = i0;
-          i0 = i1;
-          i1 = ti;
-          final tv = v0;
-          v0 = v1;
-          v1 = tv;
-        }
-        if (v1 > v2) {
-          final ti = i1;
-          i1 = i2;
-          i2 = ti;
-          final tv = v1;
-          v1 = v2;
-          v2 = tv;
-        }
-        if (v0 > v1) {
-          final ti = i0;
-          i0 = i1;
-          i1 = ti;
-          final tv = v0;
-          v0 = v1;
-          v1 = tv;
-        }
+        // `mac_alien` — Trípode Gravitacional Arconte-Veyr (`07_mac_alien_tripode_gravitacional_arconte_veyr.png`):
+        // 3 tall slender biomechanical legs (`Hip -> Femur -> Knee Shield -> Long Shin -> Cloven Tarsus`)
+        // solved via `2-Bone IK` in `AstralSkeletalKinematicsDp` and strictly `O(1)` sorted by `wy`,
+        // ventral biomechanical pod & 360° (`turretYaw`) wide horizontal crescent dome-head with
+        // central Quasar Optic Eye & twin underslung antimatter cannons!
+        const arch = AstralRigArchetype.archonTripod;
+        final phaseQ = AstralSkeletalKinematicsDp.quantizePhase(
+          walkPhase * 0.5 + visualTime * 0.5,
+        );
+        final coreZ = AstralSkeletalKinematicsDp.jointAtPhaseQ(
+              arch,
+              phaseQ,
+              AstralSkeletalKinematicsDp.macCorePod,
+              2,
+            ) *
+            r;
 
-        void drawTripodLeg(int legIdx) {
-          final ang = legIdx == 0 ? a0 : (legIdx == 1 ? a1 : a2);
-          final step = math.sin(walkPhase + legIdx * 2.094) * r * 0.18;
-          Iso3D.drawArticulatedLeg3D(
-            canvas,
-            cx: cx,
-            cy: cy,
-            yaw: ang,
-            hipLx: r * 0.36,
-            hipLy: 0,
-            hipLz: r * 0.80,
-            footLx: r * 1.18 + step,
-            footLy: 0,
-            kneeLiftZ: r * 0.34,
-            femurColor: _veyrIndigo,
-            tibiaColor: _veyrChrome,
-            jointGlow: _veyrWarpCyan,
-            thickness: 2.9,
+        // Compute exact world `wy` depth of each of the 3 IK knees/legs in O(1)
+        for (var leg = 0; leg < 3; leg++) {
+          final kneeBone = AstralSkeletalKinematicsDp.macKnee0 + leg * 3;
+          final klx =
+              AstralSkeletalKinematicsDp.jointAtPhaseQ(arch, phaseQ, kneeBone, 0);
+          final kly =
+              AstralSkeletalKinematicsDp.jointAtPhaseQ(arch, phaseQ, kneeBone, 1);
+          _depthIdx[leg] = leg;
+          _depthVal[leg] = klx * s + kly * c;
+        }
+        _sortDepthIndicesAsc(3);
+
+        void drawArchonTripodLeg(int legIdx) {
+          final hipBone = AstralSkeletalKinematicsDp.macHip0 + legIdx * 3;
+          final hip =
+              _projectAstralDpJoint(cx, cy, r, 0.0, arch, phaseQ, hipBone, c, s);
+          final knee = _projectAstralDpJoint(
+            cx,
+            cy,
+            r,
+            0.0,
+            arch,
+            phaseQ,
+            hipBone + 1,
+            c,
+            s,
           );
+          final foot = _projectAstralDpJoint(
+            cx,
+            cy,
+            r,
+            0.0,
+            arch,
+            phaseQ,
+            hipBone + 2,
+            c,
+            s,
+          );
+
+          // Cloven biomechanical tarsus pad + long armored shin + femur + silver knee shield (`07_mac`)
+          Iso3D.fillCircle(canvas, foot, 2.2, _veyrObsidian);
+          Iso3D.drawLineRound(canvas, hip, knee, _veyrIndigo, 3.0);
+          Iso3D.drawLineRound(canvas, knee, foot, _veyrChromeShade, 3.1);
+          Iso3D.drawLineRound(canvas, knee, foot, _veyrIndigo, 1.3);
+          Iso3D.drawLineRound(
+            canvas,
+            knee,
+            Offset(knee.dx, knee.dy - 3.2),
+            _veyrChrome,
+            3.2,
+          );
+          Iso3D.fillCircle(canvas, knee, 1.4, _veyrWarpCyan);
         }
 
-        // 1. Far tripod legs (`sin(a_k) < 0` -> behind lower gravity-well ring!)
-        if (v0 < 0.0) drawTripodLeg(i0);
-        if (v1 < 0.0) drawTripodLeg(i1);
-        if (v2 < 0.0) drawTripodLeg(i2);
+        // 1. Far tripod legs (`wy < 0` -> behind biomechanical ventral pod!)
+        for (var n = 0; n < 3; n++) {
+          if (_depthVal[n] < 0.0) drawArchonTripodLeg(_depthIdx[n]);
+        }
 
-        // 2. Lower gravitational-well generator ring + central pylon
-        final wellScreenY = cy - r * 0.48 * Iso3D.zScale;
-        Iso3D.strokeOval(
-          canvas,
-          Rect.fromCenter(
-            center: Offset(cx, wellScreenY),
-            width: r * 1.24,
-            height: r * 1.24 * Iso3D.tiltY,
-          ),
-          _veyrWarpCyan,
-          2.1,
-        );
-        Iso3D.fillCircle(
-          canvas,
-          Offset(cx, wellScreenY),
-          r * (0.20 + 0.04 * math.sin(visualTime * 2.0)),
-          _veyrMagenta,
-        );
-        Iso3D.fillCircle(
-          canvas,
-          Offset(cx, wellScreenY),
-          r * 0.09,
-          _veyrNeutronWhite,
-        );
+        // 2. Ribbed dark biomechanical ventral pod / gravity-well core
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 6,
-          radiusBottom: r * 0.30,
+          radiusBottom: r * 0.28,
           radiusTop: r * 0.44,
-          zBottom: r * 0.48,
-          zTop: r * 0.84,
+          zBottom: coreZ - r * 0.28,
+          zTop: coreZ + r * 0.06,
           yaw: yaw,
           wallColor: _veyrObsidian,
           roofColor: _veyrIndigo,
-          rimColor: _veyrQuasarViolet,
+          rimColor: _veyrChromeShade,
         );
 
-        // 3. Near tripod legs (`sin(a_k) >= 0` -> in front of lower gravity-well ring!)
-        if (v0 >= 0.0) drawTripodLeg(i0);
-        if (v1 >= 0.0) drawTripodLeg(i1);
-        if (v2 >= 0.0) drawTripodLeg(i2);
+        // 3. Near tripod legs (`wy >= 0` -> in front of ventral pod!)
+        for (var n = 0; n < 3; n++) {
+          if (_depthVal[n] >= 0.0) drawArchonTripodLeg(_depthIdx[n]);
+        }
 
-        // 4. Independent 360° (`turretYaw`) crescent chrome-violet dome-head, Quasar Eye & twin cannons!
+        // 4. Independent 360° (`turretYaw`) wide horizontal crescent dome-head, Quasar Eye & twin underslung cannons!
         final tFarSide = tc >= 0.0 ? -1.0 : 1.0;
         final tNearSide = -tFarSide;
+        final headZ = coreZ + r * 0.18;
 
-        void drawCrescentFlankAndCannon(double side) {
-          final hornBase = Iso3D.project(
+        void drawUnderslungCannon(double side) {
+          final cMount = Iso3D.project(
             cx,
             cy,
-            r * 0.04,
-            side * r * 0.56,
-            r * 1.02,
+            -r * 0.04,
+            side * r * 0.48,
+            headZ - r * 0.14,
+            tc,
+            ts,
+          );
+          final cMuzzle = Iso3D.project(
+            cx,
+            cy,
+            r * 0.88,
+            side * r * 0.42,
+            headZ - r * 0.28,
+            tc,
+            ts,
+          );
+          Iso3D.drawLineRound(canvas, cMount, cMuzzle, _veyrObsidian, 3.8);
+          Iso3D.drawLineRound(canvas, cMount, cMuzzle, _veyrChromeShade, 1.8);
+          Iso3D.fillCircle(canvas, cMuzzle, 1.5, _veyrWarpCyan);
+        }
+
+        void drawCrescentHornWing(double side) {
+          final frontRoot =
+              Iso3D.project(cx, cy, r * 0.44, side * r * 0.18, headZ + r * 0.04, tc, ts);
+          final midCurve = Iso3D.project(
+            cx,
+            cy,
+            r * 0.10,
+            side * r * 0.94,
+            headZ + r * 0.12,
             tc,
             ts,
           );
           final hornTip = Iso3D.project(
             cx,
             cy,
-            -r * 0.58,
-            side * r * 0.92,
-            r * 1.18,
+            -r * 0.72,
+            side * r * 0.88,
+            headZ + r * 0.30,
             tc,
             ts,
           );
-          Iso3D.drawLineRound(canvas, hornBase, hornTip, _veyrChrome, 3.0);
-          Iso3D.fillCircle(canvas, hornTip, 1.6, _veyrQuasarViolet);
-
-          final c0 = Iso3D.project(
+          final innerConcave = Iso3D.project(
             cx,
             cy,
-            r * 0.34,
-            side * r * 0.42,
-            r * 0.94,
+            -r * 0.24,
+            side * r * 0.36,
+            headZ + r * 0.18,
             tc,
             ts,
           );
-          final c1 = Iso3D.project(
-            cx,
-            cy,
-            r * 1.46,
-            side * r * 0.32,
-            r * 0.88,
-            tc,
-            ts,
-          );
-          Iso3D.drawLineRound(canvas, c0, c1, _veyrChromeShade, 3.0);
-          Iso3D.drawLineRound(canvas, c0, c1, _veyrWarpCyan, 1.3);
-          Iso3D.fillCircle(canvas, c1, 2.2, _veyrAmberIgnite);
-          Iso3D.fillCircle(canvas, c1, 1.1, _veyrQuasarCore);
+          Iso3D.scratchPath
+            ..reset()
+            ..moveTo(frontRoot.dx, frontRoot.dy)
+            ..quadraticBezierTo(midCurve.dx, midCurve.dy, hornTip.dx, hornTip.dy)
+            ..quadraticBezierTo(
+              innerConcave.dx,
+              innerConcave.dy,
+              frontRoot.dx,
+              frontRoot.dy,
+            )
+            ..close();
+          Iso3D.fillPath(canvas, Iso3D.scratchPath, _veyrChrome);
+          Iso3D.strokePath(canvas, Iso3D.scratchPath, _veyrIndigo, 1.2, round: true);
+          Iso3D.drawLineRound(canvas, frontRoot, midCurve, _veyrWarpCyan, 1.4);
         }
 
-        void drawCentralQuasarEye() {
-          final eyePt = Iso3D.project(cx, cy, r * 0.64, 0, r * 1.04, tc, ts);
-          Iso3D.fillCircle(canvas, eyePt, r * 0.22, _veyrMagenta);
-          Iso3D.fillCircle(canvas, eyePt, r * 0.13, _veyrWarpCyan);
-          Iso3D.fillCircle(canvas, eyePt, r * 0.065, _veyrNeutronWhite);
+        void drawQuasarOpticEye() {
+          final eyePt = Iso3D.project(cx, cy, r * 0.56, 0, headZ + r * 0.04, tc, ts);
+          Iso3D.fillCircle(canvas, eyePt, r * 0.27, _veyrObsidian);
+          Iso3D.strokeCircle(canvas, eyePt, r * 0.24, _veyrWarpCyan, 1.5);
+          Iso3D.fillCircle(canvas, eyePt, r * 0.18, _veyrMagenta);
+          Iso3D.fillCircle(canvas, eyePt, r * 0.08, Colors.white);
         }
 
-        drawCrescentFlankAndCannon(tFarSide);
-        if (ts < 0.0) drawCentralQuasarEye();
+        drawUnderslungCannon(tFarSide);
+        drawCrescentHornWing(tFarSide);
+        if (ts < 0.0) drawQuasarOpticEye();
 
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 6,
-          radiusBottom: r * 0.66,
-          radiusTop: r * 0.52,
-          zBottom: r * 0.82,
-          zTop: r * 1.14,
+          radiusBottom: r * 0.56,
+          radiusTop: r * 0.42,
+          zBottom: headZ - r * 0.08,
+          zTop: headZ + r * 0.22,
           yaw: turretYaw,
-          stretchX: 1.12,
+          stretchX: 1.18,
           wallColor: _veyrIndigo,
           roofColor: _veyrChrome,
-          rimColor: _veyrQuasarViolet,
-        );
-        Iso3D.drawDome3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          zBase: r * 1.12,
-          radius: r * 0.48,
-          domeColor: _veyrQuasarViolet,
-          collarColor: _veyrWarpCyan,
+          rimColor: _veyrWarpCyan,
         );
 
-        if (ts >= 0.0) drawCentralQuasarEye();
-        drawCrescentFlankAndCannon(tNearSide);
+        if (ts >= 0.0) drawQuasarOpticEye();
+        drawCrescentHornWing(tNearSide);
+        drawUnderslungCannon(tNearSide);
 
       case FactionId.gaiaMonster:
-        // `mac_gaia` — Morteiro Vivo Carapaça-Titã: 360° quadruped abyssal-chitin siege beast
-        // with bioluminescent flank sacs & independent 360° dorsal volcanic mortar (`turretYaw`)!
+        // `mac_gaia` — Morteiro Vivo Carapaça-Titã (`mac_gaia_morteiro_carapaca_tita.png`):
+        // 360° quadruped abyssal-chitin siege beast driven by `GaiaFeralSkeletonRig` (`carapaceMortarQuad` DP):
+        // 4 stocky beige-bone legs with emerald kneepads + 3 toes, octagonal dark-green dome carapace studded with
+        // bioluminescent emerald circular pustules, curved ivory tusks, incandescent orange-amber volcanic collar
+        // & long ringed cylindrical bone-metallic mortar barrel (`360°` `turretYaw`) with peristaltic DP recoil!
         final farSide = c >= 0.0 ? -1.0 : 1.0;
         final nearSide = -farSide;
-        final firstLx = s >= 0.0 ? -r * 0.58 : r * 0.58;
-        final secondLx = -firstLx;
+        final firstIsRear = s >= 0.0;
+        final phase = GaiaFeralSkeletonRig.phaseFromVisualTime(visualTime);
+        final dpBase = GaiaFeralSkeletonRig.poseBase(
+          GaiaRigArchetype.carapaceMortarQuad,
+          isMoving: _activeGaiaIsMoving,
+          phase: phase,
+        );
+        final pelvisZ =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chPelvisBobZ) *
+                r;
+        final sacPulse =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chChestBreath);
+        final collarGlow = GaiaFeralSkeletonRig.at(
+          dpBase,
+          GaiaFeralSkeletonRig.chCrystalVoltaic,
+        );
+        final mortarRecoil = GaiaFeralSkeletonRig.at(
+              dpBase,
+              GaiaFeralSkeletonRig.chWeaponRecoil,
+            ) *
+            r;
 
         void drawTitanMortarLegs(double side) {
-          for (final lx in <double>[firstLx, secondLx]) {
-            final step = math.sin(
-                  walkPhase +
-                      (lx < 0 ? 0.0 : math.pi * 0.5) +
-                      (side < 0 ? 0.0 : math.pi),
-                ) *
-                r *
-                0.15;
-            Iso3D.drawArticulatedLeg3D(
-              canvas,
-              cx: cx,
-              cy: cy,
-              yaw: yaw,
-              hipLx: lx,
-              hipLy: side * r * 0.56,
-              hipLz: r * 0.38,
-              footLx: lx + step,
-              footLy: side * r * 1.00,
-              kneeLiftZ: r * 0.18,
-              femurColor: _gaiaCarapaceDark,
-              tibiaColor: _gaiaEmerald,
-              jointGlow: _gaiaIvory,
-              thickness: 3.3,
+          for (final isFront in <bool>[!firstIsRear, firstIsRear]) {
+            final int strideCh;
+            final int liftCh;
+            final int kneeCh;
+            if (side < 0.0) {
+              strideCh = isFront
+                  ? GaiaFeralSkeletonRig.chQuadFLStrideX
+                  : GaiaFeralSkeletonRig.chQuadRLStrideX;
+              liftCh = isFront
+                  ? GaiaFeralSkeletonRig.chQuadFLLiftZ
+                  : GaiaFeralSkeletonRig.chQuadRLLiftZ;
+              kneeCh = isFront
+                  ? GaiaFeralSkeletonRig.chQuadFLKneeZ
+                  : GaiaFeralSkeletonRig.chQuadRLKneeZ;
+            } else {
+              strideCh = isFront
+                  ? GaiaFeralSkeletonRig.chQuadFRStrideX
+                  : GaiaFeralSkeletonRig.chQuadRRStrideX;
+              liftCh = isFront
+                  ? GaiaFeralSkeletonRig.chQuadFRLiftZ
+                  : GaiaFeralSkeletonRig.chQuadRRLiftZ;
+              kneeCh = isFront
+                  ? GaiaFeralSkeletonRig.chQuadFRKneeZ
+                  : GaiaFeralSkeletonRig.chQuadRRKneeZ;
+            }
+            final lx = isFront ? r * 0.56 : -r * 0.56;
+            final stride = GaiaFeralSkeletonRig.at(dpBase, strideCh) * r;
+            final lift = GaiaFeralSkeletonRig.at(dpBase, liftCh) * r;
+            final knee = GaiaFeralSkeletonRig.at(dpBase, kneeCh) * r;
+
+            final hipPt = Iso3D.project(
+              cx,
+              cy,
+              lx,
+              side * r * 0.56,
+              r * 0.36 + pelvisZ,
+              c,
+              s,
             );
+            final kneePt = Iso3D.project(
+              cx,
+              cy,
+              lx + stride * 0.55,
+              side * r * 0.84,
+              r * 0.30 + pelvisZ + knee * 0.65,
+              c,
+              s,
+            );
+            final footLx = lx + stride;
+            final footLy = side * r * 0.96;
+            final footPt = Iso3D.project(cx, cy, footLx, footLy, lift, c, s);
+
+            // 3 blunt beige-ivory toes + beige-bone thigh + armored emerald shin/kneepad!
+            for (final tOff in const <double>[-0.08, 0.0, 0.08]) {
+              final toe = Iso3D.project(
+                cx,
+                cy,
+                footLx + r * 0.13,
+                footLy + tOff * r,
+                lift,
+                c,
+                s,
+              );
+              Iso3D.drawLineRound(canvas, footPt, toe, _gaiaIvory, 1.5);
+            }
+            Iso3D.drawLineRound(canvas, hipPt, kneePt, _gaiaBoneTan, 3.8);
+            Iso3D.drawLineRound(canvas, kneePt, footPt, _gaiaCarapaceMid, 3.8);
+            Iso3D.fillCircle(canvas, kneePt, 2.2, _gaiaEmerald);
           }
         }
 
         void drawFlankSacs(double side) {
           final sacOrder = s >= 0.0
-              ? const <double>[-0.30, 0.26]
-              : const <double>[0.26, -0.30];
-          for (final lxOff in sacOrder) {
+              ? const <double>[-0.44, 0.0, 0.40]
+              : const <double>[0.40, 0.0, -0.44];
+          for (var idx = 0; idx < sacOrder.length; idx++) {
+            final lxOff = sacOrder[idx];
             final sacPt = Iso3D.project(
               cx,
               cy,
               lxOff * r,
-              side * r * 0.68,
-              r * 0.52,
+              side * r * 0.72,
+              r * 0.50 + pelvisZ,
               c,
               s,
             );
@@ -9042,22 +13219,24 @@ class Units3DModels {
               cx: sacPt.dx,
               cy: sacPt.dy,
               zBase: 0,
-              radius: r * 0.21,
+              radius: r * ((idx == 1 ? 0.22 : 0.17) + sacPulse * 0.35),
               fullSphere: true,
-              domeColor: _gaiaLime,
-              collarColor: _gaiaEmerald,
+              domeColor: _gaiaEmerald,
+              collarColor: _gaiaLime,
             );
           }
         }
 
-        void drawFrontTusks() {
+        void drawFrontHeadAndTusks() {
+          final headPt =
+              Iso3D.project(cx, cy, r * 0.84, 0, r * 0.36 + pelvisZ, c, s);
           for (final side in <double>[farSide, nearSide]) {
             final t0 = Iso3D.project(
               cx,
               cy,
-              r * 0.86,
+              r * 0.88,
               side * r * 0.34,
-              r * 0.38,
+              r * 0.32 + pelvisZ,
               c,
               s,
             );
@@ -9066,45 +13245,142 @@ class Units3DModels {
               cy,
               r * 1.18,
               side * r * 0.42,
-              r * 0.50,
+              r * 0.46 + pelvisZ,
               c,
               s,
             );
-            Iso3D.drawLineRound(canvas, t0, t1, _gaiaIvory, 2.2);
+            Iso3D.drawLineRound(canvas, t0, t1, _gaiaIvory, 2.3);
+          }
+          Iso3D.drawDome3D(
+            canvas,
+            cx: headPt.dx,
+            cy: headPt.dy,
+            zBase: 0,
+            radius: r * 0.28,
+            fullSphere: true,
+            domeColor: _gaiaCarapaceMid,
+            collarColor: _gaiaCarapaceDark,
+          );
+          if (s >= -0.25) {
+            final eyePt = Iso3D.project(
+              cx,
+              cy,
+              r * 0.98,
+              nearSide * r * 0.20,
+              r * 0.42 + pelvisZ,
+              c,
+              s,
+            );
+            Iso3D.fillCircle(canvas, eyePt, 1.3, _gaiaAmber);
           }
         }
 
         drawTitanMortarLegs(farSide);
         drawFlankSacs(farSide);
-        if (s < 0.0) drawFrontTusks();
+        if (s < 0.0) drawFrontHeadAndTusks();
 
-        // Heavy octagonal abyssal-chitin carapace with bronze-amber trim
+        // Heavy octagonal abyssal-green dome carapace (`mac_gaia_morteiro_carapaca_tita.png`)
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 8,
-          radiusBottom: r * 1.00,
-          radiusTop: r * 0.72,
-          zBottom: r * 0.24,
-          zTop: r * 0.86,
+          radiusBottom: r * 0.98,
+          radiusTop: r * 0.70,
+          zBottom: r * 0.24 + pelvisZ,
+          zTop: r * 0.86 + pelvisZ,
           yaw: yaw,
           wallColor: _gaiaCarapaceDark,
           roofColor: _gaiaCarapaceMid,
-          rimColor: _gaiaAmber,
+          rimColor: _gaiaEmerald,
         );
 
-        if (s >= 0.0) drawFrontTusks();
+        if (s >= 0.0) drawFrontHeadAndTusks();
         drawFlankSacs(nearSide);
         drawTitanMortarLegs(nearSide);
 
-        // Independent 360° high-elevation dorsal volcanic mortar (`turretYaw`: `tc`, `ts`)
-        // Slope `dz/dx = 0.68 / 0.66 = 1.03 > tiltY/zScale (0.671)` => always aims steeply skyward!
+        // Independent 360° high-elevation dorsal volcanic collar + ringed cylindrical mortar (`turretYaw`: `tc`, `ts`)
         final tFarSide = tc >= 0.0 ? -1.0 : 1.0;
         final tNearSide = -tFarSide;
-        final breech = Iso3D.project(cx, cy, -r * 0.10, 0, r * 0.98, tc, ts);
-        final midRing = Iso3D.project(cx, cy, r * 0.18, 0, r * 1.37, tc, ts);
-        final muzzle = Iso3D.project(cx, cy, r * 0.44, 0, r * 1.76, tc, ts);
+        final breech = Iso3D.project(
+          cx,
+          cy,
+          -r * 0.06 - mortarRecoil * 0.45,
+          0,
+          r * 1.00 + pelvisZ - mortarRecoil * 0.55,
+          tc,
+          ts,
+        );
+        final ringA = Offset.lerp(
+          breech,
+          Iso3D.project(
+            cx,
+            cy,
+            r * 0.46 - mortarRecoil * 0.45,
+            0,
+            r * 1.74 + pelvisZ - mortarRecoil * 0.55,
+            tc,
+            ts,
+          ),
+          0.42,
+        )!;
+        final ringB = Offset.lerp(
+          breech,
+          Iso3D.project(
+            cx,
+            cy,
+            r * 0.46 - mortarRecoil * 0.45,
+            0,
+            r * 1.74 + pelvisZ - mortarRecoil * 0.55,
+            tc,
+            ts,
+          ),
+          0.74,
+        )!;
+        final muzzle = Iso3D.project(
+          cx,
+          cy,
+          r * 0.46 - mortarRecoil * 0.45,
+          0,
+          r * 1.74 + pelvisZ - mortarRecoil * 0.55,
+          tc,
+          ts,
+        );
+
+        void drawVolcanicCollar() {
+          Iso3D.drawPrism3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            sides: 8,
+            radiusBottom: r * 0.54,
+            radiusTop: r * 0.44,
+            zBottom: r * 0.86 + pelvisZ,
+            zTop: r * 1.08 + pelvisZ,
+            yaw: turretYaw,
+            wallColor: _gaiaCarapaceMid,
+            roofColor: Iso3D.tint(_gaiaMagma, _gaiaAmber, collarGlow * 0.65),
+            rimColor: _gaiaBoneTan,
+          );
+          final lavaVent = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.16,
+            0,
+            r * 1.10 + pelvisZ,
+            tc,
+            ts,
+          );
+          Iso3D.fillOval(
+            canvas,
+            Rect.fromCenter(
+              center: lavaVent,
+              width: r * 0.34,
+              height: r * 0.22,
+            ),
+            _gaiaAmber,
+          );
+        }
 
         void drawStabilizerRib(double side) {
           final rBase = Iso3D.project(
@@ -9112,411 +13388,320 @@ class Units3DModels {
             cy,
             r * 0.06,
             side * r * 0.36,
-            r * 0.96,
+            r * 0.96 + pelvisZ,
             tc,
             ts,
           );
           final rBrace = Iso3D.project(
             cx,
             cy,
-            r * 0.28,
+            r * 0.26,
             side * r * 0.16,
-            r * 1.44,
+            r * 1.40 + pelvisZ,
             tc,
             ts,
           );
-          Iso3D.drawLineRound(canvas, rBase, rBrace, _gaiaIvory, 2.0);
+          Iso3D.drawLineRound(canvas, rBase, rBrace, _gaiaBoneTan, 2.0);
         }
 
         void drawMortarBarrelAndMouth() {
-          Iso3D.drawLineRound(canvas, breech, muzzle, _gaiaBoneTan, 6.4);
-          Iso3D.drawLineRound(canvas, breech, muzzle, _gaiaCarapaceDark, 4.2);
-          Iso3D.fillCircle(canvas, midRing, 3.2, _gaiaIvory);
-          Iso3D.fillCircle(canvas, midRing, 1.9, _gaiaCarapaceMid);
-          final mouthW = r * 0.44;
+          // Ringed cylindrical bone-metallic mortar tube with glowing lime bio-conduit groove
+          Iso3D.drawLineRound(
+            canvas,
+            breech,
+            muzzle,
+            Iso3D.shade(_gaiaBoneTan, 0.74),
+            6.8,
+          );
+          Iso3D.drawLineRound(canvas, breech, muzzle, _gaiaBoneTan, 4.4);
+          Iso3D.drawLineRound(canvas, breech, ringB, _gaiaLime, 1.4);
+          Iso3D.fillCircle(canvas, ringA, 3.3, _gaiaBoneTan);
+          Iso3D.fillCircle(canvas, ringB, 3.0, _gaiaIvory);
+          final mouthW = r * 0.42;
           final mouthH = mouthW * (0.48 + 0.26 * ts).clamp(0.24, 0.78);
           final mouthRect = Rect.fromCenter(
             center: muzzle,
             width: mouthW,
             height: mouthH,
           );
-          Iso3D.fillOval(canvas, mouthRect, _gaiaMagma);
-          Iso3D.fillOval(
-            canvas,
-            Rect.fromCenter(
-              center: muzzle,
-              width: mouthW * 0.62,
-              height: mouthH * 0.62,
-            ),
-            _gaiaAmber,
-          );
-          Iso3D.strokeOval(canvas, mouthRect, _gaiaIvory, 1.3);
+          Iso3D.fillOval(canvas, mouthRect, _gaiaCarapaceDark);
+          Iso3D.strokeOval(canvas, mouthRect, _gaiaIvory, 1.6);
         }
 
         if (ts < 0.0) {
           drawStabilizerRib(tFarSide);
           drawMortarBarrelAndMouth();
-          Iso3D.drawPrism3D(
-            canvas,
-            cx: cx,
-            cy: cy,
-            sides: 6,
-            radiusBottom: r * 0.52,
-            radiusTop: r * 0.42,
-            zBottom: r * 0.86,
-            zTop: r * 1.06,
-            yaw: turretYaw,
-            wallColor: _gaiaCarapaceMid,
-            roofColor: _gaiaMagma,
-            rimColor: _gaiaAmber,
-          );
+          drawVolcanicCollar();
           drawStabilizerRib(tNearSide);
         } else {
-          Iso3D.drawPrism3D(
-            canvas,
-            cx: cx,
-            cy: cy,
-            sides: 6,
-            radiusBottom: r * 0.52,
-            radiusTop: r * 0.42,
-            zBottom: r * 0.86,
-            zTop: r * 1.06,
-            yaw: turretYaw,
-            wallColor: _gaiaCarapaceMid,
-            roofColor: _gaiaMagma,
-            rimColor: _gaiaAmber,
-          );
+          drawVolcanicCollar();
           drawStabilizerRib(tFarSide);
           drawMortarBarrelAndMouth();
           drawStabilizerRib(tNearSide);
         }
 
       case FactionId.axiomMachine:
-        // `mac_axiom` — Aniquilador Hexa-Goliath: 360° Painter-sorted 6-legged hydraulic walker
-        // (`farSide` -> beveled abyssal-titanium hull with caution trim -> `nearSide`),
-        // rear quantum reactor + multi-cell dorsal launcher & independent 360° Twin Gauss Railgun Turret (`turretYaw`)!
+        // `mac_axiom` — Aniquilador Hexa-Goliath (`07_mac_axiom_aniquilador_hexa_goliath.png`):
+        // Hexapod pelvic chassis with front cyan headlamps + 6 colossal hydraulic legs with broad
+        // rectangular silver-armored shins and wide footpads driven by `3+3` alternating tripod DP gait,
+        // topped by an independent 360° (`turretYaw`) heavy twin-Railgun turret with circular side
+        // trunnion rings, copper-cyan base coils, electromagnetic barrel slits & rear capacitor blocks!
+        final pose = AxiomSkeletalRig.solvePoseDP(
+          archetype: AxiomRigArchetype.hexaGoliath,
+          visualTime: visualTime,
+          walkPhase: walkPhase,
+          isMoving: _activeAxiomIsMoving,
+          relativeTurretYaw: turretYaw - yaw,
+        );
         final farSide = c >= 0.0 ? -1.0 : 1.0;
         final nearSide = -farSide;
-        final legOrder =
-            s >= 0.0 ? const <int>[0, 1, 2] : const <int>[2, 1, 0];
+        // Row 0 = Front (+X), Row 1 = Mid (0), Row 2 = Rear (-X) -> draw Rear-to-Front when `s >= 0`
+        final rowOrder =
+            s >= 0.0 ? const <int>[2, 1, 0] : const <int>[0, 1, 2];
 
         void drawHexaGoliathLegs(double side) {
-          for (final leg in legOrder) {
-            final lx = (leg - 1) * r * 0.66;
-            final step = math.sin(
-                  walkPhase + leg * 1.15 + (side < 0 ? 0.0 : math.pi),
-                ) *
-                r *
-                0.16;
-            Iso3D.drawArticulatedLeg3D(
-              canvas,
-              cx: cx,
-              cy: cy,
-              yaw: yaw,
-              hipLx: lx,
-              hipLy: side * r * 0.58,
-              hipLz: r * 0.38,
-              footLx: lx + step,
-              footLy: side * r * 1.12,
-              kneeLiftZ: r * 0.24,
-              femurColor: _axiomHullMid,
-              tibiaColor: _axiomSilver,
-              jointGlow: _axiomCyan,
-              thickness: 2.9,
-            );
-          }
-        }
+          final baseLeg = side < 0.0 ? 0 : 3;
+          for (final row in rowOrder) {
+            final leg6 = baseLeg + row;
+            final bHip = AxiomSkeletalRig.goliathLegHip(leg6);
+            final bKn = AxiomSkeletalRig.goliathLegKnee(leg6);
+            final bFt = AxiomSkeletalRig.goliathLegFoot(leg6);
 
-        void drawRearReactorAndLauncher() {
-          // Multi-cell dorsal missile/capacitor launcher pod
-          Iso3D.drawBox3D(
-            canvas,
-            cx: cx,
-            cy: cy,
-            yaw: yaw,
-            bx: -r * 0.60,
-            zBottom: r * 0.68,
-            zTop: r * 1.12,
-            halfLenX: r * 0.28,
-            halfWidY: r * 0.48,
-            topTaper: 0.88,
-            baseColor: _axiomAbyss,
-            topColor: _axiomSilver,
-            rimColor: _axiomCyan,
-          );
-          for (final cyOff in const <double>[-0.24, 0.24]) {
-            final cellPt = Iso3D.project(
+            final hipPt = Iso3D.project(
               cx,
               cy,
-              -r * 0.60,
-              cyOff * r,
-              r * 1.13,
+              pose.worldX[bHip] * r,
+              pose.worldY[bHip] * r,
+              pose.worldZ[bHip] * r,
               c,
               s,
             );
-            Iso3D.fillCircle(canvas, cellPt, 1.5, _axiomLaser);
+            final knPt = Iso3D.project(
+              cx,
+              cy,
+              pose.worldX[bKn] * r,
+              pose.worldY[bKn] * r,
+              pose.worldZ[bKn] * r,
+              c,
+              s,
+            );
+            final ftPt = Iso3D.project(
+              cx,
+              cy,
+              pose.worldX[bFt] * r,
+              pose.worldY[bFt] * r,
+              pose.worldZ[bFt] * r,
+              c,
+              s,
+            );
+
+            // Wide hydraulic footpad + dark femur + rectangular silver-chrome armored shin plate
+            Iso3D.drawLineRound(
+              canvas,
+              Offset(ftPt.dx - 2.6, ftPt.dy + 0.6),
+              Offset(ftPt.dx + 2.6, ftPt.dy + 0.6),
+              _axiomAbyss,
+              3.4,
+            );
+            Iso3D.drawLineRound(canvas, hipPt, knPt, _axiomAbyss, 4.4);
+            Iso3D.drawLineRound(canvas, hipPt, knPt, _axiomSlate, 2.5);
+            Iso3D.fillCircle(canvas, knPt, 2.4, _axiomAbyss);
+            Iso3D.fillCircle(canvas, knPt, 1.1, _axiomChrome);
+            Iso3D.drawLineSquare(canvas, knPt, ftPt, _axiomAbyss, 5.4);
+            Iso3D.drawLineSquare(canvas, knPt, ftPt, _axiomChrome, 3.4);
+            Iso3D.drawLineSquare(
+              canvas,
+              Offset(knPt.dx - 0.6, knPt.dy),
+              Offset(ftPt.dx - 0.6, ftPt.dy),
+              _axiomMirror,
+              1.4,
+            );
           }
-          final rearCore =
-              Iso3D.project(cx, cy, -r * 0.92, 0, r * 0.56, c, s);
-          Iso3D.fillCircle(canvas, rearCore, 2.2, _axiomCyan);
         }
 
-        void drawTwinGaussRailgunBarrels() {
-          final tFarBarrel = tc >= 0.0 ? -0.24 : 0.24;
+        void drawTwinGaussRailgunBarrels(Offset turScreen) {
+          final tFarBarrel = tc >= 0.0 ? -0.26 : 0.26;
           for (var pass = 0; pass < 2; pass++) {
             final side = pass == 0 ? tFarBarrel : -tFarBarrel;
-            final b0 =
-                Iso3D.project(cx, cy, r * 0.36, side * r, r * 0.88, tc, ts);
-            final b1 =
-                Iso3D.project(cx, cy, r * 1.68, side * r, r * 0.88, tc, ts);
-            Iso3D.drawLineRound(canvas, b0, b1, _axiomHullDark, 3.6);
-            Iso3D.drawLineRound(canvas, b0, b1, _axiomChrome, 1.8);
-            // 3 electromagnetic cyan accelerator coils along each Gauss railgun barrel!
-            for (final dist in const <double>[0.76, 1.12, 1.46]) {
-              final coilPt = Iso3D.project(
-                cx,
-                cy,
-                r * dist,
-                side * r,
-                r * 0.88,
-                tc,
-                ts,
-              );
-              Iso3D.fillCircle(canvas, coilPt, 2.1, _axiomCyan);
-              Iso3D.fillCircle(canvas, coilPt, 1.0, Colors.white);
-            }
-            Iso3D.fillCircle(canvas, b1, 2.0, _axiomLaser);
+            final bRear = Iso3D.project(
+              turScreen.dx,
+              turScreen.dy,
+              -r * 0.68,
+              side * r,
+              r * 0.96,
+              tc,
+              ts,
+            );
+            final bCollar = Iso3D.project(
+              turScreen.dx,
+              turScreen.dy,
+              r * 0.56,
+              side * r,
+              r * 0.96,
+              tc,
+              ts,
+            );
+            final bMuzzle = Iso3D.project(
+              turScreen.dx,
+              turScreen.dy,
+              r * 1.66,
+              side * r,
+              r * 0.94,
+              tc,
+              ts,
+            );
+
+            // Rear cyan-grid capacitor block + copper-cyan inductor collar + heavy rectangular railgun barrel
+            Iso3D.drawLineSquare(canvas, bRear, bCollar, _axiomAbyss, 4.8);
+            Iso3D.drawLineSquare(canvas, bRear, bCollar, _axiomQuantumCyan, 2.2);
+            Iso3D.drawLineSquare(canvas, bCollar, bMuzzle, _axiomAbyss, 5.0);
+            Iso3D.drawLineSquare(canvas, bCollar, bMuzzle, _axiomMirror, 2.7);
+            // Copper-gold & cyan electromagnetic induction sleeve (`07_mac_axiom...`)
+            final coilA = Offset(
+              bCollar.dx * 0.80 + bMuzzle.dx * 0.20,
+              bCollar.dy * 0.80 + bMuzzle.dy * 0.20,
+            );
+            Iso3D.drawLineRound(
+              canvas,
+              bCollar,
+              coilA,
+              const Color(0xFFD97706),
+              3.4,
+            );
+            // Continuous glowing cyan accelerator slit along barrel
+            final slit0 = Offset(
+              bCollar.dx * 0.52 + bMuzzle.dx * 0.48,
+              bCollar.dy * 0.52 + bMuzzle.dy * 0.48,
+            );
+            Iso3D.drawLineRound(canvas, slit0, bMuzzle, _axiomQuantumCyan, 1.3);
+            Iso3D.fillCircle(canvas, bMuzzle, 1.8, _axiomGlow);
           }
         }
 
-        void drawIndependentGaussTurret() {
-          if (ts < 0.0) drawTwinGaussRailgunBarrels();
-          final turAnchor = Iso3D.project(cx, cy, r * 0.14, 0, 0, c, s);
+        void drawIndependentGaussTurret(double pelvicZ) {
+          final turScreen = Iso3D.project(cx, cy, r * 0.04, 0, 0, c, s);
+          if (ts < 0.0) drawTwinGaussRailgunBarrels(turScreen);
+
+          // Stepped circular turret ring + central armored gunhouse with side cyan trunnion hub
           Iso3D.drawPrism3D(
             canvas,
-            cx: turAnchor.dx,
-            cy: turAnchor.dy,
-            sides: 8,
-            radiusBottom: r * 0.54,
-            radiusTop: r * 0.42,
-            zBottom: r * 0.68,
-            zTop: r * 1.06,
-            yaw: turretYaw + math.pi / 8,
-            stretchX: 1.16,
-            wallColor: _axiomHullDark,
-            roofColor: _axiomSilver,
-            rimColor: _axiomCyan,
+            cx: turScreen.dx,
+            cy: turScreen.dy,
+            sides: 12,
+            radiusBottom: r * 0.62,
+            radiusTop: r * 0.54,
+            zBottom: pelvicZ + r * 0.16,
+            zTop: pelvicZ + r * 0.30,
+            yaw: turretYaw,
+            wallColor: _axiomSlate,
+            roofColor: _axiomChrome,
+            rimColor: _axiomQuantumCyan,
           );
-          final opticAnchor = Iso3D.project(
-            turAnchor.dx,
-            turAnchor.dy,
-            r * 0.08,
+          Iso3D.drawBox3D(
+            canvas,
+            cx: turScreen.dx,
+            cy: turScreen.dy,
+            yaw: turretYaw,
+            bx: -r * 0.06,
+            zBottom: pelvicZ + r * 0.28,
+            zTop: pelvicZ + r * 0.68,
+            halfLenX: r * 0.44,
+            halfWidY: r * 0.34,
+            topTaper: 0.82,
+            baseColor: _axiomSlate,
+            topColor: _axiomMirror,
+            rimColor: _axiomChrome,
+          );
+          final tNear = tc >= 0.0 ? 1.0 : -1.0;
+          final hubPt = Iso3D.project(
+            turScreen.dx,
+            turScreen.dy,
             0,
-            r * 1.06,
+            tNear * r * 0.38,
+            pelvicZ + r * 0.48,
             tc,
             ts,
           );
-          Iso3D.drawDome3D(
-            canvas,
-            cx: opticAnchor.dx,
-            cy: opticAnchor.dy,
-            zBase: 0,
-            radius: r * 0.22,
-            domeColor: _axiomCyan,
-            collarColor: _axiomChrome,
-          );
-          if (ts >= 0.0) drawTwinGaussRailgunBarrels();
+          Iso3D.fillCircle(canvas, hubPt, r * 0.18, _axiomChrome);
+          Iso3D.strokeCircle(canvas, hubPt, r * 0.13, _axiomQuantumCyan, 1.5);
+
+          if (ts >= 0.0) drawTwinGaussRailgunBarrels(turScreen);
         }
 
         // 1. Far-side 3 hydraulic legs
         drawHexaGoliathLegs(farSide);
 
-        // 2. Beveled abyssal-titanium dreadnought hull + industrial caution trim
-        Iso3D.drawBox3D(
+        // 2. Armored chrome-silver hexapod pelvic hull + twin rectangular cyan front headlamps
+        final pelvicZ = pose.worldZ[AxiomSkeletalRig.bGoliathPelvicRing] * r;
+        Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
-          yaw: yaw,
-          zBottom: r * 0.24,
-          zTop: r * 0.68,
-          halfLenX: r * 1.08,
-          halfWidY: r * 0.66,
-          topTaper: 0.86,
-          baseColor: _axiomAbyss,
-          topColor: _axiomHullMid,
-          rimColor: _axiomCyan,
+          sides: 8,
+          radiusBottom: r * 0.78,
+          radiusTop: r * 0.72,
+          zBottom: pelvicZ - r * 0.18,
+          zTop: pelvicZ + r * 0.18,
+          yaw: yaw + math.pi / 8,
+          stretchX: 1.18,
+          wallColor: _axiomSlate,
+          roofColor: _axiomChrome,
+          rimColor: _axiomMirror,
         );
-        if (s >= -0.15) {
-          final browL =
-              Iso3D.project(cx, cy, r * 0.98, -r * 0.44, r * 0.48, c, s);
-          final browR =
-              Iso3D.project(cx, cy, r * 0.98, r * 0.44, r * 0.48, c, s);
-          Iso3D.drawLineRound(canvas, browL, browR, _axiomAmberWarn, 1.8);
+        if (s >= -0.20) {
+          for (final side in const <double>[-0.36, 0.36]) {
+            final lamp = Iso3D.project(
+              cx,
+              cy,
+              r * 0.82,
+              side * r,
+              pelvicZ + r * 0.04,
+              c,
+              s,
+            );
+            Iso3D.fillCircle(canvas, lamp, 2.1, _axiomQuantumCyan);
+            Iso3D.fillCircle(canvas, lamp, 0.9, Colors.white);
+          }
         }
 
-        // 3. Dorsal reactor/launcher vs 360° independent Gauss turret sorted by `s`
-        if (s >= -0.10) {
-          drawRearReactorAndLauncher();
-          drawIndependentGaussTurret();
-        } else {
-          drawIndependentGaussTurret();
-          drawRearReactorAndLauncher();
-        }
+        // 3. Independent 360° Twin-Railgun Turret (`turretYaw`)
+        drawIndependentGaussTurret(pelvicZ);
 
         // 4. Near-side 3 hydraulic legs
         drawHexaGoliathLegs(nearSide);
 
       case FactionId.solarHuman:
-        // `mac_solar` — Colosso Prisma-Titã MK-IX: super-heavy double-tracked siege tank
-        // with beveled platinum-gold side skirts, rear solar fusion chamber & independent Prism-Refractor turret (`360°` Painter's order)!
-        _drawWheelsOrTracks3D(
-          canvas,
+        // `mac_solar` — Colosso Prisma-Titã MK-IX (`07_mac_solar_colosso_prisma_tita_mk_ix.png`):
+        // Super-heavy double-tracked siege tank in pearl-platinum & gold driven by `SolarSkeletalRig.prismTitan` (`O(1)` DP):
+        // - Armored caterpillar tracks with 5 visible roadwheel bogie rollers + front cyan fender headlights;
+        // - Heavy angular turret (`turretYaw` 360°) housing in the CENTER a HUGE Translucent Cyan Crystal
+        //   Refractor Cylinder/Barrel (in platinum/gold cage, with DP damped recoil!) flanked by twin siege cannons!
+        final tRig = SolarSkeletalRig.prismTitan;
+        tRig.solveTankPose(
           cx: cx,
           cy: cy,
-          yaw: yaw,
-          halfLen: r * 1.14,
-          halfWid: r * 0.80,
-          wheelPairs: 4,
-          isTracked: true,
+          r: r,
+          cosYaw: c,
+          sinYaw: s,
+          walkPhase: walkPhase,
+          recoilProgress: recoilProgress,
         );
-        final farSkirtSide = c >= 0.0 ? -0.82 : 0.82;
-        final nearSkirtSide = -farSkirtSide;
-        void drawSideSkirt(double side) {
-          Iso3D.drawBox3D(
-            canvas,
-            cx: cx,
-            cy: cy,
-            yaw: yaw,
-            bx: 0,
-            by: side * r,
-            zBottom: r * 0.14,
-            zTop: r * 0.46,
-            halfLenX: r * 1.10,
-            halfWidY: r * 0.14,
-            topTaper: 0.86,
-            baseColor: _solarPlatinumShade,
-            topColor: _solarGold,
-            rimColor: _solarCyan,
-          );
-        }
-
-        // 1. Far-side armored skirt (occluded behind main hull)
-        drawSideSkirt(farSkirtSide);
-
-        // 2. Wide sloped pearl-platinum main hull
-        Iso3D.drawBox3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          yaw: yaw,
-          zBottom: r * 0.22,
-          zTop: r * 0.68,
-          halfLenX: r * 1.08,
-          halfWidY: r * 0.70,
-          topTaper: 0.88,
-          baseColor: _solarPlatinum,
-          topColor: _solarPearl,
-          rimColor: _solarGold,
-        );
-
-        // 3. Near-side armored skirt (in front of main hull!)
-        drawSideSkirt(nearSkirtSide);
-
-        void drawFusionChamber() {
-          final fusionPt =
-              Iso3D.project(cx, cy, -r * 0.62, 0, r * 0.68, c, s);
-          Iso3D.drawDome3D(
-            canvas,
-            cx: fusionPt.dx,
-            cy: fusionPt.dy,
-            zBase: 0,
-            radius: r * 0.32,
-            domeColor: _solarCyan,
-            collarColor: _solarGold,
-          );
-          Iso3D.fillCircle(
-            canvas,
-            Offset(fusionPt.dx, fusionPt.dy - r * 0.12),
-            r * 0.12,
-            _solarCore,
-          );
-        }
-
-        void drawTwinSiegeCannons() {
-          final farBarrel = tc >= 0.0 ? -0.25 : 0.25;
-          for (var pass = 0; pass < 2; pass++) {
-            final side = pass == 0 ? farBarrel : -farBarrel;
-            final b0 =
-                Iso3D.project(cx, cy, r * 0.44, side * r, r * 0.88, tc, ts);
-            final bMid =
-                Iso3D.project(cx, cy, r * 1.08, side * r, r * 0.88, tc, ts);
-            final b1 =
-                Iso3D.project(cx, cy, r * 1.70, side * r, r * 0.88, tc, ts);
-            Iso3D.drawLineRound(canvas, b0, b1, _solarPearl, 3.4);
-            Iso3D.drawLineRound(canvas, b0, b1, _solarCyan, 1.4);
-            Iso3D.fillCircle(canvas, bMid, 2.2, _solarGold);
-            Iso3D.fillCircle(canvas, b1, 2.4, _solarGold);
-            Iso3D.fillCircle(canvas, b1, 1.3, Colors.white);
-          }
-        }
-
-        void drawPrismTurret() {
-          if (ts < 0.0) drawTwinSiegeCannons();
-          Iso3D.drawPrism3D(
-            canvas,
-            cx: cx,
-            cy: cy,
-            sides: 8,
-            radiusBottom: r * 0.56,
-            radiusTop: r * 0.45,
-            zBottom: r * 0.68,
-            zTop: r * 1.04,
-            yaw: turretYaw + math.pi * 0.125,
-            stretchX: 1.14,
-            wallColor: _solarPearl,
-            roofColor: Colors.white,
-            rimColor: _solarGold,
-          );
-          final turCrystalPt =
-              Iso3D.project(cx, cy, r * 0.06, 0, r * 1.24, tc, ts);
-          Iso3D.drawCrystalOctahedron3D(
-            canvas,
-            cx: turCrystalPt.dx,
-            cy: turCrystalPt.dy,
-            zCenter: 0,
-            radius: r * 0.28,
-            halfHeight: r * 0.36,
-            spinAngle: turretYaw + visualTime,
-            primary: _solarCyan,
-            accent: _solarGold,
-          );
-          if (ts >= 0.0) drawTwinSiegeCannons();
-        }
-
-        if (s >= -0.15) {
-          drawFusionChamber();
-          drawPrismTurret();
-        } else {
-          drawPrismTurret();
-          drawFusionChamber();
-        }
-
-      case FactionId.phageVirus:
-        // `mac_virus` — Devastador Químico Cápside-Pesada: heavy double-tracked chemical-viral tank
-        // with infected side skirts, titanium-purple containment hull, twin pressurized acid/teal
-        // molecular cylinders (`far -> near`) & independent 360° `turretYaw` twin chemical cannon turret!
         _drawWheelsOrTracks3D(
           canvas,
           cx: cx,
           cy: cy,
           yaw: yaw,
           halfLen: r * 1.12,
-          halfWid: r * 0.78,
-          wheelPairs: 4,
+          halfWid: r * 0.80,
+          wheelPairs: 5,
           isTracked: true,
+          hubColor: _solarPlatinumShade,
         );
-        final farSkirt = c >= 0.0 ? -0.80 : 0.80;
-        void drawInfectedSkirt(double side) {
+        final farSkirtSide = c >= 0.0 ? -0.82 : 0.82;
+        final nearSkirtSide = -farSkirtSide;
+        final zHull = tRig.worldLz(PrismTitanTankRig.bTrackedHull);
+
+        void drawSideSkirtAndHeadlight(double side) {
           Iso3D.drawBox3D(
             canvas,
             cx: cx,
@@ -9524,111 +13709,477 @@ class Units3DModels {
             yaw: yaw,
             bx: 0,
             by: side * r,
-            zBottom: r * 0.14,
-            zTop: r * 0.44,
+            zBottom: zHull - r * 0.08,
+            zTop: zHull + r * 0.24,
             halfLenX: r * 1.08,
-            halfWidY: r * 0.13,
-            topTaper: 0.86,
-            baseColor: _phageObsidian,
-            topColor: _phageChitin,
-            rimColor: _phageTeal,
+            halfWidY: r * 0.15,
+            topTaper: 0.88,
+            baseColor: _solarPlatinumShade,
+            topColor: _solarPearl,
+            rimColor: _solarGold,
           );
+          if (s >= -0.20) {
+            final hlPt = Iso3D.project(
+              cx,
+              cy,
+              r * 1.08,
+              side * r,
+              zHull + r * 0.08,
+              c,
+              s,
+            );
+            Iso3D.fillCircle(canvas, hlPt, 1.8, _solarCyan);
+            Iso3D.fillCircle(canvas, hlPt, 0.9, Colors.white);
+          }
         }
 
-        drawInfectedSkirt(farSkirt);
+        // 1. Far-side armored track skirt (occluded behind main hull)
+        drawSideSkirtAndHeadlight(farSkirtSide);
 
+        // 2. Wide sloped pearl-platinum & gold main chassis hull
         Iso3D.drawBox3D(
           canvas,
           cx: cx,
           cy: cy,
           yaw: yaw,
-          zBottom: r * 0.20,
-          zTop: r * 0.66,
-          halfLenX: r * 1.06,
+          zBottom: zHull,
+          zTop: zHull + r * 0.44,
+          halfLenX: r * 1.04,
           halfWidY: r * 0.68,
-          topTaper: 0.86,
-          baseColor: _phageAbyss,
-          topColor: _phageChitin,
-          rimColor: _phageMagenta,
+          topTaper: 0.88,
+          baseColor: _solarPlatinum,
+          topColor: _solarPearl,
+          rimColor: _solarGold,
         );
 
-        drawInfectedSkirt(-farSkirt);
+        // 3. Near-side armored track skirt (in front of main hull!)
+        drawSideSkirtAndHeadlight(nearSkirtSide);
 
-        void drawTwinDissolutionCylinders() {
-          final farCyl = c >= 0.0 ? -0.38 : 0.38;
+        void drawCentralCrystalBarrelAndTwinCannons() {
+          final cryRec = tRig.lastCrystalRecoil;
+          final sgeRec = tRig.lastSiegeRecoil;
+          final farSideT = tc >= 0.0 ? -1.0 : 1.0;
+
+          void drawCheekSiegeCannon(double side) {
+            final yOff = side * 0.44 * r;
+            final b0 = Iso3D.project(
+              cx,
+              cy,
+              r * (0.28 - sgeRec),
+              yOff,
+              zHull + r * 0.64,
+              tc,
+              ts,
+            );
+            final bMid = Iso3D.project(
+              cx,
+              cy,
+              r * (0.94 - sgeRec),
+              yOff,
+              zHull + r * 0.62,
+              tc,
+              ts,
+            );
+            final bMuzzle = Iso3D.project(
+              cx,
+              cy,
+              r * (1.44 - sgeRec),
+              yOff,
+              zHull + r * 0.60,
+              tc,
+              ts,
+            );
+            Iso3D.drawLineRound(canvas, b0, bMid, _solarUndersuit, 3.8);
+            Iso3D.drawLineRound(canvas, bMid, bMuzzle, _solarPlatinumShade, 2.6);
+            Iso3D.fillCircle(canvas, bMid, 2.0, _solarGold);
+            Iso3D.fillCircle(canvas, bMuzzle, 1.5, _solarUndersuit);
+            if (sgeRec > 0.04) {
+              Iso3D.fillCircle(canvas, bMuzzle, 2.6, _solarCore);
+            }
+          }
+
+          // Far-cheek siege cannon -> Central Translucent Cyan Crystal Refractor Barrel -> Near-cheek siege cannon!
+          drawCheekSiegeCannon(farSideT);
+
+          final cBreech = Iso3D.project(
+            cx,
+            cy,
+            r * (0.34 - cryRec),
+            0.0,
+            zHull + r * 0.66,
+            tc,
+            ts,
+          );
+          final cCollar = Iso3D.project(
+            cx,
+            cy,
+            r * (0.58 - cryRec),
+            0.0,
+            zHull + r * 0.65,
+            tc,
+            ts,
+          );
+          final cMuzzle = Iso3D.project(
+            cx,
+            cy,
+            r * (1.58 - cryRec),
+            0.0,
+            zHull + r * 0.62,
+            tc,
+            ts,
+          );
+          // Armored platinum/gold barrel cradle + huge translucent cyan crystal cylinder (`07`)
+          Iso3D.drawLineRound(canvas, cBreech, cMuzzle, _solarGold, 7.6);
+          Iso3D.drawLineRound(
+            canvas,
+            cCollar,
+            cMuzzle,
+            Iso3D.withAlpha(_solarCyan, 0.88),
+            6.2,
+          );
+          // Internal crystalline refraction facets & specular highlight
+          Iso3D.drawLineRound(
+            canvas,
+            cCollar,
+            cMuzzle,
+            Iso3D.withAlpha(Colors.white, 0.84),
+            2.1,
+          );
+          Iso3D.fillCircle(canvas, cCollar, 3.4, _solarPlatinum);
+          Iso3D.fillCircle(canvas, cMuzzle, 3.5, _solarPlatinum);
+          Iso3D.fillCircle(canvas, cMuzzle, 2.4, _solarCyan);
+          Iso3D.fillCircle(
+            canvas,
+            cMuzzle,
+            cryRec > 0.04 ? 2.2 : 1.2,
+            Colors.white,
+          );
+
+          drawCheekSiegeCannon(-farSideT);
+        }
+
+        // 4. Heavy angular 360° turret (`ts < 0` => barrels behind turret body; `ts >= 0` => barrels in front!)
+        if (ts < 0.0) drawCentralCrystalBarrelAndTwinCannons();
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: turretYaw,
+          bx: -r * 0.16,
+          by: 0,
+          zBottom: zHull + r * 0.44,
+          zTop: zHull + r * 0.88,
+          halfLenX: r * 0.62,
+          halfWidY: r * 0.56,
+          topTaper: 0.82,
+          baseColor: _solarPlatinum,
+          topColor: _solarPearl,
+          rimColor: _solarGold,
+        );
+        if (ts >= 0.0) drawCentralCrystalBarrelAndTwinCannons();
+
+      case FactionId.phageVirus:
+        // `mac_virus` — Devastador Químico Cápside-Pesada (`07_mac_virus_devastador_quimico_capside_pesada.png`):
+        // Heavy siege tank on wide armored caterpillar tracks with 4 visible roadwheels, dark gunmetal-titanium
+        // sloped glacis & side skirts trimmed in neon-magenta, 2 tall vertical translucent rear plasma vats
+        // capped by gunmetal domes & filled with bubbling cyan-emerald + neon-magenta plasma (`far -> near`),
+        // and 360° `turretYaw` twin-cheek armored turret firing 2 long parallel recoiling chemical cannons!
+        final susp = PhageOmegaSkeletonRig.sampleLut(
+              PhageOmegaSkeletonRig.trackSuspension,
+              walkPhase,
+            ) *
+            r *
+            0.025;
+        final farTrackSign = c >= 0.0 ? -1.0 : 1.0;
+        final nearTrackSign = -farTrackSign;
+
+        void drawCaterpillarTrackAndSkirt(double sideSign, bool isNear) {
+          final ty = sideSign * 0.76;
+          // Wide dark-steel armored caterpillar track
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: yaw,
+            bx: 0,
+            by: ty * r,
+            zBottom: 0,
+            zTop: r * 0.36,
+            halfLenX: r * 1.14,
+            halfWidY: r * 0.20,
+            topTaper: 0.94,
+            baseColor: const Color(0xFF181A20),
+            topColor: _phageGunmetalMid,
+            rimColor: _phageGunmetalLit,
+          );
+          // 4 visible roadwheels along the outer flank of the near track (`07_mac_virus.png`)
+          if (isNear) {
+            for (var w = 0; w < 4; w++) {
+              final wx = (-0.78 + w * 0.52) * r;
+              final wPt = Iso3D.project(
+                cx,
+                cy,
+                wx,
+                sideSign * r * 0.96,
+                r * 0.16,
+                c,
+                s,
+              );
+              Iso3D.fillCircle(canvas, wPt, r * 0.14, const Color(0xFF111318));
+              Iso3D.strokeCircle(canvas, wPt, r * 0.11, _phageGunmetalLit, 1.0);
+              Iso3D.fillCircle(canvas, wPt, r * 0.04, _phageMagenta);
+            }
+          }
+          // Beveled side armor skirt over central roadwheels with neon-magenta trim!
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: yaw,
+            bx: -r * 0.10,
+            by: sideSign * r * 0.80,
+            zBottom: r * 0.22 + susp,
+            zTop: r * 0.48 + susp,
+            halfLenX: r * 0.68,
+            halfWidY: r * 0.16,
+            topTaper: 0.86,
+            baseColor: _phageGunmetalDark,
+            topColor: _phageGunmetalMid,
+            rimColor: _phageMagenta,
+          );
+          final trimPt = Iso3D.project(
+            cx,
+            cy,
+            r * 0.32,
+            sideSign * r * 0.84,
+            r * 0.49 + susp,
+            c,
+            s,
+          );
+          Iso3D.fillCircle(canvas, trimPt, 1.5, _phageNeonPink);
+        }
+
+        drawCaterpillarTrackAndSkirt(farTrackSign, false);
+
+        // Main sloped gunmetal-titanium hull + front glacis magenta vents
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          zBottom: r * 0.18 + susp,
+          zTop: r * 0.60 + susp,
+          halfLenX: r * 1.04,
+          halfWidY: r * 0.62,
+          topTaper: 0.84,
+          baseColor: _phageGunmetalDark,
+          topColor: _phageGunmetalMid,
+          rimColor: _phageGunmetalLit,
+        );
+        if (s >= -0.15) {
+          for (final gSide in const <double>[-0.30, 0.30]) {
+            final gPt = Iso3D.project(
+              cx,
+              cy,
+              r * 0.92,
+              gSide * r,
+              r * 0.38 + susp,
+              c,
+              s,
+            );
+            Iso3D.fillCircle(canvas, gPt, 1.3, _phageMagenta);
+          }
+        }
+
+        drawCaterpillarTrackAndSkirt(nearTrackSign, true);
+
+        void drawTwinTranslucentPlasmaVats() {
+          final farVat = c >= 0.0 ? -0.38 : 0.38;
           for (var pass = 0; pass < 2; pass++) {
-            final side = pass == 0 ? farCyl : -farCyl;
-            final cylBase =
-                Iso3D.project(cx, cy, -r * 0.56, side * r, r * 0.66, c, s);
+            final side = pass == 0 ? farVat : -farVat;
+            final vatBase = Iso3D.project(
+              cx,
+              cy,
+              -r * 0.58,
+              side * r,
+              r * 0.58 + susp,
+              c,
+              s,
+            );
+            // Glowing translucent cyan-emerald & neon-magenta plasma chamber (`07_mac_virus.png`)
             Iso3D.drawCoolingTowerOrCylinder3D(
               canvas,
-              cx: cylBase.dx,
-              cy: cylBase.dy,
-              radiusBottom: r * 0.23,
-              radiusTop: r * 0.21,
+              cx: vatBase.dx,
+              cy: vatBase.dy,
+              radiusBottom: r * 0.25,
+              radiusTop: r * 0.25,
               zBottom: 0,
-              zTop: r * 0.44,
-              bodyColor: _phageTeal,
-              bandColor: _phageMagenta,
-              innerCoreColor: _phageAcid,
+              zTop: r * 0.52,
+              waistScale: 1.0,
+              bodyColor: _phageTurquoise,
+              bandColor: _phageNeonPink,
+              innerCoreColor: _phageMagenta,
             );
-            // Containment arch over pressurized cylinder
-            final archTop =
-                Offset(cylBase.dx, cylBase.dy - r * 0.48 * Iso3D.zScale);
-            Iso3D.fillCircle(canvas, archTop, r * 0.11, _phageAcid);
+            // Magenta plasma swirl & rising convection bubble (`vatBubbleRise` LUT)
+            final bRise = PhageOmegaSkeletonRig.sampleLut(
+              PhageOmegaSkeletonRig.vatBubbleRise,
+              visualTime * 2.0 + pass * 1.8,
+            );
+            final swirlPt = Offset(
+              vatBase.dx - r * 0.06,
+              vatBase.dy - r * (0.14 + bRise * 0.26) * Iso3D.zScale,
+            );
+            Iso3D.fillCircle(
+              canvas,
+              swirlPt,
+              r * 0.13,
+              Iso3D.withAlpha(_phageNeonPink, 0.85),
+            );
+            Iso3D.fillCircle(
+              canvas,
+              Offset(vatBase.dx + r * 0.07, swirlPt.dy - 1.5),
+              1.3,
+              _phageCyanCore,
+            );
+            // Heavy dark gunmetal cylindrical vat cap + pressure gauge
+            Iso3D.drawCoolingTowerOrCylinder3D(
+              canvas,
+              cx: vatBase.dx,
+              cy: vatBase.dy,
+              radiusBottom: r * 0.26,
+              radiusTop: r * 0.24,
+              zBottom: r * 0.50,
+              zTop: r * 0.68,
+              bodyColor: _phageGunmetalMid,
+              bandColor: _phageTurquoise,
+              innerCoreColor: _phageGunmetalDark,
+            );
           }
         }
 
-        void drawChemicalCannons() {
-          final farBarrel = tc >= 0.0 ? -0.23 : 0.23;
-          for (var pass = 0; pass < 2; pass++) {
-            final side = pass == 0 ? farBarrel : -farBarrel;
-            final b0 =
-                Iso3D.project(cx, cy, r * 0.42, side * r, r * 0.86, tc, ts);
-            final bRing =
-                Iso3D.project(cx, cy, r * 1.04, side * r, r * 0.86, tc, ts);
-            final b1 =
-                Iso3D.project(cx, cy, r * 1.62, side * r, r * 0.86, tc, ts);
-            Iso3D.drawLineRound(canvas, b0, b1, _phageChitin, 3.6);
-            Iso3D.drawLineRound(canvas, b0, b1, _phageTeal, 1.6);
-            Iso3D.fillCircle(canvas, bRing, 2.2, _phageMagenta);
-            Iso3D.fillCircle(canvas, b1, 2.5, _phageAcid);
-            Iso3D.fillCircle(canvas, b1, 1.2, Colors.white);
-          }
-        }
+        void drawTwinCheekChemicalTurret() {
+          final farCheek = tc >= 0.0 ? -1.0 : 1.0;
+          final nearCheek = -farCheek;
 
-        void drawChemicalTurret() {
-          if (ts < 0.0) drawChemicalCannons();
-          final turCenter =
-              Iso3D.project(cx, cy, r * 0.10, 0, r * 0.66, tc, ts);
+          void drawCheekPodAndCannon(double sideSign) {
+            final rec = PhageOmegaSkeletonRig.sampleLut(
+                  PhageOmegaSkeletonRig.recoilKick,
+                  visualTime * 2.0 + (sideSign < 0 ? 0.0 : math.pi),
+                ) *
+                r *
+                0.14;
+            // Lateral armored weapon pod cheek (`07_mac_virus.png`)
+            final podPt = Iso3D.project(
+              cx,
+              cy,
+              r * 0.10,
+              sideSign * r * 0.44,
+              r * 0.64 + susp,
+              tc,
+              ts,
+            );
+            Iso3D.drawBox3D(
+              canvas,
+              cx: podPt.dx,
+              cy: podPt.dy,
+              yaw: turretYaw,
+              zBottom: 0,
+              zTop: r * 0.28,
+              halfLenX: r * 0.34,
+              halfWidY: r * 0.14,
+              topTaper: 0.86,
+              baseColor: _phageGunmetalDark,
+              topColor: _phageGunmetalLit,
+              rimColor: _phageTurquoise,
+            );
+
+            // Long parallel chemical cannon with glowing magenta mid-sleeve & vented cyan muzzle!
+            final bRoot = Iso3D.project(
+              cx,
+              cy,
+              r * 0.36 - rec * 0.4,
+              sideSign * r * 0.44,
+              r * 0.78 + susp,
+              tc,
+              ts,
+            );
+            final bMid = Iso3D.project(
+              cx,
+              cy,
+              r * 0.92 - rec * 0.7,
+              sideSign * r * 0.44,
+              r * 0.76 + susp,
+              tc,
+              ts,
+            );
+            final bTip = Iso3D.project(
+              cx,
+              cy,
+              r * 1.56 - rec,
+              sideSign * r * 0.44,
+              r * 0.74 + susp,
+              tc,
+              ts,
+            );
+            Iso3D.drawLineRound(canvas, bRoot, bMid, _phageGunmetalDark, 4.0);
+            Iso3D.drawLineRound(canvas, bRoot, bMid, _phageMagenta, 2.0);
+            Iso3D.drawLineRound(canvas, bMid, bTip, _phageGunmetalMid, 3.2);
+            Iso3D.drawLineRound(canvas, bMid, bTip, _phageTurquoise, 1.3);
+            Iso3D.fillCircle(canvas, bTip, 2.4, _phageGunmetalDark);
+            Iso3D.fillCircle(canvas, bTip, 1.5, _phageTurquoise);
+            Iso3D.fillCircle(canvas, bTip, 0.75, _phageCyanCore);
+          }
+
+          drawCheekPodAndCannon(farCheek);
+
+          // Central sloped gunmetal turret dome + front magenta optic viewport
+          final turCenter = Iso3D.project(
+            cx,
+            cy,
+            r * 0.12,
+            0,
+            r * 0.60 + susp,
+            tc,
+            ts,
+          );
           Iso3D.drawPrism3D(
             canvas,
             cx: turCenter.dx,
             cy: turCenter.dy,
             sides: 6,
-            radiusBottom: r * 0.56,
-            radiusTop: r * 0.42,
+            radiusBottom: r * 0.44,
+            radiusTop: r * 0.32,
             zBottom: 0,
-            zTop: r * 0.38,
+            zTop: r * 0.36,
             yaw: turretYaw,
-            stretchX: 1.16,
-            wallColor: _phageChitin,
-            roofColor: _phageMagenta,
-            rimColor: _phageTeal,
+            stretchX: 1.18,
+            wallColor: _phageGunmetalMid,
+            roofColor: _phageGunmetalLit,
+            rimColor: _phageGunmetalLit,
           );
-          final capCore =
-              Iso3D.project(cx, cy, r * 0.08, 0, r * 1.06, tc, ts);
-          Iso3D.fillCircle(canvas, capCore, r * 0.16, _phageAcid);
-          Iso3D.fillCircle(canvas, capCore, r * 0.08, Colors.white);
-          if (ts >= 0.0) drawChemicalCannons();
+          if (ts >= -0.20) {
+            final opticPt = Iso3D.project(
+              cx,
+              cy,
+              r * 0.50,
+              0,
+              r * 0.78 + susp,
+              tc,
+              ts,
+            );
+            Iso3D.fillCircle(canvas, opticPt, 1.8, _phageMagenta);
+            Iso3D.fillCircle(canvas, opticPt, 0.9, _phageRoseCore);
+          }
+
+          drawCheekPodAndCannon(nearCheek);
         }
 
         if (s >= -0.15) {
-          drawTwinDissolutionCylinders();
-          drawChemicalTurret();
+          drawTwinTranslucentPlasmaVats();
+          drawTwinCheekChemicalTurret();
         } else {
-          drawChemicalTurret();
-          drawTwinDissolutionCylinders();
+          drawTwinCheekChemicalTurret();
+          drawTwinTranslucentPlasmaVats();
         }
 
       case FactionId.neutral:
@@ -9690,585 +14241,794 @@ class Units3DModels {
 
     switch (faction) {
       case FactionId.chromeCyborg:
-        // `air_cyborg` — Gunship Rotor-Duplo Valquíria-H (`outlive-25-4`): 360° Painter-sorted
-        // tandem armored gunship with stepped dual cockpit, chin rotary cannon, stub wings (`far` -> hull -> `near`)
-        // carrying thermobaric rocket pods, V-tail stabilizers & high-speed counter-rotating twin 3D rotors!
+        // `air_cyborg` — Gunship Rotor-Duplo Valquíria-H (`08_air_cyborg_gunship_valquiria_h.png`):
+        // Driven by `CyborgKinematicDpTable` (`O(1)`): stepped tandem dark-glass dual cockpit,
+        // chin autocannon + red optic, landing skids, stub wings with turbine pod + 2 red/orange-tipped
+        // missiles per wing, long tail boom with horizontal stabilizer + twin H-tail fins, and
+        // 2 coaxial counter-rotating 4-blade rotors with bright Solar-Orange (`#FB923C`) blade tips!
+        final phaseQ = CyborgKinematicDpTable.quantizePhase(visualTime);
         final farSide = c >= 0.0 ? -1.0 : 1.0;
         final nearSide = -farSide;
 
-        void drawVTailEmpennage() {
-          final tRoot = Iso3D.project(cx, cy, -r * 1.02, 0, alt + r * 0.28, c, s);
+        void drawHTailEmpennage() {
+          final boomStart =
+              Iso3D.project(cx, cy, -r * 0.66, 0, alt + r * 0.34, c, s);
+          final boomEnd =
+              Iso3D.project(cx, cy, -r * 1.38, 0, alt + r * 0.42, c, s);
+          Iso3D.drawLineRound(
+            canvas,
+            boomStart,
+            boomEnd,
+            _cyborgTitaniumDark,
+            4.8,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            boomStart,
+            boomEnd,
+            _cyborgChromeShade,
+            2.4,
+          );
+
+          // Horizontal stabilizer bar + Twin Vertical Fins in H-Tail configuration!
+          final hStabL =
+              Iso3D.project(cx, cy, -r * 1.32, -r * 0.42, alt + r * 0.42, c, s);
+          final hStabR =
+              Iso3D.project(cx, cy, -r * 1.32, r * 0.42, alt + r * 0.42, c, s);
+          Iso3D.drawLineRound(canvas, hStabL, hStabR, _cyborgChromeShade, 2.2);
+
           for (final side in <double>[farSide, nearSide]) {
-            final tTip = Iso3D.project(
+            final finBot = Iso3D.project(
               cx,
               cy,
-              -r * 1.38,
-              side * r * 0.46,
-              alt + r * 0.66,
+              -r * 1.34,
+              side * r * 0.40,
+              alt + r * 0.24,
               c,
               s,
             );
-            final tTrail = Iso3D.project(
+            final finTop = Iso3D.project(
               cx,
               cy,
-              -r * 1.24,
-              side * r * 0.14,
-              alt + r * 0.26,
+              -r * 1.42,
+              side * r * 0.42,
+              alt + r * 0.72,
+              c,
+              s,
+            );
+            final finLead = Iso3D.project(
+              cx,
+              cy,
+              -r * 1.20,
+              side * r * 0.40,
+              alt + r * 0.42,
               c,
               s,
             );
             Iso3D.scratchPath
               ..reset()
-              ..moveTo(tRoot.dx, tRoot.dy)
-              ..lineTo(tTip.dx, tTip.dy)
-              ..lineTo(tTrail.dx, tTrail.dy)
+              ..moveTo(finLead.dx, finLead.dy)
+              ..lineTo(finTop.dx, finTop.dy)
+              ..lineTo(finBot.dx, finBot.dy)
               ..close();
             Iso3D.fillPath(canvas, Iso3D.scratchPath, _cyborgTitaniumMid);
-            Iso3D.drawLineRound(canvas, tRoot, tTip, _cyborgCrimson, 1.4);
+            Iso3D.drawLineRound(canvas, finBot, finTop, _cyborgChromeShade, 1.5);
+            Iso3D.fillCircle(canvas, finTop, 1.3, _cyborgAmber);
           }
         }
 
-        void drawStubWingAndRocketPod(double side) {
+        void drawStubWingAndMissiles(double side) {
+          // Landing skid on this flank
+          final skidRear = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.18,
+            side * r * 0.36,
+            alt - r * 0.12,
+            c,
+            s,
+          );
+          final skidFront = Iso3D.project(
+            cx,
+            cy,
+            r * 0.56,
+            side * r * 0.36,
+            alt - r * 0.12,
+            c,
+            s,
+          );
+          final strutPt = Iso3D.project(
+            cx,
+            cy,
+            r * 0.24,
+            side * r * 0.32,
+            alt + r * 0.06,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, strutPt, skidFront, _cyborgTitaniumMid, 1.4);
+          Iso3D.drawLineRound(canvas, skidRear, skidFront, _cyborgChromeShade, 1.8);
+
+          // Stub wing
           Iso3D.drawBox3D(
             canvas,
             cx: cx,
             cy: cy,
             yaw: yaw,
             bx: r * 0.08,
-            by: side * r * 0.72,
-            zBottom: alt + r * 0.20,
+            by: side * r * 0.68,
+            zBottom: alt + r * 0.22,
             zTop: alt + r * 0.34,
-            halfLenX: r * 0.30,
-            halfWidY: r * 0.44,
+            halfLenX: r * 0.28,
+            halfWidY: r * 0.40,
             topTaper: 0.86,
             baseColor: _cyborgTitaniumMid,
             topColor: _cyborgChromeShade,
-            rimColor: _cyborgAmber,
+            rimColor: _cyborgChrome,
           );
-          // Underwing cylindrical thermobaric rocket pod
-          final podRear = Iso3D.project(
-            cx,
-            cy,
-            -r * 0.24,
-            side * r * 0.84,
-            alt + r * 0.10,
-            c,
-            s,
-          );
-          final podFront = Iso3D.project(
-            cx,
-            cy,
-            r * 0.46,
-            side * r * 0.84,
-            alt + r * 0.10,
-            c,
-            s,
-          );
-          Iso3D.drawLineRound(
-            canvas,
-            podRear,
-            podFront,
-            _cyborgTitaniumDark,
-            3.8,
-          );
-          Iso3D.fillCircle(canvas, podFront, 2.0, _cyborgCrimson);
-          Iso3D.fillCircle(canvas, podFront, 0.9, _cyborgSolarCore);
-        }
-
-        void drawChinCannonAndCanopies() {
-          // Chin-mounted rotary cannon
-          final chinBase =
-              Iso3D.project(cx, cy, r * 0.88, 0, alt + r * 0.08, c, s);
-          final chinTip =
-              Iso3D.project(cx, cy, r * 1.50, 0, alt + r * 0.02, c, s);
-          Iso3D.drawLineRound(canvas, chinBase, chinTip, _cyborgChrome, 2.6);
-          Iso3D.fillCircle(canvas, chinTip, 1.6, _cyborgAmber);
-
-          // Stepped tandem dual canopies (rear pilot + lower front gunner, `s`-sorted)
-          final pilotPt =
-              Iso3D.project(cx, cy, r * 0.26, 0, alt + r * 0.56, c, s);
-          final gunnerPt =
-              Iso3D.project(cx, cy, r * 0.72, 0, alt + r * 0.42, c, s);
-          if (s >= 0.0) {
-            Iso3D.drawDome3D(
-              canvas,
-              cx: pilotPt.dx,
-              cy: pilotPt.dy,
-              zBase: 0,
-              radius: r * 0.26,
-              domeColor: _cyborgCrimson,
-              collarColor: _cyborgChrome,
+          // 2 underwing red/orange-tipped thermobaric missiles per stub wing!
+          for (final mOff in const <double>[0.58, 0.86]) {
+            final mRear = Iso3D.project(
+              cx,
+              cy,
+              -r * 0.16,
+              side * r * mOff,
+              alt + r * 0.12,
+              c,
+              s,
             );
-            Iso3D.drawDome3D(
-              canvas,
-              cx: gunnerPt.dx,
-              cy: gunnerPt.dy,
-              zBase: 0,
-              radius: r * 0.22,
-              domeColor: _cyborgAmber,
-              collarColor: _cyborgChrome,
+            final mFront = Iso3D.project(
+              cx,
+              cy,
+              r * 0.44,
+              side * r * mOff,
+              alt + r * 0.12,
+              c,
+              s,
             );
-          } else {
-            Iso3D.drawDome3D(
+            Iso3D.drawLineRound(
               canvas,
-              cx: gunnerPt.dx,
-              cy: gunnerPt.dy,
-              zBase: 0,
-              radius: r * 0.22,
-              domeColor: _cyborgAmber,
-              collarColor: _cyborgChrome,
+              mRear,
+              mFront,
+              _cyborgTitaniumDark,
+              2.6,
             );
-            Iso3D.drawDome3D(
-              canvas,
-              cx: pilotPt.dx,
-              cy: pilotPt.dy,
-              zBase: 0,
-              radius: r * 0.26,
-              domeColor: _cyborgCrimson,
-              collarColor: _cyborgChrome,
-            );
+            Iso3D.fillCircle(canvas, mFront, 1.5, _cyborgCrimson);
+            Iso3D.fillCircle(canvas, mFront, 0.7, _cyborgAmber);
           }
         }
 
-        if (s >= 0.0) drawVTailEmpennage();
-        drawStubWingAndRocketPod(farSide);
+        void drawChinCannonAndTandemCanopies() {
+          final chinYaw = CyborgKinematicDpTable.boneYaw(
+            CyborgRigId.valkyrieGunship,
+            phaseQ,
+            CyborgKinematicDpTable.bGunshipChinCannon,
+          );
+          final chinBase =
+              Iso3D.project(cx, cy, r * 0.88, 0, alt + r * 0.06, c, s);
+          final chinTip = Iso3D.project(
+            cx,
+            cy,
+            r * 1.42,
+            r * 0.16 * chinYaw,
+            alt - r * 0.02,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, chinBase, chinTip, _cyborgTitaniumDark, 2.6);
+          Iso3D.drawLineRound(canvas, chinBase, chinTip, _cyborgChromeShade, 1.3);
+          Iso3D.fillCircle(canvas, chinBase, 1.8, _cyborgCrimson);
 
-        // Armored tandem fuselage
+          // Stepped tandem dark-glass armored canopies (rear upper pilot + front lower gunner)
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: yaw,
+            bx: r * 0.16,
+            zBottom: alt + r * 0.46,
+            zTop: alt + r * 0.68,
+            halfLenX: r * 0.34,
+            halfWidY: r * 0.24,
+            topTaper: 0.78,
+            baseColor: const Color(0xFF1E293B),
+            topColor: const Color(0xFF334155),
+            rimColor: _cyborgChrome,
+          );
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: yaw,
+            bx: r * 0.62,
+            zBottom: alt + r * 0.34,
+            zTop: alt + r * 0.54,
+            halfLenX: r * 0.28,
+            halfWidY: r * 0.22,
+            topTaper: 0.72,
+            baseColor: const Color(0xFF1E293B),
+            topColor: const Color(0xFF475569),
+            rimColor: _cyborgChrome,
+          );
+        }
+
+        if (s >= 0.0) drawHTailEmpennage();
+        drawStubWingAndMissiles(farSide);
+
+        // Armored tandem fuselage + twin dorsal turbine intakes
         Iso3D.drawBox3D(
           canvas,
           cx: cx,
           cy: cy,
           yaw: yaw,
-          zBottom: alt,
-          zTop: alt + r * 0.54,
-          halfLenX: r * 1.16,
-          halfWidY: r * 0.36,
-          topTaper: 0.74,
+          bx: r * 0.14,
+          zBottom: alt + r * 0.04,
+          zTop: alt + r * 0.50,
+          halfLenX: r * 0.88,
+          halfWidY: r * 0.34,
+          topTaper: 0.78,
           baseColor: _cyborgTitaniumDark,
           topColor: _cyborgTitaniumMid,
-          rimColor: _cyborgChrome,
+          rimColor: _cyborgChromeShade,
         );
-        drawChinCannonAndCanopies();
+        drawChinCannonAndTandemCanopies();
 
-        drawStubWingAndRocketPod(nearSide);
-        if (s < 0.0) drawVTailEmpennage();
+        drawStubWingAndMissiles(nearSide);
+        if (s < 0.0) drawHTailEmpennage();
 
-        // Counter-rotating coaxial twin 3D rotor discs (`z = 0.72r` and `z = 0.90r`)!
-        final mastBot = Iso3D.project(cx, cy, r * 0.06, 0, alt + r * 0.54, c, s);
-        final mastTop = Iso3D.project(cx, cy, r * 0.06, 0, alt + r * 0.92, c, s);
-        Iso3D.drawLineRound(canvas, mastBot, mastTop, _cyborgChrome, 2.6);
+        // Central Coaxial Mast + 2 Counter-Rotating 4-Blade Rotors with Orange Tips (`#FB923C`)!
+        final mastBot = Iso3D.project(cx, cy, r * 0.04, 0, alt + r * 0.54, c, s);
+        final mastTop = Iso3D.project(cx, cy, r * 0.04, 0, alt + r * 0.94, c, s);
+        Iso3D.drawLineRound(canvas, mastBot, mastTop, _cyborgTitaniumDark, 3.4);
+        Iso3D.drawLineRound(canvas, mastBot, mastTop, _cyborgChrome, 1.8);
+
         for (var tier = 0; tier < 2; tier++) {
-          final rz = alt + r * (tier == 0 ? 0.72 : 0.90);
-          final rCenter = Iso3D.project(cx, cy, r * 0.06, 0, rz, c, s);
-          final discW = r * (tier == 0 ? 2.46 : 2.18);
+          final rz = alt + r * (tier == 0 ? 0.74 : 0.92);
+          final rCenter = Iso3D.project(cx, cy, r * 0.04, 0, rz, c, s);
+          final bladeLen = r * (tier == 0 ? 1.24 : 1.14);
+          final baseRot = CyborgKinematicDpTable.boneAux(
+            CyborgRigId.valkyrieGunship,
+            phaseQ,
+            tier == 0
+                ? CyborgKinematicDpTable.bGunshipUpperRotor
+                : CyborgKinematicDpTable.bGunshipLowerRotor,
+          );
           Iso3D.strokeOval(
             canvas,
             Rect.fromCenter(
               center: rCenter,
-              width: discW,
-              height: discW * Iso3D.tiltY,
+              width: bladeLen * 2.0,
+              height: bladeLen * 2.0 * Iso3D.tiltY,
             ),
-            Iso3D.withAlpha(tier == 0 ? _cyborgChrome : _cyborgCrimson, 0.38),
-            1.3,
+            Iso3D.withAlpha(_cyborgChromeShade, 0.24),
+            1.0,
           );
-          final spinSign = tier == 0 ? 1.0 : -1.0;
-          for (var b = 0; b < 2; b++) {
-            final ra = spinSign * visualTime * 3.0 +
-                tier * 0.55 +
-                b * (math.pi * 0.5);
-            final dx = math.cos(ra) * discW * 0.5;
-            final dy = math.sin(ra) * discW * 0.5 * Iso3D.tiltY;
-            Iso3D.drawLineRound(
-              canvas,
-              rCenter - Offset(dx, dy),
-              rCenter + Offset(dx, dy),
-              const Color(0xE0E2E8F0),
-              2.0,
+          // 4 distinct dark-chrome rotor blades with bright Solar-Orange (`#FB923C`) tips!
+          for (var b = 0; b < 4; b++) {
+            final ra = baseRot + b * (math.pi * 0.5);
+            final dx = math.cos(ra) * bladeLen;
+            final dy = math.sin(ra) * bladeLen * Iso3D.tiltY;
+            final tipPt = Offset(rCenter.dx + dx, rCenter.dy + dy);
+            final orangeStart = Offset(
+              rCenter.dx + dx * 0.80,
+              rCenter.dy + dy * 0.80,
             );
-            Iso3D.fillCircle(canvas, rCenter + Offset(dx, dy), 1.3, _cyborgAmber);
+            Iso3D.drawLineRound(canvas, rCenter, tipPt, _cyborgTitaniumMid, 2.5);
+            Iso3D.drawLineRound(canvas, rCenter, orangeStart, _cyborgChromeShade, 1.3);
+            Iso3D.drawLineRound(canvas, orangeStart, tipPt, _cyborgAmber, 2.5);
           }
+          Iso3D.fillCircle(canvas, rCenter, 2.4, _cyborgChrome);
         }
 
       case FactionId.axiomMachine:
-        // `air_axiom` — Bombardeiro Manta Cálculo-Zero (`ol4.jpg`): multi-faceted brushed
-        // abyssal-titanium stealth manta wing with silver/cyan geometric panels, ventral gravitational
-        // bomb bays, beveled dorsal spine, Cálculo-Zero dome, canted oblique twin fins & twin rectangular cyan ion nozzles!
-        final farFinSide = c >= 0.0 ? -1.0 : 1.0;
+        // `air_axiom` — Bombardeiro Manta Cálculo-Zero (`08_air_axiom_bombardeiro_manta_calculo_zero.png`):
+        // Stealth W-wing manta airframe in dark abyssal titanium with upturned winglets, diamond prow +
+        // glowing cyan V-visor, shoulder intake slits, cyan wing leading-edge strips, 2 elevated dorsal
+        // engine nacelles with cyan intake grilles & 2 intense rear cyan ionic afterburner plumes!
+        final pIdx = AxiomSkeletalRig.lookupPhaseIndex(visualTime);
+        final effAlt = alt + AxiomSkeletalRig.dpMantaLiftZ[pIdx] * r * 0.30;
+        final bank = AxiomSkeletalRig.dpMantaBankRoll[pIdx] * r;
+        final burner = AxiomSkeletalRig.dpMantaAfterburner[pIdx];
+        final farSide = c >= 0.0 ? -1.0 : 1.0;
+        final nearSide = -farSide;
 
-        // Ventral gravitational ordnance bays
-        for (final side in const <double>[-0.50, 0.50]) {
-          final bayRear = Iso3D.project(
-            cx,
-            cy,
-            -r * 0.44,
-            side * r,
-            alt + r * 0.04,
-            c,
-            s,
-          );
-          final bayFront = Iso3D.project(
-            cx,
-            cy,
-            r * 0.28,
-            side * r,
-            alt + r * 0.06,
-            c,
-            s,
-          );
-          Iso3D.drawLineRound(canvas, bayRear, bayFront, _axiomCyan, 2.0);
-          Iso3D.fillCircle(canvas, bayFront, 1.4, _axiomLaser);
+        // Stealth W-wing manta silhouette with subtle DP roll banking
+        final nose = Iso3D.project(cx, cy, r * 1.26, 0, effAlt + r * 0.16, c, s);
+        final rShoulder = Iso3D.project(
+          cx,
+          cy,
+          r * 0.56,
+          r * 0.72,
+          effAlt + r * 0.15 - bank * 0.4,
+          c,
+          s,
+        );
+        final rw = Iso3D.project(
+          cx,
+          cy,
+          -r * 0.28,
+          r * 1.66,
+          effAlt + r * 0.12 - bank,
+          c,
+          s,
+        );
+        final rNotch = Iso3D.project(
+          cx,
+          cy,
+          -r * 0.88,
+          r * 0.62,
+          effAlt + r * 0.14 - bank * 0.35,
+          c,
+          s,
+        );
+        final centerTail =
+            Iso3D.project(cx, cy, -r * 0.62, 0, effAlt + r * 0.20, c, s);
+        final lNotch = Iso3D.project(
+          cx,
+          cy,
+          -r * 0.88,
+          -r * 0.62,
+          effAlt + r * 0.14 + bank * 0.35,
+          c,
+          s,
+        );
+        final lw = Iso3D.project(
+          cx,
+          cy,
+          -r * 0.28,
+          -r * 1.66,
+          effAlt + r * 0.12 + bank,
+          c,
+          s,
+        );
+        final lShoulder = Iso3D.project(
+          cx,
+          cy,
+          r * 0.56,
+          -r * 0.72,
+          effAlt + r * 0.15 + bank * 0.4,
+          c,
+          s,
+        );
+
+        void drawTwinDorsalTurbinesAndPlumes() {
+          for (final side in <double>[farSide, nearSide]) {
+            final zShift = -side * bank * 0.28;
+            final inFront = Iso3D.project(
+              cx,
+              cy,
+              r * 0.36,
+              side * r * 0.40,
+              effAlt + r * 0.30 + zShift,
+              c,
+              s,
+            );
+            final nozRear = Iso3D.project(
+              cx,
+              cy,
+              -r * 0.76,
+              side * r * 0.36,
+              effAlt + r * 0.26 + zShift,
+              c,
+              s,
+            );
+            final plumeEnd = Iso3D.project(
+              cx,
+              cy,
+              -r * (1.28 + 0.26 * burner),
+              side * r * 0.36,
+              effAlt + r * 0.26 + zShift,
+              c,
+              s,
+            );
+            if (s >= 0.0) {
+              Iso3D.drawLineRound(
+                canvas,
+                nozRear,
+                plumeEnd,
+                Iso3D.withAlpha(_axiomQuantumCyan, 0.46),
+                5.4,
+              );
+              Iso3D.drawLineRound(canvas, nozRear, plumeEnd, _axiomGlow, 2.6);
+              Iso3D.fillCircle(canvas, nozRear, 1.8, Colors.white);
+            }
+            // Elevated dorsal turbine nacelle + glowing cyan intake grille
+            Iso3D.drawLineRound(canvas, nozRear, inFront, _axiomAbyss, 5.8);
+            Iso3D.drawLineRound(canvas, nozRear, inFront, _axiomSlate, 3.8);
+            Iso3D.fillCircle(canvas, inFront, 2.0, _axiomQuantumCyan);
+            if (s < 0.0) {
+              Iso3D.drawLineRound(
+                canvas,
+                nozRear,
+                plumeEnd,
+                Iso3D.withAlpha(_axiomQuantumCyan, 0.46),
+                5.4,
+              );
+              Iso3D.drawLineRound(canvas, nozRear, plumeEnd, _axiomGlow, 2.6);
+              Iso3D.fillCircle(canvas, nozRear, 1.8, Colors.white);
+            }
+          }
         }
 
-        // Wide stealth manta airframe (`ol4.jpg`)
-        final nose = Iso3D.project(cx, cy, r * 1.24, 0, alt + r * 0.20, c, s);
-        final rShoulder =
-            Iso3D.project(cx, cy, r * 0.44, r * 0.84, alt + r * 0.16, c, s);
-        final rw =
-            Iso3D.project(cx, cy, -r * 0.34, r * 1.68, alt + r * 0.10, c, s);
-        final rNotch =
-            Iso3D.project(cx, cy, -r * 0.92, r * 0.68, alt + r * 0.14, c, s);
-        final centerNotch =
-            Iso3D.project(cx, cy, -r * 0.56, 0, alt + r * 0.22, c, s);
-        final lNotch =
-            Iso3D.project(cx, cy, -r * 0.92, -r * 0.68, alt + r * 0.14, c, s);
-        final lw =
-            Iso3D.project(cx, cy, -r * 0.34, -r * 1.68, alt + r * 0.10, c, s);
-        final lShoulder =
-            Iso3D.project(cx, cy, r * 0.44, -r * 0.84, alt + r * 0.16, c, s);
+        if (s > 0.25) drawTwinDorsalTurbinesAndPlumes();
+
         Iso3D.scratchPath
           ..reset()
           ..moveTo(nose.dx, nose.dy)
           ..lineTo(rShoulder.dx, rShoulder.dy)
           ..lineTo(rw.dx, rw.dy)
           ..lineTo(rNotch.dx, rNotch.dy)
-          ..lineTo(centerNotch.dx, centerNotch.dy)
+          ..lineTo(centerTail.dx, centerTail.dy)
           ..lineTo(lNotch.dx, lNotch.dy)
           ..lineTo(lw.dx, lw.dy)
           ..lineTo(lShoulder.dx, lShoulder.dy)
           ..close();
-        Iso3D.fillPath(canvas, Iso3D.scratchPath, _axiomHullDark);
-        Iso3D.strokePath(canvas, Iso3D.scratchPath, _axiomCyan, 1.5);
-        // Silver-chrome leading-edge trim & cyan geometric circuit runes on wings
-        Iso3D.drawLineRound(canvas, lShoulder, nose, _axiomChrome, 1.4);
-        Iso3D.drawLineRound(canvas, rShoulder, nose, _axiomChrome, 1.4);
-        Iso3D.drawLineRound(canvas, lShoulder, lNotch, _axiomLaser, 1.1);
-        Iso3D.drawLineRound(canvas, rShoulder, rNotch, _axiomLaser, 1.1);
-        Iso3D.fillCircle(canvas, lw, 1.6, _axiomLaser);
-        Iso3D.fillCircle(canvas, rw, 1.6, _axiomLaser);
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, _axiomAbyss);
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, _axiomSlate, 1.5);
 
-        void drawRectIonNozzles() {
-          for (var pass = 0; pass < 2; pass++) {
-            final side = pass == 0 ? farFinSide : -farFinSide;
-            final nozL = Iso3D.project(
-              cx,
-              cy,
-              -r * 0.82,
-              side * r * 0.24 - r * 0.08,
-              alt + r * 0.20,
-              c,
-              s,
-            );
-            final nozR = Iso3D.project(
-              cx,
-              cy,
-              -r * 0.82,
-              side * r * 0.24 + r * 0.08,
-              alt + r * 0.20,
-              c,
-              s,
-            );
-            final plume = Iso3D.project(
-              cx,
-              cy,
-              -r * (1.16 + 0.14 * math.sin(visualTime * 2.0)),
-              side * r * 0.24,
-              alt + r * 0.20,
-              c,
-              s,
-            );
-            final nozMid = Offset(
-              (nozL.dx + nozR.dx) * 0.5,
-              (nozL.dy + nozR.dy) * 0.5,
-            );
-            Iso3D.drawLineButt(canvas, nozMid, plume, _axiomCyan, 3.8);
-            Iso3D.drawLineButt(canvas, nozL, nozR, _axiomChrome, 2.4);
-            Iso3D.fillCircle(canvas, nozMid, 1.5, Colors.white);
-          }
+        // Glowing cyan leading-edge strips & upturned winglets (`08_air_axiom...`)
+        for (final side in const <double>[-1.0, 1.0]) {
+          final zW = -side * bank;
+          final stripA = Iso3D.project(
+            cx,
+            cy,
+            r * 0.08,
+            side * r * 1.12,
+            effAlt + r * 0.14 + zW * 0.65,
+            c,
+            s,
+          );
+          final stripB = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.22,
+            side * r * 1.52,
+            effAlt + r * 0.13 + zW * 0.92,
+            c,
+            s,
+          );
+          final wingTipTop = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.46,
+            side * r * 1.68,
+            effAlt + r * 0.36 + zW,
+            c,
+            s,
+          );
+          final wingBase = side < 0 ? lw : rw;
+          Iso3D.drawLineRound(canvas, stripA, stripB, _axiomQuantumCyan, 2.1);
+          Iso3D.drawLineRound(canvas, wingBase, wingTipTop, _axiomSlate, 2.4);
+          Iso3D.drawLineRound(canvas, wingBase, wingTipTop, _axiomChrome, 1.1);
         }
 
-        void drawObliqueMantaFin(double side) {
-          final f0 = Iso3D.project(
-            cx,
-            cy,
-            -r * 0.28,
-            side * r * 0.34,
-            alt + r * 0.24,
-            c,
-            s,
-          );
-          final f1 = Iso3D.project(
-            cx,
-            cy,
-            -r * 0.82,
-            side * r * 0.42,
-            alt + r * 0.20,
-            c,
-            s,
-          );
-          final fTip = Iso3D.project(
-            cx,
-            cy,
-            -r * 0.72,
-            side * r * 0.68,
-            alt + r * 0.62,
-            c,
-            s,
-          );
-          Iso3D.scratchPath
-            ..reset()
-            ..moveTo(f0.dx, f0.dy)
-            ..lineTo(f1.dx, f1.dy)
-            ..lineTo(fTip.dx, fTip.dy)
-            ..close();
-          Iso3D.fillPath(canvas, Iso3D.scratchPath, _axiomSilver);
-          Iso3D.drawLineRound(canvas, f0, fTip, _axiomCyan, 1.2);
-        }
-
-        if (s > 0.15) drawRectIonNozzles();
-        drawObliqueMantaFin(farFinSide);
-
-        // Beveled dorsal spine + synthetic Cálculo-Zero quantum dome
+        // Sculpted diamond central cockpit spine + glowing cyan V-visor & shoulder slits
         Iso3D.drawBox3D(
           canvas,
           cx: cx,
           cy: cy,
           yaw: yaw,
-          bx: r * 0.08,
-          zBottom: alt + r * 0.16,
-          zTop: alt + r * 0.44,
-          halfLenX: r * 0.74,
-          halfWidY: r * 0.26,
-          topTaper: 0.68,
-          baseColor: _axiomAbyss,
-          topColor: _axiomSilver,
-          rimColor: _axiomCyan,
+          bx: r * 0.26,
+          zBottom: effAlt + r * 0.15,
+          zTop: effAlt + r * 0.36,
+          halfLenX: r * 0.68,
+          halfWidY: r * 0.24,
+          topTaper: 0.66,
+          baseColor: _axiomTitanium,
+          topColor: _axiomSlate,
+          rimColor: _axiomChrome,
         );
-        final corePt = Iso3D.project(cx, cy, r * 0.22, 0, alt + r * 0.42, c, s);
-        Iso3D.drawDome3D(
-          canvas,
-          cx: corePt.dx,
-          cy: corePt.dy,
-          zBase: 0,
-          radius: r * 0.32,
-          domeColor: _axiomCyan,
-          collarColor: _axiomChrome,
-        );
-
-        drawObliqueMantaFin(-farFinSide);
-        if (s <= 0.15) drawRectIonNozzles();
-
-      case FactionId.astralAlien:
-        // `air_alien` — Cruzador de Dobra Áuriga-IX (`ol4.jpg`): 360° Painter-sorted heavy
-        // double-crescent star cruiser, wingtip cyan warp nacelles, elevated chrome-violet
-        // prismatic command deck, spherical stern reactor with pulsing ionic plume & twin prow antimatter lances!
-        final farSide = c >= 0.0 ? -1.0 : 1.0;
-        final nearSide = -farSide;
-
-        void drawSternReactorPlume() {
-          final sternCore =
-              Iso3D.project(cx, cy, -r * 0.82, 0, alt + r * 0.26, c, s);
-          final plumeTip = Iso3D.project(
+        if (s >= -0.25) {
+          final vApex =
+              Iso3D.project(cx, cy, r * 0.98, 0, effAlt + r * 0.22, c, s);
+          final vLeft = Iso3D.project(
             cx,
             cy,
-            -r * (1.30 + 0.16 * math.sin(visualTime * 2.0)),
-            0,
-            alt + r * 0.24,
+            r * 0.78,
+            -r * 0.24,
+            effAlt + r * 0.26,
             c,
             s,
           );
-          Iso3D.drawLineRound(canvas, sternCore, plumeTip, _veyrWarpCyan, 4.2);
-          Iso3D.drawLineRound(canvas, sternCore, plumeTip, _veyrNeutronWhite, 1.8);
+          final vRight = Iso3D.project(
+            cx,
+            cy,
+            r * 0.78,
+            r * 0.24,
+            effAlt + r * 0.26,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, vLeft, vApex, _axiomQuantumCyan, 2.2);
+          Iso3D.drawLineRound(canvas, vApex, vRight, _axiomQuantumCyan, 2.2);
+          Iso3D.fillCircle(canvas, lShoulder, 1.7, _axiomQuantumCyan);
+          Iso3D.fillCircle(canvas, rShoulder, 1.7, _axiomQuantumCyan);
+        }
+
+        if (s <= 0.25) drawTwinDorsalTurbinesAndPlumes();
+
+      case FactionId.astralAlien:
+        // `air_alien` — Cruzador de Dobra Áuriga-IX (`08_air_alien_cruzador_de_dobra_auriga_ix.png`):
+        // Heavy double-crescent capital cruiser with twin forward-curving scythe prow mandibles,
+        // elevated dorsal command spine with cyan bridge, swept lateral wings holding twin warp
+        // nacelles (magenta nose cones + cyan aft vents), DP banking roll & incandescent stern ion engine!
+        const arch = AstralRigArchetype.aurigaCruiser;
+        final phaseQ = AstralSkeletalKinematicsDp.quantizePhase(visualTime);
+        final bankRoll = AstralSkeletalKinematicsDp.jointAtPhaseQ(
+          arch,
+          phaseQ,
+          AstralSkeletalKinematicsDp.airHullRoot,
+          AstralSkeletalKinematicsDp.fRx,
+        );
+        final farSide = c >= 0.0 ? -1.0 : 1.0;
+        final nearSide = -farSide;
+
+        void drawSternIonEngineAndPlume() {
+          final sternCore =
+              Iso3D.project(cx, cy, -r * 0.86, 0, alt + r * 0.26, c, s);
+          final plumeMid = Iso3D.project(
+            cx,
+            cy,
+            -r * (1.28 + 0.14 * math.sin(visualTime * 2.0)),
+            0,
+            alt + r * 0.28,
+            c,
+            s,
+          );
+          final plumeTip = Iso3D.project(
+            cx,
+            cy,
+            -r * (1.58 + 0.18 * math.sin(visualTime * 2.0)),
+            0,
+            alt + r * 0.30,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, sternCore, plumeTip, _veyrQuasarViolet, 5.4);
+          Iso3D.drawLineRound(canvas, sternCore, plumeMid, _veyrWarpCyan, 4.0);
+          Iso3D.drawLineRound(canvas, sternCore, plumeMid, Colors.white, 1.8);
           Iso3D.drawDome3D(
             canvas,
             cx: sternCore.dx,
             cy: sternCore.dy,
             zBase: 0,
-            radius: r * 0.30,
+            radius: r * 0.28,
             fullSphere: true,
-            domeColor: _veyrMagenta,
-            collarColor: _veyrChrome,
+            domeColor: _veyrWarpCyan,
+            collarColor: _veyrIndigo,
           );
         }
 
-        void drawProwAntimatterLances() {
-          for (final side in <double>[farSide * 0.24, nearSide * 0.24]) {
-            final lBase = Iso3D.project(
+        void drawScytheProwMandibles() {
+          // Twin curved scythe prow blades forming the front crescent (`08_air_alien`)
+          for (final side in <double>[farSide, nearSide]) {
+            final bankZ = side * bankRoll * r * 0.45;
+            final mRoot = Iso3D.project(
               cx,
               cy,
-              r * 0.56,
-              side * r,
-              alt + r * 0.24,
+              r * 0.62,
+              side * r * 0.32,
+              alt + r * 0.22 + bankZ,
               c,
               s,
             );
-            final lTip = Iso3D.project(
+            final mOuter = Iso3D.project(
               cx,
               cy,
-              r * 1.64,
-              side * r * 0.52,
-              alt + r * 0.26,
+              r * 1.12,
+              side * r * 0.92,
+              alt + r * 0.20 + bankZ,
               c,
               s,
             );
-            Iso3D.drawLineRound(canvas, lBase, lTip, _veyrChrome, 2.8);
-            Iso3D.drawLineRound(canvas, lBase, lTip, _veyrQuasarViolet, 1.3);
-            Iso3D.fillCircle(canvas, lTip, 1.9, _veyrMagenta);
-            Iso3D.fillCircle(canvas, lTip, 0.95, _veyrQuasarCore);
+            final mTip = Iso3D.project(
+              cx,
+              cy,
+              r * 1.62,
+              side * r * 0.46,
+              alt + r * 0.18 + bankZ,
+              c,
+              s,
+            );
+            final mInner = Iso3D.project(
+              cx,
+              cy,
+              r * 0.98,
+              side * r * 0.38,
+              alt + r * 0.20 + bankZ,
+              c,
+              s,
+            );
+            Iso3D.scratchPath
+              ..reset()
+              ..moveTo(mRoot.dx, mRoot.dy)
+              ..quadraticBezierTo(mOuter.dx, mOuter.dy, mTip.dx, mTip.dy)
+              ..quadraticBezierTo(mInner.dx, mInner.dy, mRoot.dx, mRoot.dy)
+              ..close();
+            Iso3D.fillPath(canvas, Iso3D.scratchPath, _veyrChromeShade);
+            Iso3D.strokePath(canvas, Iso3D.scratchPath, _veyrIndigo, 1.2, round: true);
+            Iso3D.drawLineRound(canvas, mInner, mTip, _veyrWarpCyan, 1.1);
           }
+          // Armored central nose + glowing cyan prow viewport (`08_air_alien`)
+          final nosePt =
+              Iso3D.project(cx, cy, r * 1.16, 0, alt + r * 0.26, c, s);
+          Iso3D.fillCircle(canvas, nosePt, 2.3, _veyrWarpCyan);
+          Iso3D.fillCircle(canvas, nosePt, 1.0, Colors.white);
         }
 
-        void drawDoubleCrescentWingFlank(double side) {
-          final rootFwd =
-              Iso3D.project(cx, cy, r * 0.78, side * r * 0.24, alt + r * 0.22, c, s);
-          final outerArc =
-              Iso3D.project(cx, cy, r * 0.44, side * r * 1.12, alt + r * 0.20, c, s);
-          final wingTip =
-              Iso3D.project(cx, cy, -r * 0.28, side * r * 1.56, alt + r * 0.16, c, s);
-          final innerNotch =
-              Iso3D.project(cx, cy, -r * 0.08, side * r * 0.78, alt + r * 0.18, c, s);
-          final innerCrescentTip =
-              Iso3D.project(cx, cy, -r * 0.74, side * r * 1.04, alt + r * 0.20, c, s);
-          final rootAft =
-              Iso3D.project(cx, cy, -r * 0.70, side * r * 0.28, alt + r * 0.22, c, s);
-          Iso3D.scratchPath
-            ..reset()
-            ..moveTo(rootFwd.dx, rootFwd.dy)
-            ..lineTo(outerArc.dx, outerArc.dy)
-            ..lineTo(wingTip.dx, wingTip.dy)
-            ..lineTo(innerNotch.dx, innerNotch.dy)
-            ..lineTo(innerCrescentTip.dx, innerCrescentTip.dy)
-            ..lineTo(rootAft.dx, rootAft.dy)
-            ..close();
-          Iso3D.fillPath(canvas, Iso3D.scratchPath, _veyrIndigo);
-          Iso3D.strokePath(canvas, Iso3D.scratchPath, _veyrChromeShade, 1.4);
-          Iso3D.drawLineRound(canvas, rootFwd, wingTip, _veyrQuasarViolet, 1.5);
-          // Wingtip cyan warp nacelle
-          final nacRear = Iso3D.project(
+        void drawWingAndWarpNacelle(double side) {
+          final bankZ = side * bankRoll * r * 1.15;
+          final wInFwd = Iso3D.project(
             cx,
             cy,
-            -r * 0.48,
-            side * r * 1.52,
-            alt + r * 0.18,
+            r * 0.08,
+            side * r * 0.32,
+            alt + r * 0.24,
             c,
             s,
           );
+          final wOutFwd = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.04,
+            side * r * 1.18,
+            alt + r * 0.24 + bankZ,
+            c,
+            s,
+          );
+          final wOutAft = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.56,
+            side * r * 1.18,
+            alt + r * 0.22 + bankZ,
+            c,
+            s,
+          );
+          final wInAft = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.64,
+            side * r * 0.34,
+            alt + r * 0.24,
+            c,
+            s,
+          );
+          Iso3D.scratchPath
+            ..reset()
+            ..moveTo(wInFwd.dx, wInFwd.dy)
+            ..lineTo(wOutFwd.dx, wOutFwd.dy)
+            ..lineTo(wOutAft.dx, wOutAft.dy)
+            ..lineTo(wInAft.dx, wInAft.dy)
+            ..close();
+          Iso3D.fillPath(canvas, Iso3D.scratchPath, _veyrIndigo);
+          Iso3D.strokePath(canvas, Iso3D.scratchPath, _veyrChromeShade, 1.2);
+
+          // Elongated warp nacelle with glowing magenta nose cone & cyan aft plasma vent (`08_air_alien`)
           final nacFwd = Iso3D.project(
             cx,
             cy,
-            r * 0.06,
-            side * r * 1.48,
-            alt + r * 0.20,
+            r * 0.44,
+            side * r * 1.26,
+            alt + r * 0.26 + bankZ,
             c,
             s,
           );
-          Iso3D.drawLineRound(canvas, nacRear, nacFwd, _veyrChrome, 3.0);
-          Iso3D.fillCircle(canvas, nacFwd, 2.0, _veyrWarpCyan);
-          Iso3D.fillCircle(canvas, nacRear, 1.6, _veyrMagenta);
+          final nacAft = Iso3D.project(
+            cx,
+            cy,
+            -r * 1.02,
+            side * r * 1.28,
+            alt + r * 0.26 + bankZ,
+            c,
+            s,
+          );
+          final nacTrail = Iso3D.project(
+            cx,
+            cy,
+            -r * 1.28,
+            side * r * 1.28,
+            alt + r * 0.26 + bankZ,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, nacAft, nacTrail, _veyrWarpCyan, 2.3);
+          Iso3D.drawLineRound(canvas, nacAft, nacFwd, _veyrIndigo, 4.2);
+          Iso3D.drawLineRound(canvas, nacAft, nacFwd, _veyrChromeShade, 2.1);
+          Iso3D.fillCircle(canvas, nacFwd, 2.5, _veyrMagenta);
+          Iso3D.fillCircle(canvas, nacFwd, 1.1, Colors.white);
         }
 
         if (s >= 0.0) {
-          drawSternReactorPlume();
+          drawSternIonEngineAndPlume();
         } else {
-          drawProwAntimatterLances();
+          drawScytheProwMandibles();
         }
-        drawDoubleCrescentWingFlank(farSide);
+        drawWingAndWarpNacelle(farSide);
 
-        // Elevated chrome-violet prismatic command deck + astral crystal bridge
-        Iso3D.drawPrism3D(
+        // Central elongated armored hull + elevated dorsal command spine (`08_air_alien`)
+        Iso3D.drawBox3D(
           canvas,
           cx: cx,
           cy: cy,
-          sides: 6,
-          radiusBottom: r * 0.72,
-          radiusTop: r * 0.44,
-          zBottom: alt + r * 0.16,
-          zTop: alt + r * 0.64,
           yaw: yaw,
-          stretchX: 1.24,
-          wallColor: _veyrObsidian,
-          roofColor: _veyrChrome,
-          rimColor: _veyrQuasarViolet,
+          bx: r * 0.12,
+          zBottom: alt + r * 0.14,
+          zTop: alt + r * 0.44,
+          halfLenX: r * 0.96,
+          halfWidY: r * 0.34,
+          topTaper: 0.82,
+          baseColor: _veyrObsidian,
+          topColor: _veyrChromeShade,
+          rimColor: _veyrIndigo,
         );
-        final bridgePt =
-            Iso3D.project(cx, cy, r * 0.16, 0, alt + r * 0.64, c, s);
-        Iso3D.drawDome3D(
+        Iso3D.drawBox3D(
           canvas,
-          cx: bridgePt.dx,
-          cy: bridgePt.dy,
-          zBase: 0,
-          radius: r * 0.26,
-          domeColor: _veyrWarpCyan,
-          collarColor: _veyrQuasarViolet,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          bx: -r * 0.28,
+          zBottom: alt + r * 0.44,
+          zTop: alt + r * 0.68,
+          halfLenX: r * 0.42,
+          halfWidY: r * 0.20,
+          topTaper: 0.90,
+          baseColor: _veyrIndigo,
+          topColor: _veyrChrome,
+          rimColor: _veyrWarpCyan,
         );
 
-        drawDoubleCrescentWingFlank(nearSide);
+        drawWingAndWarpNacelle(nearSide);
         if (s >= 0.0) {
-          drawProwAntimatterLances();
+          drawScytheProwMandibles();
         } else {
-          drawSternReactorPlume();
+          drawSternIonEngineAndPlume();
         }
 
       case FactionId.solarHuman:
-        // `air_solar` — Interceptador Delta Hélios-V: supersonic platinum-gold delta interceptor
-        // with forward canards, sculpted dorsal spine, cyan-gold bubble canopy, twin canted stabilizers,
-        // underwing solar missile pylons & twin incandescent afterburners!
-        for (final side in const <double>[-0.72, 0.72]) {
-          final mRear = Iso3D.project(
-            cx,
-            cy,
-            -r * 0.48,
-            side * r,
-            alt + r * 0.04,
-            c,
-            s,
-          );
-          final mTip = Iso3D.project(
-            cx,
-            cy,
-            r * 0.34,
-            side * r,
-            alt + r * 0.06,
-            c,
-            s,
-          );
-          Iso3D.drawLineRound(canvas, mRear, mTip, _solarGold, 2.2);
-          Iso3D.fillCircle(canvas, mTip, 1.4, _solarCyan);
-        }
+        // `air_solar` — Interceptador Delta Hélios-V (`08_air_solar_interceptador_delta_helios_v.png`):
+        // Supersonic elongated delta-wing interceptor in pearl-platinum & helioprism-gold driven by
+        // `SolarSkeletalRig.heliosJet` (`O(1)`): sharp golden nose cone, forward golden canard fins,
+        // teardrop glowing cyan glass canopy, lateral air intakes, wingtip photon rails, twin canted
+        // vertical stabilizers & two large incandescent yellow-orange/cyan afterburner nozzles!
+        final jRig = SolarSkeletalRig.heliosJet;
+        jRig.solveInterceptorPose(
+          cx: cx,
+          cy: cy,
+          r: r,
+          alt: alt,
+          cosYaw: c,
+          sinYaw: s,
+          visualTime: visualTime,
+        );
 
-        final nose = Iso3D.project(cx, cy, r * 1.62, 0, alt + r * 0.20, c, s);
+        final nose = Iso3D.project(cx, cy, r * 1.66, 0, alt + r * 0.20, c, s);
+        final noseCollarL =
+            Iso3D.project(cx, cy, r * 1.28, -r * 0.13, alt + r * 0.19, c, s);
+        final noseCollarR =
+            Iso3D.project(cx, cy, r * 1.28, r * 0.13, alt + r * 0.19, c, s);
         final rCanardIn =
-            Iso3D.project(cx, cy, r * 0.92, r * 0.22, alt + r * 0.18, c, s);
-        final rCanardTip =
-            Iso3D.project(cx, cy, r * 0.64, r * 0.68, alt + r * 0.19, c, s);
+            Iso3D.project(cx, cy, r * 0.94, r * 0.22, alt + r * 0.18, c, s);
+        final rCanardTip = jRig.screenPt(HeliosInterceptorRig.bCanardFinsR);
         final rRoot =
-            Iso3D.project(cx, cy, r * 0.52, r * 0.26, alt + r * 0.18, c, s);
+            Iso3D.project(cx, cy, r * 0.56, r * 0.28, alt + r * 0.18, c, s);
         final rightWing =
-            Iso3D.project(cx, cy, -r * 0.74, r * 1.46, alt + r * 0.12, c, s);
+            Iso3D.project(cx, cy, -r * 0.72, r * 1.48, alt + r * 0.12, c, s);
         final rStern =
-            Iso3D.project(cx, cy, -r * 0.86, r * 0.42, alt + r * 0.18, c, s);
+            Iso3D.project(cx, cy, -r * 0.88, r * 0.44, alt + r * 0.18, c, s);
         final tail =
-            Iso3D.project(cx, cy, -r * 0.56, 0, alt + r * 0.26, c, s);
+            Iso3D.project(cx, cy, -r * 0.64, 0, alt + r * 0.26, c, s);
         final lStern =
-            Iso3D.project(cx, cy, -r * 0.86, -r * 0.42, alt + r * 0.18, c, s);
+            Iso3D.project(cx, cy, -r * 0.88, -r * 0.44, alt + r * 0.18, c, s);
         final leftWing =
-            Iso3D.project(cx, cy, -r * 0.74, -r * 1.46, alt + r * 0.12, c, s);
+            Iso3D.project(cx, cy, -r * 0.72, -r * 1.48, alt + r * 0.12, c, s);
         final lRoot =
-            Iso3D.project(cx, cy, r * 0.52, -r * 0.26, alt + r * 0.18, c, s);
-        final lCanardTip =
-            Iso3D.project(cx, cy, r * 0.64, -r * 0.68, alt + r * 0.19, c, s);
+            Iso3D.project(cx, cy, r * 0.56, -r * 0.28, alt + r * 0.18, c, s);
+        final lCanardTip = jRig.screenPt(HeliosInterceptorRig.bCanardFinsL);
         final lCanardIn =
-            Iso3D.project(cx, cy, r * 0.92, -r * 0.22, alt + r * 0.18, c, s);
+            Iso3D.project(cx, cy, r * 0.94, -r * 0.22, alt + r * 0.18, c, s);
 
+        // Main platinum-pearl supersonic delta planform + golden leading edges
         Iso3D.scratchPath
           ..reset()
           ..moveTo(nose.dx, nose.dy)
@@ -10285,36 +15045,98 @@ class Units3DModels {
           ..lineTo(lCanardIn.dx, lCanardIn.dy)
           ..close();
         Iso3D.fillPath(canvas, Iso3D.scratchPath, _solarPearl);
-        Iso3D.strokePath(canvas, Iso3D.scratchPath, _solarGold, 1.5);
-        Iso3D.fillCircle(canvas, leftWing, 1.6, _solarCyan);
-        Iso3D.fillCircle(canvas, rightWing, 1.6, _solarCyan);
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, _solarGold, 1.6, round: true);
 
-        // Twin canted vertical stabilizers + twin incandescent photonic afterburners (sorted by `c` & `s`)
-        final farFinSide = c >= 0.0 ? -1.0 : 1.0;
-        void drawAfterburners() {
-          for (var pass = 0; pass < 2; pass++) {
-            final side = pass == 0 ? farFinSide : -farFinSide;
-            final jetNozzle = Iso3D.project(
+        // Sharp golden nose cone (`08`)
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(nose.dx, nose.dy)
+          ..lineTo(noseCollarR.dx, noseCollarR.dy)
+          ..lineTo(noseCollarL.dx, noseCollarL.dy)
+          ..close();
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, _solarGold);
+
+        // Wingtip photon missile rails (`08`)
+        for (final side in const <double>[-1.48, 1.48]) {
+          final railRear = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.96,
+            side * r,
+            alt + r * 0.12,
+            c,
+            s,
+          );
+          final railFront = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.42,
+            side * r,
+            alt + r * 0.13,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, railRear, railFront, _solarGold, 2.2);
+          Iso3D.fillCircle(canvas, railRear, 1.4, _solarCyan);
+        }
+
+        // Lateral rectangular air intakes under wing roots
+        if (s >= -0.30) {
+          for (final intSide in const <double>[-0.32, 0.32]) {
+            final inPt = Iso3D.project(
               cx,
               cy,
-              -r * 0.84,
-              side * r * 0.24,
-              alt + r * 0.22,
+              r * 0.62,
+              intSide * r,
+              alt + r * 0.12,
               c,
               s,
+            );
+            Iso3D.fillCircle(canvas, inPt, 1.7, _solarUndersuit);
+            Iso3D.fillCircle(canvas, inPt, 0.8, _solarGold);
+          }
+        }
+
+        final farFinSide = c >= 0.0 ? -1.0 : 1.0;
+        void drawTwinAfterburners() {
+          final flameLen = 1.26 + 0.16 * math.sin(visualTime * 2.0);
+          for (var pass = 0; pass < 2; pass++) {
+            final side = pass == 0 ? farFinSide : -farFinSide;
+            final jetNozzle = jRig.screenPt(
+              side < 0.0
+                  ? HeliosInterceptorRig.bAfterburnerNozzlesL
+                  : HeliosInterceptorRig.bAfterburnerNozzlesR,
             );
             final jetFlame = Iso3D.project(
               cx,
               cy,
-              -r * (1.16 + 0.14 * math.sin(visualTime * 2.0)),
+              -r * flameLen,
               side * r * 0.24,
-              alt + r * 0.22,
+              alt + r * 0.24,
               c,
               s,
             );
-            Iso3D.drawLineRound(canvas, jetNozzle, jetFlame, _solarCyan, 3.6);
-            Iso3D.fillCircle(canvas, jetNozzle, 2.8, _solarGold);
-            Iso3D.fillCircle(canvas, jetNozzle, 1.6, Colors.white);
+            // Large dark-titanium exhaust collar + incandescent amber-gold & cyan-white supersonic plume (`08`)
+            Iso3D.drawLineRound(
+              canvas,
+              jetNozzle,
+              jetFlame,
+              Iso3D.withAlpha(_solarCyan, 0.82),
+              4.6,
+            );
+            Iso3D.drawLineRound(
+              canvas,
+              jetNozzle,
+              Offset(
+                (jetNozzle.dx + jetFlame.dx) * 0.5,
+                (jetNozzle.dy + jetFlame.dy) * 0.5,
+              ),
+              _solarAmberBurner,
+              3.6,
+            );
+            Iso3D.fillCircle(canvas, jetNozzle, 3.2, _solarUndersuit);
+            Iso3D.fillCircle(canvas, jetNozzle, 2.2, _solarAmberBurner);
+            Iso3D.fillCircle(canvas, jetNozzle, 1.3, _solarCore);
           }
         }
 
@@ -10322,7 +15144,7 @@ class Units3DModels {
           final finB0 = Iso3D.project(
             cx,
             cy,
-            -r * 0.36,
+            -r * 0.34,
             side * r * 0.28,
             alt + r * 0.30,
             c,
@@ -10331,20 +15153,16 @@ class Units3DModels {
           final finB1 = Iso3D.project(
             cx,
             cy,
-            -r * 0.80,
+            -r * 0.82,
             side * r * 0.34,
             alt + r * 0.24,
             c,
             s,
           );
-          final finTip = Iso3D.project(
-            cx,
-            cy,
-            -r * 0.72,
-            side * r * 0.56,
-            alt + r * 0.68,
-            c,
-            s,
+          final finTip = jRig.screenPt(
+            side < 0.0
+                ? HeliosInterceptorRig.bTwinRuddersL
+                : HeliosInterceptorRig.bTwinRuddersR,
           );
           Iso3D.scratchPath
             ..reset()
@@ -10352,180 +15170,396 @@ class Units3DModels {
             ..lineTo(finB1.dx, finB1.dy)
             ..lineTo(finTip.dx, finTip.dy)
             ..close();
-          Iso3D.fillPath(canvas, Iso3D.scratchPath, _solarGold);
-          Iso3D.drawLineRound(canvas, finB0, finTip, Colors.white, 1.1);
+          Iso3D.fillPath(canvas, Iso3D.scratchPath, _solarPlatinum);
+          Iso3D.strokePath(canvas, Iso3D.scratchPath, _solarGold, 1.3, round: true);
         }
 
-        if (s > 0.15) drawAfterburners();
+        if (s > 0.15) drawTwinAfterburners();
         drawCantedFin(farFinSide);
 
-        // Sculpted dorsal spine fuselage + cyan-gold bubble canopy
+        // Twin dorsal golden engine nacelles + teardrop glowing cyan canopy (`08`)
         Iso3D.drawBox3D(
           canvas,
           cx: cx,
           cy: cy,
           yaw: yaw,
-          bx: r * 0.08,
-          zBottom: alt + r * 0.16,
-          zTop: alt + r * 0.48,
-          halfLenX: r * 0.76,
-          halfWidY: r * 0.24,
-          topTaper: 0.66,
+          bx: r * 0.06,
+          zBottom: alt + r * 0.18,
+          zTop: alt + r * 0.46,
+          halfLenX: r * 0.78,
+          halfWidY: r * 0.26,
+          topTaper: 0.68,
           baseColor: _solarPlatinum,
-          topColor: _solarPearl,
-          rimColor: _solarGold,
+          topColor: _solarGold,
+          rimColor: _solarPearl,
         );
-        final canopyPt =
-            Iso3D.project(cx, cy, r * 0.42, 0, alt + r * 0.46, c, s);
-        Iso3D.drawDome3D(
-          canvas,
-          cx: canopyPt.dx,
-          cy: canopyPt.dy,
-          zBase: 0,
-          radius: r * 0.28,
-          domeColor: _solarCyan,
-          collarColor: _solarGold,
-        );
+        final canopyRear =
+            Iso3D.project(cx, cy, r * 0.30, 0, alt + r * 0.46, c, s);
+        final canopyFront =
+            Iso3D.project(cx, cy, r * 0.94, 0, alt + r * 0.28, c, s);
+        Iso3D.drawLineRound(canvas, canopyRear, canopyFront, _solarGold, 5.4);
+        Iso3D.drawLineRound(canvas, canopyRear, canopyFront, _solarCyan, 3.8);
+        Iso3D.drawLineRound(canvas, canopyRear, canopyFront, Colors.white, 1.3);
 
         drawCantedFin(-farFinSide);
-        if (s <= 0.15) drawAfterburners();
+        if (s <= 0.15) drawTwinAfterburners();
 
       case FactionId.gaiaMonster:
-        // `air_gaia` — Wyvern Bio-Elétrico Trovão-Verde: 360° Painter-sorted winged wyvern
-        // (far wing -> longitudinal tail/head -> scaled draconic fuselage -> head/tail -> near wing)!
+        // `air_gaia` — Wyvern Bio-Elétrico Trovão-Verde (`air_gaia_wyvern_trovao_verde.png`):
+        // 360° Painter-sorted winged wyvern driven by `GaiaFeralSkeletonRig` (`wyvernWinged` DP):
+        // multi-phalanx emerald-lime wings (`shoulder -> elbow with sparking horn-claw -> wrist -> 3 phalanges`)
+        // with elastic DP phase-lag between root & tip, 2 tucked hind talons, horned draconic head firing
+        // forked yellow-lime bioelectric lightning from open jaws & 4-segment sinuous DP tail with glowing crest!
         final farSide = c >= 0.0 ? -1.0 : 1.0;
         final nearSide = -farSide;
-        final flap = math.sin(visualTime * 3.0) * r * 0.52;
-        final membraneCol = Iso3D.withAlpha(_gaiaEmerald, 0.84);
-        final rimCol = Iso3D.withAlpha(_gaiaLime, 0.92);
+        final phase = GaiaFeralSkeletonRig.phaseFromVisualTime(visualTime);
+        final dpBase = GaiaFeralSkeletonRig.poseBase(
+          GaiaRigArchetype.wyvernWinged,
+          isMoving: _activeGaiaIsMoving,
+          phase: phase,
+        );
+        final bodyLift =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chPelvisBobZ) *
+                r;
+        final effAlt = alt + bodyLift;
+        final shZ = GaiaFeralSkeletonRig.at(
+              dpBase,
+              GaiaFeralSkeletonRig.chWingShoulderZ,
+            ) *
+            r;
+        final elZ =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chWingElbowZ) *
+                r;
+        final wrZ =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chWingWristZ) *
+                r;
+        final tipZ =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chWingTipZ) *
+                r;
+        final ph1Z = GaiaFeralSkeletonRig.at(
+              dpBase,
+              GaiaFeralSkeletonRig.chWingPhalanx1Z,
+            ) *
+            r;
+        final ph2Z = GaiaFeralSkeletonRig.at(
+              dpBase,
+              GaiaFeralSkeletonRig.chWingPhalanx2Z,
+            ) *
+            r;
+        final sweepX =
+            GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chWingSweepX) *
+                r;
+        final membraneCol = Iso3D.withAlpha(_gaiaLime, 0.82);
 
         void drawWyvernWing(double side) {
-          final wRoot = Iso3D.project(
+          final wShoulder = Iso3D.project(
             cx,
             cy,
-            r * 0.28,
+            r * 0.24,
             side * r * 0.22,
-            alt + r * 0.34,
+            effAlt + r * 0.34 + shZ,
             c,
             s,
           );
-          final wJoint = Iso3D.project(
+          final wElbow = Iso3D.project(
             cx,
             cy,
-            r * 0.18,
-            side * r * 0.94,
-            alt + r * 0.54 + flap * 0.55,
+            r * 0.36 + sweepX * 0.45,
+            side * r * 0.72,
+            effAlt + r * 0.56 + elZ,
             c,
             s,
           );
-          final wTip = Iso3D.project(
+          final wWrist = Iso3D.project(
             cx,
             cy,
-            -r * 0.22,
-            side * r * 1.68,
-            alt + r * 0.50 + flap,
+            r * 0.16 + sweepX * 0.75,
+            side * r * 1.18,
+            effAlt + r * 0.58 + wrZ,
             c,
             s,
           );
-          final wMidTrail = Iso3D.project(
+          final wPhalanx0 = Iso3D.project(
             cx,
             cy,
-            -r * 0.62,
-            side * r * 1.08,
-            alt + r * 0.26 + flap * 0.45,
+            -r * 0.18 + sweepX,
+            side * r * 1.66,
+            effAlt + r * 0.50 + tipZ,
+            c,
+            s,
+          );
+          final wPhalanx1 = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.48 + sweepX * 0.7,
+            side * r * 1.32,
+            effAlt + r * 0.36 + ph1Z,
+            c,
+            s,
+          );
+          final wPhalanx2 = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.68 + sweepX * 0.4,
+            side * r * 0.88,
+            effAlt + r * 0.24 + ph2Z,
             c,
             s,
           );
           final wRear = Iso3D.project(
             cx,
             cy,
-            -r * 0.90,
-            side * r * 0.38,
-            alt + r * 0.16,
+            -r * 0.72,
+            side * r * 0.30,
+            effAlt + r * 0.16,
             c,
             s,
           );
+
           Iso3D.scratchPath
             ..reset()
-            ..moveTo(wRoot.dx, wRoot.dy)
-            ..lineTo(wJoint.dx, wJoint.dy)
-            ..lineTo(wTip.dx, wTip.dy)
-            ..lineTo(wMidTrail.dx, wMidTrail.dy)
+            ..moveTo(wShoulder.dx, wShoulder.dy)
+            ..lineTo(wElbow.dx, wElbow.dy)
+            ..lineTo(wWrist.dx, wWrist.dy)
+            ..lineTo(wPhalanx0.dx, wPhalanx0.dy)
+            ..lineTo(wPhalanx1.dx, wPhalanx1.dy)
+            ..lineTo(wPhalanx2.dx, wPhalanx2.dy)
             ..lineTo(wRear.dx, wRear.dy)
             ..close();
           Iso3D.fillPath(canvas, Iso3D.scratchPath, membraneCol);
-          // Chitinous leading wing spar + bioelectric finger-ribs + ivory wing-thumb claw
-          Iso3D.drawLineRound(canvas, wRoot, wJoint, _gaiaCarapaceDark, 2.4);
-          Iso3D.drawLineRound(canvas, wJoint, wTip, rimCol, 1.9);
-          Iso3D.drawLineRound(canvas, wJoint, wMidTrail, _gaiaSynapseCyan, 1.1);
-          final clawPt = Iso3D.project(
+          // Articulated leading wing bones + 3 radiating phalanx ribs + sparking yellow-lime elbow claw!
+          Iso3D.drawLineRound(
+            canvas,
+            wShoulder,
+            wElbow,
+            _gaiaCarapaceMid,
+            2.6,
+          );
+          Iso3D.drawLineRound(canvas, wElbow, wWrist, _gaiaCarapaceDark, 2.2);
+          Iso3D.drawLineRound(canvas, wWrist, wPhalanx0, _gaiaEmerald, 1.8);
+          Iso3D.drawLineRound(canvas, wWrist, wPhalanx1, _gaiaEmerald, 1.3);
+          Iso3D.drawLineRound(canvas, wElbow, wPhalanx2, _gaiaEmerald, 1.2);
+
+          final elbowHorn = Iso3D.project(
             cx,
             cy,
-            r * 0.44,
-            side * r * 1.00,
-            alt + r * 0.58 + flap * 0.55,
+            r * 0.56 + sweepX * 0.45,
+            side * r * 0.76,
+            effAlt + r * 0.68 + elZ,
             c,
             s,
           );
-          Iso3D.drawLineRound(canvas, wJoint, clawPt, _gaiaIvory, 1.7);
+          Iso3D.drawLineRound(canvas, wElbow, elbowHorn, _gaiaAmber, 2.0);
+          Iso3D.fillCircle(canvas, elbowHorn, 1.3, const Color(0xFFFEF08A));
+          Iso3D.fillCircle(canvas, wPhalanx0, 1.0, _gaiaIvory);
+        }
+
+        void drawWyvernHindTalons(double side) {
+          final tuckX = GaiaFeralSkeletonRig.at(
+                dpBase,
+                GaiaFeralSkeletonRig.chTalonTuckX,
+              ) *
+              r;
+          final pendZ = GaiaFeralSkeletonRig.at(
+                dpBase,
+                GaiaFeralSkeletonRig.chTalonPendulumZ,
+              ) *
+              r;
+          final hip = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.18,
+            side * r * 0.24,
+            effAlt + r * 0.08,
+            c,
+            s,
+          );
+          final claw = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.28 + tuckX,
+            side * r * 0.30,
+            effAlt - r * 0.30 + pendZ,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, hip, claw, _gaiaCarapaceMid, 2.3);
+          Iso3D.fillCircle(canvas, claw, 1.3, _gaiaEmerald);
         }
 
         void drawWyvernTail() {
-          final whip = math.sin(visualTime * 2.0) * r * 0.36;
-          final tBase =
-              Iso3D.project(cx, cy, -r * 0.90, 0, alt + r * 0.22, c, s);
-          final tMid = Iso3D.project(
+          final y0 =
+              GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail0Y) *
+                  r;
+          final z0 =
+              GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail0Z) *
+                  r;
+          final y1 =
+              GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail1Y) *
+                  r;
+          final z1 =
+              GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail1Z) *
+                  r;
+          final y2 =
+              GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail2Y) *
+                  r;
+          final z2 =
+              GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail2Z) *
+                  r;
+          final y3 =
+              GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail3Y) *
+                  r;
+          final z3 =
+              GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chTail3Z) *
+                  r;
+
+          final t0 = Iso3D.project(
             cx,
             cy,
-            -r * 1.34,
-            whip * 0.5,
-            alt + r * 0.16,
+            -r * 0.78,
+            y0 * 0.35,
+            effAlt + r * 0.16 + z0,
             c,
             s,
           );
-          final tSting = Iso3D.project(
+          final t1 = Iso3D.project(
             cx,
             cy,
-            -r * 1.74,
-            whip,
-            alt + r * 0.10,
+            -r * 1.12,
+            y1 * 0.68,
+            effAlt + r * 0.04 + z1,
             c,
             s,
           );
-          Iso3D.drawLineRound(canvas, tBase, tMid, _gaiaCarapaceMid, 2.8);
-          Iso3D.drawLineRound(canvas, tMid, tSting, _gaiaEmerald, 2.1);
-          Iso3D.fillCircle(canvas, tSting, 2.4, _gaiaAmber);
-          Iso3D.fillCircle(canvas, tSting, 1.2, _gaiaSynapseCyan);
+          final t2 = Iso3D.project(
+            cx,
+            cy,
+            -r * 1.42,
+            y2 * 0.92,
+            effAlt + r * 0.14 + z2,
+            c,
+            s,
+          );
+          final tCrest = Iso3D.project(
+            cx,
+            cy,
+            -r * 1.66,
+            y3,
+            effAlt + r * 0.08 + z3,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, t0, t1, _gaiaCarapaceMid, 3.0);
+          Iso3D.drawLineRound(canvas, t1, t2, _gaiaEmerald, 2.3);
+          // Feathered glowing yellow-lime bioelectric tail-crest (`air_gaia_wyvern_trovao_verde.png`)
+          Iso3D.drawLineRound(canvas, t2, tCrest, _gaiaLime, 2.5);
+          Iso3D.drawLineRound(
+            canvas,
+            Offset.lerp(t2, tCrest, 0.35)!,
+            tCrest,
+            const Color(0xFFFEF08A),
+            1.4,
+          );
         }
 
         void drawWyvernHead() {
-          final neck =
-              Iso3D.project(cx, cy, r * 0.84, 0, alt + r * 0.38, c, s);
-          final head =
-              Iso3D.project(cx, cy, r * 1.34, 0, alt + r * 0.48, c, s);
+          final jawOpen =
+              GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chJawOpen);
+          final surge = GaiaFeralSkeletonRig.at(
+            dpBase,
+            GaiaFeralSkeletonRig.chLightningSurge,
+          );
+          final neckDz = GaiaFeralSkeletonRig.at(
+                dpBase,
+                GaiaFeralSkeletonRig.chNeckWaveZ,
+              ) *
+              r;
+          final neck = Iso3D.project(
+            cx,
+            cy,
+            r * 0.76,
+            0,
+            effAlt + r * 0.34 + neckDz * 0.5,
+            c,
+            s,
+          );
+          final head = Iso3D.project(
+            cx,
+            cy,
+            r * 1.24,
+            0,
+            effAlt + r * 0.44 + neckDz,
+            c,
+            s,
+          );
+          final lowerJaw = Iso3D.project(
+            cx,
+            cy,
+            r * 1.20,
+            0,
+            effAlt + r * (0.30 - jawOpen * 0.12) + neckDz,
+            c,
+            s,
+          );
           void drawWyvernHorn(double side) {
             final horn = Iso3D.project(
               cx,
               cy,
-              r * 1.04,
-              side * r * 0.26,
-              alt + r * 0.72,
+              r * 0.94,
+              side * r * 0.28,
+              effAlt + r * 0.76 + neckDz,
               c,
               s,
             );
-            Iso3D.drawLineRound(canvas, head, horn, _gaiaIvory, 1.7);
+            Iso3D.drawLineRound(canvas, head, horn, _gaiaLime, 1.8);
           }
 
           drawWyvernHorn(farSide);
-          Iso3D.drawLineRound(canvas, neck, head, _gaiaCarapaceMid, 3.6);
-          final spark =
-              Iso3D.project(cx, cy, r * 1.54, 0, alt + r * 0.44, c, s);
-          Iso3D.drawLineRound(canvas, head, spark, _gaiaSynapseCyan, 1.8);
-          Iso3D.fillCircle(canvas, spark, 1.8, _gaiaLime);
+          Iso3D.drawLineRound(canvas, neck, head, _gaiaEmerald, 3.8);
+          // Glowing yellow-amber throat + forked yellow-lime bioelectric mouth lightning!
+          final throat = Offset(
+            (head.dx + lowerJaw.dx) * 0.5,
+            (head.dy + lowerJaw.dy) * 0.5,
+          );
+          Iso3D.fillCircle(canvas, throat, 2.1, _gaiaAmber);
+          Iso3D.drawLineRound(canvas, neck, lowerJaw, _gaiaCarapaceMid, 2.2);
+          final boltMid = Iso3D.project(
+            cx,
+            cy,
+            r * 1.44,
+            r * 0.06,
+            effAlt + r * 0.36 + neckDz,
+            c,
+            s,
+          );
+          final boltTipA = Iso3D.project(
+            cx,
+            cy,
+            r * 1.60,
+            -r * 0.10,
+            effAlt + r * 0.32 + neckDz,
+            c,
+            s,
+          );
+          final boltTipB = Iso3D.project(
+            cx,
+            cy,
+            r * 1.52,
+            r * 0.16,
+            effAlt + r * 0.20 + neckDz,
+            c,
+            s,
+          );
+          final boltCol =
+              Iso3D.withAlpha(const Color(0xFFFEF08A), 0.65 + 0.35 * surge);
+          Iso3D.drawLineRound(canvas, throat, boltMid, boltCol, 1.7);
+          Iso3D.drawLineRound(canvas, boltMid, boltTipA, _gaiaLime, 1.3);
+          Iso3D.drawLineRound(canvas, boltMid, boltTipB, boltCol, 1.1);
           drawWyvernHorn(nearSide);
         }
 
         drawWyvernWing(farSide);
+        drawWyvernHindTalons(farSide);
         if (s >= 0.0) {
           drawWyvernTail();
         } else {
@@ -10536,30 +15570,31 @@ class Units3DModels {
           cx: cx,
           cy: cy,
           sides: 6,
-          radiusBottom: r * 0.80,
-          radiusTop: r * 0.48,
-          zBottom: alt,
-          zTop: alt + r * 0.54,
+          radiusBottom: r * 0.76,
+          radiusTop: r * 0.46,
+          zBottom: effAlt,
+          zTop: effAlt + r * 0.52,
           yaw: yaw,
-          stretchX: 1.36,
+          stretchX: 1.34,
           wallColor: _gaiaCarapaceDark,
           roofColor: _gaiaEmerald,
           rimColor: _gaiaLime,
         );
         for (final sx in const <double>[-0.36, 0.0, 0.36]) {
           final spB =
-              Iso3D.project(cx, cy, sx * r, 0, alt + r * 0.54, c, s);
+              Iso3D.project(cx, cy, sx * r, 0, effAlt + r * 0.52, c, s);
           final spT = Iso3D.project(
             cx,
             cy,
             (sx - 0.12) * r,
             0,
-            alt + r * 0.82,
+            effAlt + r * 0.78,
             c,
             s,
           );
           Iso3D.drawLineRound(canvas, spB, spT, _gaiaLime, 1.9);
         }
+        drawWyvernHindTalons(nearSide);
         if (s >= 0.0) {
           drawWyvernHead();
         } else {
@@ -10568,158 +15603,339 @@ class Units3DModels {
         drawWyvernWing(nearSide);
 
       case FactionId.phageVirus:
-        // `air_virus` — Dispersor Aéreo Nuvem-Negra: bio-synthetic swarm carrier with
-        // faceted capsid core, beveled bio-membranous delta wings, lateral aerosolizer pods
-        // (`far -> fuselage -> near`), ventral injector nozzles & rear-ordered nanoviral mist trail!
-        final farPodSide = c >= 0.0 ? -1.0 : 1.0;
+        // `air_virus` — Dispersor Aéreo Nuvem-Negra (`08_air_virus_dispersor_aereo_nuvem_negra.png`):
+        // Sleek supersonic gunmetal-obsidian stealth delta-wing fighter-bomber with pointed pitot nose,
+        // dark armored bubble canopy, twin blended engine nacelles, canted twin V-tail stabilizers,
+        // large glowing cyan-turquoise triangular bioluminescent panels inset into both delta wings,
+        // underwing aerosolizer lances, twin cyan-white afterburners & rear-ordered `Nuvem-Negra` mist trail!
+        final farSide = c >= 0.0 ? -1.0 : 1.0;
+        final nearSide = -farSide;
 
-        void drawNanoviralMistTrail() {
+        void drawAfterburnersAndMistTrail() {
+          // Volumetric dark-emerald/cyan `Nuvem-Negra` aerosol plumes (`p = 3 -> 1`)
           for (var p = 3; p >= 1; p--) {
+            final sway = PhageOmegaSkeletonRig.sampleLut(
+                  PhageOmegaSkeletonRig.helixSin,
+                  visualTime * 2.0 + p * 1.1,
+                ) *
+                r *
+                0.24;
             final mistPt = Iso3D.project(
               cx,
               cy,
-              -r * (0.78 + p * 0.34),
-              math.sin(visualTime * 2.0 + p) * r * 0.22,
-              alt - p * 1.3,
+              -r * (0.94 + p * 0.32),
+              sway,
+              alt + r * 0.16 - p * 0.6,
               c,
               s,
             );
             Iso3D.fillCircle(
               canvas,
               mistPt,
-              r * (0.44 - p * 0.07),
+              r * (0.42 - p * 0.06),
               Iso3D.withAlpha(
-                p.isOdd ? _phageAcid : _phageMagenta,
-                0.36 - p * 0.07,
+                p.isOdd ? _phageTeal : Iso3D.tint(_phageObsidian, _phageAcid, 0.52),
+                0.32 - p * 0.06,
               ),
             );
           }
+          // Twin glowing cyan-white jet afterburners at the stern nozzles!
+          for (final nSide in <double>[farSide * 0.22, nearSide * 0.22]) {
+            final noz = Iso3D.project(
+              cx,
+              cy,
+              -r * 0.88,
+              nSide * r,
+              alt + r * 0.22,
+              c,
+              s,
+            );
+            final flame = Iso3D.project(
+              cx,
+              cy,
+              -r * (1.28 + 0.10 * PhageOmegaSkeletonRig.sampleLut(PhageOmegaSkeletonRig.helixSin, visualTime * 2.0)),
+              nSide * r,
+              alt + r * 0.22,
+              c,
+              s,
+            );
+            Iso3D.drawLineRound(canvas, noz, flame, _phageTurquoise, 3.8);
+            Iso3D.drawLineRound(canvas, noz, flame, _phageCyanCore, 2.0);
+            Iso3D.fillCircle(canvas, noz, 1.5, Colors.white);
+          }
         }
 
-        void drawWingAndAerosolPod(double side) {
-          final wRoot = Iso3D.project(
+        void drawStealthDeltaWing(double side) {
+          // Underwing forward-jutting aerosolizer lance pod (`08_air_virus.png`)
+          final lanceRear = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.08,
+            side * r * 0.72,
+            alt + r * 0.06,
+            c,
+            s,
+          );
+          final lanceTip = Iso3D.project(
             cx,
             cy,
             r * 0.56,
-            side * r * 0.26,
+            side * r * 0.76,
+            alt + r * 0.04,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, lanceRear, lanceTip, _phageGunmetalMid, 2.2);
+          Iso3D.fillCircle(canvas, lanceTip, 1.0, _phageCyanCore);
+
+          // Swept stealth delta wing with hooked wingtip
+          final wRootFwd = Iso3D.project(
+            cx,
+            cy,
+            r * 0.58,
+            side * r * 0.28,
             alt + r * 0.18,
             c,
             s,
           );
-          final wLead = Iso3D.project(
+          final wLeadTip = Iso3D.project(
             cx,
             cy,
-            -r * 0.12,
-            side * r * 1.52,
+            -r * 0.22,
+            side * r * 1.54,
             alt + r * 0.14,
             c,
             s,
           );
-          final wNotch = Iso3D.project(
+          final wHook = Iso3D.project(
             cx,
             cy,
-            -r * 0.78,
-            side * r * 0.96,
-            alt + r * 0.10,
+            -r * 0.08,
+            side * r * 1.62,
+            alt + r * 0.15,
             c,
             s,
           );
-          final wTrail = Iso3D.project(
+          final wTrailOut = Iso3D.project(
             cx,
             cy,
-            -r * 0.64,
-            side * r * 0.30,
+            -r * 0.54,
+            side * r * 1.38,
+            alt + r * 0.14,
+            c,
+            s,
+          );
+          final wRootAft = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.74,
+            side * r * 0.34,
+            alt + r * 0.18,
+            c,
+            s,
+          );
+
+          Iso3D.scratchPath
+            ..reset()
+            ..moveTo(wRootFwd.dx, wRootFwd.dy)
+            ..lineTo(wLeadTip.dx, wLeadTip.dy)
+            ..lineTo(wHook.dx, wHook.dy)
+            ..lineTo(wTrailOut.dx, wTrailOut.dy)
+            ..lineTo(wRootAft.dx, wRootAft.dy)
+            ..close();
+          Iso3D.fillPath(canvas, Iso3D.scratchPath, _phageGunmetalMid);
+          Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageGunmetalLit, 1.2);
+
+          // Large inset glowing cyan-turquoise triangular bioluminescent wing panel (`08_air_virus.png` signature!)
+          final pInFwd = Iso3D.project(
+            cx,
+            cy,
+            r * 0.34,
+            side * r * 0.38,
+            alt + r * 0.19,
+            c,
+            s,
+          );
+          final pOut = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.24,
+            side * r * 1.32,
             alt + r * 0.16,
+            c,
+            s,
+          );
+          final pInAft = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.52,
+            side * r * 0.44,
+            alt + r * 0.19,
             c,
             s,
           );
           Iso3D.scratchPath
             ..reset()
-            ..moveTo(wRoot.dx, wRoot.dy)
-            ..lineTo(wLead.dx, wLead.dy)
-            ..lineTo(wNotch.dx, wNotch.dy)
-            ..lineTo(wTrail.dx, wTrail.dy)
+            ..moveTo(pInFwd.dx, pInFwd.dy)
+            ..lineTo(pOut.dx, pOut.dy)
+            ..lineTo(pInAft.dx, pInAft.dy)
             ..close();
           Iso3D.fillPath(
             canvas,
             Iso3D.scratchPath,
-            Iso3D.withAlpha(_phageAbyss, 0.92),
+            Iso3D.withAlpha(_phageTurquoise, 0.88),
           );
-          Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageMagenta, 1.3);
-          Iso3D.drawLineRound(canvas, wRoot, wLead, _phageTeal, 1.4);
-
-          // Ventral injector nozzle + lateral aerosolizer capsule pod
-          final nozzleTop = Iso3D.project(
-            cx,
-            cy,
-            -r * 0.18,
-            side * r * 0.78,
-            alt + r * 0.18,
-            c,
-            s,
-          );
-          final nozzleBot = Iso3D.project(
-            cx,
-            cy,
-            -r * 0.22,
-            side * r * 0.78,
-            alt - r * 0.16,
-            c,
-            s,
-          );
-          Iso3D.drawLineRound(canvas, nozzleTop, nozzleBot, _phageTeal, 2.2);
-          Iso3D.fillCircle(canvas, nozzleBot, 1.6, _phageAcid);
-          Iso3D.drawDome3D(
+          Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageCyanCore, 1.1, round: true);
+          // Bioluminescent energy vein across the triangular wing panel
+          Iso3D.drawLineRound(
             canvas,
-            cx: nozzleTop.dx,
-            cy: nozzleTop.dy,
-            zBase: 0,
-            radius: r * 0.24,
-            fullSphere: true,
-            domeColor: _phageTeal,
-            collarColor: _phageMagenta,
+            Offset((pInFwd.dx + pInAft.dx) * 0.5, (pInFwd.dy + pInAft.dy) * 0.5),
+            pOut,
+            Colors.white70,
+            0.9,
           );
+          Iso3D.fillCircle(canvas, wLeadTip, 1.2, _phageCyanCore);
         }
 
-        // `s >= 0` => stern (`lx < 0`) is farther back than nose => draw mist trail FIRST!
-        if (s >= 0.0) drawNanoviralMistTrail();
-        drawWingAndAerosolPod(farPodSide);
+        void drawCantedTailFin(double side) {
+          final fFwd = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.16,
+            side * r * 0.24,
+            alt + r * 0.32,
+            c,
+            s,
+          );
+          final fAft = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.78,
+            side * r * 0.28,
+            alt + r * 0.28,
+            c,
+            s,
+          );
+          final fApex = Iso3D.project(
+            cx,
+            cy,
+            -r * 0.68,
+            side * r * 0.56,
+            alt + r * 0.78,
+            c,
+            s,
+          );
+          Iso3D.scratchPath
+            ..reset()
+            ..moveTo(fFwd.dx, fFwd.dy)
+            ..lineTo(fApex.dx, fApex.dy)
+            ..lineTo(fAft.dx, fAft.dy)
+            ..close();
+          Iso3D.fillPath(canvas, Iso3D.scratchPath, _phageGunmetalDark);
+          Iso3D.drawLineRound(canvas, fFwd, fApex, _phageGunmetalLit, 1.3);
+          Iso3D.drawLineRound(canvas, fApex, fAft, _phageTurquoise, 1.3);
+        }
 
-        // Central faceted capsid core + forward quantum injector prow
-        final prowTip =
-            Iso3D.project(cx, cy, r * 1.44, 0, alt + r * 0.24, c, s);
-        final prowBase =
-            Iso3D.project(cx, cy, r * 0.62, 0, alt + r * 0.28, c, s);
+        if (s >= 0.0) drawAfterburnersAndMistTrail();
+        drawStealthDeltaWing(farSide);
+        drawCantedTailFin(farSide);
+
+        // Sculpted stealth gunmetal fuselage + pointed nosecone + twin pitot sensors + dark canopy
+        final noseTip =
+            Iso3D.project(cx, cy, r * 1.46, 0, alt + r * 0.16, c, s);
+        final pitotTip =
+            Iso3D.project(cx, cy, r * 1.66, 0, alt + r * 0.14, c, s);
+        final noseChineL =
+            Iso3D.project(cx, cy, r * 0.74, -r * 0.32, alt + r * 0.18, c, s);
+        final noseChineR =
+            Iso3D.project(cx, cy, r * 0.74, r * 0.32, alt + r * 0.18, c, s);
+        final sternL =
+            Iso3D.project(cx, cy, -r * 0.88, -r * 0.34, alt + r * 0.22, c, s);
+        final sternR =
+            Iso3D.project(cx, cy, -r * 0.88, r * 0.34, alt + r * 0.22, c, s);
+
         if (s < 0.0) {
-          Iso3D.drawLineRound(canvas, prowBase, prowTip, _phageMagenta, 3.0);
-          Iso3D.fillCircle(canvas, prowTip, 2.0, _phageAcid);
+          Iso3D.drawLineRound(canvas, noseTip, pitotTip, _phageGunmetalLit, 1.2);
         }
-        Iso3D.drawPrism3D(
+
+        // Main stealth chine fuselage body
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(noseTip.dx, noseTip.dy)
+          ..lineTo(noseChineR.dx, noseChineR.dy)
+          ..lineTo(sternR.dx, sternR.dy)
+          ..lineTo(sternL.dx, sternL.dy)
+          ..lineTo(noseChineL.dx, noseChineL.dy)
+          ..close();
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, _phageGunmetalDark);
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageGunmetalLit, 1.2);
+
+        // Dorsal spine + glowing cyan engine intake spot + dark tinted stealth canopy (`08_air_virus.png`)
+        Iso3D.drawBox3D(
           canvas,
           cx: cx,
           cy: cy,
-          sides: 6,
-          radiusBottom: r * 0.80,
-          radiusTop: r * 0.46,
-          zBottom: alt,
-          zTop: alt + r * 0.62,
           yaw: yaw,
-          stretchX: 1.32,
-          wallColor: _phageChitin,
-          roofColor: _phageMagenta,
-          rimColor: _phageTeal,
+          bx: -r * 0.06,
+          zBottom: alt + r * 0.18,
+          zTop: alt + r * 0.38,
+          halfLenX: r * 0.76,
+          halfWidY: r * 0.24,
+          topTaper: 0.72,
+          baseColor: _phageGunmetalDark,
+          topColor: _phageGunmetalMid,
+          rimColor: _phageGunmetalLit,
         );
-        final dorsalEye =
-            Iso3D.project(cx, cy, r * 0.20, 0, alt + r * 0.64, c, s);
-        Iso3D.fillCircle(canvas, dorsalEye, r * 0.18, _phageAcid);
-        Iso3D.fillCircle(canvas, dorsalEye, r * 0.09, Colors.white);
+        final ventPt = Iso3D.project(
+          cx,
+          cy,
+          r * 0.16,
+          nearSide * r * 0.24,
+          alt + r * 0.28,
+          c,
+          s,
+        );
+        Iso3D.fillCircle(canvas, ventPt, 1.5, _phageCyanCore);
+
+        final canopyPt =
+            Iso3D.project(cx, cy, r * 0.76, 0, alt + r * 0.30, c, s);
+        Iso3D.drawDome3D(
+          canvas,
+          cx: canopyPt.dx,
+          cy: canopyPt.dy,
+          zBase: 0,
+          radius: r * 0.24,
+          domeColor: const Color(0xFF1E293B),
+          collarColor: _phageGunmetalLit,
+        );
+
         if (s >= 0.0) {
-          Iso3D.drawLineRound(canvas, prowBase, prowTip, _phageMagenta, 3.0);
-          Iso3D.fillCircle(canvas, prowTip, 2.0, _phageAcid);
+          Iso3D.drawLineRound(canvas, noseTip, pitotTip, _phageGunmetalLit, 1.2);
+          // Ventral glowing cyan intake slit under chin
+          final intakeL = Iso3D.project(
+            cx,
+            cy,
+            r * 0.68,
+            nearSide * r * 0.14,
+            alt + r * 0.10,
+            c,
+            s,
+          );
+          final intakeR = Iso3D.project(
+            cx,
+            cy,
+            r * 0.44,
+            nearSide * r * 0.24,
+            alt + r * 0.10,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, intakeL, intakeR, _phageTurquoise, 1.5);
         }
 
-        drawWingAndAerosolPod(-farPodSide);
-        if (s < 0.0) drawNanoviralMistTrail();
+        drawStealthDeltaWing(nearSide);
+        drawCantedTailFin(nearSide);
+        if (s < 0.0) drawAfterburnersAndMistTrail();
 
       case FactionId.neutral:
         Iso3D.drawPrism3D(
@@ -10760,351 +15976,450 @@ class Units3DModels {
     );
 
     if (faction == FactionId.solarHuman) {
-      // `ult_solar` — Lança Orbital "Alvorada-Ω": levitating orbital artifact with
-      // 3 golden gyroscopic rings, octahedral solar crystal & twin collimator lances pointed in `yaw`!
-      final zMid = hover + r * 0.56;
-      final centerScreen = Offset(cx, cy - zMid * Iso3D.zScale);
-      for (var k = 0; k < 3; k++) {
-        final tilt = (k - 1) * 0.52 + math.sin(visualTime + k) * 0.20;
+      // `ult_solar` — Lança Orbital "Alvorada-Ω" Standalone (`09_ult_solar_lanca_orbital_alvorada_omega.png`):
+      // Levitating orbital spear artifact driven by `SolarSkeletalRig.alvoradaRelic`:
+      // faceted barbed white-solar pyramidal spearhead, axial golden shaft threading through
+      // 3 stepped rotating gyroscopic rings, brilliant cyan-white singularity at the center & rear conical spike!
+      final c = math.cos(yaw);
+      final s = math.sin(yaw);
+      final uRig = SolarSkeletalRig.alvoradaRelic;
+      uRig.solveRelicPose(
+        cx: cx,
+        cy: cy,
+        r: r,
+        hoverAlt: hover,
+        cosYaw: c,
+        sinYaw: s,
+        visualTime: visualTime,
+      );
+
+      final pommelPt = uRig.screenPt(AlvoradaRelicRig.bCounterPommel);
+      final rearRingPt = uRig.screenPt(AlvoradaRelicRig.bGyroRingOuter);
+      final midRingPt = uRig.screenPt(AlvoradaRelicRig.bGyroRingMid);
+      final frontRingPt = uRig.screenPt(AlvoradaRelicRig.bGyroRingInner);
+      final tipPt = uRig.screenPt(AlvoradaRelicRig.bSpearheadPrism);
+
+      void drawSteppedGyroRing(
+        Offset ctr,
+        double diam,
+        double tilt,
+        Color ringCol,
+        double width,
+      ) {
         canvas.save();
-        canvas.translate(centerScreen.dx, centerScreen.dy);
+        canvas.translate(ctr.dx, ctr.dy);
         canvas.rotate(tilt);
         Iso3D.strokeOval(
           canvas,
           Rect.fromCenter(
             center: Offset.zero,
-            width: r * (1.58 - k * 0.16),
-            height: r * (1.58 - k * 0.16) * Iso3D.tiltY * 0.62,
+            width: diam,
+            height: diam * 0.56,
           ),
-          Iso3D.withAlpha(k == 1 ? _solarCyan : _solarGold, 0.86),
-          k == 0 ? 1.8 : 1.3,
+          ringCol,
+          width,
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: diam * 0.74,
+            height: diam * 0.42,
+          ),
+          Iso3D.withAlpha(_solarPearl, 0.82),
+          width * 0.65,
         );
         canvas.restore();
       }
-      Iso3D.drawCrystalOctahedron3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        zCenter: zMid,
-        radius: r * 0.52,
-        halfHeight: r * 0.72,
-        spinAngle: yaw + visualTime,
-        primary: _solarCyan,
-        accent: _solarGold,
-      );
-      final c = math.cos(yaw);
-      final s = math.sin(yaw);
-      final tip = Iso3D.project(cx, cy, r * 1.56, 0, zMid + r * 0.16, c, s);
-      for (final side in const <double>[-0.22, 0.22]) {
-        final butt =
-            Iso3D.project(cx, cy, -r * 1.12, side * r, zMid - r * 0.08, c, s);
-        final prong =
-            Iso3D.project(cx, cy, r * 1.10, side * r * 0.75, zMid + r * 0.10, c, s);
-        Iso3D.drawLineRound(canvas, butt, prong, _solarGold, 3.2);
-        Iso3D.drawLineRound(canvas, prong, tip, _solarPearl, 2.4);
+
+      void drawBarbedPyramidalSpearhead() {
+        final collar = Offset(
+          frontRingPt.dx + (tipPt.dx - frontRingPt.dx) * 0.28,
+          frontRingPt.dy + (tipPt.dy - frontRingPt.dy) * 0.28,
+        );
+        final dx = tipPt.dx - collar.dx;
+        final dy = tipPt.dy - collar.dy;
+        final len = math.max(1e-3, math.sqrt(dx * dx + dy * dy));
+        final nx = -dy / len;
+        final ny = dx / len;
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(collar.dx - (dx / len) * r * 0.08, collar.dy - (dy / len) * r * 0.08)
+          ..lineTo(collar.dx + nx * r * 0.24, collar.dy + ny * r * 0.24)
+          ..lineTo(tipPt.dx, tipPt.dy)
+          ..lineTo(collar.dx - nx * r * 0.24, collar.dy - ny * r * 0.24)
+          ..close();
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, _solarPearl);
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, _solarGold, 1.5, round: true);
+        Iso3D.drawLineRound(canvas, collar, tipPt, _solarCyan, 2.0);
+        Iso3D.fillCircle(canvas, tipPt, 1.9, Colors.white);
       }
-      Iso3D.fillCircle(canvas, tip, 4.8, _solarCyan);
-      Iso3D.fillCircle(canvas, tip, 2.5, Colors.white);
+
+      void drawRearSpike() {
+        Iso3D.drawLineRound(canvas, pommelPt, rearRingPt, _solarGold, 3.0);
+        Iso3D.drawLineRound(canvas, pommelPt, rearRingPt, _solarPearl, 1.4);
+      }
+
+      // Back-to-front longitudinal sorting along `yaw` (`s >= 0` => rear is far, spearhead is near!)
+      if (s >= 0.0) {
+        drawRearSpike();
+        drawSteppedGyroRing(
+          rearRingPt,
+          r * 0.66,
+          -0.42 + 0.16 * math.sin(visualTime * 2.0),
+          _solarGold,
+          1.5,
+        );
+      } else {
+        drawBarbedPyramidalSpearhead();
+        drawSteppedGyroRing(
+          frontRingPt,
+          r * 0.86,
+          0.46 + 0.18 * math.sin(visualTime + 1.1),
+          _solarGold,
+          1.7,
+        );
+      }
+
+      // Axial golden-platinum shaft + central largest gyroscopic ring + glowing cyan singularity (`09`)
+      Iso3D.drawLineRound(canvas, rearRingPt, frontRingPt, _solarGold, 3.4);
+      Iso3D.drawLineRound(canvas, rearRingPt, frontRingPt, _solarPearl, 1.5);
+      drawSteppedGyroRing(
+        midRingPt,
+        r * 1.38,
+        -0.36 + 0.20 * math.sin(visualTime),
+        _solarGold,
+        2.2,
+      );
+      Iso3D.fillCircle(
+        canvas,
+        midRingPt,
+        r * 0.26,
+        Iso3D.withAlpha(_solarCyan, 0.56),
+      );
+      Iso3D.fillCircle(canvas, midRingPt, r * 0.13, Colors.white);
+
+      if (s >= 0.0) {
+        drawSteppedGyroRing(
+          frontRingPt,
+          r * 0.86,
+          0.46 + 0.18 * math.sin(visualTime + 1.1),
+          _solarGold,
+          1.7,
+        );
+        drawBarbedPyramidalSpearhead();
+      } else {
+        drawSteppedGyroRing(
+          rearRingPt,
+          r * 0.66,
+          -0.42 + 0.16 * math.sin(visualTime * 2.0),
+          _solarGold,
+          1.5,
+        );
+        drawRearSpike();
+      }
       return;
     }
 
     if (faction == FactionId.axiomMachine) {
-      // `ult_axiom` — Canhão de Horizonte "Kronos-Null": levitating event-horizon artifact
-      // with 3 gyroscopic containment rings, dark micro-singularity core with cyan-silver accretion halo
-      // & twin collimator rails pointed in `yaw`!
+      // `ult_axiom` — Canhão de Horizonte "Kronos-Null" Standalone (`09_ult_axiom_canhao_kronos_null.png`):
+      // 3 thick intersecting beveled cyan-chrome gyroscopic gimbal rings in 3D precession
+      // (`dpGimbalTiltA/B/C`) around a luminous quantum singularity sphere with horizontal
+      // Event-Horizon flare rays!
+      final pIdx = AxiomSkeletalRig.lookupPhaseIndex(visualTime);
       final zMid = hover + r * 0.56;
-      final c = math.cos(yaw);
-      final s = math.sin(yaw);
-      final farSide = c >= 0.0 ? -1.0 : 1.0;
-      final nearSide = -farSide;
       final centerScreen = Offset(cx, cy - zMid * Iso3D.zScale);
+      final tilts = <double>[
+        AxiomSkeletalRig.dpGimbalTiltA[pIdx],
+        AxiomSkeletalRig.dpGimbalTiltB[pIdx],
+        AxiomSkeletalRig.dpGimbalTiltC[pIdx],
+      ];
 
-      for (var k = 0; k < 3; k++) {
-        final tilt = (k - 1) * 0.54 + math.sin(visualTime + k * 1.2) * 0.24;
+      // Horizontal Event-Horizon lens-flare rays (`09_ult_axiom_canhao_kronos_null.png`)
+      Iso3D.drawLineRound(
+        canvas,
+        Offset(centerScreen.dx - r * 1.48, centerScreen.dy),
+        Offset(centerScreen.dx + r * 1.48, centerScreen.dy),
+        Iso3D.withAlpha(_axiomQuantumCyan, 0.48),
+        3.4,
+      );
+      Iso3D.drawLineRound(
+        canvas,
+        Offset(centerScreen.dx - r * 1.18, centerScreen.dy),
+        Offset(centerScreen.dx + r * 1.18, centerScreen.dy),
+        Colors.white,
+        1.2,
+      );
+
+      // Back halves / inner rings + central quantum singularity sphere + front beveled rings
+      for (var k = 0; k < 2; k++) {
         canvas.save();
         canvas.translate(centerScreen.dx, centerScreen.dy);
-        canvas.rotate(tilt);
+        canvas.rotate(tilts[k] + (k == 0 ? 1.08 : -0.95));
+        final w = r * (1.36 - k * 0.14);
+        final h = w * 0.54;
         Iso3D.strokeOval(
           canvas,
-          Rect.fromCenter(
-            center: Offset.zero,
-            width: r * (1.62 - k * 0.16),
-            height: r * (1.62 - k * 0.16) * Iso3D.tiltY * 0.64,
-          ),
-          Iso3D.withAlpha(
-            k == 0 ? _axiomChrome : (k == 1 ? _axiomCyan : _axiomLaser),
-            0.88,
-          ),
-          k == 0 ? 1.8 : 1.3,
+          Rect.fromCenter(center: Offset.zero, width: w, height: h),
+          _axiomAbyss,
+          4.4,
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(center: Offset.zero, width: w, height: h),
+          k == 0 ? _axiomMirror : _axiomGlow,
+          2.5,
         );
         canvas.restore();
       }
 
-      void drawCollimatorRails() {
-        final aperture =
-            Iso3D.project(cx, cy, r * 1.54, 0, zMid + r * 0.10, c, s);
-        for (final side in <double>[farSide * 0.26, nearSide * 0.26]) {
-          final butt = Iso3D.project(
-            cx,
-            cy,
-            -r * 1.10,
-            side * r,
-            zMid - r * 0.06,
-            c,
-            s,
-          );
-          final muzzle = Iso3D.project(
-            cx,
-            cy,
-            r * 1.48,
-            side * r * 0.72,
-            zMid + r * 0.10,
-            c,
-            s,
-          );
-          Iso3D.drawLineRound(canvas, butt, muzzle, _axiomHullDark, 3.6);
-          Iso3D.drawLineRound(canvas, butt, muzzle, _axiomChrome, 1.8);
-          final coil = Iso3D.project(
-            cx,
-            cy,
-            r * 0.92,
-            side * r * 0.84,
-            zMid + r * 0.06,
-            c,
-            s,
-          );
-          Iso3D.fillCircle(canvas, coil, 2.0, _axiomCyan);
-        }
-        Iso3D.fillCircle(canvas, aperture, 4.6, _axiomLaser);
-        Iso3D.fillCircle(canvas, aperture, 2.8, _axiomAbyss);
-        Iso3D.strokeCircle(canvas, aperture, 3.2, Colors.white, 1.1);
-      }
+      // Central speckled blue-cyan quantum singularity sphere + white event-horizon flare
+      Iso3D.fillCircle(
+        canvas,
+        centerScreen,
+        r * 0.44,
+        Iso3D.withAlpha(_axiomQuantumCyan, 0.28),
+      );
+      Iso3D.drawDome3D(
+        canvas,
+        cx: centerScreen.dx,
+        cy: centerScreen.dy + r * 0.16,
+        zBase: 0,
+        radius: r * 0.30,
+        fullSphere: true,
+        domeColor: _axiomCyan,
+        collarColor: _axiomGlow,
+      );
+      Iso3D.drawLineRound(
+        canvas,
+        Offset(centerScreen.dx - r * 0.36, centerScreen.dy + r * 0.22),
+        Offset(centerScreen.dx + r * 0.36, centerScreen.dy - r * 0.22),
+        Colors.white,
+        1.5,
+      );
+      Iso3D.fillCircle(canvas, centerScreen, r * 0.11, Colors.white);
 
-      void drawEventHorizonSingularityCore() {
-        Iso3D.fillCircle(
-          canvas,
-          centerScreen,
-          r * 0.50,
-          Iso3D.withAlpha(_axiomCyan, 0.34),
-        );
-        Iso3D.strokeCircle(
-          canvas,
-          centerScreen,
-          r * 0.42,
-          _axiomLaser,
-          1.8,
-        );
-        Iso3D.fillCircle(canvas, centerScreen, r * 0.32, _axiomAbyss);
-        Iso3D.strokeCircle(
-          canvas,
-          centerScreen,
-          r * 0.33,
-          Colors.white,
-          1.1,
-        );
-      }
-
-      if (s < 0.0) drawCollimatorRails();
-      drawEventHorizonSingularityCore();
-      if (s >= 0.0) drawCollimatorRails();
+      // Outer thick equatorial cyan-chrome containment ring (`09_ult_axiom_canhao_kronos_null.png`)
+      canvas.save();
+      canvas.translate(centerScreen.dx, centerScreen.dy);
+      canvas.rotate(tilts[2] * 0.22);
+      final eqRect = Rect.fromCenter(
+        center: Offset.zero,
+        width: r * 1.66,
+        height: r * 1.66 * Iso3D.tiltY * 0.72,
+      );
+      Iso3D.strokeOval(canvas, eqRect, _axiomAbyss, 5.2);
+      Iso3D.strokeOval(canvas, eqRect, _axiomQuantumCyan, 3.2);
+      Iso3D.strokeOval(canvas, eqRect.deflate(1.2), _axiomMirror, 1.1);
+      canvas.restore();
       return;
     }
 
     if (faction == FactionId.chromeCyborg) {
-      // `ult_cyborg` — Alabarda Termo-Cinética "Ragnarok-Prime": levitating forge artifact
-      // with 3 thermo-crimson gyroscopic rings, crimson-amber octahedral Forge Core & the full
-      // Alabarda-Canhão oriented in `yaw` with incandescent crescent blade and twin piercing prongs!
-      final zMid = hover + r * 0.56;
+      // `ult_cyborg` — Alabarda Termo-Cinética "Ragnarok-Prime" (`09_ult_cyborg_alabarda_ragnarok_prime.png`):
+      // Driven by `CyborgKinematicDpTable` (`O(1)`): segmented shaft oriented in `yaw`,
+      // 2 circular incandescent orange-fire gyroscopic rings (front & rear collars),
+      // giant hollow-cutout crescent blade + incandescent forward spearhead, and conical rear butt-spike!
+      final phaseQ = CyborgKinematicDpTable.quantizePhase(visualTime);
+      final zMid = hover +
+          r *
+              CyborgKinematicDpTable.boneGz(
+                CyborgRigId.ragnarokPolearm,
+                phaseQ,
+                CyborgKinematicDpTable.bUltShaftCore,
+              );
       final c = math.cos(yaw);
       final s = math.sin(yaw);
-      final centerScreen = Offset(cx, cy - zMid * Iso3D.zScale);
 
-      for (var k = 0; k < 3; k++) {
-        final tilt = (k - 1) * 0.50 + math.sin(visualTime + k * 1.1) * 0.22;
-        canvas.save();
-        canvas.translate(centerScreen.dx, centerScreen.dy);
-        canvas.rotate(tilt);
-        Iso3D.strokeOval(
-          canvas,
-          Rect.fromCenter(
-            center: Offset.zero,
-            width: r * (1.60 - k * 0.16),
-            height: r * (1.60 - k * 0.16) * Iso3D.tiltY * 0.64,
-          ),
-          Iso3D.withAlpha(
-            k == 1 ? _cyborgAmber : _cyborgCrimson,
-            0.88,
-          ),
-          k == 0 ? 1.8 : 1.3,
-        );
-        canvas.restore();
-      }
+      final buttPt = Iso3D.project(cx, cy, -r * 0.88, 0, zMid - r * 0.14, c, s);
+      final rearRingPt =
+          Iso3D.project(cx, cy, -r * 0.42, 0, zMid - r * 0.06, c, s);
+      final frontRingPt =
+          Iso3D.project(cx, cy, r * 0.38, 0, zMid + r * 0.06, c, s);
+      final bladeBasePt =
+          Iso3D.project(cx, cy, r * 0.54, 0, zMid + r * 0.09, c, s);
+      final spearTipPt =
+          Iso3D.project(cx, cy, r * 1.18, 0, zMid + r * 0.20, c, s);
+      final crescentApexPt =
+          Iso3D.project(cx, cy, r * 0.82, 0, zMid + r * 0.64, c, s);
+      final crescentBellyPt =
+          Iso3D.project(cx, cy, r * 1.06, 0, zMid - r * 0.14, c, s);
+      final crescentHeelPt =
+          Iso3D.project(cx, cy, r * 0.54, 0, zMid - r * 0.34, c, s);
+      final backFlukePt =
+          Iso3D.project(cx, cy, r * 0.68, 0, zMid + r * 0.40, c, s);
 
-      final buttPt = Iso3D.project(cx, cy, -r * 1.18, 0, zMid - r * 0.10, c, s);
-      final collarPt = Iso3D.project(cx, cy, r * 0.54, 0, zMid + r * 0.06, c, s);
-      final prongTop = Iso3D.project(cx, cy, r * 1.56, 0, zMid + r * 0.22, c, s);
-      final prongBot = Iso3D.project(cx, cy, r * 1.50, 0, zMid + r * 0.06, c, s);
-      final bladeApex = Iso3D.project(cx, cy, r * 0.88, 0, zMid + r * 0.72, c, s);
-      final bladeBelly = Iso3D.project(cx, cy, r * 1.28, 0, zMid - r * 0.12, c, s);
-      final bladeHeel = Iso3D.project(cx, cy, r * 0.66, 0, zMid - r * 0.36, c, s);
-
-      void drawHalberdBladeAndProngs() {
-        Iso3D.scratchPath
-          ..reset()
-          ..moveTo(collarPt.dx, collarPt.dy)
-          ..lineTo(bladeApex.dx, bladeApex.dy)
-          ..quadraticBezierTo(
-            bladeBelly.dx,
-            bladeBelly.dy,
-            bladeHeel.dx,
-            bladeHeel.dy,
-          )
-          ..close();
-        Iso3D.fillPath(canvas, Iso3D.scratchPath, _cyborgAmber);
-        Iso3D.strokePath(
-          canvas,
-          Iso3D.scratchPath,
-          _cyborgSolarCore,
-          1.8,
-          round: true,
-        );
-        Iso3D.drawLineRound(canvas, bladeApex, bladeBelly, Colors.white, 1.2);
-        Iso3D.drawLineRound(canvas, collarPt, prongTop, _cyborgChrome, 3.0);
-        Iso3D.drawLineRound(canvas, collarPt, prongBot, _cyborgCrimson, 2.5);
-        Iso3D.fillCircle(canvas, prongTop, 2.6, _cyborgAmber);
-        Iso3D.fillCircle(canvas, prongTop, 1.3, Colors.white);
-      }
-
-      void drawShaftAndButt() {
-        Iso3D.fillCircle(canvas, buttPt, 3.0, _cyborgAmber);
-        Iso3D.fillCircle(canvas, buttPt, 1.5, _cyborgSolarCore);
-        Iso3D.drawLineRound(canvas, buttPt, collarPt, _cyborgTitaniumDark, 4.0);
-        Iso3D.drawLineRound(canvas, buttPt, collarPt, _cyborgChrome, 1.8);
-      }
-
-      if (s >= 0.0) drawShaftAndButt();
-      if (s < 0.0) drawHalberdBladeAndProngs();
-
-      Iso3D.drawCrystalOctahedron3D(
+      CyborgSkeletalRig3D.drawRagnarokPrimePolearm3D(
         canvas,
-        cx: cx,
-        cy: cy,
-        zCenter: zMid,
-        radius: r * 0.48,
-        halfHeight: r * 0.68,
-        spinAngle: yaw - visualTime,
-        primary: _cyborgCrimson,
-        accent: _cyborgAmber,
+        buttPt: buttPt,
+        rearRingPt: rearRingPt,
+        frontRingPt: frontRingPt,
+        bladeBasePt: bladeBasePt,
+        spearTipPt: spearTipPt,
+        crescentApexPt: crescentApexPt,
+        crescentBellyPt: crescentBellyPt,
+        crescentHeelPt: crescentHeelPt,
+        backFlukePt: backFlukePt,
+        headInFront: s >= 0.0,
+        scale: (r / 17.5).clamp(0.80, 1.35),
       );
-
-      if (s >= 0.0) drawHalberdBladeAndProngs();
-      if (s < 0.0) drawShaftAndButt();
       return;
     }
 
     if (faction == FactionId.astralAlien) {
-      // `ult_alien` — Cetro de Quasar "Estrela de Veyr": 360° Painter-sorted levitating
-      // quasar artifact with 3 inclined astral gyroscopic rings, violet-cyan octahedral
-      // singularity & Auriga crescent claws pointed along `yaw`!
-      final zMid = hover + r * 0.56;
+      // `ult_alien` — Cetro de Quasar "Estrela de Veyr" (`09_ult_alien_cetro_de_quasar_estrela_de_veyr.png`):
+      // Diagonal chrome-violet staff shaft with conical bottom spike, inclined median nodal ring,
+      // crescent cradle, 3 nested rotating DP gyroscopic rings surrounding the blazing stellar
+      // singularity & 3 focused conical emitter spikes!
+      const arch = AstralRigArchetype.quasarScepter;
+      final phaseQ = AstralSkeletalKinematicsDp.quantizePhase(visualTime);
       final c = math.cos(yaw);
       final s = math.sin(yaw);
-      final farSide = c >= 0.0 ? -1.0 : 1.0;
-      final nearSide = -farSide;
-      final centerScreen = Offset(cx, cy - zMid * Iso3D.zScale);
+      final corePt = _projectAstralDpJoint(
+        cx,
+        cy,
+        r,
+        hover,
+        arch,
+        phaseQ,
+        AstralSkeletalKinematicsDp.ultCoreSingularity,
+        c,
+        s,
+      );
+      final pommelPt = _projectAstralDpJoint(
+        cx,
+        cy,
+        r,
+        hover,
+        arch,
+        phaseQ,
+        AstralSkeletalKinematicsDp.ultConicalPommel,
+        c,
+        s,
+      );
+      final nodeRingPt = _projectAstralDpJoint(
+        cx,
+        cy,
+        r,
+        hover,
+        arch,
+        phaseQ,
+        AstralSkeletalKinematicsDp.ultMedianNodeRing,
+        c,
+        s,
+      );
+      final cradlePt = _projectAstralDpJoint(
+        cx,
+        cy,
+        r,
+        hover,
+        arch,
+        phaseQ,
+        AstralSkeletalKinematicsDp.ultCrescentCradle,
+        c,
+        s,
+      );
 
-      for (var k = 0; k < 3; k++) {
-        final tilt = (k - 1) * 0.54 + math.sin(visualTime + k * 1.15) * 0.22;
+      final dxAxis = corePt.dx - pommelPt.dx;
+      final dyAxis = corePt.dy - pommelPt.dy;
+      final axisLen = math.sqrt(dxAxis * dxAxis + dyAxis * dyAxis);
+      final ux = axisLen > 1e-4 ? dxAxis / axisLen : 0.7;
+      final uy = axisLen > 1e-4 ? dyAxis / axisLen : -0.7;
+
+      void drawShaftAndNodalRing() {
+        final buttCone = Offset(pommelPt.dx - ux * r * 0.28, pommelPt.dy - uy * r * 0.28);
+        Iso3D.drawLineRound(canvas, pommelPt, cradlePt, _veyrObsidian, 4.2);
+        Iso3D.drawLineRound(canvas, pommelPt, cradlePt, _veyrChromeShade, 2.0);
+        Iso3D.drawLineRound(canvas, pommelPt, buttCone, _veyrChrome, 3.0);
+        Iso3D.fillCircle(canvas, pommelPt, 2.8, _veyrChrome);
+        // Inclined circular median nodal ring (`09_ult_alien`)
         canvas.save();
-        canvas.translate(centerScreen.dx, centerScreen.dy);
-        canvas.rotate(tilt);
+        canvas.translate(nodeRingPt.dx, nodeRingPt.dy);
+        canvas.rotate(math.atan2(uy, ux) + math.pi * 0.5);
         Iso3D.strokeOval(
           canvas,
-          Rect.fromCenter(
-            center: Offset.zero,
-            width: r * (1.62 - k * 0.16),
-            height: r * (1.62 - k * 0.16) * Iso3D.tiltY * 0.64,
-          ),
-          Iso3D.withAlpha(
-            k == 0
-                ? _veyrChrome
-                : (k == 1 ? _veyrWarpCyan : _veyrMagenta),
-            0.88,
-          ),
-          k == 0 ? 1.8 : 1.3,
+          Rect.fromCenter(center: Offset.zero, width: r * 0.68, height: r * 0.26),
+          _veyrChrome,
+          2.1,
         );
         canvas.restore();
       }
 
-      final pommel = Iso3D.project(cx, cy, -r * 1.18, 0, zMid - r * 0.10, c, s);
-      final collar = Iso3D.project(cx, cy, r * 0.72, 0, zMid + r * 0.06, c, s);
-      final focalStar =
-          Iso3D.project(cx, cy, r * 1.54, 0, zMid + r * 0.14, c, s);
-
-      void drawScepterPommel() {
-        Iso3D.drawLineRound(canvas, pommel, collar, _veyrIndigo, 3.6);
-        Iso3D.drawLineRound(canvas, pommel, collar, _veyrChrome, 1.8);
-        Iso3D.fillCircle(canvas, pommel, 2.4, _veyrWarpCyan);
-      }
-
-      void drawAurigaCrescentClaws() {
-        for (final side in <double>[farSide, nearSide]) {
-          final cMid = Iso3D.project(
-            cx,
-            cy,
-            r * 1.12,
-            side * r * 0.46,
-            zMid + r * 0.10,
-            c,
-            s,
+      void drawGyroCrownAndSingularity() {
+        // Soft violet singularity glow behind nested gyroscope rings
+        Iso3D.fillCircle(
+          canvas,
+          corePt,
+          r * 0.44,
+          Iso3D.withAlpha(_veyrQuasarViolet, 0.36),
+        );
+        for (var k = 0; k < 3; k++) {
+          final gBone = AstralSkeletalKinematicsDp.ultGyroOuter + k;
+          final tilt = AstralSkeletalKinematicsDp.jointAtPhaseQ(
+            arch,
+            phaseQ,
+            gBone,
+            AstralSkeletalKinematicsDp.fRx,
           );
-          final cTip = Iso3D.project(
-            cx,
-            cy,
-            r * 1.52,
-            side * r * 0.18,
-            zMid + r * 0.14,
-            c,
-            s,
+          final w = r * (1.44 - k * 0.28);
+          final h = w * (k == 0 ? 0.88 : 0.48);
+          canvas.save();
+          canvas.translate(corePt.dx, corePt.dy);
+          canvas.rotate(tilt + k * 0.72);
+          Iso3D.strokeOval(
+            canvas,
+            Rect.fromCenter(center: Offset.zero, width: w, height: h),
+            k == 0
+                ? _veyrChrome
+                : (k == 1 ? _veyrChromeShade : _veyrWarpCyan),
+            k == 0 ? 2.6 : 1.7,
           );
-          Iso3D.drawLineRound(canvas, collar, cMid, _veyrChromeShade, 2.8);
-          Iso3D.drawLineRound(canvas, cMid, cTip, _veyrQuasarViolet, 2.2);
-          Iso3D.fillCircle(canvas, cTip, 1.4, _veyrWarpCyan);
+          canvas.restore();
         }
-        Iso3D.fillCircle(canvas, focalStar, 4.6, _veyrMagenta);
-        Iso3D.fillCircle(canvas, focalStar, 2.8, _veyrWarpCyan);
-        Iso3D.fillCircle(canvas, focalStar, 1.5, _veyrNeutronWhite);
+        // 3 focused conical emitter spikes on the outer crown (`09_ult_alien`: prominent apex + 2 lateral points)
+        final apexBase = Offset(corePt.dx + ux * r * 0.68, corePt.dy + uy * r * 0.68);
+        final apexTip = Offset(corePt.dx + ux * r * 1.12, corePt.dy + uy * r * 1.12);
+        Iso3D.drawLineRound(canvas, apexBase, apexTip, _veyrChrome, 3.2);
+        for (final pSign in const <double>[-1.0, 1.0]) {
+          final latBase = Offset(
+            corePt.dx - uy * pSign * r * 0.68,
+            corePt.dy + ux * pSign * r * 0.68,
+          );
+          final latTip = Offset(
+            corePt.dx - uy * pSign * r * 0.82,
+            corePt.dy + ux * pSign * r * 0.82,
+          );
+          Iso3D.drawLineRound(canvas, latBase, latTip, _veyrChromeShade, 2.2);
+        }
+        // Blazing stellar singularity at the gyroscope heart
+        Iso3D.fillCircle(canvas, corePt, r * 0.26, _veyrQuasarViolet);
+        Iso3D.fillCircle(canvas, corePt, r * 0.16, _veyrMagenta);
+        Iso3D.fillCircle(canvas, corePt, r * 0.09, Colors.white);
       }
 
       if (s >= 0.0) {
-        drawScepterPommel();
+        drawShaftAndNodalRing();
+        drawGyroCrownAndSingularity();
       } else {
-        drawAurigaCrescentClaws();
-      }
-
-      Iso3D.drawCrystalOctahedron3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        zCenter: zMid,
-        radius: r * 0.52,
-        halfHeight: r * 0.72,
-        spinAngle: yaw + visualTime,
-        primary: _veyrQuasarViolet,
-        accent: _veyrWarpCyan,
-      );
-
-      if (s >= 0.0) {
-        drawAurigaCrescentClaws();
-      } else {
-        drawScepterPommel();
+        drawGyroCrownAndSingularity();
+        drawShaftAndNodalRing();
       }
       return;
     }
 
     if (faction == FactionId.gaiaMonster) {
-      // `ult_gaia` — Canhão Simbiótico "Coração de Gaia": levitating bio-volcanic organism
-      // with pulsing emerald-amber cardiac crystal, 3 ivory-chitin rib arches & twin volcanic barrels!
+      // `ult_gaia` — Canhão Simbiótico "Coração de Gaia" (`ult_gaia_coracao_de_gaia.png`):
+      // Levitating bio-volcanic organism driven by `GaiaFeralSkeletonRig` (`symbioticHeartOrgan` DP)
+      // with pulsing emerald-amber crystalline heart + rear amber bio-chamber caged by 4 curved
+      // fossil-ivory rib arches & parallel twin cylindrical bone-chitin barrels!
+      final phase = GaiaFeralSkeletonRig.phaseFromVisualTime(visualTime);
+      final dpBase = GaiaFeralSkeletonRig.poseBase(
+        GaiaRigArchetype.symbioticHeartOrgan,
+        isMoving: true,
+        phase: phase,
+      );
+      final heartPulse =
+          GaiaFeralSkeletonRig.at(dpBase, GaiaFeralSkeletonRig.chChestBreath);
       final zMid = hover + r * 0.54;
       final c = math.cos(yaw);
       final s = math.sin(yaw);
@@ -11115,35 +16430,40 @@ class Units3DModels {
       Iso3D.strokeOval(
         canvas,
         Rect.fromCenter(
-          center: Offset(cx, cy - (zMid - r * 0.16) * Iso3D.zScale),
+          center: Offset(cx, cy - (zMid - r * 0.18) * Iso3D.zScale),
           width: r * 1.56,
           height: r * 1.56 * Iso3D.tiltY * 0.68,
         ),
-        Iso3D.withAlpha(_gaiaSynapseCyan, 0.78),
-        1.5,
+        Iso3D.withAlpha(_gaiaLime, 0.72),
+        1.4,
       );
 
       void drawRibCages(double side) {
-        final pulse = 1.0 + math.sin(visualTime * 2.0) * 0.08;
         final ribOrder = s >= 0.0
-            ? const <double>[-0.36, 0.0, 0.36]
-            : const <double>[0.36, 0.0, -0.36];
-        for (final lxOff in ribOrder) {
+            ? const <int>[0, 1, 2, 3]
+            : const <int>[3, 2, 1, 0];
+        for (final idx in ribOrder) {
+          final lxOff = -0.42 + idx * 0.28;
+          final ribWave = GaiaFeralSkeletonRig.at(
+            dpBase,
+            GaiaFeralSkeletonRig.chRibWave0 + idx,
+          );
+          final pulse = 1.0 + ribWave * 0.85;
           final rBot = Iso3D.project(
             cx,
             cy,
             lxOff * r,
             side * r * 0.16,
-            zMid - r * 0.34,
+            zMid - r * 0.36,
             c,
             s,
           );
           final rMid = Iso3D.project(
             cx,
             cy,
-            lxOff * r,
-            side * r * 0.66 * pulse,
-            zMid + r * 0.05,
+            (lxOff + 0.06) * r,
+            side * r * 0.68 * pulse,
+            zMid + r * 0.06,
             c,
             s,
           );
@@ -11152,7 +16472,7 @@ class Units3DModels {
             cy,
             lxOff * r,
             side * r * 0.18,
-            zMid + r * 0.46,
+            zMid + r * 0.50,
             c,
             s,
           );
@@ -11164,101 +16484,220 @@ class Units3DModels {
             canvas,
             Iso3D.scratchPath,
             _gaiaBoneTan,
-            2.6,
+            3.0,
             round: true,
           );
           Iso3D.strokePath(
             canvas,
             Iso3D.scratchPath,
             _gaiaIvory,
-            1.2,
+            1.4,
             round: true,
           );
         }
       }
 
+      void drawRearBioChamber() {
+        final rearPt =
+            Iso3D.project(cx, cy, -r * 0.58, 0, zMid + r * 0.10, c, s);
+        Iso3D.drawDome3D(
+          canvas,
+          cx: rearPt.dx,
+          cy: rearPt.dy,
+          zBase: 0,
+          radius: r * 0.26,
+          fullSphere: true,
+          domeColor: _gaiaMagma,
+          collarColor: _gaiaLime,
+        );
+      }
+
       void drawVolcanicTwinBarrels() {
-        for (final side in <double>[farSide * 0.22, nearSide * 0.22]) {
+        final lRec = GaiaFeralSkeletonRig.at(
+          dpBase,
+          GaiaFeralSkeletonRig.chBarrelLeftRecoil,
+        );
+        final rRec = GaiaFeralSkeletonRig.at(
+          dpBase,
+          GaiaFeralSkeletonRig.chBarrelRightRecoil,
+        );
+        for (final side in <double>[farSide * 0.20, nearSide * 0.20]) {
+          final rec = (side < 0 ? lRec : rRec) * r * 0.45;
           final bStart = Iso3D.project(
             cx,
             cy,
             r * 0.26,
             side * r,
-            zMid + r * 0.02,
+            zMid - r * 0.02,
             c,
             s,
           );
           final bEnd = Iso3D.project(
             cx,
             cy,
-            r * 1.40,
-            side * r * 0.72,
-            zMid + r * 0.14,
+            r * 1.34 - rec,
+            side * r * 0.88,
+            zMid - r * 0.08,
             c,
             s,
           );
-          Iso3D.drawLineRound(canvas, bStart, bEnd, _gaiaCarapaceDark, 4.0);
-          Iso3D.drawLineRound(canvas, bStart, bEnd, _gaiaMagma, 1.8);
-          Iso3D.fillCircle(canvas, bEnd, 2.8, _gaiaMagma);
-          Iso3D.fillCircle(canvas, bEnd, 1.8, _gaiaAmber);
-          Iso3D.fillCircle(canvas, bEnd, 0.9, Colors.white);
+          Iso3D.drawLineRound(
+            canvas,
+            bStart,
+            bEnd,
+            Iso3D.shade(_gaiaBoneTan, 0.72),
+            4.8,
+          );
+          Iso3D.drawLineRound(canvas, bStart, bEnd, _gaiaBoneTan, 2.8);
+          Iso3D.drawLineRound(
+            canvas,
+            bStart,
+            Offset.lerp(bStart, bEnd, 0.55)!,
+            _gaiaLime,
+            1.1,
+          );
+          Iso3D.fillCircle(canvas, bEnd, 2.7, _gaiaCarapaceDark);
+          Iso3D.fillCircle(canvas, bEnd, 1.5, _gaiaEmerald);
         }
       }
 
       drawRibCages(farSide);
-      if (s < 0.0) drawVolcanicTwinBarrels();
+      if (s >= 0.0) {
+        drawRearBioChamber();
+      } else {
+        drawVolcanicTwinBarrels();
+      }
+      // Pulsing emerald-amber crystalline symbiotic heart (`ult_gaia_coracao_de_gaia.png`)
+      Iso3D.drawDome3D(
+        canvas,
+        cx: cx,
+        cy: cy - zMid * Iso3D.zScale,
+        zBase: 0,
+        radius: r * (0.42 + heartPulse * 0.60),
+        fullSphere: true,
+        domeColor: _gaiaMagma,
+        collarColor: _gaiaLime,
+      );
       Iso3D.drawCrystalOctahedron3D(
         canvas,
         cx: cx,
         cy: cy,
         zCenter: zMid,
-        radius: r * 0.52,
-        halfHeight: r * 0.72,
+        radius: r * 0.46,
+        halfHeight: r * 0.68,
         spinAngle: yaw + visualTime,
         primary: _gaiaEmerald,
         accent: _gaiaAmber,
       );
-      if (s >= 0.0) drawVolcanicTwinBarrels();
+      if (s >= 0.0) {
+        drawVolcanicTwinBarrels();
+      } else {
+        drawRearBioChamber();
+      }
       drawRibCages(nearSide);
       return;
     }
 
     if (faction == FactionId.phageVirus) {
-      // `ult_virus` — Foice Molecular "Paciente Zero-Ω": levitating apocalyptic scythe
-      // with gyroscopic containment rings, quantum double-helix spine, central capsid crystal
-      // & immense crescent atomic-cleavage plasma blade (`Iso3D.scratchPath`) oriented in `yaw`!
+      // `ult_virus` — Foice Molecular "Paciente Zero-Ω" (`09_ult_virus_foice_molecular_paciente_zero_omega.png`):
+      // Levitating supreme artifact with diagonal intertwined neon-magenta & cyan-turquoise DNA double-helix
+      // shaft + base-pair rungs, inclined elliptical cyan/magenta orbital containment rings, forked crystalline
+      // upper crest, and immense curved crescent magenta-cyan plasma blade with internal DNA webbing & white-cyan edge!
       final zMid = hover + r * 0.56;
       final centerScreen = Offset(cx, cy - zMid * Iso3D.zScale);
-      for (var k = 0; k < 2; k++) {
-        final tilt = (k == 0 ? 0.46 : -0.46) + math.sin(visualTime + k) * 0.22;
-        canvas.save();
-        canvas.translate(centerScreen.dx, centerScreen.dy);
-        canvas.rotate(tilt);
-        Iso3D.strokeOval(
-          canvas,
-          Rect.fromCenter(
-            center: Offset.zero,
-            width: r * (1.52 - k * 0.18),
-            height: r * (1.52 - k * 0.18) * Iso3D.tiltY * 0.62,
-          ),
-          Iso3D.withAlpha(k == 0 ? _phageMagenta : _phageTeal, 0.86),
-          k == 0 ? 1.8 : 1.4,
-        );
-        canvas.restore();
-      }
-
       final c = math.cos(yaw);
       final s = math.sin(yaw);
-      final butt = Iso3D.project(cx, cy, -r * 1.16, 0, zMid - r * 0.10, c, s);
-      final headHub = Iso3D.project(cx, cy, r * 0.76, 0, zMid + r * 0.12, c, s);
-      final hornBack =
-          Iso3D.project(cx, cy, r * 0.48, r * 0.78, zMid + r * 0.42, c, s);
-      final bladeApex =
-          Iso3D.project(cx, cy, r * 1.54, r * 0.22, zMid + r * 0.26, c, s);
-      final bladeBeak =
-          Iso3D.project(cx, cy, r * 1.24, -r * 0.78, zMid - r * 0.04, c, s);
-      final innerArc =
-          Iso3D.project(cx, cy, r * 0.98, -r * 0.14, zMid + r * 0.12, c, s);
+
+      // Wide outer horizontal-tilted cyan-magenta orbital ring
+      canvas.save();
+      canvas.translate(centerScreen.dx, centerScreen.dy);
+      canvas.rotate(-0.18);
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: r * 1.92,
+          height: r * 0.72,
+        ),
+        Iso3D.withAlpha(_phageTurquoise, 0.46),
+        1.5,
+      );
+      canvas.restore();
+
+      final butt = Iso3D.project(
+        cx,
+        cy,
+        -r * 1.08,
+        r * 0.24,
+        zMid + r * 0.48,
+        c,
+        s,
+      );
+      final headHub = Iso3D.project(
+        cx,
+        cy,
+        r * 0.78,
+        -r * 0.28,
+        zMid - r * 0.16,
+        c,
+        s,
+      );
+      final hornBack = Iso3D.project(
+        cx,
+        cy,
+        r * 0.56,
+        -r * 0.72,
+        zMid + r * 0.14,
+        c,
+        s,
+      );
+      final bladeApex = Iso3D.project(
+        cx,
+        cy,
+        r * 1.26,
+        -r * 0.34,
+        zMid - r * 0.36,
+        c,
+        s,
+      );
+      final bladeBeak = Iso3D.project(
+        cx,
+        cy,
+        r * 1.54,
+        r * 0.52,
+        zMid - r * 0.42,
+        c,
+        s,
+      );
+      final innerArc = Iso3D.project(
+        cx,
+        cy,
+        r * 0.96,
+        -r * 0.04,
+        zMid - r * 0.18,
+        c,
+        s,
+      );
+
+      // Forked crystalline upper-rear crest (`09_ult_virus.png`)
+      final crestA = Iso3D.project(
+        cx,
+        cy,
+        -r * 1.28,
+        r * 0.08,
+        zMid + r * 0.64,
+        c,
+        s,
+      );
+      final crestB = Iso3D.project(
+        cx,
+        cy,
+        -r * 1.22,
+        r * 0.44,
+        zMid + r * 0.46,
+        c,
+        s,
+      );
 
       void drawCrescentBlade() {
         Iso3D.scratchPath
@@ -11273,16 +16712,44 @@ class Units3DModels {
           ..quadraticBezierTo(
             innerArc.dx,
             innerArc.dy,
-            headHub.dx,
-            headHub.dy,
+            hornBack.dx,
+            hornBack.dy,
           )
           ..close();
         Iso3D.fillPath(
           canvas,
           Iso3D.scratchPath,
-          Iso3D.withAlpha(_phageMagenta, 0.90),
+          Iso3D.withAlpha(_phageMagenta, 0.78),
         );
-        Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageTeal, 2.0, round: true);
+        Iso3D.strokePath(
+          canvas,
+          Iso3D.scratchPath,
+          _phageTurquoise,
+          1.9,
+          round: true,
+        );
+
+        // Internal helical base-pair webbing inside crescent heel
+        for (final bt in const <double>[0.24, 0.48, 0.72]) {
+          final inv = 1.0 - bt;
+          final ox = inv * inv * hornBack.dx +
+              2.0 * inv * bt * bladeApex.dx +
+              bt * bt * bladeBeak.dx;
+          final oy = inv * inv * hornBack.dy +
+              2.0 * inv * bt * bladeApex.dy +
+              bt * bt * bladeBeak.dy;
+          final ix = headHub.dx + (ox - headHub.dx) * 0.52;
+          final iy = headHub.dy + (oy - headHub.dy) * 0.52;
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(ix, iy),
+            Offset(ox, oy),
+            Iso3D.withAlpha(_phageCyanCore, 0.84),
+            1.1,
+          );
+        }
+
+        // Incandescent cyan-white outer atomic cleavage edge
         Iso3D.scratchPath
           ..reset()
           ..moveTo(hornBack.dx, hornBack.dy)
@@ -11292,41 +16759,88 @@ class Units3DModels {
             bladeBeak.dx,
             bladeBeak.dy,
           );
-        Iso3D.strokePath(canvas, Iso3D.scratchPath, _phageAcid, 2.6, round: true);
+        Iso3D.strokePath(
+          canvas,
+          Iso3D.scratchPath,
+          _phageTurquoise,
+          2.8,
+          round: true,
+        );
         Iso3D.strokePath(canvas, Iso3D.scratchPath, Colors.white, 1.2, round: true);
-        Iso3D.fillCircle(canvas, bladeBeak, 3.0, _phageAcid);
-        Iso3D.fillCircle(canvas, bladeBeak, 1.5, Colors.white);
+        Iso3D.fillCircle(canvas, hornBack, 1.7, _phageCyanCore);
+        Iso3D.fillCircle(canvas, bladeBeak, 2.0, Colors.white);
       }
 
       if (s < 0.0) drawCrescentBlade();
 
-      // Quantum double-helix spine + central spinning capsid crystal
-      Iso3D.drawLineRound(canvas, butt, headHub, _phageAbyss, 4.2);
-      for (var seg = 0; seg < 4; seg++) {
-        final t0 = seg / 4.0;
-        final t1 = (seg + 1) / 4.0;
-        final lx0 = -r * 1.12 + (r * 1.84) * t0;
-        final lx1 = -r * 1.12 + (r * 1.84) * t1;
-        final ly0 = (seg.isEven ? 1.0 : -1.0) * r * 0.18;
-        final ly1 = -ly0;
-        final a0 = Iso3D.project(cx, cy, lx0, ly0, zMid, c, s);
-        final a1 = Iso3D.project(cx, cy, lx1, ly1, zMid + r * 0.06, c, s);
-        final b0 = Iso3D.project(cx, cy, lx0, -ly0, zMid, c, s);
-        final b1 = Iso3D.project(cx, cy, lx1, -ly1, zMid - r * 0.06, c, s);
-        Iso3D.drawLineRound(canvas, a0, a1, _phageMagenta, 1.8);
-        Iso3D.drawLineRound(canvas, b0, b1, _phageTeal, 1.6);
+      // Forked upper crystal tail prongs
+      Iso3D.drawLineRound(canvas, butt, crestA, _phageNeonPink, 2.1);
+      Iso3D.drawLineRound(canvas, butt, crestB, _phageTurquoise, 2.1);
+      Iso3D.drawLineRound(canvas, crestA, crestB, _phageCyanCore, 1.1);
+
+      // 2 perpendicular orbital containment rings encircling the double-helix shaft (`09_ult_virus.png`)
+      final dxS = headHub.dx - butt.dx;
+      final dyS = headHub.dy - butt.dy;
+      final shaftAng = math.atan2(dyS, dxS);
+      for (var rIdx = 0; rIdx < 2; rIdx++) {
+        final rt = rIdx == 0 ? 0.34 : 0.72;
+        final rc = Offset(butt.dx + dxS * rt, butt.dy + dyS * rt);
+        canvas.save();
+        canvas.translate(rc.dx, rc.dy);
+        canvas.rotate(shaftAng + math.pi * 0.5);
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: r * 0.92,
+            height: r * 0.44,
+          ),
+          Iso3D.withAlpha(rIdx == 0 ? _phageTurquoise : _phageNeonPink, 0.86),
+          1.7,
+        );
+        canvas.restore();
       }
-      Iso3D.drawCrystalOctahedron3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        zCenter: zMid,
-        radius: r * 0.46,
-        halfHeight: r * 0.64,
-        spinAngle: yaw + visualTime,
-        primary: _phageMagenta,
-        accent: _phageTeal,
-      );
+
+      // Open intertwined DNA Double-Helix shaft (`8` segments + glowing base-pair rungs!)
+      final lenS = math.sqrt(dxS * dxS + dyS * dyS);
+      final nxS = lenS > 0.5 ? -dyS / lenS : 0.0;
+      final nyS = lenS > 0.5 ? dxS / lenS : 1.0;
+      const segs = 8;
+      for (var seg = 0; seg < segs; seg++) {
+        final t0 = seg / segs;
+        final t1 = (seg + 1) / segs;
+        final amp = r * 0.22;
+        final w0 = PhageOmegaSkeletonRig.sampleLut(
+              PhageOmegaSkeletonRig.helixSin,
+              visualTime * 2.0 + t0 * math.pi * 3.2,
+            ) *
+            amp;
+        final w1 = PhageOmegaSkeletonRig.sampleLut(
+              PhageOmegaSkeletonRig.helixSin,
+              visualTime * 2.0 + t1 * math.pi * 3.2,
+            ) *
+            amp;
+        final p0x = butt.dx + dxS * t0;
+        final p0y = butt.dy + dyS * t0;
+        final p1x = butt.dx + dxS * t1;
+        final p1y = butt.dy + dyS * t1;
+
+        final a0 = Offset(p0x + nxS * w0, p0y + nyS * w0);
+        final a1 = Offset(p1x + nxS * w1, p1y + nyS * w1);
+        final b0 = Offset(p0x - nxS * w0, p0y - nyS * w0);
+        final b1 = Offset(p1x - nxS * w1, p1y - nyS * w1);
+
+        // Nucleotide base-pair rung (`|||`)
+        Iso3D.drawLineRound(
+          canvas,
+          a0,
+          b0,
+          Iso3D.withAlpha(_phageCyanCore, 0.80),
+          1.2,
+        );
+        Iso3D.drawLineRound(canvas, a0, a1, _phageNeonPink, 2.2);
+        Iso3D.drawLineRound(canvas, b0, b1, _phageTurquoise, 2.1);
+      }
 
       if (s >= 0.0) drawCrescentBlade();
       return;

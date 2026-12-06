@@ -195,6 +195,15 @@ class SovereignShowcaseSession {
   final List<VolumetricVfxInstance> volumetricVfxs = <VolumetricVfxInstance>[];
   final List<OrderPing> pings = <OrderPing>[];
   final List<CombatLightningAlert> combatAlerts = <CombatLightningAlert>[];
+  final GroundCraterRingBuffer groundCraters =
+      GroundCraterRingBuffer(capacity: 64);
+  final WindFieldDP windField = WindFieldDP();
+
+  // Zero-GC client-side 20Hz -> 60-144 FPS sub-tick interpolation buffers (never touches SimulationWorld!)
+  final Float64List prevPosX = Float64List(SimulationWorld.maxEntities);
+  final Float64List prevPosY = Float64List(SimulationWorld.maxEntities);
+  final Float64List prevYaw = Float64List(SimulationWorld.maxEntities);
+  final Int32List trackedEntityId = Int32List(SimulationWorld.maxEntities);
 
   double camWorldX = 31.0;
   double camWorldY = 21.0;
@@ -208,10 +217,63 @@ class SovereignShowcaseSession {
     _spawnFreshWorld();
   }
 
+  void capturePreTickSnapshot() {
+    final maxSlot = world.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
+      if (world.active[i] == 0) {
+        trackedEntityId[i] = 0;
+        continue;
+      }
+      trackedEntityId[i] = world.entityIds[i];
+      prevPosX[i] = Fix32.fromRaw(world.posXRaw[i]).toDouble();
+      prevPosY[i] = Fix32.fromRaw(world.posYRaw[i]).toDouble();
+      prevYaw[i] = math.atan2(
+        Fix32.fromRaw(world.facingYRaw[i]).toDouble(),
+        Fix32.fromRaw(world.facingXRaw[i]).toDouble(),
+      );
+    }
+  }
+
+  double interpolatedWorldX(int slot, double alpha) {
+    final cur = Fix32.fromRaw(world.posXRaw[slot]).toDouble();
+    if (trackedEntityId[slot] != world.entityIds[slot] || alpha >= 0.999) {
+      return cur;
+    }
+    final prev = prevPosX[slot];
+    if ((cur - prev).abs() > 3.0) return cur;
+    return prev + (cur - prev) * alpha;
+  }
+
+  double interpolatedWorldY(int slot, double alpha) {
+    final cur = Fix32.fromRaw(world.posYRaw[slot]).toDouble();
+    if (trackedEntityId[slot] != world.entityIds[slot] || alpha >= 0.999) {
+      return cur;
+    }
+    final prev = prevPosY[slot];
+    if ((cur - prev).abs() > 3.0) return cur;
+    return prev + (cur - prev) * alpha;
+  }
+
+  double interpolatedYaw(int slot, double alpha) {
+    final cur = math.atan2(
+      Fix32.fromRaw(world.facingYRaw[slot]).toDouble(),
+      Fix32.fromRaw(world.facingXRaw[slot]).toDouble(),
+    );
+    if (trackedEntityId[slot] != world.entityIds[slot] || alpha >= 0.999) {
+      return cur;
+    }
+    final prev = prevYaw[slot];
+    final delta = SolarDpKinematics.shortestAngleDelta(prev, cur);
+    return prev + delta * alpha;
+  }
+
   void _spawnFreshWorld() {
     volumetricVfxs.clear();
     pings.clear();
     combatAlerts.clear();
+    groundCraters.clear();
+    windField.clear();
+    trackedEntityId.fillRange(0, trackedEntityId.length, 0);
     final seed = 302150 + sovereignFaction.index * 131 + generation * 37;
     world = SimulationWorld.forSovereignShowcase(
       catalog: catalog,
@@ -221,6 +283,7 @@ class SovereignShowcaseSession {
     );
     camWorldX = 30.5;
     camWorldY = 21.0;
+    capturePreTickSnapshot();
     consumeRecentSimEvents(cellSizeHint: 28.0);
   }
 
@@ -232,7 +295,9 @@ class SovereignShowcaseSession {
     _spawnFreshWorld();
   }
 
-  void advanceVisualTimers(double dt) {
+  void advanceVisualTimers(double dt, double visualTime) {
+    windField.stepFrame(dt, visualTime);
+    groundCraters.stepThermalCoolingDP(dt);
     for (var i = pings.length - 1; i >= 0; i--) {
       pings[i].ttl -= dt;
       if (pings[i].ttl <= 0) pings.removeAt(i);
@@ -300,6 +365,21 @@ class SovereignShowcaseSession {
     camWorldY += (targetY - camWorldY) * alpha;
   }
 
+  bool _isHydroCanyonOrWater(double wx, double wy) {
+    final cx = wx.floor();
+    final cy = wy.floor();
+    if (world.hasWaterObstacleAtCell(cx, cy)) return true;
+    final sx = world.mapWidth / 64.0;
+    final sy = world.mapHeight / 42.0;
+    final nx = wx / sx;
+    final ny = wy / sy;
+    return nx >= 28.8 &&
+        nx <= 35.2 &&
+        ny >= 8.0 &&
+        ny <= 34.0 &&
+        (ny < 18.8 || ny > 23.2);
+  }
+
   void consumeRecentSimEvents({double cellSizeHint = 28.0}) {
     for (final ev in world.recentEvents) {
       final pos = Offset(ev.x.toDouble(), ev.y.toDouble());
@@ -313,6 +393,23 @@ class SovereignShowcaseSession {
           );
         case SimEventType.explosion:
           final radCells = ev.radius.toDouble();
+          windField.injectExplosionGust(
+            worldX: pos.dx,
+            worldY: pos.dy,
+            radiusCells: radCells,
+            impulse: radCells >= 2.0 ? 1.25 : 0.75,
+          );
+          groundCraters.recordImpact(
+            kind: _isHydroCanyonOrWater(pos.dx, pos.dy)
+                ? GroundScarKind.waterImpactRipple
+                : (radCells >= 2.2
+                    ? GroundScarKind.quantumVeinCrater
+                    : GroundScarKind.ballisticCrater),
+            wx: pos.dx,
+            wy: pos.dy,
+            radius: (radCells * 0.72).clamp(0.65, 2.4),
+            faction: world.factionOfTeam(ev.teamId),
+          );
           if (radCells >= 1.6) {
             if (volumetricVfxs.length >= 20) volumetricVfxs.removeAt(0);
             volumetricVfxs.add(
@@ -338,19 +435,70 @@ class SovereignShowcaseSession {
           }
         case SimEventType.abilityPulse:
           final fac = world.factionOfTeam(ev.teamId);
+          final aRad = ev.radius.toDouble();
+          windField.injectExplosionGust(
+            worldX: pos.dx,
+            worldY: pos.dy,
+            radiusCells: aRad,
+            impulse: 1.5,
+          );
+          groundCraters.recordImpact(
+            kind: _isHydroCanyonOrWater(pos.dx, pos.dy)
+                ? GroundScarKind.waterImpactRipple
+                : GroundScarKind.quantumVeinCrater,
+            wx: pos.dx,
+            wy: pos.dy,
+            radius: (aRad * 0.44).clamp(1.05, 2.5),
+            faction: fac,
+          );
           if (volumetricVfxs.length >= 20) volumetricVfxs.removeAt(0);
           volumetricVfxs.add(
             Vfx3DModels.fromAbilityPulse(
               abilityId: ev.specId,
               faction: fac,
               worldCell: pos,
-              radiusCells: ev.radius.toDouble(),
+              radiusCells: aRad,
               primary: AppConfig.factionPrimaryColor(fac),
               accent: AppConfig.factionAccentColor(fac),
             ),
           );
         case SimEventType.entityDestroyed:
           final dRad = ev.radius.toDouble();
+          final vFac = world.factionOfTeam(ev.teamId);
+          windField.injectExplosionGust(
+            worldX: pos.dx,
+            worldY: pos.dy,
+            radiusCells: dRad * 1.2,
+            impulse: dRad >= 1.6 ? 1.35 : 0.65,
+          );
+          GroundScarKind? destroyScar;
+          if (ev.specId == 'obs_techno_tree') {
+            destroyScar = GroundScarKind.treeStumpRuin;
+          } else if (ev.specId == 'obs_habitat_dome_3021') {
+            destroyScar = GroundScarKind.domeRubbleRuin;
+          } else if (ev.specId == 'obs_tech_arch_3021') {
+            destroyScar = GroundScarKind.archPylonRuin;
+          } else if (ev.specId.startsWith('str_crystal_')) {
+            destroyScar = GroundScarKind.crystalSocketDischarge;
+          } else if (catalog.containsId(ev.specId) &&
+              catalog.byId(ev.specId).isStructure) {
+            destroyScar = GroundScarKind.structureFoundationRuin;
+          } else if (_isHydroCanyonOrWater(pos.dx, pos.dy)) {
+            destroyScar = GroundScarKind.waterImpactRipple;
+          } else if (dRad >= 1.4) {
+            destroyScar = GroundScarKind.ballisticCrater;
+          }
+          if (destroyScar != null) {
+            groundCraters.recordImpact(
+              kind: destroyScar,
+              wx: pos.dx,
+              wy: pos.dy,
+              radius: (dRad * 0.72).clamp(0.85, 2.2),
+              faction: vFac,
+              coalesceNearby: destroyScar == GroundScarKind.ballisticCrater ||
+                  destroyScar == GroundScarKind.waterImpactRipple,
+            );
+          }
           if (dRad >= 1.5) {
             if (volumetricVfxs.length >= 20) volumetricVfxs.removeAt(0);
             volumetricVfxs.add(
@@ -461,6 +609,7 @@ class SovereignShowcaseController extends ChangeNotifier {
   FactionId get activeFaction => _activeSession.sovereignFaction;
   FactionId get activeRivalFaction => _activeSession.rivalFaction;
   double get visualTime => _visualTime;
+  double get subTickAlpha => (_accumulator / _fixedStepSec).clamp(0.0, 1.0);
   double get transitionProgress => _transitionProgress;
   ShowcaseCameraMode get cameraMode => _cameraMode;
   bool get isTickerRunning => _isTickerRunning;
@@ -539,7 +688,7 @@ class SovereignShowcaseController extends ChangeNotifier {
       }
     }
 
-    _activeSession.advanceVisualTimers(dt);
+    _activeSession.advanceVisualTimers(dt, _visualTime);
 
     _accumulator += dt;
     while (_accumulator >= _fixedStepSec) {
@@ -553,6 +702,7 @@ class SovereignShowcaseController extends ChangeNotifier {
   }
 
   void _stepSession(SovereignShowcaseSession session) {
+    session.capturePreTickSnapshot();
     session.world.stepTick();
     session.consumeRecentSimEvents();
     if (session.world.matchStatus != MatchStatus.ongoing ||
@@ -730,6 +880,14 @@ class SovereignShowcaseController extends ChangeNotifier {
     drawCobblePlaza(54.5, 21.0, 2.8, 2.6);
     drawCobblePlaza(24.8, 21.0, 1.5, 1.8);
     drawCobblePlaza(39.2, 21.0, 1.5, 1.8);
+
+    // 1B-2. Continuous Bioluminescent Hydro-Canyon, Retaining Walls & Double Staircases (`ambientes_do_mapa.jpg` & `referencia2.jpg`)
+    Structures3DModels.recordValleyCanyonAndTerracesOnGround(
+      c,
+      mapW: mapW,
+      mapH: mapH,
+      refCell: refCell,
+    );
 
     // 1C. Meadow Field Stones, Wildflowers, Crystal Escarpments & Road Beacon Pylons
     final stoneShadow = Paint()..color = const Color(0x50060D14);
@@ -1177,6 +1335,10 @@ class SovereignLiveBackdropPainter extends CustomPainter {
       volumetricVfxs: session.volumetricVfxs,
       pings: session.pings,
       combatAlerts: session.combatAlerts,
+      groundCraters: session.groundCraters,
+      windField: session.windField,
+      interpSession: session,
+      subTickAlpha: controller.subTickAlpha,
     );
 
     // Sovereign Atmospheric Zenith Light Rays (`O(1)`, 3 volumetric polygons)
@@ -1266,6 +1428,10 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     List<VolumetricVfxInstance> volumetricVfxs = const <VolumetricVfxInstance>[],
     List<OrderPing> pings = const <OrderPing>[],
     List<CombatLightningAlert> combatAlerts = const <CombatLightningAlert>[],
+    GroundCraterRingBuffer? groundCraters,
+    WindFieldDP? windField,
+    SovereignShowcaseSession? interpSession,
+    double subTickAlpha = 1.0,
   }) {
     final originX = camWorldX * cellSize - size.width * focalScreenX;
     final originY = camWorldY * cellSize - size.height * focalScreenY;
@@ -1292,7 +1458,7 @@ class SovereignLiveBackdropPainter extends CustomPainter {
       visualTime: visualTime,
     );
 
-    // 2. Frustum-Culled Swaying Flora & Faction-Specific Atmospheric Particles
+    // 2. Frustum-Culled Swaying Flora & Faction-Specific Atmospheric Particles (`WindFieldDP` `O(1)`)
     _paintFloraAndFactionParticles(
       canvas,
       world,
@@ -1302,9 +1468,10 @@ class SovereignLiveBackdropPainter extends CustomPainter {
       originX,
       originY,
       size,
+      windField,
     );
 
-    // 3. Pre-recorded `O(1)` TerraVein Conduits + Live Electric Faction Currents
+    // 3. Pre-recorded `O(1)` TerraVein Conduits + Live Electric Faction Currents + Persistent 3D Ground Craters
     _drawScaledPicture(canvas, veinPic, cellSize);
     _paintLiveTerraVeinSparks(
       canvas,
@@ -1317,6 +1484,19 @@ class SovereignLiveBackdropPainter extends CustomPainter {
       cullTop,
       cullBottom,
     );
+    if (groundCraters != null && groundCraters.count > 0) {
+      Vfx3DModels.renderGroundCraterBuffer3D(
+        canvas,
+        buffer: groundCraters,
+        cellSize: cellSize,
+        cullLeft: cullLeft,
+        cullRight: cullRight,
+        cullTop: cullTop,
+        cullBottom: cullBottom,
+        visualTime: visualTime,
+        windField: windField,
+      );
+    }
 
     // 4. `O(V)` 256-Bucket + Ciura-Shell Painter's Algorithm Depth Partition (`0..activeHighWaterSlot`)
     _groundBucketHead.fillRange(0, _yBuckets, -1);
@@ -1396,8 +1576,14 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     for (var k = 0; k < airCount; k++) {
       final slot = _sortedAir[k];
       final spec = catalog.byIndex(world.specIndices[slot]);
-      final px = Fix32.fromRaw(world.posXRaw[slot]).toDouble() * cellSize;
-      final py = Fix32.fromRaw(world.posYRaw[slot]).toDouble() * cellSize;
+      final px = (interpSession != null
+              ? interpSession.interpolatedWorldX(slot, subTickAlpha)
+              : Fix32.fromRaw(world.posXRaw[slot]).toDouble()) *
+          cellSize;
+      final py = (interpSession != null
+              ? interpSession.interpolatedWorldY(slot, subTickAlpha)
+              : Fix32.fromRaw(world.posYRaw[slot]).toDouble()) *
+          cellSize;
       final r =
           math.max(7.5, (spec.collisionRadiusMilliCells / 1000.0) * cellSize);
       Units3DModels.renderAirborneGroundShadow3D(
@@ -1425,6 +1611,9 @@ class SovereignLiveBackdropPainter extends CustomPainter {
         cellSize: cellSize,
         visualTime: visualTime,
         isAir: false,
+        windField: windField,
+        interpSession: interpSession,
+        subTickAlpha: subTickAlpha,
       );
     }
 
@@ -1440,6 +1629,9 @@ class SovereignLiveBackdropPainter extends CustomPainter {
         cellSize: cellSize,
         visualTime: visualTime,
         isAir: true,
+        windField: windField,
+        interpSession: interpSession,
+        subTickAlpha: subTickAlpha,
       );
     }
 
@@ -1533,6 +1725,7 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     double originX,
     double originY,
     Size size,
+    WindFieldDP? windField,
   ) {
     final minCx = (originX / cellSize).floor().clamp(1, world.mapWidth - 2);
     final maxCx =
@@ -1542,8 +1735,10 @@ class SovereignLiveBackdropPainter extends CustomPainter {
         .ceil()
         .clamp(1, world.mapHeight - 2);
 
-    for (var w = 0; w < 8; w++) {
-      _windSway[w] = math.sin(visualTime * 1.9 + w * 0.785) * 2.3;
+    if (windField == null) {
+      for (var w = 0; w < 8; w++) {
+        _windSway[w] = math.sin(visualTime * 1.9 + w * 0.785) * 2.3;
+      }
     }
 
     final h = cellSize * 0.23;
@@ -1554,6 +1749,8 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     _particlePathB.reset();
     var hasPartA = false;
     var hasPartB = false;
+    final driftX =
+        windField != null ? windField.prevailingDirX * (visualTime * 4.5) : 0.0;
 
     for (var cy = minCy; cy <= maxCy; cy += 2) {
       for (var cx = minCx; cx <= maxCx; cx += 2) {
@@ -1561,7 +1758,9 @@ class SovereignLiveBackdropPainter extends CustomPainter {
         if (hash % 3 == 0) continue;
         final gx = (cx + ((hash & 0xFF) / 255.0 - 0.5) * 1.1) * cellSize;
         final gy = (cy + (((hash >> 8) & 0xFF) / 255.0 - 0.5) * 1.1) * cellSize;
-        final sway = _windSway[(cx + cy) & 7];
+        final sway = windField != null
+            ? windField.sampleSwayPxAtCell(cx, cy)
+            : _windSway[(cx + cy) & 7];
 
         Iso3D.scratchPath
           ..moveTo(gx, gy)
@@ -1573,7 +1772,8 @@ class SovereignLiveBackdropPainter extends CustomPainter {
         if (hash % 7 == 0) {
           final cycle =
               ((visualTime * 0.35 + (hash & 31) * 0.07) % 1.0);
-          final px = gx + math.sin(visualTime * 1.4 + hash) * 5.0;
+          final px =
+              gx + ((driftX + math.sin(visualTime * 1.4 + hash) * 5.0) % 10.0);
           final py = gy - h + cycle * theme.particleUpwardDrift;
           if (hash.isEven) {
             _particlePathA
@@ -1795,13 +1995,28 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     required double cellSize,
     required double visualTime,
     required bool isAir,
+    WindFieldDP? windField,
+    SovereignShowcaseSession? interpSession,
+    double subTickAlpha = 1.0,
   }) {
-    final px = Fix32.fromRaw(world.posXRaw[i]).toDouble() * cellSize;
-    final py = Fix32.fromRaw(world.posYRaw[i]).toDouble() * cellSize;
+    final wx = spec.isMobile && interpSession != null
+        ? interpSession.interpolatedWorldX(i, subTickAlpha)
+        : Fix32.fromRaw(world.posXRaw[i]).toDouble();
+    final wy = spec.isMobile && interpSession != null
+        ? interpSession.interpolatedWorldY(i, subTickAlpha)
+        : Fix32.fromRaw(world.posYRaw[i]).toDouble();
+    final px = wx * cellSize;
+    final py = wy * cellSize;
     final radius =
         math.max(7.5, (spec.collisionRadiusMilliCells / 1000.0) * cellSize);
+    final hpRatio =
+        (world.hp[i] / math.max(1, world.maxHp[i])).clamp(0.0, 1.0);
+    final windQ = windField?.quantizedGustStateAtWorld(wx, wy) ?? 0;
 
     if (spec.isObstacle || spec.isResource) {
+      final pluggedFac = spec.id == 'res_terravein_node'
+          ? world.pluggedCrystalFactionAtSocket(wx.round(), wy.round())
+          : null;
       Structures3DModels.renderNeutralObject3D(
         canvas,
         specId: spec.id,
@@ -1809,7 +2024,20 @@ class SovereignLiveBackdropPainter extends CustomPainter {
         cy: py,
         radius: radius,
         visualTime: visualTime,
+        hpRatio: hpRatio,
+        windQ: windQ,
+        pluggedFaction: pluggedFac,
       );
+      if (spec.isDestructibleObstacle && world.hp[i] < world.maxHp[i]) {
+        final barW = math.max(22.0, radius * 1.75);
+        final barX = px - barW * 0.5;
+        final barY = py - radius * 1.45 - 6.0;
+        canvas.drawRect(Rect.fromLTWH(barX, barY, barW, 2.8), _hpBgPaint);
+        canvas.drawRect(
+          Rect.fromLTWH(barX, barY, barW * hpRatio, 2.8),
+          _hpFillPaint,
+        );
+      }
       return;
     }
 
@@ -1817,15 +2045,23 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     final faction = world.factionOfTeam(team);
     final primary = AppConfig.factionPrimaryColor(faction);
     final accent = AppConfig.factionAccentColor(faction);
-    final angle = math.atan2(
-      Fix32.fromRaw(world.facingYRaw[i]).toDouble(),
-      Fix32.fromRaw(world.facingXRaw[i]).toDouble(),
-    );
-    final hpRatio =
-        (world.hp[i] / math.max(1, world.maxHp[i])).clamp(0.0, 1.0);
+    final angle = interpSession != null
+        ? interpSession.interpolatedYaw(i, subTickAlpha)
+        : math.atan2(
+            Fix32.fromRaw(world.facingYRaw[i]).toDouble(),
+            Fix32.fromRaw(world.facingXRaw[i]).toDouble(),
+          );
     final shieldRatio = world.maxShield[i] > 0
         ? (world.shield[i] / world.maxShield[i]).clamp(0.0, 1.0)
         : 0.0;
+    final cdLeft = world.cooldownTicks[i];
+    final cdTotal = spec.attackCooldownTicks;
+    final ticksSinceShot = (cdLeft > 0 && cdTotal > 0)
+        ? ((cdTotal - cdLeft) + subTickAlpha)
+        : 99.0;
+    final recoilProgress =
+        ticksSinceShot < 6.0 ? (ticksSinceShot / 6.0).clamp(0.02, 0.99) : 0.0;
+    final isFiring = ticksSinceShot < 2.5;
 
     // Subtle sovereign hero aura ring on Team 0's chosen protagonist
     if (spec.isCommander && team == SimulationWorld.team0) {
@@ -1871,6 +2107,9 @@ class SovereignLiveBackdropPainter extends CustomPainter {
         isProducing: !building && world.producingSpecIndex[i] >= 0,
         hpRatio: hpRatio,
         seedSlot: i,
+        isFiring: isFiring,
+        recoilProgress: recoilProgress,
+        windQ: windQ,
       );
     } else {
       final order = EntityOrder.values[world.orders[i]];
@@ -1901,6 +2140,8 @@ class SovereignLiveBackdropPainter extends CustomPainter {
         hpRatio: hpRatio,
         seedSlot: i,
         drawGroundShadow: !isAir,
+        isFiring: isFiring,
+        recoilProgress: recoilProgress,
       );
     }
 

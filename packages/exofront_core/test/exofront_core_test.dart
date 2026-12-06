@@ -4102,4 +4102,542 @@ void main() {
       expect(replayWorld.stateHashHex, equals(world.stateHashHex));
     },
   );
+
+  test(
+    'v4.8.0 phageVirus vs phageVirus mirror-match Lockstep: b1f361fa checksum, >32 crystal emitters, Q16.16 6.49 vs 6.51 Homeostasis boundary, scaffold guard, Serpente water flight & MatchReplay hash',
+    () {
+      expect(catalog.checksumHex, equals('b1f361fa'));
+      expect(catalog.objects.length, equals(83));
+
+      // Verify canonical 1:1 stats of all 13 `phageVirus` entities in `game_objects.json`
+      expect(catalog.byId('hero_virus').maxHp, equals(980));
+      expect(catalog.byId('mnt_virus').isFlying, isTrue);
+      expect(catalog.byId('bld_virus').harvestCapacity, equals(20));
+      expect(catalog.byId('mon_virus').attackDamage, equals(39));
+      expect(catalog.byId('mac_virus').splashRadiusMilliCells, equals(2250));
+      expect(catalog.byId('air_virus').isFlying, isTrue);
+      expect(catalog.byId('ult_virus').attackDamage, equals(132));
+      expect(catalog.byId('bas_virus').supplyProvided, equals(16));
+      expect(catalog.byId('rea_virus').manaPerSec, equals(9));
+      expect(catalog.byId('str_crystal_virus').isEnergyCrystal, isTrue);
+      expect(catalog.byId('wep_virus').attackRangeMilliCells, equals(7800));
+      expect(
+        catalog.byId('prj_std_virus').moveSpeedMilliCellsPerSec,
+        equals(16000),
+      );
+      expect(
+        catalog.byId('prj_ult_virus').moveSpeedMilliCellsPerSec,
+        equals(18500),
+      );
+
+      SimulationWorld buildMirrorWorld() {
+        final w = SimulationWorld.forMap(
+          catalog: catalog,
+          mapId: 'terra_3021_nexus',
+          seed: 30214800,
+          team0Faction: FactionId.phageVirus,
+          team1Faction: FactionId.phageVirus,
+          enableEnemyAi: false,
+        );
+        w.teamMinerals[SimulationWorld.team0] = 9000;
+        w.teamMinerals[SimulationWorld.team1] = 9000;
+        return w;
+      }
+
+      final world = buildMirrorWorld();
+      final twin = buildMirrorWorld();
+
+      var hero0Id = -1;
+      for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+        if (world.active[i] != 0 &&
+            world.teamIds[i] == SimulationWorld.team0 &&
+            catalog.byIndex(world.specIndices[i]).id == 'hero_virus') {
+          hero0Id = world.entityIds[i];
+          break;
+        }
+      }
+      expect(hero0Id, greaterThan(0));
+
+      // Relocate hero0 away from test aura emitter at (30, 20), and spawn >34 completed crystals to stress emitter table
+      for (final w in <SimulationWorld>[world, twin]) {
+        final hSlot = w.findSlotByEntityId(hero0Id);
+        w.posXRaw[hSlot] = Fix32.fromInt(8).raw;
+        w.posYRaw[hSlot] = Fix32.fromInt(8).raw;
+        w.heroMounted[hSlot] = 1;
+        for (var k = 0; k < 35; k++) {
+          w.spawnEntity(
+            specId: 'str_crystal_virus',
+            teamId: SimulationWorld.team0,
+            x: Fix32.fromInt(10 + (k % 7) * 3),
+            y: Fix32.fromInt(4 + (k ~/ 7) * 2),
+          );
+        }
+        // Dedicated isolated crystal emitter at (48, 30) for exact 6.49 vs 6.51 Q16.16 Homeostasis boundary check
+        w.spawnEntity(
+          specId: 'str_crystal_virus',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(48),
+          y: Fix32.fromInt(30),
+        );
+      }
+
+      final insideId = world.spawnEntity(
+        specId: 'mac_virus',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(48000 + 6490),
+        y: Fix32.fromInt(30),
+      );
+      twin.spawnEntity(
+        specId: 'mac_virus',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(48000 + 6490),
+        y: Fix32.fromInt(30),
+      );
+      final outsideId = world.spawnEntity(
+        specId: 'mac_virus',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(48000 + 6510),
+        y: Fix32.fromInt(30),
+      );
+      twin.spawnEntity(
+        specId: 'mac_virus',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(48000 + 6510),
+        y: Fix32.fromInt(30),
+      );
+      final scafId = world.spawnEntity(
+        specId: 'wep_virus',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(48000 + 2000),
+        y: Fix32.fromInt(30),
+        startUnderConstruction: true,
+      );
+      twin.spawnEntity(
+        specId: 'wep_virus',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(48000 + 2000),
+        y: Fix32.fromInt(30),
+        startUnderConstruction: true,
+      );
+      final scafOutId = world.spawnEntity(
+        specId: 'wep_virus',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(48000 + 9500),
+        y: Fix32.fromInt(30),
+        startUnderConstruction: true,
+      );
+      twin.spawnEntity(
+        specId: 'wep_virus',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(48000 + 9500),
+        y: Fix32.fromInt(30),
+        startUnderConstruction: true,
+      );
+
+      for (final w in <SimulationWorld>[world, twin]) {
+        final inS = w.findSlotByEntityId(insideId);
+        final outS = w.findSlotByEntityId(outsideId);
+        final scS = w.findSlotByEntityId(scafId);
+        final scOutS = w.findSlotByEntityId(scafOutId);
+        w.hp[inS] = 500;
+        w.shield[inS] = 100;
+        w.hp[outS] = 500;
+        w.shield[outS] = 100;
+        w.hp[scS] = 400;
+        w.shield[scS] = 10;
+        w.hp[scOutS] = 400;
+        w.shield[scOutS] = 10;
+      }
+
+      while (world.currentTick <= 20) {
+        world.stepTick();
+        twin.stepTick();
+      }
+      expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(36));
+      final inSlot = world.findSlotByEntityId(insideId);
+      final outSlot = world.findSlotByEntityId(outsideId);
+      final scafSlot = world.findSlotByEntityId(scafId);
+      final scafOutSlot = world.findSlotByEntityId(scafOutId);
+      // Inside 6.50-cell Homeostasis aura receives +6 HP and +5 Shield on top of base shield regen!
+      expect(world.hp[inSlot] - world.hp[outSlot], equals(6));
+      expect(world.shield[inSlot] - world.shield[outSlot], equals(5));
+      // Under-construction scaffold inside aura receives zero extra Homeostasis HP or Shield vs scaffold outside aura!
+      expect(world.hp[scafSlot], equals(world.hp[scafOutSlot]));
+      expect(world.shield[scafSlot], equals(10));
+
+      // Verify flying Serpente-mounted Nyx-Phage flies directly onto blocked deep water
+      var waterX = -1;
+      var waterY = -1;
+      for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+        if (world.active[i] != 0 &&
+            catalog.byIndex(world.specIndices[i]).id == 'obs_crystal_water') {
+          final cx = Fix32.fromRaw(world.posXRaw[i]).toIntRound();
+          final cy = Fix32.fromRaw(world.posYRaw[i]).toIntRound();
+          if (world.terrainBlocked[cy * world.mapWidth + cx] == 1) {
+            waterX = cx;
+            waterY = cy;
+            break;
+          }
+        }
+      }
+      expect(waterX, greaterThan(0));
+      for (final w in <SimulationWorld>[world, twin]) {
+        w.enqueueCommand(
+          MoveUnitsCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 1,
+            entityIds: <int>[hero0Id],
+            targetX: Fix32.fromInt(waterX),
+            targetY: Fix32.fromInt(waterY),
+          ),
+          recordForReplay: false,
+        );
+      }
+      for (var t = 0; t < 120; t++) {
+        world.stepTick();
+        twin.stepTick();
+      }
+      final heroSlot = world.findSlotByEntityId(hero0Id);
+      expect(
+        FixVec2.fromRaw(world.posXRaw[heroSlot], world.posYRaw[heroSlot])
+            .distanceTo(FixVec2.fromInts(waterX, waterY)),
+        lessThan(Fix32.fromInt(2)),
+      );
+      expect(world.stateHashHex, equals(twin.stateHashHex));
+    },
+  );
+
+  test(
+    'v4.8.0 astralAlien vs astralAlien mirror-match Lockstep: b1f361fa checksum, 13 Veyr specs, Q16.16 6.49 vs 6.51 Véu Dimensional boundary, scaffold guard, simultaneous Tempestade Astral & MatchReplay hash',
+    () {
+      expect(catalog.checksumHex, equals('b1f361fa'));
+      expect(catalog.objects.length, equals(83));
+
+      // Verify canonical 1:1 stats of all 13 `astralAlien` entities in `game_objects.json`
+      expect(catalog.byId('hero_alien').maxHp, equals(920));
+      expect(catalog.byId('hero_alien').maxShield, equals(640));
+      expect(catalog.byId('mnt_alien').isFlying, isTrue);
+      expect(catalog.byId('bld_alien').harvestCapacity, equals(20));
+      expect(catalog.byId('mon_alien').attackDamage, equals(37));
+      expect(catalog.byId('mac_alien').splashRadiusMilliCells, equals(2150));
+      expect(catalog.byId('air_alien').isFlying, isTrue);
+      expect(catalog.byId('ult_alien').attackDamage, equals(134));
+      expect(catalog.byId('bas_alien').supplyProvided, equals(16));
+      expect(catalog.byId('rea_alien').manaPerSec, equals(9));
+      expect(catalog.byId('str_crystal_alien').isEnergyCrystal, isTrue);
+      expect(catalog.byId('wep_alien').attackRangeMilliCells, equals(7800));
+      expect(
+        catalog.byId('prj_std_alien').moveSpeedMilliCellsPerSec,
+        equals(16000),
+      );
+      expect(
+        catalog.byId('prj_ult_alien').moveSpeedMilliCellsPerSec,
+        equals(18500),
+      );
+
+      SimulationWorld buildAstralMirror() {
+        final w = SimulationWorld.forMap(
+          catalog: catalog,
+          mapId: 'terra_3021_nexus',
+          seed: 30214804,
+          team0Faction: FactionId.astralAlien,
+          team1Faction: FactionId.astralAlien,
+          enableEnemyAi: false,
+        );
+        w.teamMinerals[SimulationWorld.team0] = 9000;
+        w.teamMinerals[SimulationWorld.team1] = 9000;
+        return w;
+      }
+
+      final world = buildAstralMirror();
+      final twin = buildAstralMirror();
+
+      var hero0Id = -1;
+      for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+        if (world.active[i] != 0 &&
+            world.teamIds[i] == SimulationWorld.team0 &&
+            catalog.byIndex(world.specIndices[i]).id == 'hero_alien') {
+          hero0Id = world.entityIds[i];
+          break;
+        }
+      }
+      expect(hero0Id, greaterThan(0));
+
+      for (final w in <SimulationWorld>[world, twin]) {
+        final hSlot = w.findSlotByEntityId(hero0Id);
+        w.posXRaw[hSlot] = Fix32.fromInt(8).raw;
+        w.posYRaw[hSlot] = Fix32.fromInt(8).raw;
+        w.heroMounted[hSlot] = 1;
+        w.heroUltimateEquipped[hSlot] = 1;
+        // Isolated crystal emitter at (48, 30) for exact 6.49 vs 6.51 Q16.16 Véu Dimensional boundary check
+        w.spawnEntity(
+          specId: 'str_crystal_alien',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(48),
+          y: Fix32.fromInt(30),
+        );
+      }
+
+      final insideId = world.spawnEntity(
+        specId: 'mac_alien',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(48000 + 6490),
+        y: Fix32.fromInt(30),
+      );
+      twin.spawnEntity(
+        specId: 'mac_alien',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(48000 + 6490),
+        y: Fix32.fromInt(30),
+      );
+      final outsideId = world.spawnEntity(
+        specId: 'mac_alien',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(48000 + 6510),
+        y: Fix32.fromInt(30),
+      );
+      twin.spawnEntity(
+        specId: 'mac_alien',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(48000 + 6510),
+        y: Fix32.fromInt(30),
+      );
+      final scafId = world.spawnEntity(
+        specId: 'wep_alien',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(48000 + 2000),
+        y: Fix32.fromInt(30),
+        startUnderConstruction: true,
+      );
+      twin.spawnEntity(
+        specId: 'wep_alien',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(48000 + 2000),
+        y: Fix32.fromInt(30),
+        startUnderConstruction: true,
+      );
+
+      for (final w in <SimulationWorld>[world, twin]) {
+        final inS = w.findSlotByEntityId(insideId);
+        final outS = w.findSlotByEntityId(outsideId);
+        final scS = w.findSlotByEntityId(scafId);
+        w.shield[inS] = 100;
+        w.shield[outS] = 100;
+        w.shield[scS] = 10;
+      }
+
+      while (world.currentTick <= 20) {
+        world.stepTick();
+        twin.stepTick();
+      }
+      final inSlot = world.findSlotByEntityId(insideId);
+      final outSlot = world.findSlotByEntityId(outsideId);
+      final scafSlot = world.findSlotByEntityId(scafId);
+      // Global Véu Dimensional gives +7 Shield/s; inside 6.50-cell mesh gives +11 Shield/s (+4 delta)!
+      expect(world.shield[inSlot], equals(111));
+      expect(world.shield[outSlot], equals(107));
+      expect(world.shield[inSlot] - world.shield[outSlot], equals(4));
+      expect(world.shield[scafSlot], equals(10));
+      expect(world.stateHashHex, equals(twin.stateHashHex));
+    },
+  );
+
+  test(
+    'v4.8.0 chromeCyborg vs chromeCyborg mirror-match Lockstep: b1f361fa checksum, 13 Cromo-Valquíria specs, Q16.16 6.49 vs 6.51 Forja Viva boundary, Frenesi <75% HP, Impacto Adrenal-Titânio + Ragnarok-Prime & MatchReplay hash',
+    () {
+      expect(catalog.checksumHex, equals('b1f361fa'));
+      expect(catalog.objects.length, equals(83));
+
+      // Verify canonical 1:1 stats of all 13 `chromeCyborg` entities in `game_objects.json`
+      expect(catalog.byId('hero_cyborg').maxHp, equals(1220));
+      expect(catalog.byId('hero_cyborg').maxShield, equals(290));
+      expect(catalog.byId('hero_cyborg').attackDamage, equals(56));
+      expect(catalog.byId('mnt_cyborg').isFlying, isFalse);
+      expect(catalog.byId('mnt_cyborg').maxHp, equals(680));
+      expect(catalog.byId('bld_cyborg').harvestCapacity, equals(20));
+      expect(catalog.byId('mon_cyborg').attackDamage, equals(41));
+      expect(catalog.byId('mac_cyborg').maxHp, equals(960));
+      expect(catalog.byId('mac_cyborg').splashRadiusMilliCells, equals(1950));
+      expect(catalog.byId('air_cyborg').isFlying, isTrue);
+      expect(catalog.byId('air_cyborg').attackDamage, equals(62));
+      expect(catalog.byId('ult_cyborg').attackDamage, equals(138));
+      expect(catalog.byId('bas_cyborg').supplyProvided, equals(16));
+      expect(catalog.byId('rea_cyborg').manaPerSec, equals(9));
+      expect(catalog.byId('str_crystal_cyborg').isEnergyCrystal, isTrue);
+      expect(catalog.byId('wep_cyborg').attackRangeMilliCells, equals(7800));
+      expect(
+        catalog.byId('prj_std_cyborg').moveSpeedMilliCellsPerSec,
+        equals(16000),
+      );
+      expect(
+        catalog.byId('prj_ult_cyborg').moveSpeedMilliCellsPerSec,
+        equals(18500),
+      );
+
+      SimulationWorld buildCyborgMirror() {
+        final w = SimulationWorld.forMap(
+          catalog: catalog,
+          mapId: 'terra_3021_nexus',
+          seed: 30214803,
+          team0Faction: FactionId.chromeCyborg,
+          team1Faction: FactionId.chromeCyborg,
+          enableEnemyAi: false,
+        );
+        w.teamMinerals[SimulationWorld.team0] = 9000;
+        w.teamMinerals[SimulationWorld.team1] = 9000;
+        return w;
+      }
+
+      final world = buildCyborgMirror();
+      final twin = buildCyborgMirror();
+
+      var hero0Id = -1;
+      for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+        if (world.active[i] != 0 &&
+            world.teamIds[i] == SimulationWorld.team0 &&
+            catalog.byIndex(world.specIndices[i]).id == 'hero_cyborg') {
+          hero0Id = world.entityIds[i];
+          break;
+        }
+      }
+      expect(hero0Id, greaterThan(0));
+
+      // Place isolated `rea_cyborg` Forja Viva emitter at (46, 30) and test exact 6.49 vs 6.51 Q16.16 boundary!
+      for (final w in <SimulationWorld>[world, twin]) {
+        final hSlot = w.findSlotByEntityId(hero0Id);
+        w.posXRaw[hSlot] = Fix32.fromInt(8).raw;
+        w.posYRaw[hSlot] = Fix32.fromInt(8).raw;
+        w.heroMounted[hSlot] = 1;
+        w.heroUltimateEquipped[hSlot] = 1;
+        w.spawnEntity(
+          specId: 'rea_cyborg',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(46),
+          y: Fix32.fromInt(30),
+        );
+        // Plug 2 crystals so C = 2 (+4 Mana/s from Reator Cromo-Fúria)
+        w.spawnEntity(
+          specId: 'str_crystal_cyborg',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(10),
+          y: Fix32.fromInt(14),
+        );
+        w.spawnEntity(
+          specId: 'str_crystal_cyborg',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(12),
+          y: Fix32.fromInt(26),
+        );
+      }
+
+      final insideId = world.spawnEntity(
+        specId: 'mac_cyborg',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(46000 + 6490),
+        y: Fix32.fromInt(30),
+      );
+      twin.spawnEntity(
+        specId: 'mac_cyborg',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(46000 + 6490),
+        y: Fix32.fromInt(30),
+      );
+      final outsideId = world.spawnEntity(
+        specId: 'mac_cyborg',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(46000 + 6510),
+        y: Fix32.fromInt(30),
+      );
+      twin.spawnEntity(
+        specId: 'mac_cyborg',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromMilli(46000 + 6510),
+        y: Fix32.fromInt(30),
+      );
+
+      for (final w in <SimulationWorld>[world, twin]) {
+        final inS = w.findSlotByEntityId(insideId);
+        final outS = w.findSlotByEntityId(outsideId);
+        // 700 / 960 < 75% HP -> triggers Chrome-Fury Adrenal Frenzy!
+        w.hp[inS] = 700;
+        w.hp[outS] = 700;
+        w.cooldownTicks[inS] = 16;
+      }
+
+      while (world.currentTick <= 20) {
+        world.stepTick();
+        twin.stepTick();
+      }
+
+      final inSlot = world.findSlotByEntityId(insideId);
+      final outSlot = world.findSlotByEntityId(outsideId);
+      // Inside 6.50-cell Forja Viva aura receives +6 HP/s; outside receives 0 HP/s!
+      expect(world.hp[inSlot], equals(706));
+      expect(world.hp[outSlot], equals(700));
+      // Base (6) + rea_cyborg (9) + 2 Crystals (28) + Reator Cromo-Fúria (+4) = 47 Mana/s!
+      expect(world.teamManaPerSec[SimulationWorld.team0], equals(47));
+
+      // Trigger Impacto Adrenal-Titânio with C=2 + Ragnarok-Prime against an enemy and wounded ally!
+      final enemyId = world.spawnEntity(
+        specId: 'mac_cyborg',
+        teamId: SimulationWorld.team1,
+        x: Fix32.fromInt(10),
+        y: Fix32.fromInt(8),
+      );
+      twin.spawnEntity(
+        specId: 'mac_cyborg',
+        teamId: SimulationWorld.team1,
+        x: Fix32.fromInt(10),
+        y: Fix32.fromInt(8),
+      );
+      for (final w in <SimulationWorld>[world, twin]) {
+        final hS = w.findSlotByEntityId(hero0Id);
+        final eS = w.findSlotByEntityId(enemyId);
+        w.hp[hS] = 800;
+        w.shield[hS] = 100;
+        w.shield[eS] = 0; // direct armor hit (armor = 4)
+      }
+
+      final castCmd = CastAbilityCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 1,
+        casterEntityId: hero0Id,
+      );
+      world.enqueueCommand(castCmd);
+      twin.enqueueCommand(castCmd, recordForReplay: false);
+
+      world.stepTick();
+      twin.stepTick();
+
+      final eSlot = world.findSlotByEntityId(enemyId);
+      final hSlot = world.findSlotByEntityId(hero0Id);
+      // Damage = 155 + 2*12 + 38 = 217; minus armor 4 => 213 HP lost (960 - 213 = 747)!
+      expect(world.hp[eSlot], equals(747));
+      // Valéria receives ally support (+135 + 30 + 30 = +195 HP) + blood siphon (+85 HP) => 800 + 280 = 1080!
+      expect(world.hp[hSlot], equals(1080));
+      expect(world.stateHashHex, equals(twin.stateHashHex));
+
+      final replayJson = MatchReplay(
+        title: 'Mirror Cromo-Valquiria v4.8.0',
+        mapId: 'terra_3021_nexus',
+        mode: 'lockstep_1v1',
+        playerFaction: FactionId.chromeCyborg.name,
+        enemyFaction: FactionId.chromeCyborg.name,
+        localTeam: SimulationWorld.team0,
+        aiTeam: SimulationWorld.team1,
+        aiDifficulty: AiDifficulty.archon.id,
+        enableEnemyAi: false,
+        rngSeed: 30214803,
+        catalogChecksum: catalog.checksumHex,
+        finalTick: world.currentTick,
+        finalStateHash: world.stateHashHex,
+        recordedAtIso: '2026-12-06T00:00:00Z',
+        commands: world.recordedCommands,
+      ).toJsonString();
+      final parsedReplay = MatchReplay.fromJsonString(replayJson);
+      expect(parsedReplay.finalStateHash, equals(world.stateHashHex));
+    },
+  );
 }

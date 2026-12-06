@@ -65,6 +65,8 @@ class FlowFieldGrid {
   Int32List dirYRaw = _emptyDirs;
   final FlowFieldScratch _scratch;
 
+  int rawGoalCellX = -1;
+  int rawGoalCellY = -1;
   int targetCellX = -1;
   int targetCellY = -1;
 
@@ -120,6 +122,8 @@ class FlowFieldGrid {
 
   /// Computes both the Integration Field and 8-way Flow Vectors toward `(rawGoalX, rawGoalY)`.
   void compute(int rawGoalX, int rawGoalY) {
+    rawGoalCellX = rawGoalX;
+    rawGoalCellY = rawGoalY;
     final (gx, gy) = _resolvePassableGoal(rawGoalX, rawGoalY);
     targetCellX = gx;
     targetCellY = gy;

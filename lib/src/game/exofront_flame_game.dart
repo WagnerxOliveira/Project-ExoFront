@@ -166,6 +166,8 @@ class ExoFrontFlameGame extends FlameGame {
   final List<OrderPing> _pings = <OrderPing>[];
   final List<VolumetricVfxInstance> _volumetricVfxs = <VolumetricVfxInstance>[];
   final List<CombatLightningAlert> combatAlerts = <CombatLightningAlert>[];
+  final GroundCraterRingBuffer groundCraters = GroundCraterRingBuffer(capacity: 96);
+  final WindFieldDP windField = WindFieldDP();
   static const int _yBuckets = 256;
   static const List<int> _ciuraGaps = <int>[132, 57, 23, 10, 4, 1];
   final Int32List _sortedSlots = Int32List(SimulationWorld.maxEntities);
@@ -177,6 +179,14 @@ class ExoFrontFlameGame extends FlameGame {
   final Int32List _airBucketTail = Int32List(_yBuckets);
   final Int32List _airBucketCount = Int32List(_yBuckets);
   final Int32List _bucketNext = Int32List(SimulationWorld.maxEntities);
+
+  // Client-only 60-144 FPS shortest-arc orientation & sub-tick position smoothing buffers (Zero-GC, 100% outside SimulationWorld!)
+  final Int32List _visualYawEntityId = Int32List(SimulationWorld.maxEntities);
+  final Float64List _visualYaw = Float64List(SimulationWorld.maxEntities);
+  final Float64List _visualTurretYaw = Float64List(SimulationWorld.maxEntities);
+  final Int32List _prevPosEntityId = Int32List(SimulationWorld.maxEntities);
+  final Int32List _prevPosXRaw = Int32List(SimulationWorld.maxEntities);
+  final Int32List _prevPosYRaw = Int32List(SimulationWorld.maxEntities);
 
   static const double _refBackdropCellSize = 28.0;
   ui.Picture? _staticGroundPicture;
@@ -316,7 +326,46 @@ class ExoFrontFlameGame extends FlameGame {
         aiDifficulty: aiDifficulty,
       );
     }
+    CyborgKinematicDpTable.ensureInitialized();
+    _snapshotPrevPositions();
     _selectInitialHeroAndSquad();
+  }
+
+  void _snapshotPrevPositions() {
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
+      if (simWorld.active[i] == 0) {
+        _prevPosEntityId[i] = 0;
+        continue;
+      }
+      _prevPosEntityId[i] = simWorld.entityIds[i];
+      _prevPosXRaw[i] = simWorld.posXRaw[i];
+      _prevPosYRaw[i] = simWorld.posYRaw[i];
+    }
+  }
+
+  double _interpolatedWorldX(int slot, double alpha) {
+    final curRaw = simWorld.posXRaw[slot];
+    if (_prevPosEntityId[slot] != simWorld.entityIds[slot] || alpha >= 0.999) {
+      return curRaw / Fix32.scaleFactor;
+    }
+    final prevRaw = _prevPosXRaw[slot];
+    if ((curRaw - prevRaw).abs() > Fix32.scaleFactor * 3) {
+      return curRaw / Fix32.scaleFactor;
+    }
+    return (prevRaw + (curRaw - prevRaw) * alpha) / Fix32.scaleFactor;
+  }
+
+  double _interpolatedWorldY(int slot, double alpha) {
+    final curRaw = simWorld.posYRaw[slot];
+    if (_prevPosEntityId[slot] != simWorld.entityIds[slot] || alpha >= 0.999) {
+      return curRaw / Fix32.scaleFactor;
+    }
+    final prevRaw = _prevPosYRaw[slot];
+    if ((curRaw - prevRaw).abs() > Fix32.scaleFactor * 3) {
+      return curRaw / Fix32.scaleFactor;
+    }
+    return (prevRaw + (curRaw - prevRaw) * alpha) / Fix32.scaleFactor;
   }
 
   bool get isReplayMode => replay != null;
@@ -739,37 +788,64 @@ class ExoFrontFlameGame extends FlameGame {
     }
     if (mobileIds.isEmpty) return;
 
-    if (!forceAttackMove && screenPosForHit != null) {
-      final hitSlot =
-          _pickEntityAtScreen(screenPosForHit, radiusTolerancePx: 22.0);
+    if (screenPosForHit != null) {
+      final hitSlot = _pickEntityAtScreen(
+        screenPosForHit,
+        radiusTolerancePx: forceAttackMove ? 18.0 : 22.0,
+        includeDestructibleObstacles: forceAttackMove,
+      );
       if (hitSlot >= 0) {
         final hitSpec = catalog.byIndex(simWorld.specIndices[hitSlot]);
-        final isAssistConstruction = simWorld.teamIds[hitSlot] == localTeam &&
-            hitSpec.isStructure &&
-            simWorld.underConstruction[hitSlot] != 0;
-        if (simWorld.teamIds[hitSlot] != localTeam || isAssistConstruction) {
-          _dispatchLocalCommand(
-            TargetEntityCommand(
-              scheduledTick: simWorld.currentTick + commandDelayTicks,
-              teamId: localTeam,
-              sequence: _commandSequence++,
-              entityIds: mobileIds,
-              targetEntityId: simWorld.entityIds[hitSlot],
-            ),
-          );
-          audio.play(
-            hitSpec.isResource
-                ? TacticalSfx.crystalPlugged
-                : TacticalSfx.orderAck,
-          );
-          _maybeTriggerHeroBattleCry(mobileIds);
-          final wx = Fix32.fromRaw(simWorld.posXRaw[hitSlot]).toDouble();
-          final wy = Fix32.fromRaw(simWorld.posYRaw[hitSlot]).toDouble();
-          _pings.add(OrderPing(
-            worldCell: Offset(wx, wy),
-            color: const Color(0xFFFACC15),
-          ));
-          return;
+        if (forceAttackMove) {
+          if (hitSpec.isDestructibleObstacle) {
+            _dispatchLocalCommand(
+              TargetEntityCommand(
+                scheduledTick: simWorld.currentTick + commandDelayTicks,
+                teamId: localTeam,
+                sequence: _commandSequence++,
+                entityIds: mobileIds,
+                targetEntityId: simWorld.entityIds[hitSlot],
+              ),
+            );
+            audio.play(TacticalSfx.orderAck);
+            _maybeTriggerHeroBattleCry(mobileIds);
+            final wx = Fix32.fromRaw(simWorld.posXRaw[hitSlot]).toDouble();
+            final wy = Fix32.fromRaw(simWorld.posYRaw[hitSlot]).toDouble();
+            _pings.add(OrderPing(
+              worldCell: Offset(wx, wy),
+              color: const Color(0xFFFF3D71),
+            ));
+            return;
+          }
+        } else {
+          final isAssistConstruction =
+              simWorld.teamIds[hitSlot] == localTeam &&
+                  hitSpec.isStructure &&
+                  simWorld.underConstruction[hitSlot] != 0;
+          if (simWorld.teamIds[hitSlot] != localTeam || isAssistConstruction) {
+            _dispatchLocalCommand(
+              TargetEntityCommand(
+                scheduledTick: simWorld.currentTick + commandDelayTicks,
+                teamId: localTeam,
+                sequence: _commandSequence++,
+                entityIds: mobileIds,
+                targetEntityId: simWorld.entityIds[hitSlot],
+              ),
+            );
+            audio.play(
+              hitSpec.isResource
+                  ? TacticalSfx.crystalPlugged
+                  : TacticalSfx.orderAck,
+            );
+            _maybeTriggerHeroBattleCry(mobileIds);
+            final wx = Fix32.fromRaw(simWorld.posXRaw[hitSlot]).toDouble();
+            final wy = Fix32.fromRaw(simWorld.posYRaw[hitSlot]).toDouble();
+            _pings.add(OrderPing(
+              worldCell: Offset(wx, wy),
+              color: const Color(0xFFFACC15),
+            ));
+            return;
+          }
         }
       }
     }
@@ -1046,14 +1122,21 @@ class ExoFrontFlameGame extends FlameGame {
     return 0.0;
   }
 
-  int _pickEntityAtScreen(Offset screenPos, {double radiusTolerancePx = 20.0}) {
+  int _pickEntityAtScreen(
+    Offset screenPos, {
+    double radiusTolerancePx = 20.0,
+    bool includeDestructibleObstacles = false,
+  }) {
     var bestSlot = -1;
     var bestScore = double.infinity;
     final maxSlot = simWorld.activeHighWaterSlot;
     for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0) continue;
       final spec = catalog.byIndex(simWorld.specIndices[i]);
-      if (spec.isObstacle) continue;
+      if (spec.isObstacle &&
+          (!includeDestructibleObstacles || !spec.isDestructibleObstacle)) {
+        continue;
+      }
       if (!revealAllFog && !simWorld.isSlotVisibleToTeam(i, localTeam)) {
         continue;
       }
@@ -1075,8 +1158,9 @@ class ExoFrontFlameGame extends FlameGame {
       if (d > hitRadius) continue;
 
       // Slight priority to airborne & mobile units over sprawling background footprints
-      final priorityBias =
-          _isSlotAirborne(i, spec) ? 5.0 : (spec.isMobile ? 2.5 : 0.0);
+      final priorityBias = _isSlotAirborne(i, spec)
+          ? 5.0
+          : (spec.isMobile ? 2.5 : (spec.isObstacle ? -4.0 : 0.0));
       final score = d - priorityBias;
       if (score <= bestScore) {
         bestScore = score;
@@ -1086,10 +1170,28 @@ class ExoFrontFlameGame extends FlameGame {
     return bestSlot;
   }
 
+  bool _isHydroCanyonOrWater(double wx, double wy) {
+    if (simWorld.hasWaterObstacleAtCell(wx.round(), wy.round())) return true;
+    final sxScale = simWorld.mapWidth / 64.0;
+    final syScale = simWorld.mapHeight / 42.0;
+    final nx = wx / sxScale;
+    final ny = wy / syScale;
+    final canyonSpineX = 32.0 + math.sin((ny - 21.0) * 0.24) * 0.72;
+    if ((nx - canyonSpineX).abs() <= 1.85) {
+      if ((ny >= 11.0 && ny <= 18.0) || (ny >= 24.0 && ny <= 31.0)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @override
   void update(double dt) {
     super.update(dt);
-    _visualTime += dt.clamp(0.0, 0.1);
+    final clampedDt = dt.clamp(0.0, 0.1);
+    _visualTime += clampedDt;
+    windField.stepFrame(clampedDt, _visualTime);
+    groundCraters.stepThermalCoolingDP(clampedDt);
 
     if (keyboardPanDir != Offset.zero) {
       cameraOriginPx += keyboardPanDir * (500.0 * dt);
@@ -1131,6 +1233,7 @@ class ExoFrontFlameGame extends FlameGame {
     final prevStatus = simWorld.matchStatus;
 
     while (_accumulator >= fixedStepSeconds) {
+      _snapshotPrevPositions();
       simWorld.stepTick();
       _consumeSimEventsForVfxAndAudio();
       _accumulator -= fixedStepSeconds;
@@ -1156,6 +1259,59 @@ class ExoFrontFlameGame extends FlameGame {
       }
       if (simWorld.currentTick % 2 == 0) {
         _publishHudTelemetry();
+      }
+    }
+
+    _updateVisualOrientationSmoothing(dt.clamp(0.0, 0.1));
+  }
+
+  void _updateVisualOrientationSmoothing(double dt) {
+    if (dt <= 0.0) return;
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
+      if (simWorld.active[i] == 0) {
+        _visualYawEntityId[i] = 0;
+        continue;
+      }
+      final spec = catalog.byIndex(simWorld.specIndices[i]);
+      if (spec.isObstacle || spec.isResource) continue;
+
+      final id = simWorld.entityIds[i];
+      final fx = Fix32.fromRaw(simWorld.facingXRaw[i]).toDouble();
+      final fy = Fix32.fromRaw(simWorld.facingYRaw[i]).toDouble();
+      final targetYaw = math.atan2(fy, fx);
+
+      double targetTurretYaw = targetYaw;
+      if (spec.isStructure) {
+        final isSentryTurret = !spec.isMainBase &&
+            !spec.isEnergyCrystal &&
+            !spec.id.startsWith('rea_');
+        if (isSentryTurret && simWorld.cooldownTicks[i] == 0) {
+          targetTurretYaw =
+              targetYaw + math.sin(_visualTime * 1.45 + i * 0.9) * 0.78;
+        }
+      } else if (spec.isMachine && simWorld.cooldownTicks[i] == 0) {
+        targetTurretYaw =
+            targetYaw + math.sin(_visualTime * 1.65 + i * 1.1) * 0.30;
+      }
+
+      if (_visualYawEntityId[i] != id) {
+        _visualYawEntityId[i] = id;
+        _visualYaw[i] = targetYaw;
+        _visualTurretYaw[i] = targetTurretYaw;
+      } else {
+        _visualYaw[i] = AxiomSkeletalRig.smoothAngleShortestArc(
+          _visualYaw[i],
+          targetYaw,
+          dt,
+          sharpness: 18.0,
+        );
+        _visualTurretYaw[i] = AxiomSkeletalRig.smoothAngleShortestArc(
+          _visualTurretYaw[i],
+          targetTurretYaw,
+          dt,
+          sharpness: 22.0,
+        );
       }
     }
   }
@@ -1224,15 +1380,35 @@ class ExoFrontFlameGame extends FlameGame {
           if (isVisible) audio.play(TacticalSfx.weaponShot);
 
         case SimEventType.explosion:
+          final ex = ev.x.toDouble();
+          final ey = ev.y.toDouble();
+          final radCells = ev.radius.toDouble();
+          windField.injectExplosionGust(
+            worldX: ex,
+            worldY: ey,
+            radiusCells: radCells,
+            impulse: radCells >= 2.0 ? 1.25 : 0.75,
+          );
+          final attackerFac = simWorld.factionOfTeam(ev.teamId);
+          groundCraters.recordImpact(
+            kind: _isHydroCanyonOrWater(ex, ey)
+                ? GroundScarKind.waterImpactRipple
+                : (radCells >= 2.2
+                    ? GroundScarKind.quantumVeinCrater
+                    : GroundScarKind.ballisticCrater),
+            wx: ex,
+            wy: ey,
+            radius: (radCells * 0.72).clamp(0.65, 2.4),
+            faction: attackerFac,
+          );
           if (!isVisible) break;
           audio.play(TacticalSfx.explosion);
-          final radCells = ev.radius.toDouble();
           if (radCells >= 1.8) {
             if (_volumetricVfxs.length >= 24) _volumetricVfxs.removeAt(0);
             _volumetricVfxs.add(
               VolumetricVfxInstance(
                 kind: VolumetricVfxKind.mushroomExplosion,
-                worldCell: Offset(ev.x.toDouble(), ev.y.toDouble()),
+                worldCell: Offset(ex, ey),
                 maxRadiusCells: radCells,
                 primary: const Color(0xFFF97316),
                 accent: const Color(0xFFFEF08A),
@@ -1241,7 +1417,7 @@ class ExoFrontFlameGame extends FlameGame {
             );
           } else {
             _pings.add(OrderPing(
-              worldCell: Offset(ev.x.toDouble(), ev.y.toDouble()),
+              worldCell: Offset(ex, ey),
               color: const Color(0xFFF97316),
               maxRadiusPx: radCells * cellSize,
               totalTtl: 0.48,
@@ -1249,12 +1425,30 @@ class ExoFrontFlameGame extends FlameGame {
           }
 
         case SimEventType.abilityPulse:
+          final ax = ev.x.toDouble();
+          final ay = ev.y.toDouble();
+          final aRad = ev.radius.toDouble();
+          final fac = simWorld.factionOfTeam(ev.teamId);
+          windField.injectExplosionGust(
+            worldX: ax,
+            worldY: ay,
+            radiusCells: aRad,
+            impulse: 1.5,
+          );
+          groundCraters.recordImpact(
+            kind: _isHydroCanyonOrWater(ax, ay)
+                ? GroundScarKind.waterImpactRipple
+                : GroundScarKind.quantumVeinCrater,
+            wx: ax,
+            wy: ay,
+            radius: (aRad * 0.44).clamp(1.05, 2.5),
+            faction: fac,
+          );
           if (ev.teamId == localTeam && !isReplayMode) {
             _speakLocalSovereignVoice(bypassCooldown: false);
           }
           if (!isVisible) break;
           audio.play(TacticalSfx.abilityNova);
-          final fac = simWorld.factionOfTeam(ev.teamId);
           final pCol = AppConfig.factionPrimaryColor(fac);
           final aCol = AppConfig.factionAccentColor(fac);
           if (_volumetricVfxs.length >= 24) _volumetricVfxs.removeAt(0);
@@ -1262,8 +1456,8 @@ class ExoFrontFlameGame extends FlameGame {
             Vfx3DModels.fromAbilityPulse(
               abilityId: ev.specId,
               faction: fac,
-              worldCell: Offset(ev.x.toDouble(), ev.y.toDouble()),
-              radiusCells: ev.radius.toDouble(),
+              worldCell: Offset(ax, ay),
+              radiusCells: aRad,
               primary: pCol,
               accent: aCol,
             ),
@@ -1303,14 +1497,51 @@ class ExoFrontFlameGame extends FlameGame {
           }
 
         case SimEventType.entityDestroyed:
+          final dx = ev.x.toDouble();
+          final dy = ev.y.toDouble();
+          final dRadius = ev.radius.toDouble();
+          final vFac = simWorld.factionOfTeam(ev.teamId);
+          windField.injectExplosionGust(
+            worldX: dx,
+            worldY: dy,
+            radiusCells: dRadius * 1.2,
+            impulse: dRadius >= 1.6 ? 1.35 : 0.65,
+          );
+          GroundScarKind? destroyScar;
+          if (ev.specId == 'obs_techno_tree') {
+            destroyScar = GroundScarKind.treeStumpRuin;
+          } else if (ev.specId == 'obs_habitat_dome_3021') {
+            destroyScar = GroundScarKind.domeRubbleRuin;
+          } else if (ev.specId == 'obs_tech_arch_3021') {
+            destroyScar = GroundScarKind.archPylonRuin;
+          } else if (ev.specId.startsWith('str_crystal_')) {
+            destroyScar = GroundScarKind.crystalSocketDischarge;
+          } else if (catalog.containsId(ev.specId) &&
+              catalog.byId(ev.specId).isStructure) {
+            destroyScar = GroundScarKind.structureFoundationRuin;
+          } else if (_isHydroCanyonOrWater(dx, dy)) {
+            destroyScar = GroundScarKind.waterImpactRipple;
+          } else if (dRadius >= 1.4) {
+            destroyScar = GroundScarKind.ballisticCrater;
+          }
+          if (destroyScar != null) {
+            groundCraters.recordImpact(
+              kind: destroyScar,
+              wx: dx,
+              wy: dy,
+              radius: (dRadius * 0.72).clamp(0.85, 2.2),
+              faction: vFac,
+              coalesceNearby: destroyScar == GroundScarKind.ballisticCrater ||
+                  destroyScar == GroundScarKind.waterImpactRipple,
+            );
+          }
           if (isVisible) {
-            final dRadius = ev.radius.toDouble();
             if (dRadius >= 1.6) {
               if (_volumetricVfxs.length >= 24) _volumetricVfxs.removeAt(0);
               _volumetricVfxs.add(
                 VolumetricVfxInstance(
                   kind: VolumetricVfxKind.mushroomExplosion,
-                  worldCell: Offset(ev.x.toDouble(), ev.y.toDouble()),
+                  worldCell: Offset(dx, dy),
                   maxRadiusCells: dRadius * 1.15,
                   primary: const Color(0xFFFF3D71),
                   accent: const Color(0xFFFEF08A),
@@ -1319,7 +1550,7 @@ class ExoFrontFlameGame extends FlameGame {
               );
             } else {
               _pings.add(OrderPing(
-                worldCell: Offset(ev.x.toDouble(), ev.y.toDouble()),
+                worldCell: Offset(dx, dy),
                 color: const Color(0xFFFF3D71),
                 maxRadiusPx: dRadius * cellSize * 0.9,
                 totalTtl: 0.44,
@@ -1474,11 +1705,31 @@ class ExoFrontFlameGame extends FlameGame {
     final cullBottom =
         canCull ? cameraOriginPx.dy + size.y + cullMargin + 44.0 : 1e9;
 
-    // 1. Lush Earth 3021 Living Meadow, 3D Segmented Bridge & Swaying Flora
+    if (windField.swayTable[0] == 0.0 && windField.swayTable[1] == 0.0) {
+      windField.stepFrame(0.0, _visualTime);
+    }
+
+    // 1. Lush Earth 3021 Living Meadow, Bioluminescent Canyon, 3D Segmented Bridge & Swaying Flora
     _renderEarth3021Ground(canvas, mapW, mapH);
 
     // 2. Discreet Animated Veins of Technology (Blue, Green & Yellow Electric Currents)
     _renderTerraVeins(canvas, mapW, mapH, cullLeft, cullRight, cullTop, cullBottom);
+
+    // 2.5. Persistent 3D Ground Craters, Vitrified TerraVein Scars & Environmental Ruins (`O(1)` Zero-GC)
+    Vfx3DModels.renderGroundCraterBuffer3D(
+      canvas,
+      buffer: groundCraters,
+      cellSize: cellSize,
+      cullLeft: cullLeft,
+      cullRight: cullRight,
+      cullTop: cullTop,
+      cullBottom: cullBottom,
+      visualTime: _visualTime,
+      windField: windField,
+      fogWorld: simWorld,
+      viewerTeam: localTeam,
+      revealAllFog: revealAllFog,
+    );
 
     // 3. `O(V)` 256-Bucket Painter's Algorithm Depth Partition (`0..activeHighWaterSlot` = `O(E)`)
     _groundBucketHead.fillRange(0, _yBuckets, -1);
@@ -1545,13 +1796,16 @@ class ExoFrontFlameGame extends FlameGame {
     _refinePainterDepthOrder(_sortedSlots, groundCount, maxGroundBucket);
     _refinePainterDepthOrder(_airSlots, airCount, maxAirBucket);
 
+    final subTickAlpha =
+        _isPaused ? 1.0 : (_accumulator / fixedStepSeconds).clamp(0.0, 1.0);
+
     // 3.1. Dedicated `Z = 0` Ground Shadow Pass for Airborne Entities (prevents air
     // shadows from painting over tall 3D ground building roofs & walls!)
     for (var k = 0; k < airCount; k++) {
       final slot = _airSlots[k];
       final spec = catalog.byIndex(simWorld.specIndices[slot]);
-      final px = Fix32.fromRaw(simWorld.posXRaw[slot]).toDouble() * cellSize;
-      final py = Fix32.fromRaw(simWorld.posYRaw[slot]).toDouble() * cellSize;
+      final px = _interpolatedWorldX(slot, subTickAlpha) * cellSize;
+      final py = _interpolatedWorldY(slot, subTickAlpha) * cellSize;
       final radius =
           math.max(7.5, (spec.collisionRadiusMilliCells / 1000.0) * cellSize);
       Units3DModels.renderAirborneGroundShadow3D(
@@ -1763,6 +2017,14 @@ class ExoFrontFlameGame extends FlameGame {
       gCanvas.drawCircle(c, glade.$3 * srScale * refCell, meadowPaint1);
       gCanvas.drawCircle(c, glade.$3 * srScale * refCell * 0.62, meadowPaint2);
     }
+
+    // 1.0. Continuous Bioluminescent Hydro-Canyon, Retaining Walls & Double Metallic Staircases (`ambientes_do_mapa.jpg`)
+    Structures3DModels.recordValleyCanyonAndTerracesOnGround(
+      gCanvas,
+      mapW: simWorld.mapWidth,
+      mapH: simWorld.mapHeight,
+      refCell: refCell,
+    );
 
     // 1A. Point-reflection symmetric Compacted Dirt Roads & Tire-Track Ruts (`ambientes_do_mapa.jpg`)
     final roadShoulder = Paint()
@@ -2135,7 +2397,6 @@ class ExoFrontFlameGame extends FlameGame {
     }
   }
 
-  static final Float64List _windSwayTable = Float64List(8);
   static final Float64List _sparkJitterTable = Float64List(8);
   static final Path _pollenPathCyan = Path();
   static final Path _pollenPathGold = Path();
@@ -2169,10 +2430,6 @@ class ExoFrontFlameGame extends FlameGame {
         .ceil()
         .clamp(1, simWorld.mapHeight - 2);
 
-    for (var w = 0; w < 8; w++) {
-      _windSwayTable[w] = math.sin(_visualTime * 1.9 + w * 0.785) * 2.4;
-    }
-
     final h = cellSize * 0.24;
     final hB = h * 0.85;
     Iso3D.scratchPath.reset();
@@ -2181,6 +2438,8 @@ class ExoFrontFlameGame extends FlameGame {
     _pollenPathGold.reset();
     var hasCyanPollen = false;
     var hasGoldPollen = false;
+    final driftX = windField.prevailingDirX * (_visualTime * 5.0);
+    final driftY = windField.prevailingDirY * (_visualTime * 3.5);
 
     for (var cy = minCy; cy <= maxCy; cy += 2) {
       for (var cx = minCx; cx <= maxCx; cx += 2) {
@@ -2188,7 +2447,7 @@ class ExoFrontFlameGame extends FlameGame {
         if (hash % 3 == 0) continue;
         final gx = (cx + ((hash & 0xFF) / 255.0 - 0.5) * 1.1) * cellSize;
         final gy = (cy + (((hash >> 8) & 0xFF) / 255.0 - 0.5) * 1.1) * cellSize;
-        final sway = _windSwayTable[(cx + cy) & 7];
+        final sway = windField.sampleSwayPxAtCell(cx, cy);
 
         Iso3D.scratchPath
           ..moveTo(gx, gy)
@@ -2197,8 +2456,8 @@ class ExoFrontFlameGame extends FlameGame {
           ..moveTo(gx + 2.5, gy + 0.8)
           ..lineTo(gx + 4.0 + sway, gy - hB);
         if (hash % 11 == 0) {
-          final px = gx + sway * 0.6;
-          final py = gy - h * 1.05;
+          final px = gx + sway * 0.85 + ((driftX + (hash & 15)) % 14.0) - 7.0;
+          final py = gy - h * 1.05 + ((driftY + (hash & 7)) % 8.0) - 4.0;
           if (hash.isEven) {
             _pollenPathCyan
               ..moveTo(px, py)
@@ -2536,15 +2795,35 @@ class ExoFrontFlameGame extends FlameGame {
     GameObjectSpec spec, {
     required bool isAir,
   }) {
-    final px = Fix32.fromRaw(simWorld.posXRaw[i]).toDouble() * cellSize;
-    final py = Fix32.fromRaw(simWorld.posYRaw[i]).toDouble() * cellSize;
+    final subTickAlpha =
+        _isPaused ? 1.0 : (_accumulator / fixedStepSeconds).clamp(0.0, 1.0);
+    final px = (spec.isMobile
+            ? _interpolatedWorldX(i, subTickAlpha)
+            : Fix32.fromRaw(simWorld.posXRaw[i]).toDouble()) *
+        cellSize;
+    final py = (spec.isMobile
+            ? _interpolatedWorldY(i, subTickAlpha)
+            : Fix32.fromRaw(simWorld.posYRaw[i]).toDouble()) *
+        cellSize;
     final radius =
         math.max(7.5, (spec.collisionRadiusMilliCells / 1000.0) * cellSize);
     final id = simWorld.entityIds[i];
     final team = simWorld.teamIds[i];
     final isSelected = selectedEntityIds.contains(id);
 
+    final worldX = Fix32.fromRaw(simWorld.posXRaw[i]).toDouble();
+    final worldY = Fix32.fromRaw(simWorld.posYRaw[i]).toDouble();
+    final windQ = windField.quantizedGustStateAtWorld(worldX, worldY);
+    final hpRatio =
+        (simWorld.hp[i] / math.max(1, simWorld.maxHp[i])).clamp(0.0, 1.0);
+
     if (spec.isObstacle || spec.isResource) {
+      final pluggedFac = spec.id == 'res_terravein_node'
+          ? simWorld.pluggedCrystalFactionAtSocket(
+              worldX.round(),
+              worldY.round(),
+            )
+          : null;
       Structures3DModels.renderNeutralObject3D(
         canvas,
         specId: spec.id,
@@ -2552,7 +2831,20 @@ class ExoFrontFlameGame extends FlameGame {
         cy: py,
         radius: radius,
         visualTime: _visualTime,
+        hpRatio: hpRatio,
+        windQ: windQ,
+        pluggedFaction: pluggedFac,
       );
+      if (spec.isDestructibleObstacle && simWorld.hp[i] < simWorld.maxHp[i]) {
+        final barW = math.max(22.0, radius * 1.85);
+        final barX = px - barW * 0.5;
+        final barY = py - (radius * 1.38 + 8.0);
+        canvas.drawRect(Rect.fromLTWH(barX, barY, barW, 3.2), _hpBgPaint);
+        canvas.drawRect(
+          Rect.fromLTWH(barX, barY, barW * hpRatio, 3.2),
+          _hpFillPaint,
+        );
+      }
       return;
     }
 
@@ -2577,12 +2869,37 @@ class ExoFrontFlameGame extends FlameGame {
 
     final fx = Fix32.fromRaw(simWorld.facingXRaw[i]).toDouble();
     final fy = Fix32.fromRaw(simWorld.facingYRaw[i]).toDouble();
-    final angle = math.atan2(fy, fx);
-    final hpRatio =
-        (simWorld.hp[i] / math.max(1, simWorld.maxHp[i])).clamp(0.0, 1.0);
+    final rawAngle = math.atan2(fy, fx);
+    if (_visualYawEntityId[i] != id) {
+      _visualYawEntityId[i] = id;
+      _visualYaw[i] = rawAngle;
+      if (spec.isStructure &&
+          !spec.isMainBase &&
+          !spec.isEnergyCrystal &&
+          !spec.id.startsWith('rea_') &&
+          simWorld.cooldownTicks[i] == 0) {
+        _visualTurretYaw[i] =
+            rawAngle + math.sin(_visualTime * 1.45 + i * 0.9) * 0.78;
+      } else if (spec.isMachine && simWorld.cooldownTicks[i] == 0) {
+        _visualTurretYaw[i] =
+            rawAngle + math.sin(_visualTime * 1.65 + i * 1.1) * 0.30;
+      } else {
+        _visualTurretYaw[i] = rawAngle;
+      }
+    }
+    final angle = _visualYaw[i];
     final shieldRatio = simWorld.maxShield[i] > 0
         ? (simWorld.shield[i] / simWorld.maxShield[i]).clamp(0.0, 1.0)
         : 0.0;
+
+    final cdLeft = simWorld.cooldownTicks[i];
+    final cdTotal = spec.attackCooldownTicks;
+    final ticksSinceShot = (cdLeft > 0 && cdTotal > 0)
+        ? ((cdTotal - cdLeft) + subTickAlpha)
+        : 99.0;
+    final recoilProgress =
+        ticksSinceShot < 6.0 ? (ticksSinceShot / 6.0).clamp(0.02, 0.99) : 0.0;
+    final isFiring = ticksSinceShot < 2.5;
 
     if (spec.isStructure) {
       final building = simWorld.underConstruction[i] != 0;
@@ -2591,13 +2908,11 @@ class ExoFrontFlameGame extends FlameGame {
           ? 1.0 - (simWorld.constructionTicksLeft[i] / totalBuild).clamp(0.0, 1.0)
           : 1.0;
       final prodIdx = simWorld.producingSpecIndex[i];
-      // Stationary defense turrets sweep a sentry radar arc when idle, and lock onto `angle` in combat!
+      // Stationary defense turrets sweep a sentry radar arc when idle, and lock onto smoothed turret angle in combat!
       final isSentryTurret = !spec.isMainBase &&
           !spec.isEnergyCrystal &&
           !spec.id.startsWith('rea_');
-      final effectiveTurretYaw = isSentryTurret && simWorld.cooldownTicks[i] == 0
-          ? angle + math.sin(_visualTime * 1.45 + i * 0.9) * 0.78
-          : angle;
+      final effectiveTurretYaw = isSentryTurret ? _visualTurretYaw[i] : angle;
 
       Structures3DModels.renderFactionStructure3D(
         canvas,
@@ -2615,6 +2930,9 @@ class ExoFrontFlameGame extends FlameGame {
         isProducing: !building && prodIdx >= 0,
         hpRatio: hpRatio,
         seedSlot: i,
+        isFiring: isFiring,
+        recoilProgress: recoilProgress,
+        windQ: windQ,
       );
 
       if (!building && isSelected && spec.producesIds.isNotEmpty) {
@@ -2646,9 +2964,7 @@ class ExoFrontFlameGame extends FlameGame {
       final isMoving = order == EntityOrder.move ||
           order == EntityOrder.attackMove ||
           order == EntityOrder.constructStructure;
-      final tankTurretYaw = spec.isMachine && simWorld.cooldownTicks[i] == 0
-          ? angle + math.sin(_visualTime * 1.65 + i * 1.1) * 0.30
-          : angle;
+      final tankTurretYaw = spec.isMachine ? _visualTurretYaw[i] : angle;
 
       Units3DModels.renderUnitOrWeapon3D(
         canvas,
@@ -2670,6 +2986,8 @@ class ExoFrontFlameGame extends FlameGame {
         hpRatio: hpRatio,
         seedSlot: i,
         drawGroundShadow: !isAir,
+        isFiring: isFiring,
+        recoilProgress: recoilProgress,
       );
 
       // Active 3D plasma welding beam when Builder/Hero is assembling a nearby structure!

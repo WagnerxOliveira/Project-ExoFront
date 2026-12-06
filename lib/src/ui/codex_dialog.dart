@@ -186,8 +186,10 @@ class _CodexDialogState extends State<CodexDialog>
                                 spec: obj,
                                 size: compactH ? 52 : 66,
                                 phaseListenable: _turntablePhase,
-                                heroMounted:
-                                    obj.isCommander && _heroMorphState >= 1,
+                                heroMounted: obj.isCommander &&
+                                    (obj.faction == FactionId.phageVirus
+                                        ? _heroMorphState == 1
+                                        : _heroMorphState >= 1),
                                 heroHasUltimate:
                                     obj.isCommander && _heroMorphState == 2,
                                 shieldRatio: obj.maxShield > 0 ? 0.85 : 0.0,

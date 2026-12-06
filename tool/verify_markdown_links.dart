@@ -39,9 +39,15 @@ void main() {
         .listSync()
         .whereType<File>()
         .where((f) => f.path.endsWith('.md')),
+    if (Directory('REFERENCIAS').existsSync())
+      ...Directory('REFERENCIAS')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.md')),
   ];
 
-  final linkRegex = RegExp(r'\[[^\]]+\]\(([^)]+)\)');
+  final linkRegex = RegExp(r'\[[^\]]*\]\(([^)]+)\)');
+  final htmlImgRegex = RegExp(r'<img\b[^>]*\bsrc=["\x27]([^"\x27]+)["\x27]');
   final slugCache = <String, Set<String>>{};
   var checked = 0;
   final errors = <String>[];
@@ -49,9 +55,13 @@ void main() {
   for (final file in mdFiles) {
     final content = file.readAsStringSync();
     final parentDir = file.parent;
+    final allTargets = <String>[
+      for (final match in linkRegex.allMatches(content)) match.group(1)!.trim(),
+      for (final match in htmlImgRegex.allMatches(content))
+        match.group(1)!.trim(),
+    ];
 
-    for (final match in linkRegex.allMatches(content)) {
-      final rawTarget = match.group(1)!.trim();
+    for (final rawTarget in allTargets) {
       if (rawTarget.startsWith('http://') ||
           rawTarget.startsWith('https://') ||
           rawTarget.startsWith('mailto:')) {
@@ -61,8 +71,12 @@ void main() {
       checked++;
       final parts = rawTarget.split('#');
       final pathPart = parts[0];
-      final anchorPart =
-          parts.length > 1 ? Uri.decodeComponent(parts[1]).toLowerCase() : '';
+      final anchorPart = parts.length > 1
+          ? (parts[1].contains('%')
+                  ? Uri.decodeComponent(parts[1])
+                  : parts[1])
+              .toLowerCase()
+          : '';
 
       File targetFile;
       if (pathPart.isEmpty) {

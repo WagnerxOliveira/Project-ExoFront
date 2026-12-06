@@ -1,9 +1,140 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:exofront_core/exofront_core.dart';
 import 'package:flutter/material.dart';
 
 import 'iso_volumetric_primitives.dart';
+import 'phage_omega_skeleton_rig.dart';
+import 'wind_field_dp.dart';
+
+enum GroundScarKind {
+  ballisticCrater,
+  quantumVeinCrater,
+  treeStumpRuin,
+  domeRubbleRuin,
+  archPylonRuin,
+  crystalSocketDischarge,
+  structureFoundationRuin,
+  waterImpactRipple,
+}
+
+/// Fixed-capacity `O(1)` Zero-GC Ring Buffer for persistent 3D ground craters,
+/// vitrified *TerraVein* fissures, hydro-impact ripples, and environmental ruins.
+class GroundCraterRingBuffer {
+  final int capacity;
+  final Float32List worldX;
+  final Float32List worldY;
+  final Float32List radiusCells;
+  final Float32List heatLevel;
+  final Uint8List kindIndex;
+  final Uint8List factionIndex;
+  final Uint8List variantIndex;
+  final Uint8List active;
+
+  int _head = 0;
+  int _count = 0;
+  int _insertSeq = 0;
+
+  GroundCraterRingBuffer({this.capacity = 96})
+      : assert(capacity >= 8),
+        worldX = Float32List(capacity),
+        worldY = Float32List(capacity),
+        radiusCells = Float32List(capacity),
+        heatLevel = Float32List(capacity),
+        kindIndex = Uint8List(capacity),
+        factionIndex = Uint8List(capacity),
+        variantIndex = Uint8List(capacity),
+        active = Uint8List(capacity);
+
+  int get count => _count;
+  int get head => _head;
+  int get totalInserted => _insertSeq;
+
+  void clear() {
+    _head = 0;
+    _count = 0;
+    _insertSeq = 0;
+    active.fillRange(0, capacity, 0);
+  }
+
+  /// Inserts or intensifies a ground scar in strict `O(1)` time with zero heap allocations.
+  int recordImpact({
+    required GroundScarKind kind,
+    required double wx,
+    required double wy,
+    required double radius,
+    FactionId faction = FactionId.neutral,
+    double initialHeat = 1.0,
+    bool coalesceNearby = true,
+  }) {
+    if (radius <= 0.05) return -1;
+    final clampedR = radius.clamp(0.45, 4.8);
+
+    // Optional O(1) recent-slot coalescing (last 4 entries) for rapid multi-projectile salvos
+    if (coalesceNearby && _count > 0) {
+      final checkLimit = _count < 4 ? _count : 4;
+      for (var step = 1; step <= checkLimit; step++) {
+        final idx = (_head - step + capacity) % capacity;
+        if (active[idx] == 0) continue;
+        final existingKind = GroundScarKind.values[kindIndex[idx]];
+        if (existingKind != kind) continue;
+        final dx = worldX[idx] - wx;
+        final dy = worldY[idx] - wy;
+        if (dx * dx + dy * dy <= 0.30) {
+          if (clampedR > radiusCells[idx]) {
+            radiusCells[idx] = clampedR;
+          }
+          heatLevel[idx] = initialHeat.clamp(0.0, 1.0);
+          factionIndex[idx] = faction.index;
+          return idx;
+        }
+      }
+    }
+
+    final slot = _head;
+    _head = (_head + 1) % capacity;
+    if (_count < capacity) {
+      _count++;
+    }
+    final seq = _insertSeq++;
+    active[slot] = 1;
+    worldX[slot] = wx;
+    worldY[slot] = wy;
+    radiusCells[slot] = clampedR;
+    heatLevel[slot] = initialHeat.clamp(0.0, 1.0);
+    kindIndex[slot] = kind.index;
+    factionIndex[slot] = faction.index;
+    variantIndex[slot] = ((wx.round() * 7 + wy.round() * 13 + seq) & 3);
+    return slot;
+  }
+
+  /// Temporal Dynamic Programming thermal cooling pass (`heat[t] = decay * heat[t-1]`) in `O(1)`.
+  void stepThermalCoolingDP(double rawDt) {
+    final dt = rawDt.clamp(0.0, 0.25);
+    if (dt <= 0.0 || _count == 0) return;
+    final emberDecay = 1.0 / (1.0 + dt * 0.24);
+    final waterDecay = 1.0 / (1.0 + dt * 0.62);
+
+    for (var i = 0; i < capacity; i++) {
+      if (active[i] == 0) continue;
+      final h = heatLevel[i];
+      if (h <= 0.0) continue;
+      if (kindIndex[i] == GroundScarKind.waterImpactRipple.index) {
+        final nextW = h * waterDecay;
+        if (nextW < 0.06) {
+          active[i] = 0;
+          heatLevel[i] = 0.0;
+        } else {
+          heatLevel[i] = nextW;
+        }
+      } else {
+        final nextH = h * emberDecay;
+        heatLevel[i] = nextH < 0.03 ? 0.0 : nextH;
+      }
+    }
+  }
+}
 
 enum VolumetricVfxKind {
   empSparkRing,
@@ -646,23 +777,51 @@ class Vfx3DModels {
           canvas.restore();
         }
 
-        // 3. Ascending quantum double-helix filaments & spore sparks
-        final colPrim = Iso3D.withAlpha(vfx.primary, 0.80 * fade);
-        final colAcc = Iso3D.withAlpha(vfx.accent, 0.84 * fade);
+        // 3. Ascending quantum double-helix filaments, DNA `|||` rungs & Holographic Omega (`Ω`) crest
+        final colPrim = Iso3D.withAlpha(vfx.primary, 0.84 * fade);
+        final colAcc = Iso3D.withAlpha(vfx.accent, 0.88 * fade);
+        final colTurq = Iso3D.withAlpha(const Color(0xFF2DD4BF), 0.88 * fade);
         final colSpore = Iso3D.withAlpha(const Color(0xFF4ADE80), 0.90 * fade);
         for (var h = 0; h < 6; h++) {
           final ha = h * (math.pi / 3.0) + progress * 1.8;
-          final hx = cx + math.cos(ha) * maxR * 0.52;
-          final hy = cy + math.sin(ha) * maxR * 0.52 * Iso3D.tiltY;
+          final hx = cx +
+              PhageOmegaSkeletonRig.sampleLut(PhageOmegaSkeletonRig.helixCos, ha) *
+                  maxR *
+                  0.52;
+          final hy = cy +
+              PhageOmegaSkeletonRig.sampleLut(PhageOmegaSkeletonRig.helixSin, ha) *
+                  maxR *
+                  0.52 *
+                  Iso3D.tiltY;
           final rise = (12.0 + progress * 36.0 + (h % 2) * 8.0) * Iso3D.zScale;
-          final sway = math.sin(progress * 6.0 + h) * 5.0;
-          final pBot = Offset(hx - sway * 0.5, hy - 4.0);
-          final pMid = Offset(hx + sway, hy - rise * 0.55);
-          final pTop = Offset(hx - sway * 0.7, hy - rise);
-          Iso3D.drawLineRound(canvas, pBot, pMid, colPrim, 2.0);
-          Iso3D.drawLineRound(canvas, pMid, pTop, colAcc, 1.8);
-          Iso3D.fillCircle(canvas, pTop, 2.2 * fade + 0.6, colSpore);
+          final sway = PhageOmegaSkeletonRig.sampleLut(
+                PhageOmegaSkeletonRig.helixSin,
+                progress * 6.0 + h,
+              ) *
+              5.4;
+          final pBotA = Offset(hx - sway * 0.55, hy - 4.0);
+          final pMidA = Offset(hx + sway, hy - rise * 0.55);
+          final pTopA = Offset(hx - sway * 0.75, hy - rise);
+          final pMidB = Offset(hx - sway, hy - rise * 0.55);
+          Iso3D.drawLineRound(canvas, pBotA, pMidA, colPrim, 2.1);
+          Iso3D.drawLineRound(canvas, pMidA, pTopA, colAcc, 1.8);
+          Iso3D.drawLineButt(canvas, pMidA, pMidB, colTurq, 1.2);
+          Iso3D.fillCircle(canvas, pTopA, 2.2 * fade + 0.6, colSpore);
         }
+        final omegaY = cy - (18.0 + progress * 26.0) * Iso3D.zScale;
+        final omegaR = maxR * (0.20 + 0.14 * progress);
+        Iso3D.scratchPath
+          ..reset()
+          ..addArc(
+            Rect.fromCenter(
+              center: Offset(cx, omegaY),
+              width: omegaR * 2.0,
+              height: omegaR * 1.65,
+            ),
+            0.78,
+            math.pi * 1.50,
+          );
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, colTurq, 2.2 * fade + 0.8, round: true);
 
       case VolumetricVfxKind.bioTectonicEruption:
         // `gaia_bio_eruption` — Erupção Bio-Tectônica: concentric emerald-amber seismic rings,
@@ -1240,183 +1399,203 @@ class Vfx3DModels {
     }
 
     if (faction == FactionId.chromeCyborg && isUltimate) {
-      // `prj_ult_cyborg` — Disparo Supremo "Ragnarok-Prime": twin incandescent
-      // crimson-solar thermo-kinetic beams + swept double plasma crescents + volcanic
-      // forge ignition point cached in `_vfxPictureCache`!
+      // `prj_ult_cyborg` — Disparo Supremo "Ragnarok-Prime" (`14_prj_cyborg_projeteis_termo_cineticos.png`):
+      // Elongated Solar-Orange (`#FB923C` / `#FEF08A`) thermo-kinetic lance with white-hot core
+      // + directional fan of burning sparks & embers cached in `_vfxPictureCache` Zero-GC!
       const cyborgCrimson = Color(0xFFFF3D71);
       const cyborgAmber = Color(0xFFFB923C);
       const cyborgSolar = Color(0xFFFEF08A);
       final dir = dist > 0.5 ? delta / dist : const Offset(1, 0);
+      final lanceStart = dist > 42.0 ? cPt - dir * 42.0 : sPt;
 
-      for (final side in const <double>[-3.6, 3.6]) {
-        final off = perp * side;
-        Iso3D.drawLineRound(
-          canvas,
-          sPt + off,
-          cPt + off,
-          Iso3D.withAlpha(cyborgCrimson, 0.64),
-          5.4,
-        );
-        Iso3D.drawLineRound(
-          canvas,
-          sPt + off,
-          cPt + off,
-          Iso3D.withAlpha(cyborgAmber, 0.92),
-          3.1,
-        );
-        Iso3D.drawLineButt(
-          canvas,
-          sPt + off,
-          cPt + off,
-          const Color(0xF5FFFFFF),
-          1.3,
-        );
-      }
+      // Outer crimson-amber thermal wake -> Solar-Orange lance -> white-hot core
+      Iso3D.drawLineRound(
+        canvas,
+        lanceStart,
+        cPt,
+        Iso3D.withAlpha(cyborgCrimson, 0.42),
+        6.8,
+      );
+      Iso3D.drawLineRound(
+        canvas,
+        lanceStart,
+        cPt,
+        Iso3D.withAlpha(cyborgAmber, 0.94),
+        3.8,
+      );
+      Iso3D.drawLineRound(
+        canvas,
+        lanceStart,
+        cPt,
+        cyborgSolar,
+        2.0,
+      );
+      Iso3D.drawLineButt(
+        canvas,
+        lanceStart,
+        cPt,
+        Colors.white,
+        1.0,
+      );
 
-      // Swept twin thermo-kinetic crescent blades hurtling along flight vector
-      for (var cr = 0; cr < 2; cr++) {
-        final backShift = cr == 0 ? 0.0 : 10.5;
-        final apex = cPt - dir * backShift + dir * 5.5;
-        final wingSpan = cr == 0 ? 11.5 : 8.5;
-        final sweepBack = cr == 0 ? 9.5 : 7.0;
-        final hornL = cPt - dir * (backShift + sweepBack) + perp * wingSpan;
-        final hornR = cPt - dir * (backShift + sweepBack) - perp * wingSpan;
-        final innerApex = cPt - dir * (backShift + 1.5);
-        Iso3D.scratchPath
-          ..reset()
-          ..moveTo(hornL.dx, hornL.dy)
-          ..quadraticBezierTo(apex.dx, apex.dy, hornR.dx, hornR.dy)
-          ..quadraticBezierTo(
-            innerApex.dx,
-            innerApex.dy,
-            hornL.dx,
-            hornL.dy,
-          )
-          ..close();
-        Iso3D.fillPath(
-          canvas,
-          Iso3D.scratchPath,
-          Iso3D.withAlpha(cr == 0 ? cyborgAmber : cyborgCrimson, 0.90),
-        );
-        Iso3D.strokePath(
-          canvas,
-          Iso3D.scratchPath,
-          cyborgSolar,
-          cr == 0 ? 1.5 : 1.1,
-          round: true,
-        );
-      }
-
-      final ragnarokFlareKey = Iso3D.packModelKey(
+      // Quantize flight angle into 32 bins so the directional ember/spark fan is 100% Zero-GC cached!
+      final flightAng = math.atan2(dir.dy, dir.dx);
+      final yawQ = ((flightAng / (2.0 * math.pi)) * 32.0).round() & 31;
+      final ragnarokSparkFanKey = Iso3D.packModelKey(
         specCode: 922,
-        radiusPx: 15,
+        radiusPx: 16,
+        yawQ: yawQ,
         paletteCode: Iso3D.internPalette(faction.index, primary, accent),
       );
-      if (!Iso3D.drawCachedVfxHit3D(canvas, ragnarokFlareKey, cPt.dx, cPt.dy)) {
+      if (!Iso3D.drawCachedVfxHit3D(canvas, ragnarokSparkFanKey, cPt.dx, cPt.dy)) {
+        final qAng = yawQ * 2.0 * math.pi / 32.0;
+        final qDir = Offset(math.cos(qAng), math.sin(qAng));
+        final qPerp = Offset(-qDir.dy, qDir.dx);
         Iso3D.recordAndDrawVfx3D(
           canvas,
           cx: cPt.dx,
           cy: cPt.dy,
-          packedKey: ragnarokFlareKey,
+          packedKey: ragnarokSparkFanKey,
           recordVfxAtOrigin: (mc) {
-            // Volcanic thermo-kinetic ignition shock rings + molten white-solar core
-            Iso3D.strokeOval(
-              mc,
-              Rect.fromCenter(center: Offset.zero, width: 24.0, height: 15.0),
-              Iso3D.withAlpha(cyborgCrimson, 0.88),
-              1.8,
-            );
-            Iso3D.strokeOval(
-              mc,
-              Rect.fromCenter(center: Offset.zero, width: 17.0, height: 10.5),
-              Iso3D.withAlpha(cyborgAmber, 0.92),
-              1.4,
-            );
+            // Directional fan of burning sparks & incandescent embers (`leque de fagulhas/brasas`)
+            const sparkSpecs = <(double, double, double)>[
+              (-9.5, 6.2, 2.2),
+              (-8.0, -5.8, 2.1),
+              (-12.0, 3.4, 2.6),
+              (-11.5, -3.2, 2.5),
+              (-6.5, 8.2, 1.8),
+              (-6.2, -8.0, 1.8),
+              (5.2, 3.0, 1.8),
+              (5.0, -3.0, 1.8),
+              (8.5, 0.0, 2.4),
+            ];
+            for (var i = 0; i < sparkSpecs.length; i++) {
+              final sp = sparkSpecs[i];
+              final s0 = qDir * (sp.$1 * 0.35) + qPerp * (sp.$2 * 0.25);
+              final s1 = qDir * sp.$1 + qPerp * sp.$2;
+              Iso3D.drawLineRound(
+                mc,
+                s0,
+                s1,
+                i.isEven ? cyborgAmber : cyborgSolar,
+                1.25,
+              );
+              Iso3D.fillCircle(
+                mc,
+                s1,
+                0.85,
+                i % 3 == 0 ? Colors.white : cyborgSolar,
+              );
+            }
             Iso3D.fillCircle(
               mc,
               Offset.zero,
-              8.8,
-              Iso3D.withAlpha(cyborgCrimson, 0.78),
+              5.4,
+              Iso3D.withAlpha(cyborgAmber, 0.86),
             );
-            Iso3D.fillCircle(
-              mc,
-              Offset.zero,
-              6.0,
-              Iso3D.withAlpha(cyborgAmber, 0.92),
-            );
-            Iso3D.fillCircle(mc, Offset.zero, 3.8, cyborgSolar);
-            Iso3D.fillCircle(mc, Offset.zero, 2.1, Colors.white);
+            Iso3D.fillCircle(mc, Offset.zero, 3.2, cyborgSolar);
+            Iso3D.fillCircle(mc, Offset.zero, 1.8, Colors.white);
           },
         );
       }
       return;
     }
 
-    if (faction == FactionId.chromeCyborg && !isSplash) {
-      // `prj_std_cyborg` — Pulso Termo-Cinético Cromo: high-pressure crimson-amber bolt!
-      final tailOuter = dist > 13.0 ? cPt - (delta / dist) * 13.0 : sPt;
-      final tailInner = dist > 8.5 ? cPt - (delta / dist) * 8.5 : sPt;
+    if (faction == FactionId.chromeCyborg) {
+      // `prj_std_cyborg` — Pulso Termo-Cinético Cromo (`14_prj_cyborg_projeteis_termo_cineticos.png`):
+      // Elongated Crimson (`#FF3D71`) plasma/laser bolt with luminous rose-crimson corona & pure white core!
+      const cyborgCrimson = Color(0xFFFF3D71);
+      const cyborgRose = Color(0xFFFB7185);
+      final dir = dist > 0.5 ? delta / dist : const Offset(1, 0);
+      final tailOuter = dist > 22.0 ? cPt - dir * 22.0 : sPt;
+      final tailCore = dist > 14.0 ? cPt - dir * 14.0 : sPt;
+      if (isSplash) {
+        for (var k = 1; k <= 2; k++) {
+          final puffPt = cPt - dir * (16.0 + k * 5.5);
+          Iso3D.fillCircle(
+            canvas,
+            puffPt,
+            2.4 - k * 0.5,
+            Iso3D.withAlpha(const Color(0xFFE2E8F0), 0.30 - k * 0.08),
+          );
+        }
+      }
       Iso3D.drawLineRound(
         canvas,
         tailOuter,
         cPt,
-        Iso3D.withAlpha(primary, 0.62),
-        4.6,
+        Iso3D.withAlpha(cyborgCrimson, 0.58),
+        5.4,
       );
       Iso3D.drawLineRound(
         canvas,
-        tailInner,
+        tailOuter,
         cPt,
-        Iso3D.withAlpha(accent, 0.94),
-        2.6,
+        Iso3D.withAlpha(cyborgRose, 0.92),
+        3.0,
       );
-      Iso3D.fillCircle(canvas, cPt, 2.9, const Color(0xFFFEF08A));
-      Iso3D.fillCircle(canvas, cPt, 1.5, Colors.white);
+      Iso3D.drawLineRound(
+        canvas,
+        tailCore,
+        cPt,
+        Colors.white,
+        1.5,
+      );
+      Iso3D.fillCircle(
+        canvas,
+        cPt,
+        3.1,
+        Iso3D.withAlpha(const Color(0xFFFEF08A), 0.90),
+      );
+      Iso3D.fillCircle(canvas, cPt, 1.7, Colors.white);
       return;
     }
 
     if (faction == FactionId.gaiaMonster && isUltimate) {
-      // `prj_ult_gaia` — Meteoro Bio-Vulcânico "Coração de Gaia": incandescent amber-lime
-      // bio-magma core wrapped in a double bioelectric helix + cached volcanic impact flare!
+      // `prj_ult_gaia` — Meteoro Bio-Vulcânico "Coração de Gaia" (`prj_ult_gaia_meteoro.png`):
+      // Jagged volcanic basalt-magma meteor bolide with blazing amber-gold flame wake & TerraVein sparks!
+      final dir = dist > 1.0 ? (delta / dist) : const Offset(1.0, 0.0);
       final segLen = math.min(dist, 56.0);
-      final tailStart = dist > 1.0 ? cPt - (delta / dist) * segLen : sPt;
-      Offset? prevA;
-      Offset? prevB;
-      for (var step = 0; step <= 5; step++) {
-        final t = step / 5.0;
-        final basePt = Offset(
-          tailStart.dx + (cPt.dx - tailStart.dx) * t,
-          tailStart.dy + (cPt.dy - tailStart.dy) * t,
-        );
-        final wave = math.sin(t * math.pi * 2.5) * 4.4 * (1.0 - t * 0.35);
-        final ptA = basePt + perp * wave;
-        final ptB = basePt - perp * wave;
-        if (prevA != null && prevB != null) {
-          Iso3D.drawLineRound(
-            canvas,
-            prevA,
-            ptA,
-            Iso3D.withAlpha(const Color(0xFF10B981), 0.88),
-            2.6,
-          );
-          Iso3D.drawLineRound(
-            canvas,
-            prevB,
-            ptB,
-            Iso3D.withAlpha(const Color(0xFF00E5FF), 0.80),
-            1.8,
-          );
-        }
-        prevA = ptA;
-        prevB = ptB;
-      }
+      final tailStart = dist > 1.0 ? cPt - dir * segLen : sPt;
+      // Outer fiery smoke & amber flame plume (`prj_ult_gaia_meteoro.png`)
       Iso3D.drawLineRound(
         canvas,
         tailStart,
         cPt,
-        Iso3D.withAlpha(const Color(0xFFFB923C), 0.76),
-        4.2,
+        Iso3D.withAlpha(const Color(0xFF9A3412), 0.52),
+        9.2,
       );
+      Iso3D.drawLineRound(
+        canvas,
+        Offset.lerp(tailStart, cPt, 0.25)!,
+        cPt,
+        Iso3D.withAlpha(const Color(0xFFFB923C), 0.84),
+        6.2,
+      );
+      Iso3D.drawLineRound(
+        canvas,
+        Offset.lerp(tailStart, cPt, 0.45)!,
+        cPt,
+        Iso3D.withAlpha(const Color(0xFFFACC15), 0.92),
+        3.4,
+      );
+      Offset? prevA;
+      for (var step = 0; step <= 4; step++) {
+        final t = step / 4.0;
+        final basePt = Offset.lerp(tailStart, cPt, t)!;
+        final wave = math.sin(t * math.pi * 2.2) * 3.6 * (1.0 - t * 0.4);
+        final ptA = basePt + perp * wave;
+        if (prevA != null) {
+          Iso3D.drawLineRound(
+            canvas,
+            prevA,
+            ptA,
+            Iso3D.withAlpha(const Color(0xFF84CC16), 0.65),
+            1.5,
+          );
+        }
+        prevA = ptA;
+      }
 
       final gaiaMeteorKey = Iso3D.packModelKey(
         specCode: 921,
@@ -1430,16 +1609,29 @@ class Vfx3DModels {
           cy: cPt.dy,
           packedKey: gaiaMeteorKey,
           recordVfxAtOrigin: (mc) {
-            Iso3D.strokeOval(
+            // Incandescent golden corona + molten magma core + jagged dark-volcanic crust shards!
+            Iso3D.fillCircle(mc, Offset.zero, 9.6, const Color(0x66FB923C));
+            Iso3D.fillCircle(mc, Offset.zero, 7.2, const Color(0xFFF97316));
+            Iso3D.fillCircle(
               mc,
-              Rect.fromCenter(center: Offset.zero, width: 22.0, height: 14.0),
-              const Color(0xD984CC16),
-              1.7,
+              const Offset(-1.4, 1.0),
+              4.8,
+              const Color(0xFFFACC15),
             );
-            Iso3D.fillCircle(mc, Offset.zero, 8.8, const Color(0xDEFB923C));
-            Iso3D.fillCircle(mc, Offset.zero, 6.0, const Color(0xEE84CC16));
-            Iso3D.fillCircle(mc, Offset.zero, 3.8, const Color(0xFFFACC15));
-            Iso3D.fillCircle(mc, Offset.zero, 1.9, Colors.white);
+            Iso3D.fillCircle(
+              mc,
+              const Offset(-2.2, 1.4),
+              2.4,
+              const Color(0xFFFEF08A),
+            );
+            for (final shard in const <Offset>[
+              Offset(2.2, -2.4),
+              Offset(3.6, 0.4),
+              Offset(0.8, 2.8),
+              Offset(-0.6, -3.2),
+            ]) {
+              Iso3D.fillCircle(mc, shard, 2.2, const Color(0xFF451A03));
+            }
           },
         );
       }
@@ -1447,8 +1639,9 @@ class Vfx3DModels {
     }
 
     if (faction == FactionId.gaiaMonster) {
-      // `prj_std_gaia` — Espinho Bio-Elétrico Neuro-Ácido: organic ivory-emerald thorn
-      // with neuro-acid plasma wake and bioelectric cyan tip!
+      // `prj_std_gaia` — Espinho Bio-Elétrico Neuro-Ácido (`prj_std_gaia_espinho.png`):
+      // Faceted crystalline emerald barbed dart with fossil-ivory bone base!
+      final dir = dist > 0.5 ? (delta / dist) : const Offset(1.0, 0.0);
       if (isSplash && dist > 2.0) {
         for (var k = 1; k <= 3; k++) {
           final t = k * 0.16;
@@ -1462,23 +1655,44 @@ class Vfx3DModels {
           );
         }
       }
-      final thornTail = dist > 11.0 ? cPt - (delta / dist) * 10.5 : sPt;
+      final boneTail = dist > 14.0 ? cPt - dir * 13.5 : sPt;
+      final crystalBase = cPt - dir * math.min(dist * 0.72, 9.8);
+      // Fossil-ivory bone base (`prj_std_gaia_espinho.png`)
       Iso3D.drawLineRound(
         canvas,
-        thornTail,
+        boneTail,
+        crystalBase,
+        const Color(0xFFD6CEBA),
+        2.6,
+      );
+      // Lateral emerald crystal barbs
+      for (final side in const <double>[-2.4, 2.4]) {
+        final barbBase = crystalBase + dir * 2.2;
+        final barbTip = crystalBase - dir * 1.4 + perp * side;
+        Iso3D.drawLineRound(
+          canvas,
+          barbBase,
+          barbTip,
+          const Color(0xFF10B981),
+          1.6,
+        );
+      }
+      // Faceted emerald-mint crystalline spearhead
+      Iso3D.drawLineRound(
+        canvas,
+        crystalBase,
         cPt,
-        Iso3D.withAlpha(const Color(0xFF10B981), 0.90),
-        3.6,
+        const Color(0xFF10B981),
+        3.8,
       );
       Iso3D.drawLineRound(
         canvas,
-        thornTail,
+        crystalBase + dir * 1.6,
         cPt,
-        const Color(0xFFECFDF5),
-        1.7,
+        const Color(0xFF6EE7B7),
+        1.8,
       );
-      Iso3D.fillCircle(canvas, cPt, 2.8, const Color(0xFF84CC16));
-      Iso3D.fillCircle(canvas, cPt, 1.4, const Color(0xFF00E5FF));
+      Iso3D.fillCircle(canvas, cPt, 1.3, const Color(0xFFECFDF5));
       return;
     }
 
@@ -1727,5 +1941,579 @@ class Vfx3DModels {
       2.8,
     );
     Iso3D.fillCircle(canvas, cPt, 2.2, Colors.white);
+  }
+
+  static Color _factionVeinGlow(FactionId faction) {
+    return switch (faction) {
+      FactionId.solarHuman => const Color(0xFFFACC15),
+      FactionId.axiomMachine => const Color(0xFF00E5FF),
+      FactionId.chromeCyborg => const Color(0xFFFF3D71),
+      FactionId.astralAlien => const Color(0xFFA855F7),
+      FactionId.gaiaMonster => const Color(0xFF10B981),
+      FactionId.phageVirus => const Color(0xFFEC4899),
+      FactionId.neutral => const Color(0xFF00E5FF),
+    };
+  }
+
+  /// Renders all visible persistent ground craters, vitrified *TerraVein* scars,
+  /// hydro-impact ripples, and collapsed environmental ruins from [buffer] in `O(1)`
+  /// (`<= capacity` slots) with viewport frustum culling and `Iso3D` `ui.Picture` caching.
+  static void renderGroundCraterBuffer3D(
+    Canvas canvas, {
+    required GroundCraterRingBuffer buffer,
+    required double cellSize,
+    required double cullLeft,
+    required double cullRight,
+    required double cullTop,
+    required double cullBottom,
+    required double visualTime,
+    WindFieldDP? windField,
+    SimulationWorld? fogWorld,
+    int viewerTeam = 0,
+    bool revealAllFog = true,
+  }) {
+    if (buffer.count == 0 || cellSize <= 0.5) return;
+    final cap = buffer.capacity;
+    final oldestSlot = buffer.count < cap ? 0 : buffer.head;
+    final total = buffer.count;
+
+    for (var step = 0; step < total; step++) {
+      final slot = (oldestSlot + step) % cap;
+      if (buffer.active[slot] == 0) continue;
+
+      final wx = buffer.worldX[slot];
+      final wy = buffer.worldY[slot];
+      final rCells = buffer.radiusCells[slot];
+      final px = wx * cellSize;
+      final py = wy * cellSize;
+      final cullPad = rCells * cellSize + 24.0;
+      if (px + cullPad < cullLeft ||
+          px - cullPad > cullRight ||
+          py + cullPad < cullTop ||
+          py - cullPad > cullBottom) {
+        continue;
+      }
+      if (!revealAllFog && fogWorld != null) {
+        if (fogWorld.cellFogState(viewerTeam, wx.floor(), wy.floor()) ==
+            SimulationWorld.fogUnexplored) {
+          continue;
+        }
+      }
+
+      final kind = GroundScarKind.values[buffer.kindIndex[slot]];
+      final faction = FactionId.values[buffer.factionIndex[slot]];
+      final heat = buffer.heatLevel[slot];
+      final variant = buffer.variantIndex[slot];
+      final windQ =
+          windField != null ? windField.quantizedGustStateAtWorld(wx, wy) : 1;
+
+      renderSingleGroundScar3D(
+        canvas,
+        kind: kind,
+        cx: px,
+        cy: py,
+        radiusCells: rCells,
+        cellSize: cellSize,
+        faction: faction,
+        heatLevel: heat,
+        variant: variant,
+        windQ: windQ,
+        visualTime: visualTime,
+      );
+    }
+  }
+
+  /// Renders a single persistent 3D ground scar or environmental ruin at `(cx, cy)`
+  /// using canonical `28.0` `ui.Picture` display-list caching (`specCode: 960..967`).
+  static void renderSingleGroundScar3D(
+    Canvas canvas, {
+    required GroundScarKind kind,
+    required double cx,
+    required double cy,
+    required double radiusCells,
+    required double cellSize,
+    FactionId faction = FactionId.neutral,
+    double heatLevel = 0.85,
+    int variant = 0,
+    int windQ = 1,
+    double visualTime = 0.0,
+  }) {
+    if (radiusCells <= 0.05 || cellSize <= 0.5) return;
+    const refCell = 28.0;
+    final canonicalRPx = (radiusCells * refCell).round().clamp(8, 160);
+    final scale = (radiusCells * cellSize) / canonicalRPx;
+    final heatQ = (heatLevel.clamp(0.0, 1.0) * 3.0).round().clamp(0, 3);
+    final animQ =
+        (heatQ >= 2 || kind == GroundScarKind.waterImpactRipple)
+            ? (((visualTime * 5.0 + variant * 3.0).floor()) & 7)
+            : 0;
+
+    final packedKey = Iso3D.packModelKey(
+      specCode: 960 + kind.index,
+      radiusPx: canonicalRPx,
+      yawQ: windQ & 3,
+      animQ: animQ,
+      dmgQ: heatQ,
+      slotPhase: variant & 3,
+      paletteCode: faction.index + 1,
+    );
+    if (Iso3D.drawCachedScaledHit3D(canvas, packedKey, cx, cy, scale, scale)) {
+      return;
+    }
+
+    final cycleRad = (animQ / 8.0) * (2.0 * math.pi);
+    Iso3D.recordAndDrawScaledModel3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      sx: scale,
+      sy: scale,
+      packedKey: packedKey,
+      recordModelAtOrigin: (mc) => _recordGroundScarAtOrigin(
+        mc,
+        kind: kind,
+        r: canonicalRPx.toDouble(),
+        faction: faction,
+        heatQ: heatQ,
+        variant: variant & 3,
+        windDx: WindFieldDP.windOffsetPxForState(windQ),
+        cycleRad: cycleRad,
+      ),
+    );
+  }
+
+  static void _recordGroundScarAtOrigin(
+    Canvas canvas, {
+    required GroundScarKind kind,
+    required double r,
+    required FactionId faction,
+    required int heatQ,
+    required int variant,
+    required double windDx,
+    required double cycleRad,
+  }) {
+    final rotBase = variant * 0.785398;
+    final heatFrac = heatQ / 3.0;
+    final veinGlow = _factionVeinGlow(faction);
+    final pulse = 0.72 + 0.28 * math.sin(cycleRad);
+
+    switch (kind) {
+      case GroundScarKind.waterImpactRipple:
+        // Hydro-impact concentric turquoise refraction rings & white foam crest (`obs_crystal_water`)
+        final fade = (0.28 + heatFrac * 0.72).clamp(0.0, 1.0);
+        final expand = 1.0 + (1.0 - heatFrac) * 0.36;
+        for (var ring = 0; ring < 3; ring++) {
+          final rr = r * (0.48 + ring * 0.34) * expand;
+          final col = ring == 0
+              ? Iso3D.withAlpha(Colors.white, 0.78 * fade)
+              : Iso3D.withAlpha(
+                  ring == 1 ? const Color(0xFF67E8F9) : const Color(0xFF0284C7),
+                  (0.66 - ring * 0.16) * fade,
+                );
+          Iso3D.strokeOval(
+            canvas,
+            Rect.fromCenter(
+              center: Offset.zero,
+              width: rr * 2.0,
+              height: rr * 2.0 * Iso3D.tiltY,
+            ),
+            col,
+            (2.4 - ring * 0.55).clamp(0.9, 2.6),
+          );
+        }
+        // Foam spray droplets
+        for (var d = 0; d < 6; d++) {
+          final a = rotBase + d * (math.pi / 3.0) + cycleRad * 0.15;
+          final dist = r * (0.42 + (d & 1) * 0.28) * expand;
+          final dx = math.cos(a) * dist + windDx * 0.35;
+          final dy = math.sin(a) * dist * Iso3D.tiltY - 2.0 * fade;
+          Iso3D.fillCircle(
+            canvas,
+            Offset(dx, dy),
+            1.6 * fade + 0.4,
+            Iso3D.withAlpha(const Color(0xFFE0F2FE), 0.82 * fade),
+          );
+        }
+        return;
+
+      case GroundScarKind.ballisticCrater:
+        // 1. Outer scorched blast ejecta blanket
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: r * 2.32,
+            height: r * 2.32 * Iso3D.tiltY,
+          ),
+          const Color(0x68090D14),
+        );
+        // 2. Raised chamfered earth/basalt outer lip (lit NW outer slope, dark SE outer shadow)
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: const Offset(0.8, 1.1),
+            width: r * 1.92,
+            height: r * 1.92 * Iso3D.tiltY,
+          ),
+          const Color(0xCC1E242E),
+        );
+        Iso3D.strokeArc(
+          canvas,
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: r * 1.88,
+            height: r * 1.88 * Iso3D.tiltY,
+          ),
+          math.pi * 0.85,
+          math.pi * 0.95,
+          const Color(0xAA64748B),
+          2.2,
+        );
+        // 3. Concave pit with INVERTED Lambertian shading (NW inner wall in shadow, SE inner wall lit!)
+        final pitRect = Rect.fromCenter(
+          center: const Offset(0.0, 1.2),
+          width: r * 1.44,
+          height: r * 1.44 * Iso3D.tiltY,
+        );
+        Iso3D.fillOval(canvas, pitRect, const Color(0xEE0B0F17));
+        // Sunlit SE inner concave slope
+        Iso3D.strokeArc(
+          canvas,
+          pitRect.deflate(1.4),
+          -math.pi * 0.12,
+          math.pi * 0.88,
+          const Color(0x99475569),
+          2.4,
+        );
+        // Deep NW inner shadow crescent
+        Iso3D.strokeArc(
+          canvas,
+          pitRect.deflate(1.2),
+          math.pi * 0.88,
+          math.pi * 0.92,
+          const Color(0xEE030712),
+          2.8,
+        );
+        // 4. Radial rock splinters & cooling central embers
+        for (var k = 0; k < 6; k++) {
+          final a = rotBase + k * (math.pi / 3.0);
+          final r0 = r * 0.72;
+          final r1 = r * (1.06 + (k % 2) * 0.22);
+          final p0 = Offset(math.cos(a) * r0, math.sin(a) * r0 * Iso3D.tiltY);
+          final p1 = Offset(math.cos(a) * r1, math.sin(a) * r1 * Iso3D.tiltY);
+          Iso3D.drawLineRound(canvas, p0, p1, const Color(0xBB334155), 1.8);
+        }
+        if (heatQ > 0) {
+          Iso3D.fillOval(
+            canvas,
+            Rect.fromCenter(
+              center: const Offset(0.0, 1.5),
+              width: r * 0.62,
+              height: r * 0.62 * Iso3D.tiltY,
+            ),
+            Iso3D.withAlpha(const Color(0xFFEA580C), 0.32 * heatFrac * pulse),
+          );
+        }
+
+      case GroundScarKind.quantumVeinCrater:
+        // Deep vitrified obsidian ring + sub-crustal glowing TerraVein micro-fissures (`ult_*` & `abilityPulse`)
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: r * 2.46,
+            height: r * 2.46 * Iso3D.tiltY,
+          ),
+          const Color(0x78050811),
+        );
+        // Vitrified glassy shock rim
+        final vitRect = Rect.fromCenter(
+          center: Offset.zero,
+          width: r * 1.98,
+          height: r * 1.98 * Iso3D.tiltY,
+        );
+        Iso3D.fillOval(canvas, vitRect, const Color(0xDD111827));
+        Iso3D.strokeOval(
+          canvas,
+          vitRect,
+          Iso3D.withAlpha(veinGlow, 0.32 + 0.36 * heatFrac),
+          1.8,
+        );
+        // Concave abyssal crater core
+        final coreRect = Rect.fromCenter(
+          center: const Offset(0.0, 1.4),
+          width: r * 1.48,
+          height: r * 1.48 * Iso3D.tiltY,
+        );
+        Iso3D.fillOval(canvas, coreRect, const Color(0xF2030712));
+        Iso3D.strokeArc(
+          canvas,
+          coreRect.deflate(1.5),
+          -0.2,
+          math.pi * 0.85,
+          const Color(0x88475569),
+          2.0,
+        );
+        // Sub-crustal *TerraVein* branching micro-fissures exposed at bottom & walls!
+        final fissureAlpha = (0.36 + 0.58 * heatFrac * pulse).clamp(0.25, 0.96);
+        for (var f = 0; f < 5; f++) {
+          final a = rotBase + f * (2.0 * math.pi / 5.0);
+          final midR = r * 0.54;
+          final tipR = r * 1.12;
+          final pMid = Offset(
+            math.cos(a + 0.18) * midR,
+            math.sin(a + 0.18) * midR * Iso3D.tiltY + 1.0,
+          );
+          final pTip = Offset(
+            math.cos(a) * tipR,
+            math.sin(a) * tipR * Iso3D.tiltY,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            const Offset(0.0, 1.2),
+            pMid,
+            Iso3D.withAlpha(veinGlow, fissureAlpha),
+            2.1,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            pMid,
+            pTip,
+            Iso3D.withAlpha(
+              f.isEven ? const Color(0xFF00E5FF) : const Color(0xFF10B981),
+              fissureAlpha * 0.82,
+            ),
+            1.3,
+          );
+        }
+        Iso3D.fillCircle(
+          canvas,
+          const Offset(0.0, 1.2),
+          r * 0.22,
+          Iso3D.withAlpha(Colors.white, 0.35 + 0.50 * heatFrac * pulse),
+        );
+
+      case GroundScarKind.treeStumpRuin:
+        // Charred bio-mineral stump with severed glowing emerald/cyan xylem roots (`obs_techno_tree`)
+        Iso3D.drawGroundShadow3D(
+          canvas,
+          cx: 0,
+          cy: 0,
+          width: r * 1.9,
+          depth: r * 1.7,
+          alpha: 0.34,
+        );
+        for (var rt = 0; rt < 5; rt++) {
+          final a = rotBase + rt * (2.0 * math.pi / 5.0);
+          final p0 = Offset(math.cos(a) * r * 0.32, math.sin(a) * r * 0.32 * Iso3D.tiltY);
+          final p1 = Offset(math.cos(a) * r * 0.96, math.sin(a) * r * 0.96 * Iso3D.tiltY);
+          Iso3D.drawLineRound(canvas, p0, p1, const Color(0xFF292524), 3.0);
+          Iso3D.drawLineRound(
+            canvas,
+            p0,
+            p1,
+            Iso3D.withAlpha(
+              rt.isEven ? const Color(0xFF10B981) : const Color(0xFF00E5FF),
+              0.30 + 0.42 * heatFrac,
+            ),
+            1.1,
+          );
+        }
+        Iso3D.drawCoolingTowerOrCylinder3D(
+          canvas,
+          cx: 0,
+          cy: 1.0,
+          radiusBottom: r * 0.44,
+          radiusTop: r * 0.34,
+          zBottom: 0,
+          zTop: r * 0.32,
+          waistScale: 0.90,
+          bodyColor: const Color(0xFF292524),
+          bandColor: const Color(0xFF065F46),
+          innerCoreColor: heatQ > 0 ? const Color(0xFF34D399) : const Color(0xFF1E293B),
+        );
+
+      case GroundScarKind.domeRubbleRuin:
+        // Fractured octagonal pearl-titanium foundation ring & shattered geodesic ribs (`obs_habitat_dome_3021`)
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: r * 2.25,
+            height: r * 2.25 * Iso3D.tiltY,
+          ),
+          const Color(0x72090D16),
+        );
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: 0,
+          cy: 0,
+          sides: 8,
+          radiusBottom: r * 1.06,
+          radiusTop: r * 0.94,
+          zBottom: 0,
+          zTop: r * 0.14,
+          yaw: 0.39,
+          wallColor: const Color(0xFF1E293B),
+          roofColor: const Color(0xFF0F172A),
+          rimColor: const Color(0xFF475569),
+        );
+        // Broken geodesic ribs curving partway up and snapped open
+        for (var rb = 0; rb < 5; rb++) {
+          final a = rotBase + rb * (2.0 * math.pi / 5.0);
+          final bx = math.cos(a) * r * 0.84;
+          final by = math.sin(a) * r * 0.84 * Iso3D.tiltY - r * 0.14 * Iso3D.zScale;
+          final tx = math.cos(a) * r * 0.46;
+          final ty = by - r * (0.22 + (rb & 1) * 0.10) * Iso3D.zScale;
+          Iso3D.drawLineRound(canvas, Offset(bx, by), Offset(tx, ty), const Color(0xFF94A3B8), 2.0);
+        }
+        // Scattered pearl-glass & flickering amber shards
+        for (var s = 0; s < 4; s++) {
+          final sa = rotBase + s * 1.57 + 0.4;
+          final sp = Offset(math.cos(sa) * r * 0.52, math.sin(sa) * r * 0.52 * Iso3D.tiltY);
+          Iso3D.fillCircle(
+            canvas,
+            sp,
+            1.7,
+            s.isEven ? const Color(0xFFCBD5E1) : Iso3D.withAlpha(const Color(0xFFFACC15), 0.35 + 0.5 * heatFrac),
+          );
+        }
+
+      case GroundScarKind.archPylonRuin:
+        // Twin snapped sloped quantum pylon bases & fallen crystal shards (`obs_tech_arch_3021`)
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: r * 2.2,
+            height: r * 1.8 * Iso3D.tiltY,
+          ),
+          const Color(0x6E070B14),
+        );
+        for (final side in const <double>[-0.58, 0.58]) {
+          Iso3D.drawBox3D(
+            canvas,
+            cx: 0,
+            cy: 0,
+            yaw: 0.32,
+            bx: side * r,
+            by: 0,
+            zBottom: 0,
+            zTop: r * (side < 0 ? 0.34 : 0.26),
+            halfLenX: r * 0.24,
+            halfWidY: r * 0.26,
+            topTaper: 0.84,
+            baseColor: const Color(0xFF1E293B),
+            topColor: const Color(0xFF475569),
+            rimColor: const Color(0xFF38BDF8),
+          );
+        }
+        // Fallen fractured quantum crystal shards at center
+        Iso3D.drawCrystalOctahedron3D(
+          canvas,
+          cx: r * 0.08,
+          cy: r * 0.10,
+          zCenter: r * 0.12,
+          radius: r * 0.18,
+          halfHeight: r * 0.14,
+          spinAngle: rotBase,
+          primary: const Color(0xFF00E5FF),
+          accent: const Color(0xFFFACC15),
+        );
+
+      case GroundScarKind.crystalSocketDischarge:
+        // Scorched ring & crackling residual arcs around an intact `res_terravein_node` after `str_crystal_*` explodes!
+        final ringR = r * 1.18;
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: ringR * 2.0,
+            height: ringR * 2.0 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(veinGlow, 0.34 + 0.48 * heatFrac * pulse),
+          2.0,
+        );
+        for (var k = 0; k < 4; k++) {
+          final a = rotBase + k * (math.pi * 0.5) + cycleRad * 0.25;
+          final p0 = Offset(math.cos(a) * r * 0.62, math.sin(a) * r * 0.62 * Iso3D.tiltY);
+          final p1 = Offset(math.cos(a + 0.22) * r * 1.24, math.sin(a + 0.22) * r * 1.24 * Iso3D.tiltY);
+          Iso3D.drawLineRound(canvas, p0, p1, const Color(0xAA0F172A), 2.8);
+          if (heatQ > 0) {
+            Iso3D.drawLineRound(
+              canvas,
+              p0,
+              p1,
+              Iso3D.withAlpha(veinGlow, 0.45 + 0.45 * heatFrac),
+              1.3,
+            );
+          }
+        }
+
+      case GroundScarKind.structureFoundationRuin:
+        // Scorched octagonal foundation slab + twisted skeletal girders (`bas_*`, `rea_*`, `wep_*`)
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: r * 2.38,
+            height: r * 2.38 * Iso3D.tiltY,
+          ),
+          const Color(0x7A050811),
+        );
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: 0,
+          cy: 0,
+          sides: 8,
+          radiusBottom: r * 1.04,
+          radiusTop: r * 0.92,
+          zBottom: 0,
+          zTop: r * 0.14,
+          yaw: 0.39,
+          wallColor: const Color(0xFF18181B),
+          roofColor: const Color(0xFF090D16),
+          rimColor: Iso3D.withAlpha(veinGlow, 0.38 + 0.32 * heatFrac),
+        );
+        if (heatQ > 0) {
+          Iso3D.fillOval(
+            canvas,
+            Rect.fromCenter(
+              center: Offset(0, -r * 0.14 * Iso3D.zScale),
+              width: r * 0.88,
+              height: r * 0.88 * Iso3D.tiltY,
+            ),
+            Iso3D.withAlpha(veinGlow, 0.28 + 0.38 * heatFrac * pulse),
+          );
+        }
+        for (var g = 0; g < 4; g++) {
+          final ga = rotBase + g * 1.57;
+          final g0 = Offset(
+            math.cos(ga) * r * 0.72,
+            math.sin(ga) * r * 0.72 * Iso3D.tiltY - r * 0.14 * Iso3D.zScale,
+          );
+          final g1 = Offset(
+            math.cos(ga + 0.3) * r * 0.35,
+            g0.dy - r * (0.28 + (g & 1) * 0.12) * Iso3D.zScale,
+          );
+          Iso3D.drawLineRound(canvas, g0, g1, const Color(0xFF475569), 2.4);
+        }
+    }
+
+    // Wind-curved residual smoke plume when scar is still thermally hot (`heatQ >= 2`)
+    if (heatQ >= 2) {
+      for (var sm = 0; sm < 2; sm++) {
+        final phase = ((cycleRad / (2.0 * math.pi)) + sm * 0.5) % 1.0;
+        final sx = windDx * (0.55 + phase * 1.45) + (sm == 0 ? -1.5 : 1.8);
+        final sy = -(4.0 + phase * r * 0.85) * Iso3D.zScale;
+        final alpha = ((1.0 - phase) * 0.38 * heatFrac * 255.0).round().clamp(0, 255);
+        Iso3D.fillCircle(
+          canvas,
+          Offset(sx, sy),
+          2.5 + phase * 4.6,
+          Color.fromARGB(alpha, 24, 30, 38),
+        );
+      }
+    }
   }
 }

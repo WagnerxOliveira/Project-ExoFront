@@ -113,23 +113,44 @@ class _Model3DPreviewPainter extends CustomPainter {
         (spec.isMonster &&
             (spec.faction == FactionId.solarHuman ||
                 spec.faction == FactionId.astralAlien));
+    final isAstral = spec.faction == FactionId.astralAlien;
+    final isCyborg = spec.faction == FactionId.chromeCyborg;
     final isGroundMountedCommander =
         spec.isCommander && heroMounted && !isAir;
     final cx = size.width *
-        (spec.isCommander && heroHasUltimate ? 0.455 : 0.50);
-    final unitScale = (spec.isCommander && heroHasUltimate)
-        ? (isAir ? 0.176 : (isGroundMountedCommander ? 0.178 : 0.182))
-        : ((isAir && spec.isCommander)
-            ? 0.190
-            : (isGroundMountedCommander
-                ? 0.186
-                : (spec.isMachine ? 0.220 : 0.212)));
+        (spec.isCommander && heroHasUltimate
+            ? (isCyborg ? 0.50 : (isAstral ? 0.445 : 0.455))
+            : 0.50);
+    final double unitScale;
+    if (spec.isCommander && heroHasUltimate) {
+      unitScale = isAir
+          ? (isAstral ? 0.168 : 0.176)
+          : (isGroundMountedCommander
+              ? (isCyborg ? 0.168 : 0.178)
+              : (isCyborg ? 0.172 : (isAstral ? 0.174 : 0.182)));
+    } else if (isAir && spec.isCommander) {
+      unitScale = isAstral ? 0.182 : 0.190;
+    } else if (isGroundMountedCommander) {
+      unitScale = isCyborg ? 0.178 : 0.186;
+    } else if ((isAstral || isCyborg) && spec.isUltimateWeapon) {
+      unitScale = isCyborg ? 0.182 : 0.172;
+    } else if (isAstral && (spec.isMount || spec.isAircraft)) {
+      unitScale = 0.192;
+    } else if (isCyborg && spec.isAircraft) {
+      unitScale = 0.192;
+    } else if ((isAstral || isCyborg) && spec.isMachine) {
+      unitScale = isCyborg ? 0.198 : 0.202;
+    } else if (isCyborg && (spec.isCommander || spec.isMonster)) {
+      unitScale = 0.196;
+    } else {
+      unitScale = spec.isMachine ? 0.220 : 0.212;
+    }
     final estRadius = size.width * unitScale;
     final double cy;
     if (isAir) {
       if (spec.isCommander) {
-        cy = (size.height * 0.50 + 11.4 + estRadius * 0.64)
-            .clamp(size.height * 0.60, size.height * 0.87);
+        cy = (size.height * (isAstral ? 0.53 : 0.50) + 11.4 + estRadius * 0.64)
+            .clamp(size.height * 0.62, size.height * 0.88);
       } else if (spec.isAircraft) {
         cy = (size.height * 0.49 + 15.8 + estRadius * 0.28)
             .clamp(size.height * 0.60, size.height * 0.87);
@@ -138,12 +159,16 @@ class _Model3DPreviewPainter extends CustomPainter {
             .clamp(size.height * 0.60, size.height * 0.87);
       }
     } else if (levitatesLow) {
-      cy = (size.height * 0.52 + 7.0 + estRadius * 0.48)
-          .clamp(size.height * 0.62, size.height * 0.84);
+      cy = (size.height * (isAstral && spec.isUltimateWeapon ? 0.56 : 0.52) +
+              7.0 +
+              estRadius * 0.48)
+          .clamp(size.height * 0.62, size.height * 0.85);
     } else if (isGroundMountedCommander) {
-      cy = size.height * 0.74;
+      cy = size.height * (isCyborg ? 0.72 : 0.74);
     } else if (spec.isCommander) {
-      cy = size.height * 0.72;
+      cy = size.height * (isAstral ? 0.75 : 0.72);
+    } else if ((isAstral || isCyborg) && spec.isMachine) {
+      cy = size.height * 0.69;
     } else {
       cy = size.height * 0.65;
     }
@@ -192,13 +217,25 @@ class _Model3DPreviewPainter extends CustomPainter {
         : yaw;
 
     if (spec.isStructure) {
+      final structCy = isAstral && (spec.isMainBase || spec.canAttack)
+          ? size.height * 0.76
+          : (isCyborg && spec.isMainBase
+              ? size.height * 0.70
+              : size.height * 0.72);
+      final structScale = isAstral && spec.isMainBase
+          ? 0.232
+          : (isCyborg && spec.isMainBase
+              ? 0.224
+              : ((isAstral || isCyborg) && spec.canAttack
+                  ? 0.215
+                  : (spec.isMainBase ? 0.25 : 0.23)));
       Structures3DModels.renderFactionStructure3D(
         canvas,
         spec: spec,
         faction: spec.faction,
         cx: cx,
-        cy: size.height * 0.72,
-        radius: size.width * (spec.isMainBase ? 0.25 : 0.23),
+        cy: structCy,
+        radius: size.width * structScale,
         turretYaw: yaw,
         primary: primary,
         accent: accent,
