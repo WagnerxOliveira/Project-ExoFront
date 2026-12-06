@@ -493,12 +493,13 @@ class SimulationWorld {
     ..fillRange(0, maxEntities, -1);
   final Int32List _socketSlots = Int32List(32)..fillRange(0, 32, -1);
   int _socketCount = 0;
-  final Int32List _solarEmitterSlots0 = Int32List(maxEntities);
-  final Int32List _solarEmitterSlots1 = Int32List(maxEntities);
-  final Int32List _gaiaEmitterSlots0 = Int32List(maxEntities);
-  final Int32List _gaiaEmitterSlots1 = Int32List(maxEntities);
-  final Int32List _phageEmitterSlots0 = Int32List(maxEntities);
-  final Int32List _phageEmitterSlots1 = Int32List(maxEntities);
+  bool _deferEconomyRecompute = false;
+  static final Int32List _solarEmitterSlots0 = Int32List(maxEntities);
+  static final Int32List _solarEmitterSlots1 = Int32List(maxEntities);
+  static final Int32List _gaiaEmitterSlots0 = Int32List(maxEntities);
+  static final Int32List _gaiaEmitterSlots1 = Int32List(maxEntities);
+  static final Int32List _phageEmitterSlots0 = Int32List(maxEntities);
+  static final Int32List _phageEmitterSlots1 = Int32List(maxEntities);
 
   int _activeHighWater = -1;
   int _firstFreeSlot = 0;
@@ -679,7 +680,9 @@ class SimulationWorld {
       teamMinerals[aiTeam] += aiDifficulty.startingBonusMinerals;
     }
 
+    _deferEconomyRecompute = true;
     _populateEarth3021Nexus();
+    _deferEconomyRecompute = false;
     _recomputeEconomyTelemetry();
     _recomputeFogOfWar();
   }
@@ -693,6 +696,7 @@ class SimulationWorld {
     teamMinerals[team0] = 1850;
     teamMinerals[team1] = 1850;
 
+    _deferEconomyRecompute = true;
     _populateEarth3021TerrainNodes();
 
     final pSpec = catalog.factionById(team0Faction);
@@ -908,6 +912,7 @@ class SimulationWorld {
       ),
     ]..removeWhere((id) => id <= 0);
 
+    _deferEconomyRecompute = false;
     _recomputeEconomyTelemetry();
     _recomputeFogOfWar();
 
@@ -1347,7 +1352,9 @@ class SimulationWorld {
       _stampStaticFootprint(clampedX.toIntRound(), clampedY.toIntRound(), true);
     }
 
-    _recomputeEconomyTelemetry();
+    if (!_deferEconomyRecompute) {
+      _recomputeEconomyTelemetry();
+    }
     return id;
   }
 
