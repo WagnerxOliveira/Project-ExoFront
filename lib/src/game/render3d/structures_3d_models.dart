@@ -82,82 +82,213 @@ class Structures3DModels {
   }) {
     const cx = 0.0;
     const cy = 0.0;
-    // Bridge pilings & dark water shadow underneath
+    final pulse = 0.55 + 0.45 * math.sin(cycleRad);
+
+    // 1. Deep water shadow & twin submerged titanium bridge piers (`ambientes_do_mapa.jpg`)
     final shadowRect = Rect.fromCenter(
-      center: const Offset(cx + 4, cy + 7),
-      width: widthPx * 1.02,
-      height: heightPx * 1.05,
+      center: const Offset(cx + 4, cy + 8),
+      width: widthPx * 1.04,
+      height: heightPx * 1.08,
     );
-    Iso3D.fillPaint.color = const Color(0x66020810);
+    Iso3D.fillPaint.color = const Color(0x72020810);
     canvas.drawRRect(
       RRect.fromRectAndRadius(shadowRect, const Radius.circular(12)),
       Iso3D.fillPaint,
     );
 
-    // Extruded bridge abutment side walls
+    for (final pierSide in const <double>[-0.27, 0.27]) {
+      final px = cx + widthPx * pierSide;
+      final py = cy + heightPx * 0.50;
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(
+          center: Offset(px, py + 5.5),
+          width: widthPx * 0.14,
+          height: heightPx * 0.22,
+        ),
+        Iso3D.withAlpha(const Color(0xFF00E5FF), 0.34 + 0.18 * pulse),
+        1.3,
+      );
+      final pierRect = Rect.fromCenter(
+        center: Offset(px, py + 1.5),
+        width: widthPx * 0.09,
+        height: heightPx * 0.24,
+      );
+      Iso3D.fillPaint.color = const Color(0xFF0F172A);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(pierRect, const Radius.circular(3)),
+        Iso3D.fillPaint,
+      );
+      Iso3D.drawLineButt(
+        canvas,
+        Offset(pierRect.left + 1.5, pierRect.top + 1),
+        Offset(pierRect.left + 1.5, pierRect.bottom - 1),
+        const Color(0xFF475569),
+        1.2,
+      );
+    }
+
     final deckRect = Rect.fromCenter(
       center: Offset.zero,
       width: widthPx,
       height: heightPx,
     );
+
+    // 2. Stepped metallic approach stairways/ramps at West & East bridgeheads (`ambientes_do_mapa.jpg`)
+    final rampW = (widthPx * 0.085).clamp(6.0, 26.0);
+    for (final isWest in const <bool>[true, false]) {
+      final rx0 = isWest ? (deckRect.left - rampW) : deckRect.right;
+      final rampRect = Rect.fromLTWH(
+        rx0,
+        deckRect.top + heightPx * 0.10,
+        rampW,
+        heightPx * 0.80,
+      );
+      Iso3D.fillPaint.color = const Color(0xFF334155);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rampRect, const Radius.circular(3)),
+        Iso3D.fillPaint,
+      );
+      for (var step = 1; step <= 4; step++) {
+        final sx = rampRect.left + (rampRect.width * step) / 5.0;
+        Iso3D.drawLineButt(
+          canvas,
+          Offset(sx, rampRect.top + 1.5),
+          Offset(sx, rampRect.bottom - 1.5),
+          const Color(0xAA0F172A),
+          1.2,
+        );
+        Iso3D.drawLineButt(
+          canvas,
+          Offset(sx + 0.9, rampRect.top + 1.5),
+          Offset(sx + 0.9, rampRect.bottom - 1.5),
+          const Color(0x66CBD5E1),
+          0.9,
+        );
+      }
+    }
+
+    // 3. Extruded heavy steel-amber bridge girder wall (`ambientes_do_mapa.jpg`)
     final sideWall = Rect.fromLTRB(
       deckRect.left,
       deckRect.bottom - 4,
       deckRect.right,
-      deckRect.bottom + 6,
+      deckRect.bottom + 7,
     );
     Iso3D.fillPaint.color = const Color(0xFF1E293B);
     canvas.drawRRect(
       RRect.fromRectAndRadius(sideWall, const Radius.circular(6)),
       Iso3D.fillPaint,
     );
+    Iso3D.drawLineButt(
+      canvas,
+      Offset(deckRect.left + 4, deckRect.bottom + 3.2),
+      Offset(deckRect.right - 4, deckRect.bottom + 3.2),
+      const Color(0xFFB45309),
+      2.2,
+    );
 
-    // Main armored deck surface
-    Iso3D.fillPaint.color = const Color(0xFF334155);
+    // 4. Main dark-basalt two-lane armored roadway deck (`tijolo_pedra_chao.png` + `ambientes_do_mapa.jpg`)
+    Iso3D.fillPaint.color = const Color(0xFF283240);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(deckRect, const Radius.circular(8)),
+      RRect.fromRectAndRadius(deckRect, const Radius.circular(7)),
       Iso3D.fillPaint,
     );
 
-    // Segmented transverse 3D deck planks (Outlive bridge signature!)
+    // Twin central tactical lane markings
+    for (final laneOff in const <double>[-1.8, 1.8]) {
+      Iso3D.drawLineButt(
+        canvas,
+        Offset(deckRect.left + 8, cy + laneOff),
+        Offset(deckRect.right - 8, cy + laneOff),
+        const Color(0x66F59E0B),
+        1.0,
+      );
+    }
+
+    // Segmented transverse 3D deck slabs & beveled joints
     const plankCount = 14;
     for (var p = 1; p < plankCount; p++) {
       final x = deckRect.left + (deckRect.width * p) / plankCount;
       Iso3D.drawLineButt(
         canvas,
-        Offset(x, deckRect.top + 3),
-        Offset(x, deckRect.bottom - 3),
-        const Color(0x880F172A),
-        1.6,
+        Offset(x, deckRect.top + 4),
+        Offset(x, deckRect.bottom - 4),
+        const Color(0x990F172A),
+        1.5,
       );
       Iso3D.drawLineButt(
         canvas,
-        Offset(x + 1.4, deckRect.top + 3),
-        Offset(x + 1.4, deckRect.bottom - 3),
-        const Color(0x3894A3B8),
-        1.0,
+        Offset(x + 1.3, deckRect.top + 4),
+        Offset(x + 1.3, deckRect.bottom - 4),
+        const Color(0x3694A3B8),
+        0.9,
       );
     }
 
-    // Elevated top & bottom 3D guardrails + pulsing cyan photon guide strips
-    final pulse = 0.55 + 0.45 * math.sin(cycleRad);
+    // 5. Elevated 3D Amber-Gold Armored Parapets + pulsing cyan photon strips (`ambientes_do_mapa.jpg`)
     final guideCol =
-        Iso3D.withAlpha(const Color(0xFF00E5FF), 0.35 + 0.35 * pulse);
-    for (final railY in <double>[deckRect.top + 2.5, deckRect.bottom - 2.5]) {
+        Iso3D.withAlpha(const Color(0xFF00E5FF), 0.40 + 0.35 * pulse);
+    for (final railY in <double>[deckRect.top + 2.6, deckRect.bottom - 2.6]) {
+      // Dark parapet base shadow
       Iso3D.drawLineRound(
         canvas,
-        Offset(deckRect.left + 4, railY - 2.5),
-        Offset(deckRect.right - 4, railY - 2.5),
-        const Color(0xFF64748B),
+        Offset(deckRect.left + 3, railY + 1.2),
+        Offset(deckRect.right - 3, railY + 1.2),
+        const Color(0xFF78350F),
+        4.0,
+      );
+      // Amber-bronze armored parapet body
+      Iso3D.drawLineRound(
+        canvas,
+        Offset(deckRect.left + 3, railY - 1.4),
+        Offset(deckRect.right - 3, railY - 1.4),
+        const Color(0xFFD97706),
         3.2,
       );
+      // Sunlit golden top bevel
+      Iso3D.drawLineRound(
+        canvas,
+        Offset(deckRect.left + 5, railY - 2.4),
+        Offset(deckRect.right - 5, railY - 2.4),
+        const Color(0xFFFACC15),
+        1.2,
+      );
+      // Inner photonic guide filament
       Iso3D.drawLineButt(
         canvas,
-        Offset(deckRect.left + 8, railY),
-        Offset(deckRect.right - 8, railY),
+        Offset(deckRect.left + 8, railY + 0.6),
+        Offset(deckRect.right - 8, railY + 0.6),
         guideCol,
-        1.6,
+        1.4,
       );
+    }
+
+    // 6. Four vertical illuminated bridgehead beacon pylons (`ambientes_do_mapa.jpg`)
+    final pylonH = (heightPx * 0.22).clamp(6.0, 16.0);
+    for (final px in <double>[deckRect.left + 5.0, deckRect.right - 5.0]) {
+      for (final py in <double>[deckRect.top + 2.4, deckRect.bottom - 2.4]) {
+        Iso3D.drawLineRound(
+          canvas,
+          Offset(px, py),
+          Offset(px, py - pylonH),
+          const Color(0xFF1E293B),
+          3.0,
+        );
+        Iso3D.drawLineRound(
+          canvas,
+          Offset(px, py - pylonH * 0.35),
+          Offset(px, py - pylonH),
+          const Color(0xFFFEF08A),
+          1.7,
+        );
+        Iso3D.fillCircle(
+          canvas,
+          Offset(px, py - pylonH),
+          1.8,
+          Colors.white,
+        );
+      }
     }
   }
 
@@ -317,17 +448,17 @@ class Structures3DModels {
           canvas,
           cx: cx,
           cy: cy,
-          width: radius * 2.35,
-          depth: radius * 2.25,
+          width: radius * 2.45,
+          depth: radius * 2.30,
         );
-        // Octagonal pearl-titanium terrace foundation
+        // Octagonal pearl-titanium terrace foundation (`ambientes_do_mapa.jpg`)
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 8,
-          radiusBottom: radius * 1.08,
-          radiusTop: radius * 0.96,
+          radiusBottom: radius * 1.12,
+          radiusTop: radius * 0.98,
           zBottom: 0,
           zTop: radius * 0.38,
           yaw: _iso45 * 0.5,
@@ -335,15 +466,67 @@ class Structures3DModels {
           roofColor: const Color(0xFFCBD5E1),
           rimColor: const Color(0xFF38BDF8),
         );
-        // Geodesic pearl solar dome + golden skylight collar
+        // Stepped metallic residential stairway leading down at front (+Y) (`ambientes_do_mapa.jpg`)
+        final stairTopY = cy + radius * 0.72 * Iso3D.tiltY;
+        final stairBotY = cy + radius * 1.38 * Iso3D.tiltY;
+        final stairHalfW = radius * 0.28;
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(cx - stairHalfW * 0.85, stairTopY)
+          ..lineTo(cx + stairHalfW * 0.85, stairTopY)
+          ..lineTo(cx + stairHalfW * 1.08, stairBotY)
+          ..lineTo(cx - stairHalfW * 1.08, stairBotY)
+          ..close();
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, const Color(0xFF475569));
+        for (var st = 1; st <= 3; st++) {
+          final sy = stairTopY + (stairBotY - stairTopY) * (st / 4.0);
+          Iso3D.drawLineButt(
+            canvas,
+            Offset(cx - stairHalfW * 0.92, sy),
+            Offset(cx + stairHalfW * 0.92, sy),
+            const Color(0xAA0F172A),
+            1.0,
+          );
+        }
+        // Warm amber-gold residential window ports (`Protocolo Véspera` — lights left on!)
+        for (final wa in const <double>[0.45, 1.15, 1.99, 2.69]) {
+          final wx = cx + math.cos(wa) * radius * 0.92;
+          final wy =
+              cy + math.sin(wa) * radius * 0.92 * Iso3D.tiltY - radius * 0.18 * Iso3D.zScale;
+          Iso3D.fillCircle(canvas, Offset(wx, wy), 1.6, const Color(0xFFFDE047));
+        }
+        // Geodesic pearl-glass solar dome + golden skylight collar + structural ribs
         Iso3D.drawDome3D(
           canvas,
           cx: cx,
           cy: cy,
           zBase: radius * 0.38,
-          radius: radius * 0.76,
-          domeColor: const Color(0xFFE2E8F0),
+          radius: radius * 0.78,
+          domeColor: const Color(0xFFD8E6F3),
           collarColor: const Color(0xFFFACC15),
+        );
+        final domeBaseY = cy - radius * 0.38 * Iso3D.zScale;
+        Iso3D.strokeArc(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(cx, domeBaseY),
+            width: radius * 0.86,
+            height: radius * 1.48,
+          ),
+          math.pi,
+          math.pi,
+          const Color(0x66334155),
+          1.1,
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(cx, domeBaseY - radius * 0.42),
+            width: radius * 1.12,
+            height: radius * 0.34,
+          ),
+          const Color(0x55334155),
+          1.0,
         );
 
       case 'obs_tech_arch_3021':
@@ -410,52 +593,134 @@ class Structures3DModels {
     double visualTime,
   ) {
     final pulse = 0.6 + 0.4 * math.sin(visualTime * 2.0);
-    // 3D beveled hexagonal sub-crustal socket rim
+
+    // 1. Subtle isometric diamond placement holo-grid around Sanctuary (`ambientes_do_mapa.jpg`)
+    final gridCol = Iso3D.withAlpha(const Color(0xFF7DD3FC), 0.16 + 0.08 * pulse);
+    final gridSpan = r * 1.62;
+    for (var g = -2; g <= 2; g++) {
+      final t = g * 0.42 * r;
+      final a0 = Offset(cx - gridSpan + t * 0.35, cy + (t - gridSpan * 0.5) * Iso3D.tiltY);
+      final a1 = Offset(cx + gridSpan + t * 0.35, cy + (t + gridSpan * 0.5) * Iso3D.tiltY);
+      final b0 = Offset(cx - gridSpan - t * 0.35, cy + (t + gridSpan * 0.5) * Iso3D.tiltY);
+      final b1 = Offset(cx + gridSpan - t * 0.35, cy + (t - gridSpan * 0.5) * Iso3D.tiltY);
+      Iso3D.drawLineButt(canvas, a0, a1, gridCol, 0.8);
+      Iso3D.drawLineButt(canvas, b0, b1, gridCol, 0.8);
+    }
+
+    // 2. Stepped 12-sided circular dark-titanium Sanctuary Plinth (`ambientes_do_mapa.jpg`)
+    Iso3D.drawGroundShadow3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      width: r * 2.48,
+      depth: r * 2.24,
+    );
     Iso3D.drawPrism3D(
       canvas,
       cx: cx,
       cy: cy,
-      sides: 6,
-      radiusBottom: r * 1.05,
-      radiusTop: r * 0.88,
+      sides: 12,
+      radiusBottom: r * 1.24,
+      radiusTop: r * 1.08,
       zBottom: 0,
-      zTop: r * 0.22,
-      yaw: 0.2,
+      zTop: r * 0.16,
+      yaw: 0.12,
       wallColor: const Color(0xFF1E293B),
-      roofColor: const Color(0xFF0F172A),
-      rimColor: const Color(0xFF10B981),
+      roofColor: const Color(0xFF334155),
+      rimColor: const Color(0xFF64748B),
     );
-    // 3 converging TerraVein current nodes (Cyan, Emerald, Solar Gold)
+    Iso3D.drawPrism3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      sides: 12,
+      radiusBottom: r * 0.98,
+      radiusTop: r * 0.90,
+      zBottom: r * 0.16,
+      zTop: r * 0.28,
+      yaw: 0.12,
+      wallColor: const Color(0xFF0F172A),
+      roofColor: const Color(0xFF1E293B),
+      rimColor: const Color(0xFF475569),
+    );
+
+    final topCenter = Offset(cx, cy - r * 0.28 * Iso3D.zScale);
+
+    // 3. Concentric golden-amber Sanctuary indicator ring + 4 cardinal anchor lugs (`ambientes_do_mapa.jpg`)
+    Iso3D.strokeOval(
+      canvas,
+      Rect.fromCenter(
+        center: topCenter,
+        width: r * 1.54,
+        height: r * 1.54 * Iso3D.tiltY,
+      ),
+      Iso3D.withAlpha(const Color(0xFFF59E0B), 0.78 + 0.20 * pulse),
+      1.7,
+    );
+    for (var m = 0; m < 4; m++) {
+      final ma = m * (math.pi * 0.5) + 0.785;
+      final lx0 = cx + math.cos(ma) * r * 0.88;
+      final ly0 = topCenter.dy + math.sin(ma) * r * 0.88 * Iso3D.tiltY;
+      final lx1 = cx + math.cos(ma) * r * 1.16;
+      final ly1 = topCenter.dy + math.sin(ma) * r * 1.16 * Iso3D.tiltY;
+      Iso3D.drawLineRound(
+        canvas,
+        Offset(lx0, ly0),
+        Offset(lx1, ly1),
+        const Color(0xFF94A3B8),
+        2.4,
+      );
+    }
+
+    // 4. Three converging TerraVein current nodes (Cyan, Emerald, Solar Gold)
     const veinCols = <Color>[
       Color(0xFF00E5FF),
       Color(0xFF10B981),
       Color(0xFFFACC15),
     ];
-    final centerPt = Offset(cx, cy - r * 0.22 * Iso3D.zScale);
     for (var k = 0; k < 3; k++) {
       final a = visualTime * 1.0 + k * (2 * math.pi / 3);
-      final nx = cx + math.cos(a) * r * 0.68;
-      final ny =
-          cy + math.sin(a) * r * 0.68 * Iso3D.tiltY - r * 0.22 * Iso3D.zScale;
+      final nx = cx + math.cos(a) * r * 0.64;
+      final ny = topCenter.dy + math.sin(a) * r * 0.64 * Iso3D.tiltY;
       Iso3D.drawLineButt(
         canvas,
         Offset(nx, ny),
-        centerPt,
-        Iso3D.withAlpha(veinCols[k], 0.72 * pulse),
+        topCenter,
+        Iso3D.withAlpha(veinCols[k], 0.76 * pulse),
         1.8,
       );
-      Iso3D.fillCircle(canvas, Offset(nx, ny), 2.4, veinCols[k]);
+      Iso3D.fillCircle(canvas, Offset(nx, ny), 2.3, veinCols[k]);
     }
-    // Central glowing socket aperture
+    // Central glowing socket aperture + vertical zenithal TerraVein light spire (`referencia2.jpg`)
     Iso3D.fillOval(
       canvas,
       Rect.fromCenter(
-        center: centerPt,
-        width: r * 0.75,
-        height: r * 0.75 * Iso3D.tiltY,
+        center: topCenter,
+        width: r * 0.68,
+        height: r * 0.68 * Iso3D.tiltY,
       ),
-      Iso3D.withAlpha(const Color(0xFF00E5FF), 0.45 * pulse),
+      Iso3D.withAlpha(const Color(0xFF00E5FF), 0.52 * pulse),
     );
+    final spireH = r * (1.28 + 0.22 * pulse) * Iso3D.zScale;
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(topCenter.dx - r * 0.22, topCenter.dy)
+      ..lineTo(topCenter.dx, topCenter.dy - spireH)
+      ..lineTo(topCenter.dx + r * 0.22, topCenter.dy)
+      ..close();
+    Iso3D.fillPath(
+      canvas,
+      Iso3D.scratchPath,
+      Iso3D.withAlpha(const Color(0xFF22D3EE), 0.22 * pulse),
+    );
+    Iso3D.drawLineRound(
+      canvas,
+      topCenter,
+      Offset(topCenter.dx, topCenter.dy - spireH * 0.82),
+      Iso3D.withAlpha(const Color(0xFFA7F3D0), 0.42 * pulse),
+      1.6,
+    );
+    Iso3D.fillCircle(canvas, topCenter, r * 0.16, Colors.white);
   }
 
   /// Main entry point for all playable Faction 3D Structures:

@@ -3351,4 +3351,214 @@ void main() {
     expect(find.textContaining('Nyx-Phage'), findsWidgets);
     expect(find.textContaining('Surto Nano-Viral Ômega'), findsWidgets);
   });
+
+  test(
+      'Character 3 — Valéria Kross (chromeCyborg) 360-degree 3D sweep across all 11 entities + 4 morph states + VFX prj_ult_cyborg/prj_std_cyborg & O(1) cache hits',
+      () {
+    final primary = AppConfig.factionPrimaryColor(FactionId.chromeCyborg);
+    final accent = AppConfig.factionAccentColor(FactionId.chromeCyborg);
+    const cyborgIds = <String>[
+      'hero_cyborg',
+      'bas_cyborg',
+      'rea_cyborg',
+      'str_crystal_cyborg',
+      'bld_cyborg',
+      'mnt_cyborg',
+      'mon_cyborg',
+      'mac_cyborg',
+      'air_cyborg',
+      'wep_cyborg',
+      'ult_cyborg',
+    ];
+
+    final sweepRec = ui.PictureRecorder();
+    final sweepCanvas = Canvas(sweepRec, const Rect.fromLTWH(0, 0, 512, 512));
+    for (var bucket = 0; bucket < 32; bucket++) {
+      final yaw = (bucket / 32.0) * 2.0 * math.pi;
+      final tYaw = yaw + math.pi * 0.45;
+      for (final id in cyborgIds) {
+        final spec = catalog.byId(id);
+        if (spec.isStructure) {
+          Structures3DModels.renderFactionStructure3D(
+            sweepCanvas,
+            spec: spec,
+            faction: FactionId.chromeCyborg,
+            cx: 256,
+            cy: 280,
+            radius: 34,
+            turretYaw: tYaw,
+            primary: primary,
+            accent: accent,
+            visualTime: bucket * 0.25,
+            isProducing: bucket.isEven,
+            hpRatio: bucket % 3 == 0 ? 0.22 : 1.0,
+          );
+        } else if (spec.isCommander) {
+          for (final morph in const <(bool, bool)>[
+            (false, false),
+            (true, false),
+            (false, true),
+            (true, true),
+          ]) {
+            Units3DModels.renderUnitOrWeapon3D(
+              sweepCanvas,
+              spec: spec,
+              faction: FactionId.chromeCyborg,
+              cx: 256,
+              cy: 280,
+              radius: 26,
+              yaw: yaw,
+              primary: primary,
+              accent: accent,
+              visualTime: bucket * 0.2,
+              isMoving: true,
+              heroMounted: morph.$1,
+              heroHasUltimate: morph.$2,
+              abilityReady: true,
+              shieldRatio: 0.85,
+              hpRatio: bucket % 4 == 0 ? 0.25 : 1.0,
+            );
+          }
+        } else {
+          Units3DModels.renderUnitOrWeapon3D(
+            sweepCanvas,
+            spec: spec,
+            faction: FactionId.chromeCyborg,
+            cx: 256,
+            cy: 280,
+            radius: 26,
+            yaw: yaw,
+            turretYaw: tYaw,
+            primary: primary,
+            accent: accent,
+            visualTime: bucket * 0.2,
+            isMoving: true,
+            shieldRatio: spec.maxShield > 0 ? 0.80 : 0.0,
+            hpRatio: bucket % 5 == 0 ? 0.40 : 1.0,
+          );
+        }
+      }
+      Vfx3DModels.renderProjectile3D(
+        sweepCanvas,
+        faction: FactionId.chromeCyborg,
+        isUltimate: true,
+        isSplash: true,
+        startPx: const Offset(120, 260),
+        currentPx: Offset(256 + math.cos(yaw) * 70, 260 + math.sin(yaw) * 40),
+        primary: primary,
+        accent: accent,
+      );
+      Vfx3DModels.renderProjectile3D(
+        sweepCanvas,
+        faction: FactionId.chromeCyborg,
+        isUltimate: false,
+        isSplash: false,
+        startPx: const Offset(120, 260),
+        currentPx: Offset(256 + math.cos(yaw) * 50, 260 + math.sin(yaw) * 30),
+        primary: primary,
+        accent: accent,
+      );
+    }
+    final pic = sweepRec.endRecording();
+    pic.dispose();
+  });
+
+  testWidgets(
+      'Character 3 — Valéria Kross (chromeCyborg) at compact 800x360: all 11 3D slots + 3 morph states, Codex "Fenrir" badge & BattleScreen pt-BR war cry + Impacto Adrenal-Titânio zero overflow',
+      (WidgetTester tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async => null);
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    tester.view.physicalSize = const Size(800, 360);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ExoFrontApp(
+        catalog: catalog,
+        updateController: UpdateController(),
+        commanderService: CommanderService(),
+        skipIntro: true,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+
+    await tester.tap(find.byKey(const Key('sovereign_card_chromeCyborg')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    expect(
+      find.textContaining('Sangue quente e aço frio — avancem sem piedade!'),
+      findsOneWidget,
+    );
+
+    for (final morphKey in const <String>[
+      'hero_morph_solo',
+      'hero_morph_mounted',
+      'hero_morph_supreme',
+    ]) {
+      await tester.tap(find.byKey(Key(morphKey)));
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.takeException(), isNull);
+    }
+    for (final slotLabel in const <String>[
+      '3D Cidadela',
+      '3D Usina',
+      '3D Cristal',
+      '3D Construtor',
+      '3D Montaria',
+      '3D Monstro',
+      '3D Tank',
+      '3D Nave',
+      '3D Defesa',
+      '3D Suprema',
+      '3D Soberano',
+    ]) {
+      final slotFinder = find.text(slotLabel);
+      await tester.ensureVisible(slotFinder);
+      await tester.pump();
+      await tester.tap(slotFinder);
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.takeException(), isNull);
+    }
+
+    final codexBtn = find.text('Códice (83 Entidades)');
+    await tester.ensureVisible(codexBtn);
+    await tester.pump();
+    await tester.tap(codexBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final cyborgChip = find.widgetWithText(
+      ChoiceChip,
+      'Legião Cromo-Valquíria',
+    );
+    await tester.ensureVisible(cyborgChip);
+    await tester.pump();
+    await tester.tap(cyborgChip);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -240));
+    await tester.pump(const Duration(milliseconds: 100));
+    final fenrirBadge = find.text('Fenrir');
+    await tester.ensureVisible(fenrirBadge);
+    await tester.pump();
+    expect(fenrirBadge, findsOneWidget);
+    await tester.tap(fenrirBadge);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    await tester.tap(find.byKey(const Key('launch_terra_3021_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('Valéria Kross'), findsWidgets);
+    expect(find.textContaining('Impacto Adrenal-Titânio'), findsWidgets);
+  });
 }

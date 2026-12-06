@@ -1688,23 +1688,25 @@ class ExoFrontFlameGame extends FlameGame {
     final refH = simWorld.mapHeight * refCell;
     final mapRect = Rect.fromLTWH(0, 0, refW, refH);
 
-    // 1. Pre-record static terrain base gradient, sunlit glades & tactical grid ONCE at canonical scale!
+    // 1. Pre-record static terrain base gradient, sunlit glades, cobblestone plazas (`tijolo_pedra_chao.png`),
+    //    compacted dirt roads + beacon pylons + escarpment crystals (`ambientes_do_mapa.jpg`), and faceted
+    //    meadow field stones + wildflowers (`chao_com_grama_pedra.png`) ONCE into `_staticGroundPicture` (`O(1)`/frame)!
     final gRec = ui.PictureRecorder();
     final gCanvas = Canvas(gRec, mapRect);
     final baseShader = const LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: <Color>[
-        Color(0xFF0E2C23),
-        Color(0xFF143E2F),
-        Color(0xFF113732),
-        Color(0xFF0D2A29),
+        Color(0xFF0F2F24),
+        Color(0xFF174331),
+        Color(0xFF143C33),
+        Color(0xFF0E2C2A),
       ],
     ).createShader(mapRect);
     gCanvas.drawRect(mapRect, Paint()..shader = baseShader);
 
-    final meadowPaint1 = Paint()..color = const Color(0x381D6344);
-    final meadowPaint2 = Paint()..color = const Color(0x28228B57);
+    final meadowPaint1 = Paint()..color = const Color(0x3C256D45);
+    final meadowPaint2 = Paint()..color = const Color(0x2C4A6B34);
     for (final glade in const <(double, double, double)>[
       (10, 21, 9.5),
       (54, 21, 9.5),
@@ -1713,10 +1715,258 @@ class ExoFrontFlameGame extends FlameGame {
       (16, 33, 6.5),
       (48, 10, 6.5),
       (48, 33, 6.5),
+      (25, 13, 5.2),
+      (39, 29, 5.2),
     ]) {
       final c = Offset(glade.$1 * refCell, glade.$2 * refCell);
       gCanvas.drawCircle(c, glade.$3 * refCell, meadowPaint1);
       gCanvas.drawCircle(c, glade.$3 * refCell * 0.62, meadowPaint2);
+    }
+
+    // 1A. Point-reflection symmetric Compacted Dirt Roads & Tire-Track Ruts (`ambientes_do_mapa.jpg`)
+    final roadShoulder = Paint()
+      ..color = const Color(0x99463728)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = refCell * 1.55
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final roadCrown = Paint()
+      ..color = const Color(0xAA6E5840)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = refCell * 1.08
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final roadTrack = Paint()
+      ..color = const Color(0x66382B1E)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+    const roadPolylines = <List<(double, double)>>[
+      <(double, double)>[(9.0, 21.0), (18.0, 21.0), (26.2, 21.0)],
+      <(double, double)>[(55.0, 21.0), (46.0, 21.0), (37.8, 21.0)],
+      <(double, double)>[(16.0, 9.5), (18.0, 16.0), (18.0, 26.0), (16.0, 32.5)],
+      <(double, double)>[(48.0, 9.5), (46.0, 16.0), (46.0, 26.0), (48.0, 32.5)],
+      <(double, double)>[(18.0, 16.0), (26.5, 19.0)],
+      <(double, double)>[(46.0, 26.0), (37.5, 23.0)],
+    ];
+    final roadPath = Path();
+    for (final poly in roadPolylines) {
+      roadPath
+        ..reset()
+        ..moveTo(poly.first.$1 * refCell, poly.first.$2 * refCell);
+      for (var i = 1; i < poly.length; i++) {
+        roadPath.lineTo(poly[i].$1 * refCell, poly[i].$2 * refCell);
+      }
+      gCanvas.drawPath(roadPath, roadShoulder);
+      gCanvas.drawPath(roadPath, roadCrown);
+      for (final rutOff in const <double>[-3.2, 3.2]) {
+        gCanvas.save();
+        gCanvas.translate(rutOff, rutOff * 0.5);
+        gCanvas.drawPath(roadPath, roadTrack);
+        gCanvas.restore();
+      }
+    }
+
+    // 1B. Interlocking Beveled Dark-Basalt Cobblestone Plazas (`tijolo_pedra_chao.png`)
+    final mortarPaint = Paint()..color = const Color(0xCC161A20);
+    final cobbleStonePaint = Paint();
+    final cobbleBevelPaint = Paint()
+      ..color = const Color(0x77525E70)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.85;
+    const cobbleShades = <Color>[
+      Color(0xDD262C35),
+      Color(0xDD2F3742),
+      Color(0xDD37404D),
+      Color(0xDD222830),
+    ];
+    void drawCobblePlaza(double cxCell, double cyCell, double halfWCell, double halfHCell) {
+      final pRect = Rect.fromCenter(
+        center: Offset(cxCell * refCell, cyCell * refCell),
+        width: halfWCell * 2.0 * refCell,
+        height: halfHCell * 2.0 * refCell,
+      );
+      gCanvas.drawRRect(
+        RRect.fromRectAndRadius(pRect, const Radius.circular(8)),
+        mortarPaint,
+      );
+      const stoneH = 6.5;
+      const stoneW = 10.5;
+      var row = 0;
+      for (var y = pRect.top + 2.0; y < pRect.bottom - 3.5; y += stoneH) {
+        final rowShift = (row.isOdd ? stoneW * 0.5 : 0.0);
+        var col = 0;
+        for (var x = pRect.left + 2.0 + rowShift;
+            x < pRect.right - 5.0;
+            x += stoneW) {
+          final hMix = ((row * 31 + col * 17) & 3);
+          final wVar = stoneW - 1.4 - (hMix == 2 ? 1.2 : 0.0);
+          if (x + wVar > pRect.right - 1.5) break;
+          final sRect = Rect.fromLTWH(x, y, wVar, stoneH - 1.2);
+          cobbleStonePaint.color = cobbleShades[hMix];
+          gCanvas.drawRRect(
+            RRect.fromRectAndRadius(sRect, const Radius.circular(1.4)),
+            cobbleStonePaint,
+          );
+          gCanvas.drawLine(
+            Offset(sRect.left + 0.8, sRect.top + 0.6),
+            Offset(sRect.right - 0.8, sRect.top + 0.6),
+            cobbleBevelPaint,
+          );
+          col++;
+        }
+        row++;
+      }
+      gCanvas.drawRRect(
+        RRect.fromRectAndRadius(pRect, const Radius.circular(8)),
+        Paint()
+          ..color = const Color(0x88475569)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
+      );
+    }
+
+    // West & East Citadel Bastion Plazas + West & East Bridgehead Causeways (point-reflection symmetric!)
+    drawCobblePlaza(9.5, 21.0, 2.8, 2.6);
+    drawCobblePlaza(54.5, 21.0, 2.8, 2.6);
+    drawCobblePlaza(24.8, 21.0, 1.5, 1.8);
+    drawCobblePlaza(39.2, 21.0, 1.5, 1.8);
+
+    // 1C. Meadow Field Stones & Wildflower Clusters (`chao_com_grama_pedra.png`)
+    final stoneShadow = Paint()..color = const Color(0x55060D14);
+    final stoneDark = Paint()..color = const Color(0xCC333B45);
+    final stoneMid = Paint()..color = const Color(0xDD4B5563);
+    final stoneLight = Paint()..color = const Color(0xDD6B7280);
+    final flowerPetal = Paint()..color = const Color(0xCCF8FAFC);
+    final flowerCore = Paint()..color = const Color(0xDDFACC15);
+    final stonePath = Path();
+    for (var gy = 4; gy <= simWorld.mapHeight - 5; gy += 3) {
+      for (var gx = 4; gx <= simWorld.mapWidth - 5; gx += 3) {
+        // Keep central crystal river `(28..36)` and Citadel plazas clear
+        if (gx >= 27 && gx <= 37) continue;
+        if ((gx <= 13 || gx >= 51) && (gy >= 18 && gy <= 24)) continue;
+        final h = ((gx * 92837111) ^ (gy * 689287499)) & 0xFFFF;
+        if (h % 5 == 0) {
+          final sx = (gx + ((h & 0xFF) / 255.0 - 0.5) * 1.4) * refCell;
+          final sy = (gy + (((h >> 8) & 0xFF) / 255.0 - 0.5) * 1.4) * refCell;
+          final sr = 2.6 + (h % 3) * 1.1;
+          gCanvas.drawOval(
+            Rect.fromCenter(
+              center: Offset(sx + 1.4, sy + 1.2),
+              width: sr * 2.3,
+              height: sr * 1.4,
+            ),
+            stoneShadow,
+          );
+          stonePath
+            ..reset()
+            ..moveTo(sx - sr, sy + sr * 0.2)
+            ..lineTo(sx - sr * 0.35, sy - sr * 0.85)
+            ..lineTo(sx + sr * 0.65, sy - sr * 0.65)
+            ..lineTo(sx + sr, sy + sr * 0.15)
+            ..lineTo(sx + sr * 0.25, sy + sr * 0.68)
+            ..close();
+          gCanvas.drawPath(stonePath, stoneDark);
+          stonePath
+            ..reset()
+            ..moveTo(sx - sr, sy + sr * 0.2)
+            ..lineTo(sx - sr * 0.35, sy - sr * 0.85)
+            ..lineTo(sx + sr * 0.25, sy - sr * 0.15)
+            ..close();
+          gCanvas.drawPath(stonePath, stoneLight);
+          stonePath
+            ..reset()
+            ..moveTo(sx - sr * 0.35, sy - sr * 0.85)
+            ..lineTo(sx + sr * 0.65, sy - sr * 0.65)
+            ..lineTo(sx + sr * 0.25, sy - sr * 0.15)
+            ..close();
+          gCanvas.drawPath(stonePath, stoneMid);
+        } else if (h % 7 == 0) {
+          final fx = (gx + ((h & 0x7F) / 127.0 - 0.5) * 1.3) * refCell;
+          final fy = (gy + (((h >> 7) & 0x7F) / 127.0 - 0.5) * 1.3) * refCell;
+          for (final off in const <(double, double)>[
+            (-2.0, -1.0),
+            (2.2, -0.6),
+            (0.2, 1.8),
+          ]) {
+            final p = Offset(fx + off.$1, fy + off.$2);
+            gCanvas.drawCircle(p, 1.25, flowerPetal);
+            gCanvas.drawCircle(p, 0.55, flowerCore);
+          }
+        }
+      }
+    }
+
+    // 1D. Perimeter Basalt Escarpments, Glowing Crystal Outcrops & Road Beacon Pylons (`ambientes_do_mapa.jpg`)
+    final cliffPaint = Paint()..color = const Color(0xCC111827);
+    final cliffHighlight = Paint()..color = const Color(0x99334155);
+    for (final outcrop in const <(double, double, bool)>[
+      (6.5, 2.2, true),
+      (57.5, 39.8, true),
+      (22.0, 2.0, false),
+      (42.0, 40.0, false),
+      (42.0, 2.0, true),
+      (22.0, 40.0, true),
+      (57.5, 2.2, false),
+      (6.5, 39.8, false),
+    ]) {
+      final ox = outcrop.$1 * refCell;
+      final oy = outcrop.$2 * refCell;
+      final isCyan = outcrop.$3;
+      gCanvas.drawOval(
+        Rect.fromCenter(center: Offset(ox, oy), width: refCell * 2.4, height: refCell * 1.25),
+        cliffPaint,
+      );
+      gCanvas.drawOval(
+        Rect.fromCenter(center: Offset(ox - 3, oy - 2), width: refCell * 1.4, height: refCell * 0.7),
+        cliffHighlight,
+      );
+      final cCol = isCyan ? const Color(0xDD38BDF8) : const Color(0xDDFACC15);
+      final cTip = isCyan ? const Color(0xFFE0F2FE) : const Color(0xFFFEF9C3);
+      for (final shard in const <(double, double, double)>[
+        (-6.0, 1.0, 8.5),
+        (0.0, -1.0, 11.5),
+        (5.5, 1.5, 7.5),
+      ]) {
+        final bx = ox + shard.$1;
+        final by = oy + shard.$2;
+        final sh = shard.$3;
+        stonePath
+          ..reset()
+          ..moveTo(bx - 2.4, by)
+          ..lineTo(bx + shard.$1 * 0.18, by - sh)
+          ..lineTo(bx + 2.4, by)
+          ..close();
+        gCanvas.drawPath(stonePath, Paint()..color = cCol);
+        gCanvas.drawCircle(Offset(bx + shard.$1 * 0.18, by - sh), 1.0, Paint()..color = cTip);
+      }
+    }
+
+    // Illuminated vertical tactical lampposts along symmetric valley road junctions
+    final postPaint = Paint()
+      ..color = const Color(0xFF1E293B)
+      ..strokeWidth = 2.2
+      ..strokeCap = StrokeCap.round;
+    final lampBeamPaint = Paint()
+      ..color = const Color(0xEEFEF08A)
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+    final lampHaloPaint = Paint()..color = const Color(0x28FACC15);
+    for (final lamp in const <(double, double)>[
+      (18.0, 19.6),
+      (46.0, 22.4),
+      (23.2, 19.6),
+      (40.8, 22.4),
+      (18.8, 14.5),
+      (45.2, 27.5),
+      (18.8, 27.5),
+      (45.2, 14.5),
+    ]) {
+      final lx = lamp.$1 * refCell;
+      final ly = lamp.$2 * refCell;
+      gCanvas.drawCircle(Offset(lx, ly), 7.5, lampHaloPaint);
+      gCanvas.drawLine(Offset(lx, ly), Offset(lx, ly - 10.5), postPaint);
+      gCanvas.drawLine(Offset(lx, ly - 5.5), Offset(lx, ly - 10.5), lampBeamPaint);
     }
 
     for (var x = 0; x <= simWorld.mapWidth; x += 2) {
@@ -1729,20 +1979,35 @@ class ExoFrontFlameGame extends FlameGame {
     }
     _staticGroundPicture = gRec.endRecording();
 
-    // 2. Pre-record static recessed TerraVein conduits & baseline glow ONCE at canonical scale!
+    // 2. Pre-record static recessed TerraVein tectonic fissures, lateral micro-branches & baseline glow (`referencia2.jpg`) ONCE!
     final vRec = ui.PictureRecorder();
     final vCanvas = Canvas(vRec, mapRect);
-    final groovePaint = Paint()
-      ..color = const Color(0x5506131F)
+    final grooveRimPaint = Paint()
+      ..color = const Color(0x77040C16)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.6
+      ..strokeWidth = 6.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final groovePaint = Paint()
+      ..color = const Color(0xAA06131F)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.8
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final glowPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8
+      ..strokeWidth = 2.1
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
+    final branchRimPaint = Paint()
+      ..color = const Color(0x66040C16)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round;
+    final branchGlowPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.15
+      ..strokeCap = StrokeCap.round;
     final path = Path();
 
     for (var segIdx = 0;
@@ -1752,9 +2017,9 @@ class ExoFrontFlameGame extends FlameGame {
       final pts = seg.waypoints;
       if (pts.length < 2) continue;
       final Color veinColor = switch (seg.channel) {
-        VeinCurrentChannel.cyanNoosphere => const Color(0x3300E5FF),
-        VeinCurrentChannel.emeraldBiogenesis => const Color(0x3310B981),
-        VeinCurrentChannel.solarMatter => const Color(0x33FACC15),
+        VeinCurrentChannel.cyanNoosphere => const Color(0x5200E5FF),
+        VeinCurrentChannel.emeraldBiogenesis => const Color(0x5210B981),
+        VeinCurrentChannel.solarMatter => const Color(0x52FACC15),
       };
       path
         ..reset()
@@ -1762,9 +2027,36 @@ class ExoFrontFlameGame extends FlameGame {
       for (var i = 1; i < pts.length; i++) {
         path.lineTo(pts[i].$1 * refCell, pts[i].$2 * refCell);
       }
+      vCanvas.drawPath(path, grooveRimPaint);
       vCanvas.drawPath(path, groovePaint);
       glowPaint.color = veinColor;
       vCanvas.drawPath(path, glowPaint);
+
+      // Deterministic tectonic micro-branch fissures (`referencia2.jpg`)
+      branchGlowPaint.color = veinColor;
+      for (var i = 0; i < pts.length - 1; i++) {
+        final x0 = pts[i].$1 * refCell;
+        final y0 = pts[i].$2 * refCell;
+        final x1 = pts[i + 1].$1 * refCell;
+        final y1 = pts[i + 1].$2 * refCell;
+        final dx = x1 - x0;
+        final dy = y1 - y0;
+        final segLen = math.sqrt(dx * dx + dy * dy);
+        if (segLen < refCell * 2.0) continue;
+        final nx = -dy / segLen;
+        final ny = dx / segLen;
+        for (var b = 1; b <= 2; b++) {
+          final t = b * 0.34;
+          final bx = x0 + dx * t;
+          final by = y0 + dy * t;
+          final sign = ((segIdx + i + b).isEven ? 1.0 : -1.0);
+          final bLen = refCell * (0.55 + (b & 1) * 0.25);
+          final ex = bx + (dx / segLen) * bLen * 0.55 + nx * sign * bLen;
+          final ey = by + (dy / segLen) * bLen * 0.55 + ny * sign * bLen;
+          vCanvas.drawLine(Offset(bx, by), Offset(ex, ey), branchRimPaint);
+          vCanvas.drawLine(Offset(bx, by), Offset(ex, ey), branchGlowPaint);
+        }
+      }
     }
     _staticVeinGroovesPicture = vRec.endRecording();
   }

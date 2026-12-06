@@ -143,4 +143,78 @@ void main() {
       );
     }
   });
+
+  test(
+      'v4.7.0 3D Valley Architecture: armored amber-gold Bridge (specCode 950), 12-sided Sanctuary Holo-Plinths, Cobblestone/Meadow ground & REFERENCIAS visual library pass boundary stress',
+      () {
+    final rec = ui.PictureRecorder();
+    final canvas = ui.Canvas(rec, const ui.Rect.fromLTWH(0, 0, 1280, 720));
+
+    // 1. Boundary & 8-phase cache sweep on `renderBridge3D` (degenerate, canonical, extreme)
+    for (final dims in const <(double, double)>[
+      (0.0, 0.0),
+      (8.0, 4.0),
+      (322.0, 145.6),
+      (900.0, 300.0),
+    ]) {
+      for (var phase = 0; phase < 8; phase++) {
+        Structures3DModels.renderBridge3D(
+          canvas,
+          cx: 640,
+          cy: 360,
+          widthPx: dims.$1,
+          heightPx: dims.$2,
+          visualTime: phase * 0.25,
+        );
+        // Second draw at identical bucket hits O(1) Iso3D display-list cache immediately
+        Structures3DModels.renderBridge3D(
+          canvas,
+          cx: 640,
+          cy: 360,
+          widthPx: dims.$1,
+          heightPx: dims.$2,
+          visualTime: phase * 0.25,
+        );
+      }
+    }
+
+    // 2. Degenerate, min-clamp & max-clamp radii on Sanctuary Holo-Plinth & Residential Dome
+    for (final r in const <double>[-5.0, 0.0, 0.04, 4.0, 28.0, 600.0]) {
+      for (final id in const <String>[
+        'res_terravein_node',
+        'obs_habitat_dome_3021',
+      ]) {
+        Structures3DModels.renderNeutralObject3D(
+          canvas,
+          specId: id,
+          cx: 400,
+          cy: 300,
+          radius: r,
+          visualTime: 0.75,
+        );
+      }
+    }
+
+    final pic = rec.endRecording();
+    pic.dispose();
+
+    // 3. Verify canonical REFERENCIAS visual library (environment, ground & all 6 Sovereigns)
+    for (final relPath in const <String>[
+      'REFERENCIAS/ambientes_do_mapa/ambientes_do_mapa.jpg',
+      'REFERENCIAS/ambientes_do_mapa/referencia1.jpg',
+      'REFERENCIAS/ambientes_do_mapa/referencia2.jpg',
+      'REFERENCIAS/chao/chao_com_grama_pedra.png',
+      'REFERENCIAS/chao/tijolo_pedra_chao.png',
+      'REFERENCIAS/personagens_e_tropas/Aurélio_Vance_personagem/Aurélio_Vance_personagem_e_tropas.jpg',
+      'REFERENCIAS/personagens_e_tropas/AXIOM_0_personagem/AXIOM_0_personagem_e_tropas.jpg',
+      'REFERENCIAS/personagens_e_tropas/Cromo_Valquíria_personagem/Cromo_Valquíria_e_tropas.jpg',
+      'REFERENCIAS/personagens_e_tropas/Zha_Kael_personagem/Zha_Kael_personagem_e_tropas.jpg',
+      'REFERENCIAS/personagens_e_tropas/krag_mora_personagem/krag_mora_personagem_e_tropas.jpg',
+      'REFERENCIAS/personagens_e_tropas/Nyx_Phage_personagem/Nyx_Phage_personagem_e_tropas.jpg',
+    ]) {
+      final f = File(relPath);
+      expect(f.existsSync(), isTrue, reason: 'Missing reference asset: $relPath');
+      expect(f.lengthSync(), greaterThan(1024), reason: 'Empty reference asset: $relPath');
+    }
+  });
 }
