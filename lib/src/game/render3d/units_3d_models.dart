@@ -100,6 +100,42 @@ class Units3DModels {
       _depthVal[j + 1] = d;
     }
   }
+  /// Zero-GC volumetric tapered limb: filled capsule-trapezoid between two projected
+  /// joints with rounded joint caps and an optional NW-lit specular highlight strip.
+  /// Widths are in pixels (callers pass fractions of the model radius `r`).
+  static void _taperLimb(
+    Canvas canvas,
+    Offset a,
+    Offset b,
+    double wA,
+    double wB,
+    Color base, {
+    Color? hi,
+  }) {
+    final wa = math.max(1.4, wA);
+    final wb = math.max(1.2, wB);
+    Iso3D.fillCircle(canvas, a, wa * 0.5, base);
+    Iso3D.fillCircle(canvas, b, wb * 0.5, base);
+    final dx = b.dx - a.dx;
+    final dy = b.dy - a.dy;
+    final len = math.sqrt(dx * dx + dy * dy);
+    if (len < 0.5) return;
+    final nx = -dy / len;
+    final ny = dx / len;
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(a.dx + nx * wa * 0.5, a.dy + ny * wa * 0.5)
+      ..lineTo(b.dx + nx * wb * 0.5, b.dy + ny * wb * 0.5)
+      ..lineTo(b.dx - nx * wb * 0.5, b.dy - ny * wb * 0.5)
+      ..lineTo(a.dx - nx * wa * 0.5, a.dy - ny * wa * 0.5)
+      ..close();
+    Iso3D.fillPath(canvas, Iso3D.scratchPath, base);
+    if (hi != null) {
+      final off = Offset(-wb * 0.20, -wb * 0.20);
+      Iso3D.drawLineRound(canvas, a + off, b + off, hi, math.max(0.9, wb * 0.30));
+    }
+  }
+
   /// Renders only the displaced `Z = 0` ground shadow of an airborne unit, mount,
   /// or flying-mounted Hero so ground structures/units can occlude the ground shadow
   /// naturally before the aviation pass draws aircraft hulls above roofs!
@@ -1059,7 +1095,7 @@ class Units3DModels {
   }) {
     final isLeft = side < 0.0;
     // Layered Pearl-Platinum & Helioprism-Gold Shoulder Pauldron + glowing cyan emitter node (`01`)
-    final pSide = side * 0.70;
+    final pSide = side * 0.42;
     Iso3D.drawBox3D(
       canvas,
       cx: cx,
@@ -1067,10 +1103,10 @@ class Units3DModels {
       yaw: yaw,
       bx: 0,
       by: pSide * r,
-      zBottom: torsoZ1 - r * 0.24,
-      zTop: torsoZ1 + r * 0.10,
-      halfLenX: r * 0.34,
-      halfWidY: r * 0.25,
+      zBottom: torsoZ1 - r * 0.20,
+      zTop: torsoZ1 + r * 0.08,
+      halfLenX: r * 0.21,
+      halfWidY: r * 0.15,
       topTaper: 0.82,
       baseColor: _solarPlatinum,
       topColor: _solarPearl,
@@ -1099,12 +1135,13 @@ class Units3DModels {
     );
 
     // Ribbed dark-titanium upper arm + pearl-gold forearm gauntlet with cyan cyber filament
-    Iso3D.drawLineRound(canvas, shoulderPt, elbowPt, _solarUndersuit, 3.1);
-    Iso3D.drawLineRound(canvas, shoulderPt, elbowPt, _solarCyan, 1.0);
-    Iso3D.drawLineRound(canvas, elbowPt, gauntletPt, _solarGold, 3.0);
-    Iso3D.drawLineRound(canvas, elbowPt, gauntletPt, _solarPearl, 1.6);
-    Iso3D.fillCircle(canvas, gauntletPt, 2.2, _solarGold);
-    Iso3D.fillCircle(canvas, gauntletPt, 1.2, _solarCyan);
+    _taperLimb(canvas, shoulderPt, elbowPt, r * 0.17, r * 0.13, _solarUndersuit,
+        hi: _solarCyan);
+    _taperLimb(canvas, elbowPt, gauntletPt, r * 0.14, r * 0.10, _solarPearl,
+        hi: Colors.white);
+    Iso3D.drawLineRound(canvas, elbowPt, gauntletPt, _solarGold, math.max(1.0, r * 0.03));
+    Iso3D.fillCircle(canvas, gauntletPt, math.max(2.2, r * 0.085), _solarGold);
+    Iso3D.fillCircle(canvas, gauntletPt, math.max(1.2, r * 0.045), _solarCyan);
 
     if (isLeft) return;
 
@@ -1373,10 +1410,12 @@ class Units3DModels {
         final anklePt = rig.screenPt(
           isLeft ? SolarArchonRig.bAnkleGreaveL : SolarArchonRig.bAnkleGreaveR,
         );
-        Iso3D.drawLineRound(canvas, hipPt, kneePt, _solarPlatinum, 3.0);
-        Iso3D.drawLineRound(canvas, kneePt, anklePt, _solarGold, 2.6);
-        Iso3D.fillCircle(canvas, kneePt, 1.7, _solarPearl);
-        Iso3D.fillCircle(canvas, anklePt, 1.5, _solarCyan);
+        _taperLimb(canvas, hipPt, kneePt, r * 0.21, r * 0.15, _solarPlatinum,
+            hi: _solarCyan);
+        _taperLimb(canvas, kneePt, anklePt, r * 0.15, r * 0.10, _solarGold,
+            hi: _solarCore);
+        Iso3D.fillCircle(canvas, kneePt, math.max(1.6, r * 0.075), _solarPearl);
+        Iso3D.fillCircle(canvas, anklePt, math.max(1.5, r * 0.06), _solarCyan);
       }
       if (s >= 0.0) {
         _drawSolarGriffinHeadNeck3D(
@@ -1391,45 +1430,35 @@ class Units3DModels {
         );
       }
     } else {
-      // State 1 & 3 (Grounded/Hovering): DP-articulated pearl-gold greaves + glowing cyan thigh nodes (far -> near)
+      // State 1 & 3 (Grounded/Hovering): DP-articulated tapered pearl-gold legs + gold greaves + cyan thigh filaments (far -> near)
       for (var pass = 0; pass < 2; pass++) {
         final side = pass == 0 ? farSide : nearSide;
         final isLeft = side < 0.0;
-        final hipBone = isLeft ? SolarArchonRig.bHipL : SolarArchonRig.bHipR;
-        final ankleBone = isLeft
-            ? SolarArchonRig.bAnkleGreaveL
-            : SolarArchonRig.bAnkleGreaveR;
-        final kneeBone = isLeft ? SolarArchonRig.bKneeL : SolarArchonRig.bKneeR;
-        final kneeLift = math.max(
-          r * 0.06,
-          rig.worldLz(kneeBone) - r * 0.22,
+        final hipPt = rig.screenPt(isLeft ? SolarArchonRig.bHipL : SolarArchonRig.bHipR);
+        final kneePt = rig.screenPt(isLeft ? SolarArchonRig.bKneeL : SolarArchonRig.bKneeR);
+        final anklePt = rig.screenPt(
+          isLeft ? SolarArchonRig.bAnkleGreaveL : SolarArchonRig.bAnkleGreaveR,
         );
-        Iso3D.drawArticulatedLeg3D(
+        _taperLimb(canvas, hipPt, kneePt, r * 0.21, r * 0.15, _solarPlatinum,
+            hi: _solarCyan);
+        _taperLimb(canvas, kneePt, anklePt, r * 0.15, r * 0.10, _solarGold,
+            hi: _solarCore);
+        Iso3D.fillCircle(canvas, kneePt, math.max(1.6, r * 0.075), _solarPearl);
+        // Armored foot wedge
+        Iso3D.fillOval(
           canvas,
-          cx: cx,
-          cy: cy,
-          yaw: yaw,
-          hipLx: rig.worldLx(hipBone),
-          hipLy: rig.worldLy(hipBone),
-          hipLz: rig.worldLz(hipBone),
-          footLx: rig.worldLx(ankleBone),
-          footLy: rig.worldLy(ankleBone),
-          kneeLiftZ: kneeLift,
-          femurColor: _solarPlatinum,
-          tibiaColor: _solarGold,
-          jointGlow: _solarCyan,
-          thickness: 3.1,
+          Rect.fromCenter(
+            center: Offset(anklePt.dx + c * r * 0.07, anklePt.dy + r * 0.03),
+            width: r * 0.26,
+            height: r * 0.11,
+          ),
+          _solarGold,
         );
-        final thighNode = Offset(
-          (rig.screenX(hipBone) + rig.screenX(kneeBone)) * 0.5,
-          (rig.screenY(hipBone) + rig.screenY(kneeBone)) * 0.5,
-        );
-        Iso3D.fillCircle(canvas, thighNode, 1.4, _solarCyan);
       }
     }
 
     final torsoZ0 = rig.worldLz(SolarArchonRig.bRootPelvis);
-    final torsoZ1 = torsoZ0 + r * 0.78;
+    final torsoZ1 = torsoZ0 + r * 0.66;
 
     if (s >= 0.0) {
       _drawSolarArchonCape3D(
@@ -1467,34 +1496,42 @@ class Units3DModels {
       canvas,
       cx: cx,
       cy: cy,
-      sides: 6,
-      radiusBottom: r * 0.46,
-      radiusTop: r * 0.60,
+      sides: 8,
+      radiusBottom: r * 0.25,
+      radiusTop: r * 0.34,
       zBottom: torsoZ0,
       zTop: torsoZ1,
       yaw: yaw,
-      stretchX: 0.90,
-      stretchY: 1.08,
+      stretchX: 0.78,
+      stretchY: 1.40,
       wallColor: _solarPlatinum,
       roofColor: _solarPearl,
       rimColor: _solarGold,
+    );
+    // Dark undersuit waist band + golden belt
+    Iso3D.drawLineRound(
+      canvas,
+      Iso3D.project(cx, cy, 0, -r * 0.26, torsoZ0 + r * 0.06, c, s),
+      Iso3D.project(cx, cy, 0, r * 0.26, torsoZ0 + r * 0.06, c, s),
+      _solarGold,
+      math.max(1.4, r * 0.05),
     );
     if (s >= -0.05) {
       final sternumTop = Iso3D.project(
         cx,
         cy,
-        r * 0.48,
+        r * 0.27,
         0,
-        torsoZ0 + r * 0.56,
+        torsoZ0 + r * 0.48,
         c,
         s,
       );
       final sternumBot = Iso3D.project(
         cx,
         cy,
-        r * 0.46,
+        r * 0.26,
         0,
-        torsoZ0 + r * 0.28,
+        torsoZ0 + r * 0.26,
         c,
         s,
       );
@@ -1506,18 +1543,18 @@ class Units3DModels {
         final r0 = Iso3D.project(
           cx,
           cy,
-          r * 0.40,
-          ribSide * r,
-          torsoZ0 + r * 0.44,
+          r * 0.24,
+          ribSide * r * 0.8,
+          torsoZ0 + r * 0.50,
           c,
           s,
         );
         final r1 = Iso3D.project(
           cx,
           cy,
-          r * 0.34,
-          ribSide * r * 0.55,
-          torsoZ0 + r * 0.16,
+          r * 0.22,
+          ribSide * r * 0.45,
+          torsoZ0 + r * 0.14,
           c,
           s,
         );
@@ -1551,53 +1588,61 @@ class Units3DModels {
     }
 
     // Sculpted Golden-Platinum Archon Visage + Pointed Cyber-Auricular Fins + Luminous Cyan Eyes (`01`)
-    final headZ = torsoZ1 + r * 0.02;
-    final headPt = Iso3D.project(cx, cy, r * 0.08, 0, headZ, c, s);
+    final headZ = torsoZ1 + r * 0.18;
+    final headPt = Iso3D.project(cx, cy, r * 0.04, 0, headZ, c, s);
+    // Slender neck column
+    Iso3D.drawLineRound(
+      canvas,
+      Iso3D.project(cx, cy, 0, 0, torsoZ1 - r * 0.02, c, s),
+      headPt,
+      _solarUndersuit,
+      math.max(1.6, r * 0.09),
+    );
     Iso3D.drawDome3D(
       canvas,
       cx: headPt.dx,
       cy: headPt.dy,
       zBase: 0,
-      radius: r * 0.34,
+      radius: r * 0.17,
       fullSphere: true,
       domeColor: _solarPearl,
       collarColor: _solarGold,
     );
     // Pointed cyber-auricular ear fins
-    for (final earSide in const <double>[-0.36, 0.36]) {
+    for (final earSide in const <double>[-0.17, 0.17]) {
       final earBase = Iso3D.project(
         cx,
         cy,
-        r * 0.04,
+        r * 0.0,
         earSide * r,
-        headZ + r * 0.18,
+        headZ + r * 0.04,
         c,
         s,
       );
       final earTip = Iso3D.project(
         cx,
         cy,
-        -r * 0.08,
-        earSide * r * 1.32,
-        headZ + r * 0.32,
+        -r * 0.14,
+        earSide * r * 1.55,
+        headZ + r * 0.18,
         c,
         s,
       );
-      Iso3D.drawLineRound(canvas, earBase, earTip, _solarGold, 1.5);
+      Iso3D.drawLineRound(canvas, earBase, earTip, _solarGold, math.max(1.2, r * 0.035));
     }
     if (s >= -0.08) {
-      for (final eyeSide in const <double>[-0.14, 0.14]) {
+      for (final eyeSide in const <double>[-0.07, 0.07]) {
         final eyePt = Iso3D.project(
           cx,
           cy,
-          r * 0.36,
+          r * 0.19,
           eyeSide * r,
-          headZ + r * 0.20,
+          headZ + r * 0.03,
           c,
           s,
         );
-        Iso3D.fillCircle(canvas, eyePt, 1.5, _solarCyan);
-        Iso3D.fillCircle(canvas, eyePt, 0.7, Colors.white);
+        Iso3D.fillCircle(canvas, eyePt, math.max(1.3, r * 0.035), _solarCyan);
+        Iso3D.fillCircle(canvas, eyePt, math.max(0.6, r * 0.016), Colors.white);
       }
     }
 

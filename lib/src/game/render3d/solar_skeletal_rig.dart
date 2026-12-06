@@ -416,7 +416,7 @@ class SolarArchonRig extends SolarTopologicalSkeleton {
             25, // 26 cape_hem_R
           ],
           restOffsets: const <double>[
-            0.00, 0.00, 0.42, // 0 root_pelvis
+            0.00, 0.00, 0.80, // 0 root_pelvis
             0.02, 0.00, 0.38, // 1 spine_thorax
             0.06, 0.00, 0.40, // 2 neck_head
             -0.02, 0.00, 0.62, // 3 noospheric_crown
@@ -433,11 +433,11 @@ class SolarArchonRig extends SolarTopologicalSkeleton {
             0.44, -0.06, 0.10, // 14 gyro_core
             0.94, -0.08, 0.16, // 15 plasma_tip
             0.00, -0.26, 0.02, // 16 hip_L
-            0.04, -0.03, -0.20, // 17 knee_L
-            -0.04, -0.02, -0.22, // 18 ankle_greave_L
+            0.04, -0.03, -0.38, // 17 knee_L
+            -0.04, -0.02, -0.42, // 18 ankle_greave_L
             0.00, 0.26, 0.02, // 19 hip_R
-            0.04, 0.03, -0.20, // 20 knee_R
-            -0.04, 0.02, -0.22, // 21 ankle_greave_R
+            0.04, 0.03, -0.38, // 20 knee_R
+            -0.04, 0.02, -0.42, // 21 ankle_greave_R
             -0.28, 0.00, 0.26, // 22 cape_anchor
             -0.30, -0.34, -0.34, // 23 cape_mid_L
             -0.38, -0.18, -0.44, // 24 cape_hem_L
@@ -464,15 +464,15 @@ class SolarArchonRig extends SolarTopologicalSkeleton {
     final crownBob = 0.05 * math.sin(visualTime * 2.0);
     final recoil = SolarDpKinematics.lookupRecoilO1(recoilProgress);
 
-    setBoneDelta(bRootPelvis, 0.0, 0.0, (mounted ? -0.06 : 0.0) + hoverBob);
+    setBoneDelta(bRootPelvis, 0.0, 0.0, (mounted ? -0.50 : 0.0) + hoverBob);
     setBoneDelta(bNoosphericCrown, 0.0, 0.0, crownBob);
 
     if (mounted) {
       // Anatomical seated posture in the Light-Woven Throne atop Aether-IX
-      setBoneDelta(bKneeL, 0.22, -0.12, 0.08);
-      setBoneDelta(bAnkleGreaveL, 0.04, -0.06, 0.04);
-      setBoneDelta(bKneeR, 0.22, 0.12, 0.08);
-      setBoneDelta(bAnkleGreaveR, 0.04, 0.06, 0.04);
+      setBoneDelta(bKneeL, 0.22, -0.12, 0.12);
+      setBoneDelta(bAnkleGreaveL, 0.04, -0.06, 0.30);
+      setBoneDelta(bKneeR, 0.22, 0.12, 0.12);
+      setBoneDelta(bAnkleGreaveR, 0.04, 0.06, 0.30);
       setBoneDelta(bGauntletL, 0.08, 0.14, -0.04);
     } else {
       final strideL = SolarDpKinematics.lookupPeriodicLerpO1(
