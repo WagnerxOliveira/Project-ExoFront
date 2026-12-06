@@ -551,9 +551,15 @@ class SimulationWorld {
         fogTeam1 = Uint8List(mapWidth * mapHeight),
         _cellHead = Int32List(mapWidth * mapHeight)
           ..fillRange(0, mapWidth * mapHeight, -1) {
+    final sharedFlowCosts = Uint8List(mapWidth * mapHeight)
+      ..fillRange(0, mapWidth * mapHeight, 1);
     flowFields = List<FlowFieldGrid>.generate(
       maxFlowFields,
-      (_) => FlowFieldGrid(width: mapWidth, height: mapHeight),
+      (_) => FlowFieldGrid(
+        width: mapWidth,
+        height: mapHeight,
+        sharedCosts: sharedFlowCosts,
+      ),
       growable: false,
     );
   }
@@ -1384,8 +1390,8 @@ class SimulationWorld {
         terrainBlocked[y * mapWidth + x] = blocked ? 1 : 0;
       }
     }
-    for (final grid in flowFields) {
-      grid.setBlockedRect(x0, y0, x1, y1, blocked: blocked);
+    if (flowFields.isNotEmpty) {
+      flowFields[0].setBlockedRect(x0, y0, x1, y1, blocked: blocked);
     }
   }
 
