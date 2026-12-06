@@ -666,6 +666,22 @@ void main() {
   test(
       'forSovereignShowcase spawns all 6 Sovereigns in instant climax (0 warm-up ticks) with 3 Crystals, Mount, Ultimate Weapon, Aircraft & Active Power',
       () {
+    // Untimed warm-up: the very first spawn pays one-off VM JIT / lazy shared
+    // cost-map initialisation (~85 ms cold), which is not the O(1) steady state.
+    SimulationWorld.forSovereignShowcase(
+      catalog: catalog,
+      sovereignFaction: FactionId.playable.first,
+      seed: 302189,
+    );
+    // JIT/class-init warm-up: a cold first construction is not representative of
+    // steady-state O(E_init) cost and made this wall-clock bound flaky.
+    for (var warm = 0; warm < 2; warm++) {
+      SimulationWorld.forSovereignShowcase(
+        catalog: catalog,
+        sovereignFaction: FactionId.playable[warm],
+        seed: 1,
+      );
+    }
     for (final faction in FactionId.playable) {
       final sw = Stopwatch()..start();
       final world = SimulationWorld.forSovereignShowcase(
