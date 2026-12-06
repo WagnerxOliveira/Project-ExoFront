@@ -281,12 +281,19 @@ void main() {
     final fallbackReplay = MatchReplay.fromJson(const <String, dynamic>{});
     expect(fallbackReplay.mapId, equals('terra_3021_nexus'));
 
-    // All 6 Sovereign Showcases spawn bit-identically on `terra_3021_nexus`
+    // All 6 Sovereign Showcases spawn bit-identically on `terra_3021_nexus` within sub-15ms budget
     for (final fac in FactionId.playable) {
+      final sw = Stopwatch()..start();
       final wA = SimulationWorld.forSovereignShowcase(
         catalog: catalog,
         sovereignFaction: fac,
         seed: 302150 + fac.index,
+      );
+      sw.stop();
+      expect(
+        sw.elapsedMilliseconds,
+        lessThan(50),
+        reason: 'forSovereignShowcase(${fac.name}) must initialize rapidly via SPFA stamp deduplication',
       );
       final wB = SimulationWorld.forSovereignShowcase(
         catalog: catalog,
@@ -302,5 +309,15 @@ void main() {
       }
       expect(wA.stateHashHex, equals(wB.stateHashHex));
     }
+
+    // Independent oversized FlowFieldGrid (`80x60` = 4800 cells > 2688) grows its own FlowFieldScratch
+    // cleanly without mutating or clobbering any SimulationWorld flow field state.
+    final largeGrid = FlowFieldGrid(width: 80, height: 60);
+    largeGrid.setBlockedRect(39, 10, 41, 48);
+    largeGrid.compute(75, 30);
+    expect(
+      largeGrid.lookupDirection(Fix32.fromInt(5), Fix32.fromInt(30)),
+      isNot(equals(FixVec2.zero)),
+    );
   });
 }

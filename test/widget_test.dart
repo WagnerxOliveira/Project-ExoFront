@@ -3463,8 +3463,8 @@ void main() {
   });
 
   test(
-      'Character 3 — Valéria Kross (chromeCyborg) 360-degree 3D sweep across all 11 entities + 4 morph states + VFX prj_ult_cyborg/prj_std_cyborg & O(1) cache hits',
-      () {
+      'Character 3 — Valéria Kross (chromeCyborg) 360-degree 3D sweep across all 11 entities + 4 morph states + VFX prj_ult_cyborg/cyborg_adrenal_impact & unclipped 108x108 turntable bounds',
+      () async {
     final primary = AppConfig.factionPrimaryColor(FactionId.chromeCyborg);
     final accent = AppConfig.factionAccentColor(FactionId.chromeCyborg);
     const cyborgIds = <String>[
@@ -3485,7 +3485,7 @@ void main() {
     final sweepCanvas = Canvas(sweepRec, const Rect.fromLTWH(0, 0, 512, 512));
     for (var bucket = 0; bucket < 32; bucket++) {
       final yaw = (bucket / 32.0) * 2.0 * math.pi;
-      final tYaw = yaw + math.pi * 0.45;
+      final tYaw = yaw - math.pi * 0.45;
       for (final id in cyborgIds) {
         final spec = catalog.byId(id);
         if (spec.isStructure) {
@@ -3548,29 +3548,101 @@ void main() {
           );
         }
       }
-      Vfx3DModels.renderProjectile3D(
-        sweepCanvas,
-        faction: FactionId.chromeCyborg,
-        isUltimate: true,
-        isSplash: true,
-        startPx: const Offset(120, 260),
-        currentPx: Offset(256 + math.cos(yaw) * 70, 260 + math.sin(yaw) * 40),
-        primary: primary,
-        accent: accent,
+      final targetPt = Offset(
+        256 + math.cos(yaw) * (bucket == 0 ? 0.0 : 92.0),
+        256 + math.sin(yaw) * (bucket == 0 ? 0.0 : 64.0),
       );
-      Vfx3DModels.renderProjectile3D(
-        sweepCanvas,
+      for (final isUlt in const <bool>[false, true]) {
+        Vfx3DModels.renderProjectile3D(
+          sweepCanvas,
+          faction: FactionId.chromeCyborg,
+          isUltimate: isUlt,
+          isSplash: isUlt,
+          startPx: const Offset(256, 256),
+          currentPx: targetPt,
+          primary: primary,
+          accent: accent,
+        );
+      }
+    }
+
+    for (var p = 0; p < 10; p++) {
+      final impact = Vfx3DModels.fromAbilityPulse(
+        abilityId: 'cyborg_adrenal_impact',
         faction: FactionId.chromeCyborg,
-        isUltimate: false,
-        isSplash: false,
-        startPx: const Offset(120, 260),
-        currentPx: Offset(256 + math.cos(yaw) * 50, 260 + math.sin(yaw) * 30),
+        worldCell: const Offset(8, 8),
+        radiusCells: 4.6,
         primary: primary,
         accent: accent,
+      )..ttl = 1.4 * (1.0 - (p + 0.5) / 10.0);
+      Vfx3DModels.renderVolumetricVfx3D(
+        sweepCanvas,
+        vfx: impact,
+        cellSize: 30.0,
+        visualTime: p * 0.25,
       );
     }
-    final pic = sweepRec.endRecording();
-    pic.dispose();
+    sweepRec.endRecording().dispose();
+    Iso3D.flushDeferredPictures();
+
+    // Verify pixel-level RGBA unclipped turntable framing (108x108) for Valéria Kross wielding Ragnarok-Prime
+    final heroCyborg = catalog.byId('hero_cyborg');
+    for (final mounted in const <bool>[false, true]) {
+      for (final phase in const <double>[0.0, 1.57, 3.14, 4.71]) {
+        const boxSize = 108;
+        final rec = ui.PictureRecorder();
+        final c = Canvas(
+          rec,
+          Rect.fromLTWH(0, 0, boxSize.toDouble(), boxSize.toDouble()),
+        );
+        final yaw = math.pi * 0.22 + math.sin(phase * 0.9) * 0.42;
+        final unitScale = mounted ? 0.178 : 0.182;
+        final estR = boxSize * unitScale;
+        final cy = mounted ? boxSize * 0.74 : boxSize * 0.72;
+        Units3DModels.renderUnitOrWeapon3D(
+          c,
+          spec: heroCyborg,
+          faction: FactionId.chromeCyborg,
+          cx: boxSize * 0.455,
+          cy: cy,
+          radius: estR,
+          yaw: yaw,
+          primary: primary,
+          accent: accent,
+          visualTime: phase,
+          isMoving: true,
+          heroMounted: mounted,
+          heroHasUltimate: true,
+          abilityReady: true,
+          shieldRatio: 0.9,
+          drawGroundShadow: true,
+        );
+        final pic = rec.endRecording();
+        final img = await pic.toImage(boxSize, boxSize);
+        final rgba =
+            (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        img.dispose();
+        pic.dispose();
+
+        var borderTouches = 0;
+        for (var i = 0; i < boxSize; i++) {
+          if (rgba.getUint8(i * 4 + 3) > 20) borderTouches++;
+          if (rgba.getUint8(((boxSize - 1) * boxSize + i) * 4 + 3) > 20) {
+            borderTouches++;
+          }
+          if (rgba.getUint8((i * boxSize) * 4 + 3) > 20) borderTouches++;
+          if (rgba.getUint8((i * boxSize + (boxSize - 1)) * 4 + 3) > 20) {
+            borderTouches++;
+          }
+        }
+        expect(
+          borderTouches,
+          equals(0),
+          reason:
+              'Valéria Kross (mounted=$mounted, phase=$phase) must fit cleanly inside 108x108 turntable without border clipping',
+        );
+      }
+    }
   });
 
   testWidgets(
@@ -3597,9 +3669,12 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 150));
 
-    await tester.tap(find.byKey(const Key('sovereign_card_chromeCyborg')));
+    final cyborgCard = find.byKey(const Key('sovereign_card_chromeCyborg'));
+    await tester.ensureVisible(cyborgCard);
+    await tester.tap(cyborgCard);
     await tester.pump(const Duration(milliseconds: 100));
     expect(tester.takeException(), isNull);
+    expect(find.text('JOGAR COM VALÉRIA KROSS'), findsOneWidget);
     expect(
       find.textContaining('Sangue quente e aço frio — avancem sem piedade!'),
       findsOneWidget,
@@ -3668,7 +3743,19 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 450));
     expect(tester.takeException(), isNull);
-    expect(find.textContaining('Valéria Kross'), findsWidgets);
-    expect(find.textContaining('Impacto Adrenal-Titânio'), findsWidgets);
+    expect(
+      find.text(
+        '🎙️ Valéria Kross: "Sangue quente e aço frio — avancem sem piedade!"',
+      ),
+      findsOneWidget,
+    );
+    final impactBtn = find.text('⚡ Impacto Adrenal-Titânio (Q)');
+    expect(impactBtn, findsOneWidget);
+    await tester.ensureVisible(impactBtn);
+    await tester.pump();
+    await tester.tap(impactBtn);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('Poder 12s'), findsOneWidget);
   });
 }

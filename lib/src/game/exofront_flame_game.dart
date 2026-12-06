@@ -166,13 +166,16 @@ class ExoFrontFlameGame extends FlameGame {
   final List<OrderPing> _pings = <OrderPing>[];
   final List<VolumetricVfxInstance> _volumetricVfxs = <VolumetricVfxInstance>[];
   final List<CombatLightningAlert> combatAlerts = <CombatLightningAlert>[];
-  static const int _yBuckets = 64;
+  static const int _yBuckets = 256;
+  static const List<int> _ciuraGaps = <int>[132, 57, 23, 10, 4, 1];
   final Int32List _sortedSlots = Int32List(SimulationWorld.maxEntities);
   final Int32List _airSlots = Int32List(SimulationWorld.maxEntities);
   final Int32List _groundBucketHead = Int32List(_yBuckets);
   final Int32List _groundBucketTail = Int32List(_yBuckets);
+  final Int32List _groundBucketCount = Int32List(_yBuckets);
   final Int32List _airBucketHead = Int32List(_yBuckets);
   final Int32List _airBucketTail = Int32List(_yBuckets);
+  final Int32List _airBucketCount = Int32List(_yBuckets);
   final Int32List _bucketNext = Int32List(SimulationWorld.maxEntities);
 
   static const double _refBackdropCellSize = 28.0;
@@ -352,7 +355,8 @@ class ExoFrontFlameGame extends FlameGame {
   }
 
   void _selectInitialHeroAndSquad() {
-    for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) {
         continue;
       }
@@ -409,7 +413,8 @@ class ExoFrontFlameGame extends FlameGame {
   }
 
   void centerCameraOnTeamBase(int teamId) {
-    for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0 || simWorld.teamIds[i] != teamId) continue;
       final spec = catalog.byIndex(simWorld.specIndices[i]);
       if (spec.isMainBase || spec.isStructure) {
@@ -513,7 +518,8 @@ class ExoFrontFlameGame extends FlameGame {
     }
     if (builderId == null) {
       var bestDist = 999999.0;
-      for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+      final maxSlot = simWorld.activeHighWaterSlot;
+      for (var i = 0; i <= maxSlot; i++) {
         if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) {
           continue;
         }
@@ -644,7 +650,8 @@ class ExoFrontFlameGame extends FlameGame {
 
     final foundUnits = <int>[];
     final foundStructures = <int>[];
-    for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) {
         continue;
       }
@@ -1469,12 +1476,16 @@ class ExoFrontFlameGame extends FlameGame {
     // 2. Discreet Animated Veins of Technology (Blue, Green & Yellow Electric Currents)
     _renderTerraVeins(canvas, mapW, mapH, cullLeft, cullRight, cullTop, cullBottom);
 
-    // 3. `O(V)` 64-Bucket Painter's Algorithm Depth Partition (`0..activeHighWaterSlot` = `O(E)`)
+    // 3. `O(V)` 256-Bucket Painter's Algorithm Depth Partition (`0..activeHighWaterSlot` = `O(E)`)
     _groundBucketHead.fillRange(0, _yBuckets, -1);
+    _groundBucketCount.fillRange(0, _yBuckets, 0);
     _airBucketHead.fillRange(0, _yBuckets, -1);
+    _airBucketCount.fillRange(0, _yBuckets, 0);
     final bucketYMin = canCull ? cullTop : 0.0;
     final bucketYMax = canCull ? cullBottom : math.max(1.0, mapH);
     final invYSpan = 1.0 / math.max(1.0, bucketYMax - bucketYMin);
+    var maxGroundBucket = 0;
+    var maxAirBucket = 0;
     final maxSlot = simWorld.activeHighWaterSlot;
     for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0) continue;
@@ -1499,6 +1510,8 @@ class ExoFrontFlameGame extends FlameGame {
           _bucketNext[_airBucketTail[b]] = i;
           _airBucketTail[b] = i;
         }
+        final c = ++_airBucketCount[b];
+        if (c > maxAirBucket) maxAirBucket = c;
       } else {
         if (_groundBucketHead[b] < 0) {
           _groundBucketHead[b] = i;
@@ -1507,6 +1520,8 @@ class ExoFrontFlameGame extends FlameGame {
           _bucketNext[_groundBucketTail[b]] = i;
           _groundBucketTail[b] = i;
         }
+        final c = ++_groundBucketCount[b];
+        if (c > maxGroundBucket) maxGroundBucket = c;
       }
     }
 
@@ -1521,27 +1536,10 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
 
-    // Exact sub-bucket Y refinement (`O(V)` linear pass over pre-bucketed sequence)
-    for (var a = 1; a < groundCount; a++) {
-      final keySlot = _sortedSlots[a];
-      final keyY = simWorld.posYRaw[keySlot];
-      var b = a - 1;
-      while (b >= 0 && simWorld.posYRaw[_sortedSlots[b]] > keyY) {
-        _sortedSlots[b + 1] = _sortedSlots[b];
-        b--;
-      }
-      _sortedSlots[b + 1] = keySlot;
-    }
-    for (var a = 1; a < airCount; a++) {
-      final keySlot = _airSlots[a];
-      final keyY = simWorld.posYRaw[keySlot];
-      var b = a - 1;
-      while (b >= 0 && simWorld.posYRaw[_airSlots[b]] > keyY) {
-        _airSlots[b + 1] = _airSlots[b];
-        b--;
-      }
-      _airSlots[b + 1] = keySlot;
-    }
+    // Exact sub-bucket Y refinement: `O(V)` 1-pass linear when buckets are sparse (`<= 24`),
+    // automatically engaging Zero-GC Ciura gaps (`O(V log V)`) on extreme single-band bridge chokes!
+    _refinePainterDepthOrder(_sortedSlots, groundCount, maxGroundBucket);
+    _refinePainterDepthOrder(_airSlots, airCount, maxAirBucket);
 
     // 3.1. Dedicated `Z = 0` Ground Shadow Pass for Airborne Entities (prevents air
     // shadows from painting over tall 3D ground building roofs & walls!)
@@ -1674,6 +1672,37 @@ class ExoFrontFlameGame extends FlameGame {
     if (!f.isPlayable) return false;
     final mId = catalog.factionById(f).mountSpecId;
     return catalog.containsId(mId) && catalog.byId(mId).isFlying;
+  }
+
+  /// Strict total Painter's Algorithm comparator `(posYRaw, groundResourceLayer, slot)`:
+  /// guarantees `res_terravein_node` (`isResource`) always renders underneath `str_crystal_*`
+  /// at identical `(sx, sy)` even when entity slots are recycled out of spawn order.
+  bool _comesAfterInPainterOrder(int slotA, int slotB) {
+    final yA = simWorld.posYRaw[slotA];
+    final yB = simWorld.posYRaw[slotB];
+    if (yA != yB) return yA > yB;
+    final layerA = catalog.byIndex(simWorld.specIndices[slotA]).isResource ? 0 : 1;
+    final layerB = catalog.byIndex(simWorld.specIndices[slotB]).isResource ? 0 : 1;
+    if (layerA != layerB) return layerA > layerB;
+    return slotA > slotB;
+  }
+
+  void _refinePainterDepthOrder(Int32List slots, int count, int maxBucketLen) {
+    if (count <= 1) return;
+    final startGapIdx = maxBucketLen > 24 ? 0 : _ciuraGaps.length - 1;
+    for (var gIdx = startGapIdx; gIdx < _ciuraGaps.length; gIdx++) {
+      final gap = _ciuraGaps[gIdx];
+      if (gap >= count) continue;
+      for (var a = gap; a < count; a++) {
+        final keySlot = slots[a];
+        var b = a - gap;
+        while (b >= 0 && _comesAfterInPainterOrder(slots[b], keySlot)) {
+          slots[b + gap] = slots[b];
+          b -= gap;
+        }
+        slots[b + gap] = keySlot;
+      }
+    }
   }
 
   void _ensureStaticBackdropPictures() {

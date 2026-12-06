@@ -1,4 +1,4 @@
-# Segurança Cibernética, Red Team e Blindagem Extrema do Supabase (`v4.7.1+20`)
+# Segurança Cibernética, Red Team e Blindagem Extrema do Supabase (`v4.7.2+21`)
 
 > Documento técnico detalhando todas as camadas de proteção **Zero-Trust** aplicadas ao banco PostgreSQL 17 no **Supabase**, às **Edge Functions autoritativas** (`submit-match-result` e `matchmaking-lobby`), às salas privadas **Realtime Lockstep** e ao **auto-atualizador mobile OTA**.
 
@@ -42,7 +42,7 @@ Executa 5 barreiras antes de registrar resultado e atualizar ELO:
 ### 3.2. [`matchmaking-lobby/index.ts`](../supabase/functions/matchmaking-lobby/index.ts)
 Provisiona e conecta salas PvP 1v1 sem expor permissões de escrita nas tabelas:
 1. Valida sessão JWT, facção soberana e `catalog_checksum` idêntico entre os dois oponentes;
-2. Aplica rate limiting de `5 segundos` por comandante contra spam de salas;
+2. Aplica rate limiting de `5 segundos` por comandante contra spam de salas e sondagens de `map_id` inválidos (`429`), rejeitando mapas não autorizados com `422` (`UNSUPPORTED_THEATER_MAP`);
 3. Gera `rng_seed` criptográfico no servidor (`crypto.getRandomValues`) e registra os slots `0` e `1` em `public.match_players`, habilitando imediatamente o canal privado `match:<uuid>`.
 
 ---
@@ -50,4 +50,4 @@ Provisiona e conecta salas PvP 1v1 sem expor permissões de escrita nas tabelas:
 ## 4. Segurança OTA Mobile e Status do Auditor
 
 - [`apk_installer_io.dart`](../lib/src/services/apk_installer_io.dart) restringe downloads exclusivamente aos domínios oficiais do GitHub e aplica validação criptográfica *fail-closed* `SHA-256` de 64 hexadecimais (incluindo extração do `digest: sha256:...` oficial da API do GitHub em [`update_service.dart`](../lib/src/services/update_service.dart)) antes de acionar o instalador do Android.
-- **Status do Auditor Oficial Supabase (`get_issues` — Segurança):** Auditado após a migração `v4.0.0` (`20261205173000_terravein_3021_v4_3d_catalog.sql`) com **`0` vulnerabilidades e `0` alertas (`issues: []`)**.
+- **Status do Auditor Oficial Supabase (`db advisors` — Segurança & Performance):** Auditado em `v4.7.2+21` com **`0` vulnerabilidades e `0` alertas (`results: []`)**.

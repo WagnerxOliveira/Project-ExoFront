@@ -1,7 +1,7 @@
 name: exofront
 description: "TERRAVEIN: SOVEREIGNS OF 3021 — Estratégia em Tempo Real (RTS) na Terra Pós-Singularidade (Android, iOS e WebAssembly)."
 publish_to: 'none'
-version: 4.7.1+20
+version: 4.7.2+21
 
 environment:
   sdk: ^3.13.4
@@ -36,8 +36,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/data/game_objects.json
-    - assets/branding/
-    - assets/fonts/
+    - assets/branding/terravein_crest_1024.png
+    - assets/branding/terravein_panorama_1024.png
   fonts:
     - family: Orbitron
       fonts:

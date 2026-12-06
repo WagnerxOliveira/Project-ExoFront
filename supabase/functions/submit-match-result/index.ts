@@ -96,7 +96,8 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  const mapId = body.map_id ?? "terra_3021_nexus";
+  const rawMapId = (body.map_id ?? "").trim();
+  const mapId = rawMapId !== "" ? rawMapId : "terra_3021_nexus";
 
   // 1. Validate mathematical & anti-cheat invariants
   const hex8 = /^[a-f0-9]{8}$/;
@@ -120,13 +121,19 @@ Deno.serve(async (req: Request) => {
       event_type: "rejected_match_bounds",
       severity: "warning",
       metadata: {
+        map_id: mapId,
         final_tick: body.final_tick,
         catalog: body.catalog_checksum,
         mode: body.mode,
       },
     });
     return new Response(
-      JSON.stringify({ error: "Match telemetry failed server sanity checks." }),
+      JSON.stringify({
+        error: "Match telemetry failed server sanity checks.",
+        code: !VALID_MAPS.has(mapId)
+            ? "UNSUPPORTED_THEATER_MAP"
+            : "INVALID_MATCH_BOUNDS",
+      }),
       {
         status: 422,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -553,12 +553,15 @@ class SimulationWorld {
           ..fillRange(0, mapWidth * mapHeight, -1) {
     final sharedFlowCosts = Uint8List(mapWidth * mapHeight)
       ..fillRange(0, mapWidth * mapHeight, 1);
+    final sharedFlowScratch =
+        FlowFieldScratch(initialCells: mapWidth * mapHeight);
     flowFields = List<FlowFieldGrid>.generate(
       maxFlowFields,
       (_) => FlowFieldGrid(
         width: mapWidth,
         height: mapHeight,
         sharedCosts: sharedFlowCosts,
+        sharedScratch: sharedFlowScratch,
       ),
       growable: false,
     );
@@ -703,7 +706,6 @@ class SimulationWorld {
 
     _deferEconomyTelemetry = true;
     _populateEarth3021Nexus();
-    _deferEconomyTelemetry = false;
     _deferEconomyTelemetry = false;
     _recomputeEconomyTelemetry();
     _recomputeFogOfWar();

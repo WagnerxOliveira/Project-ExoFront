@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:exofront/src/game/exofront_flame_game.dart';
 import 'package:exofront/src/game/render3d/render3d.dart';
+import 'package:exofront/src/services/commander_service.dart';
 import 'package:exofront/src/ui/widgets/sovereign_live_backdrop.dart';
 import 'package:exofront_core/exofront_core.dart';
 import 'package:flame/components.dart';
@@ -145,7 +146,90 @@ void main() {
   });
 
   test(
-      'v4.7.0 3D Valley Architecture: armored amber-gold Bridge (specCode 950), 12-sided Sanctuary Holo-Plinths, Cobblestone/Meadow ground & REFERENCIAS visual library pass boundary stress',
+      'Dense 200-unit Cor-Nexus single-band bridge choke, recycled-slot socket-under-crystal order, and CommanderService canonical defaults',
+      () async {
+    // 1. Verify CommanderService defaults align with `terra_3021_nexus` & `solarHuman`
+    final profile = CommanderProfile.fromMap(const <String, dynamic>{
+      'id': '00000000-0000-0000-0000-000000000001',
+      'callsign': 'CMD_VESPERA',
+    });
+    expect(profile.preferredFaction, equals('solarHuman'));
+    final offlineSubmitted = await CommanderService().submitMatchResult(
+      faction: 'solarHuman',
+      won: true,
+      rngSeed: 302101,
+      catalogChecksum: catalog.checksumHex,
+      finalTick: 240,
+      finalStateHash: 'deadbeef',
+      unitsTrained: 8,
+      enemiesEliminated: 6,
+    );
+    expect(offlineSubmitted, isFalse);
+
+    // 2. Spawn a custom world where `str_crystal_solar` occupies a lower slot than `res_terravein_node`
+    //    at identical `(31, 21)`, plus 200 units crammed into a narrow `0.5`-cell horizontal band on Cor-Nexus!
+    final game = ExoFrontFlameGame(
+      catalog: catalog,
+      mapId: 'terra_3021_nexus',
+      playerFaction: FactionId.solarHuman,
+      enemyFaction: FactionId.chromeCyborg,
+      rngSeed: 302199,
+      enableEnemyAi: false,
+    );
+    game.onGameResize(Vector2(1280, 720));
+    game.revealAllFog = true;
+    game.centerCameraOnWorldCell(32.0, 21.0);
+
+    final earlyCrystalId = game.simWorld.spawnEntity(
+      specId: 'str_crystal_solar',
+      teamId: SimulationWorld.team0,
+      x: Fix32.fromInt(31),
+      y: Fix32.fromInt(21),
+    );
+    final lateSocketId = game.simWorld.spawnEntity(
+      specId: 'res_terravein_node',
+      teamId: SimulationWorld.teamNeutral,
+      x: Fix32.fromInt(31),
+      y: Fix32.fromInt(21),
+    );
+    expect(
+      game.simWorld.findSlotByEntityId(earlyCrystalId),
+      lessThan(game.simWorld.findSlotByEntityId(lateSocketId)),
+    );
+
+    for (var k = 0; k < 200; k++) {
+      final yMilli = 21250 - (k * 500) ~/ 200;
+      final xMilli = 27000 + (k % 25) * 400;
+      game.simWorld.spawnEntity(
+        specId: k % 4 == 0 ? 'air_cyborg' : 'mon_solar',
+        teamId: k.isEven ? SimulationWorld.team0 : SimulationWorld.team1,
+        x: Fix32.fromMilli(xMilli),
+        y: Fix32.fromMilli(yMilli),
+      );
+    }
+
+    final rec = ui.PictureRecorder();
+    final canvas = ui.Canvas(rec, const ui.Rect.fromLTWH(0, 0, 1280, 720));
+    game.render(canvas);
+    final sw = Stopwatch()..start();
+    game.render(canvas);
+    sw.stop();
+    expect(
+      sw.elapsedMilliseconds,
+      lessThan(45),
+      reason: '256-bucket + Ciura-Shell depth sort must avoid quadratic choke stall under 200 single-band units',
+    );
+
+    game.completeBoxSelection(const ui.Offset(100, 100), const ui.Offset(1180, 620));
+    expect(game.selectedEntityIds, isNotEmpty);
+    game.centerCameraOnTeamBase(SimulationWorld.team0);
+
+    rec.endRecording().dispose();
+    game.onRemove();
+  });
+
+  test(
+      'v4.7.1 3D Valley Architecture: armored amber-gold Bridge (specCode 950), 12-sided Sanctuary Holo-Plinths, Cobblestone/Meadow ground & REFERENCIAS visual library pass boundary stress',
       () {
     final rec = ui.PictureRecorder();
     final canvas = ui.Canvas(rec, const ui.Rect.fromLTWH(0, 0, 1280, 720));
@@ -166,7 +250,6 @@ void main() {
           heightPx: dims.$2,
           visualTime: phase * 0.25,
         );
-        // Second draw at identical bucket hits O(1) Iso3D display-list cache immediately
         Structures3DModels.renderBridge3D(
           canvas,
           cx: 640,

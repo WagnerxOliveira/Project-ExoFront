@@ -24,7 +24,7 @@ class CommanderProfile {
     return CommanderProfile(
       id: map['id'] as String,
       callsign: map['callsign'] as String,
-      preferredFaction: (map['preferred_faction'] as String?) ?? 'vanguard',
+      preferredFaction: (map['preferred_faction'] as String?) ?? 'solarHuman',
       eloRating: (map['elo_rating'] as num?)?.toInt() ?? 1000,
       matchesPlayed: (map['matches_played'] as num?)?.toInt() ?? 0,
       matchesWon: (map['matches_won'] as num?)?.toInt() ?? 0,
@@ -114,7 +114,7 @@ class CommanderService {
   /// Submits authoritative post-match deterministic summary to the Edge Function.
   Future<bool> submitMatchResult({
     String mode = 'skirmish_ai',
-    String mapId = 'sector_cinza_01',
+    String mapId = 'terra_3021_nexus',
     required String faction,
     required bool won,
     required int rngSeed,

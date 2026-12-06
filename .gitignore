@@ -48,9 +48,7 @@ key.properties
 .env
 .env.*
 !.env.example
+.vercel
 .vercel/
 supabase/.temp/
 supabase/.branches/
-
-.vercel
-.env*

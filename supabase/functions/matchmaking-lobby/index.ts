@@ -115,13 +115,13 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  // Rate-limit lobby actions (max 1 action every 5s per user)
+  // Rate-limit lobby actions & rejected map probes (max 1 action every 5s per user)
   const fiveSecAgo = new Date(Date.now() - 5_000).toISOString();
   const { data: recent } = await adminClient
     .from("security_audit_logs")
     .select("id")
     .eq("user_id", user.id)
-    .eq("event_type", "lobby_action")
+    .in("event_type", ["lobby_action", "rejected_lobby_map"])
     .gte("created_at", fiveSecAgo)
     .limit(1);
 
@@ -145,7 +145,10 @@ Deno.serve(async (req: Request) => {
         metadata: { map_id: rawMapId },
       });
       return new Response(
-        JSON.stringify({ error: "Mapa invalido ou nao autorizado." }),
+        JSON.stringify({
+          error: "Mapa invalido ou nao autorizado.",
+          code: "UNSUPPORTED_THEATER_MAP",
+        }),
         {
           status: 422,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
