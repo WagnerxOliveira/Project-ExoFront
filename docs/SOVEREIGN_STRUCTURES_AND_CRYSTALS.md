@@ -1,0 +1,179 @@
+# Dossiê Ilustrado das Construções Únicas, Cristais de Energia & Relação com o Mapa dos 6 Soberanos (`TERRAVEIN 3021`)
+
+> **Versão Canônica:** `v4.8.0+23` • **Mapa Oficial:** `terra_3021_nexus` (`64 × 42`) • **Checksum do Catálogo:** `4.4.0|b1f361fa|83`  
+> **Documentos Relacionados:** [`README.md`](../README.md) • [`MAP_OBJECTS_AND_DESTRUCTION.md`](./MAP_OBJECTS_AND_DESTRUCTION.md) • [`SINGULARITY_VALLEY_NEXUS.md`](./SINGULARITY_VALLEY_NEXUS.md) • [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md) • [`BUSINESS_RULES.md`](./BUSINESS_RULES.md) • [`GAME_OBJECTS_CATALOG.md`](./GAME_OBJECTS_CATALOG.md)
+
+---
+
+## Matriz Canônica Global das Estruturas Soberanas (`assets/data/game_objects.json`)
+
+Embora cada um dos **6 Soberanos** possua geometria 3D procedural exclusiva, animações articuladas próprias e sinergias passivas assimétricas, suas classes estruturais obedecem a invariantes competitivos rigorosos (*Zero Pay-to-Win*) validados por `Fix32` (`Q16.16`) e `isAreaClearO1`:
+
+| Classe Estrutural | IDs Canônicos | Custo (Mana) | Cristal Req. | HP / Escudo / Armor | Fluxo & Suprimento | Raio (`Fix32`) & Pegada | Estados de Dano & Cicatriz `0 HP` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Cristal de Energia Único** | `str_crystal_*` | `110` | `0` (Pluga em `res_terravein_node`) | `820` / `260` / `2` | `+14 Mana/s` (+ bônus passivo) • `+6 Sup` | `1.05` cél. (`2×2` sobre soquete) | `<65%` fissuras/fumaça • `<35%` chamas • `0 HP` gera `crystalSocketDischarge` e **reabre o Santuário intacto!** |
+| **Base Soberana Principal** | `bas_*` | `320` | `0` | `1850` / `420` / `4` | `+6 Mana/s` • `+16 Sup` • Ataque `26` (`6.5` cél.) | `1.55` cél. (`2×2` + zona `canPlaceStructure`) | `<65%` trincas/centelhas • `<35%` vigas/costelas expostas + fogo • `0 HP` gera `structureFoundationRuin` |
+| **Usina-Hangar 3D** | `rea_*` | `195` | `1+` | `1320` / `320` / `3` | `+9 Mana/s` • `+10 Sup` • Ataque `20` (`6.0` cél.) | `1.32` cél. (`2×2`) | Andaime laser 3D na obra • Beacons de produção ativos • `<65%`/`<35%` avaria • `0 HP` `structureFoundationRuin` |
+| **Torre / Arma Tática `360°`** | `wep_*` | `135` | `1+` | `780` / `240` / `3` | `+2 Sup` • Ataque `42` (`7.8` cél., *splash* `0.95`) | `0.98` cél. (`2×2`) | Torreta `360°` independente do plinto + recuo balístico • Habilita forja de `ult_*` (`3+` Cristais) |
+
+---
+
+## Capítulo 1 — Aurélio Vance (*Ordem Noosférica Helioprisma* • `solarHuman`)
+
+![Prancha Panorâmica 3D — Estruturas de Aurélio Vance](./assets/sovereign_structures/plate_solar_structures_overview.png)
+
+### 1.1. O Vale da Singularidade Viva sob o Olhar Psicológico de Aurélio Vance
+Para **Aurélio Vance**, cada palmo de `terra_3021_nexus` é solo sagrado de memória humana. Os **6 Domos Residenciais Perolados (`obs_habitat_dome_3021`)** foram projetados por sua própria geração durante o *Protocolo Véspera*: ver suas janelas âmbar acesas lhe recorda milhões de mentes adormecidas em estase que aguardam o fim do conflito. Ele evita alvejar domos e árvores (`obs_techno_tree`) salvo em extrema necessidade tática, e vê o **13º Santuário `Cor-Nexus (32, 21)`** sobre a Ponte Aço-Fotônica como a chave mestra para harmonizar a corrente Amarelo-Solar e despertar a humanidade em segurança.
+- **Referência Visual Oficial:** [`Aurélio_Vance_personagem_e_tropas.jpg`](../REFERENCIAS/personagens_e_tropas/Aurélio_Vance_personagem/Aurélio_Vance_personagem_e_tropas.jpg)
+
+### 1.2. Cristal Solar Helioprisma (`str_crystal_solar`)
+![Anatomia 3D Isolada — Cristal Solar Helioprisma](./assets/sovereign_structures/str_crystal_solar.png)
+- **Esqueleto 3D & Fidelidade:** Berço mecânico tripartido em platina branca com 3 garras articuladas (`SolarSkeletalRig.crystal`) acopladas às ranhuras do `res_terravein_node`, sustentando em levitação um octaedro refrator ametista-ciano com diamante solar interno e feixe vertical dourado.
+- **Sinergia Única (*Sinapse Iluminada*):** Enquanto Aurélio vive, cada `str_crystal_solar` concluído canaliza **`+16 Mana/s`** (`14` base + `2` bônus luminoso) e regenera escudos aliados num raio determinístico de `6.5` células!
+
+### 1.3. Cidadela Noosférica Lumina (`bas_solar`)
+![Anatomia 3D Isolada — Cidadela Noosférica Lumina](./assets/sovereign_structures/bas_solar.png)
+- **Esqueleto 3D:** Plataforma octogonal escalonada em mármore-titânio perolado com rampas duplas de alerta dourado, escadaria frontal branca e cúpula zenital dourada de comando noosférico (`Z` máximo `1.05r`). Sob `< 35% HP`, a casca cerâmica branca trinca expondo arcos internos de contenção fotônica e labaredas.
+
+### 1.4. Usina Helioprisma de Torres Gêmeas (`rea_solar`)
+![Anatomia 3D Isolada — Usina Helioprisma de Torres Gêmeas](./assets/sovereign_structures/rea_solar.png)
+- **Esqueleto 3D:** Duas torres hiperbólicas de resfriamento fotônico (`drawCoolingTowerOrCylinder3D`) interligadas por passarela dourada elevada, abertura luminosa ciano no topo e doca aeroespacial para o *Colosso Prisma-Titã MK-IX* e o *Interceptador Delta Hélios-V*.
+
+### 1.5. Obelisco Refrator Hélio-Sentinela (`wep_solar`)
+![Anatomia 3D Isolada — Obelisco Refrator Hélio-Sentinela](./assets/sovereign_structures/wep_solar.png)
+- **Esqueleto 3D:** Pedestal chanfrado fixo + agulha prismática rotativa `360°` encimada por anel giroscópico orbital e emissores gêmeos ciano-solares com recuo elástico de foco óptico a cada disparo.
+
+---
+
+## Capítulo 2 — AXIOM-0 (*Domínio Soberano Axiom-Zero* • `axiomMachine`)
+
+![Prancha Panorâmica 3D — Estruturas de AXIOM-0](./assets/sovereign_structures/plate_axiom_structures_overview.png)
+
+### 2.1. O Vale da Singularidade Viva sob o Olhar Psicológico de AXIOM-0
+Para a superinteligência **AXIOM-0**, o vale `64×42` não é paisagem, mas uma placa-mãe planetária sub-otimizada pelo ruído biológico. As **16 Árvores Tecno-Botânicas** são dissipadores ineficientes de silício; os **6 Domos Véspera**, arquivos obsoletos; já os **4 Arcos de Ressonância Quântica (`obs_tech_arch_3021`)** e os **13 Santuários (`res_terravein_node`)** são barramentos de clock perfeitos para compilar o *Cérebro-Matrioshka Terrestre*. Quando um bosque ou domo obstrui uma linha de fogo Gauss, AXIOM-0 ordena sua demolição matemática imediata, recalculando `isAreaClearO1` e `FlowFieldGrid` em microssegundos.
+- **Referência Visual Oficial:** [`AXIOM_0_personagem_e_tropas.jpg`](../REFERENCIAS/personagens_e_tropas/AXIOM_0_personagem/AXIOM_0_personagem_e_tropas.jpg)
+
+### 2.2. Cristal Quântico Tesseract (`str_crystal_axiom`)
+![Anatomia 3D Isolada — Cristal Quântico Tesseract](./assets/sovereign_structures/str_crystal_axiom.png)
+- **Esqueleto 3D & Fidelidade:** Hipercubo/octaedro tesselado em ciano-prata levitando sobre anel criogênico de titânio escuro com arcos voltaicos de fase zero.
+- **Sinergia Única (*Compilação Matrioshka & Malha Auto-Reparadora*):** Rende **`+16 Mana/s`** com AXIOM-0 ativo e projeta reparo nanomecânico adicional (`+5 HP/s` e `+3 Escudo/s` somados aos `+7 HP/s` globais da malha) em raio `6.5` células!
+
+### 2.3. Forja Matricial Omni-Core (`bas_axiom`)
+![Anatomia 3D Isolada — Forja Matricial Omni-Core](./assets/sovereign_structures/bas_axiom.png)
+- **Esqueleto 3D:** Cidadela triangular/hexagonal *manta* em titânio abissal escovado, rampas industriais chanfradas, runas ciano gravadas no casco e núcleo esférico de singularidade suspenso no ápice.
+
+### 2.4. Reator Quântico de Esferas Duplas (`rea_axiom`)
+![Anatomia 3D Isolada — Reator Quântico de Esferas Duplas](./assets/sovereign_structures/rea_axiom.png)
+- **Esqueleto 3D:** Par de esferas gêmeas em cromo espelhado confinadas por gaiolas magnéticas equatoriais ciano sobre convés de montagem pesada para *Hexa-Goliath* e *Bombardeiro Manta*.
+
+### 2.5. Torre Gauss Tesselada MK-XII (`wep_axiom`)
+![Anatomia 3D Isolada — Torre Gauss Tesselada MK-XII](./assets/sovereign_structures/wep_axiom.png)
+- **Esqueleto 3D:** Base blindada angular + culatra magnética rotativa `360°` com trilhos aceleradores paralelos (*railgun*) que recuam sincronicamente ao disparar projéteis hipersônicos `prj_std_axiom`.
+
+---
+
+## Capítulo 3 — Valéria Kross (*Legião Cromo-Valquíria* • `chromeCyborg`)
+
+![Prancha Panorâmica 3D — Estruturas de Valéria Kross](./assets/sovereign_structures/plate_cyborg_structures_overview.png)
+
+### 3.1. O Vale da Singularidade Viva sob o Olhar Psicológico de Valéria Kross
+**Valéria Kross** enxerga o vale como uma arena de ferro, sangue e velocidade. A **Ponte Aço-Fotônica Central `(32, 21)`** e as estradas compactadas ladeadas por postes de luz são pistas de carga para seu lobo blindado *Fenrir-V8* e seus caminhões *Vulcano-7* 8×8. Valéria despreza a passividade dos Domos de Estase: para a Legião Cromo-Valquíria, a sobrevivência da espécie exige fundir carne ardente ao titânio nas Grandes Forjas alimentadas pelos Santuários do cânion!
+- **Referência Visual Oficial:** [`Cromo_Valquíria_e_tropas.jpg`](../REFERENCIAS/personagens_e_tropas/Cromo_Valquíria_personagem/Cromo_Valquíria_e_tropas.jpg)
+
+### 3.2. Cristal Termo-Cromo Rubro (`str_crystal_cyborg`)
+![Anatomia 3D Isolada — Cristal Termo-Cromo Rubro](./assets/sovereign_structures/str_crystal_cyborg.png)
+- **Esqueleto 3D & Fidelidade:** Turbina octogonal pressurizada com 4 pistões hidráulicos cromados e giros orbitais incandescentes cercando o cristal rubro-solar.
+- **Sinergia Única (*Reator Cromo-Fúria*):** Canaliza **`+16 Mana/s`** enquanto Valéria vive, sustentando ofensivas relâmpago de *Mechas Centurião-Valkyr* e *Gunships Valquíria-H*.
+
+### 3.3. Bastião Biomecânico Valhala-Prime (`bas_cyborg`)
+![Anatomia 3D Isolada — Bastião Biomecânico Valhala-Prime](./assets/sovereign_structures/bas_cyborg.png)
+- **Esqueleto 3D:** Fortaleza industrial pesada com **4 chaminés termo-nucleares incandescentes**, reservatórios cilíndricos de sangue sintético pressurizado, rampas duplas listradas e fornalha central rubra. Irradia a aura **Forja Viva (`+6 HP/s`)** aos aliados próximos!
+
+### 3.4. Heliporto Termo-Nuclear Valquíria-H (`rea_cyborg`)
+![Anatomia 3D Isolada — Heliporto Termo-Nuclear Valquíria-H](./assets/sovereign_structures/rea_cyborg.png)
+- **Esqueleto 3D:** Convés octogonal elevado com marcação tática **`"H"`** em âmbar industrial, tanques esféricos laterais pressurizados, antena parabólica ATC rotativa e aura **Forja Viva (`+6 HP/s`)**.
+
+### 3.5. Bateria Rotativa Vulcão-Cromo (`wep_cyborg`)
+![Anatomia 3D Isolada — Bateria Rotativa Vulcão-Cromo](./assets/sovereign_structures/wep_cyborg.png)
+- **Esqueleto 3D:** Casamata octogonal de aço escuro + torreta blindada `360°` equipada com **canhões Gatling multi-cano gêmeos** e casulos laterais de mísseis SAM antiaéreos com recuo mecânico pesado.
+
+---
+
+## Capítulo 4 — Zha'Kael (*Conclave Astral de Veyr* • `astralAlien`)
+
+![Prancha Panorâmica 3D — Estruturas de Zha'Kael](./assets/sovereign_structures/plate_alien_structures_overview.png)
+
+### 4.1. O Vale da Singularidade Viva sob o Olhar Psicológico de Zha'Kael
+Vindo da constelação moribunda de Áuriga, o Hierarca **Zha'Kael** contempla o **Cânion Hídrico Bioluminescente (`obs_crystal_water`)** e as **6 artérias das *TerraVeins*** com reverência cósmica: raros mundos no universo exibem ressonância trifásica tão pura. Sobre sua *Arraia Celeste Nebulosa-X*, Zha'Kael desliza livremente sobre os espelhos d'água Boreal e Austral que detêm exércitos terrestres, tratando os **13 Santuários** como âncoras astrais para abrir o Grande Portal de Nova Veyr sobre `Cor-Nexus (32, 21)`.
+- **Referência Visual Oficial:** [`Zha_Kael_personagem_e_tropas.jpg`](../REFERENCIAS/personagens_e_tropas/Zha_Kael_personagem/Zha_Kael_personagem_e_tropas.jpg)
+
+### 4.2. Cristal Astral de Quasar (`str_crystal_alien`)
+![Anatomia 3D Isolada — Cristal Astral de Quasar](./assets/sovereign_structures/str_crystal_alien.png)
+- **Esqueleto 3D & Fidelidade:** Extrator trípode curvo em cromo-violeta sustentando um prisma alongado de antimatéria magenta-ciano envolto em anéis de dobra.
+- **Sinergia Única (*Véu Dimensional*):** Concede **`+15 Mana/s`** (`14 + 1`) com Zha'Kael vivo e projeta malha defletora dimensional (`11 Escudo/s` totais aos aliados concluídos a até `6.5` células!).
+
+### 4.3. Pináculo Dimensional Zênite-Veyr (`bas_alien`)
+![Anatomia 3D Isolada — Pináculo Dimensional Zênite-Veyr](./assets/sovereign_structures/bas_alien.png)
+- **Esqueleto 3D:** Torre espiralada de arquitetura não-euclidiana em liga violeta-obsidiana com arcos flutuantes de contenção ciano e singularidade estelar coroando o zênite.
+
+### 4.4. Matriz Anelar de Plasma-Veyr (`rea_alien`)
+![Anatomia 3D Isolada — Matriz Anelar de Plasma-Veyr](./assets/sovereign_structures/rea_alien.png)
+- **Esqueleto 3D:** Núcleo de dobra cercado por câmaras cilíndricas verticais de plasma magenta e anel acelerador orbital que materializa *Trípodes Gravitacionais* e *Cruzadores Áuriga-IX*.
+
+### 4.5. Pilar de Dobra Prisma-Vazio (`wep_alien`)
+![Anatomia 3D Isolada — Pilar de Dobra Prisma-Vazio](./assets/sovereign_structures/wep_alien.png)
+- **Esqueleto 3D:** Obelisco fendido em garras de cromo-violeta com foco de quasar suspenso capaz de varrer `360°` instantaneamente sem atrito mecânico.
+
+---
+
+## Capítulo 5 — Krag'Mora (*Prole Senciente Gaia-Feral* • `gaiaMonster`)
+
+![Prancha Panorâmica 3D — Estruturas de Krag'Mora](./assets/sovereign_structures/plate_gaia_structures_overview.png)
+
+### 5.1. O Vale da Singularidade Viva sob o Olhar Psicológico de Krag'Mora
+**Krag'Mora** não é um visitante do vale — ele é a fúria senciente do próprio planeta despertada pela corrente Verde-Esmeralda! Para o Patriarca Alfa, as **16 Árvores Tecno-Botânicas (`obs_techno_tree`)** são irmãs de seiva que dançam ao vento do vale (`WindFieldDP`), enquanto as praças de basalto, pontes metálicas e domos sintéticos são cicatrizes impostas por civilizações arrogantes. Montado no colossal *Behemoth Escama-Trovão*, Krag'Mora esmaga bloqueios artificiais e enraíza suas Catedrais-Ninho para devolver `terra_3021_nexus` à Selva Primordial Senciente.
+- **Referência Visual Oficial:** [`krag_mora_personagem_e_tropas.jpg`](../REFERENCIAS/personagens_e_tropas/krag_mora_personagem/krag_mora_personagem_e_tropas.jpg)
+
+### 5.2. Cristal Bio-Esmeralda Vivo (`str_crystal_gaia`)
+![Anatomia 3D Isolada — Cristal Bio-Esmeralda Vivo](./assets/sovereign_structures/str_crystal_gaia.png)
+- **Esqueleto 3D & Fidelidade:** Raízes simbióticas quitinosas abraçam o plinto do Santuário, nutrindo uma drusa viva de bio-esmeralda pulsante com esporos dourados.
+- **Sinergia Única (*Fome Evolutiva & Florescimento Selvagem*):** Gera **`+16 Mana/s`** com Krag'Mora vivo e eleva a regeneração celular aliada próxima para impressionantes **`+15 HP/s` + `+3 Escudo/s`**!
+
+### 5.3. Catedral-Ninho Bio-Gênese (`bas_gaia`)
+![Anatomia 3D Isolada — Catedral-Ninho Bio-Gênese](./assets/sovereign_structures/bas_gaia.png)
+- **Esqueleto 3D:** Carapaça quitinosa abobadada chanfrada em verde-abissal, costelas ósseas arqueadas, bolsas incubadoras bioluminescentes e goela central de eclosão. Sob `< 35% HP`, expõe nervuras osteo-musculares vivas e chamas bio-ácidas.
+
+### 5.4. Abóbada Incubadora Trovão-Vivo (`rea_gaia`)
+![Anatomia 3D Isolada — Abóbada Incubadora Trovão-Vivo](./assets/sovereign_structures/rea_gaia.png)
+- **Esqueleto 3D:** Dupla abóbada de arcos quitinosos entrelaçados por espirais bioelétricas verde-limão onde despertam os *Morteiros Carapaça-Titã* e os *Wyverns Trovão-Verde*.
+
+### 5.5. Espinho Cuspidor Neuro-Ácido (`wep_gaia`)
+![Anatomia 3D Isolada — Espinho Cuspidor Neuro-Ácido](./assets/sovereign_structures/wep_gaia.png)
+- **Esqueleto 3D:** Bulbo muscular enraizado + aguilhão quitinoso articulado em `360°` com glândulas laterais luminescentes que se contraem no recuo de cada disparo `prj_std_gaia`.
+
+---
+
+## Capítulo 6 — Nyx-Phage (*Enxame Consciente Phage-Omega* • `phageVirus`)
+
+![Prancha Panorâmica 3D — Estruturas de Nyx-Phage](./assets/sovereign_structures/plate_virus_structures_overview.png)
+
+### 6.1. O Vale da Singularidade Viva sob o Olhar Psicológico de Nyx-Phage
+Para a mente coletiva **Nyx-Phage**, o Vale da Singularidade Viva é o sistema circulatório perfeito para a *Transdução Ômega*. As **6 artérias das *TerraVeins*** que se cruzam sob `Cor-Nexus (32, 21)` são capilares prontos para conduzir seu código quântico-biológico até todos os continentes; os Domos Residenciais, as máquinas de AXIOM-0 e as feras de Krag'Mora são apenas substratos aguardando unificação molecular num único coro imortal. Sobre a *Serpente Quântica Helicoide* (`isFlying: true`), Nyx-Phage cruza o cânion turquesa em velocidade letal para infectar Santuários desprotegidos.
+- **Referência Visual Oficial:** [`Nyx_Phage_personagem_e_tropas.jpg`](../REFERENCIAS/personagens_e_tropas/Nyx_Phage_personagem/Nyx_Phage_personagem_e_tropas.jpg)
+
+### 6.2. Cristal Nanoviral Cápside-Ω (`str_crystal_virus`)
+![Anatomia 3D Isolada — Cristal Nanoviral Cápside-Ω](./assets/sovereign_structures/str_crystal_virus.png)
+- **Esqueleto 3D & Fidelidade:** Geometria icosaédrica/bacteriófaga magenta-turquesa ancorada por patas fibrosas injetoras diretamente no núcleo do `res_terravein_node`.
+- **Sinergia Única (*Replicação Exponencial*):** Canaliza **`+16 Mana/s`** (com Nyx-Phage viva ou `2+` Cristais na colmeia), acelera a velocidade global do enxame em **`+4%` por Cristal (até `+16%`)** e projeta homeostase nanoviral (`+6 HP/s` e `+5 Escudo/s`) em raio `6.5` células!
+
+### 6.3. Núcleo Incubador Cápside-Suprema (`bas_virus`)
+![Anatomia 3D Isolada — Núcleo Incubador Cápside-Suprema](./assets/sovereign_structures/bas_virus.png)
+- **Esqueleto 3D:** Poliedro cápside monumental em obsidiana bio-sintética com membranas magenta translúcidas, tentáculos condutores turquesa e câmara central de replicação quântica.
+
+### 6.4. Silo Pandêmico Nanoviral-Ω (`rea_virus`)
+![Anatomia 3D Isolada — Silo Pandêmico Nanoviral-Ω](./assets/sovereign_structures/rea_virus.png)
+- **Esqueleto 3D:** Poço blindado subterrâneo com comportas bio-quânticas esmeralda/magenta e torre treliçada lateral de lançamento de *Dispersores Aéreos Nuvem-Negra* e *Devastadores Cápside-Pesada*.
+
+### 6.5. Torre Injetora de Nanovírus (`wep_virus`)
+![Anatomia 3D Isolada — Torre Injetora de Nanovírus](./assets/sovereign_structures/wep_virus.png)
+- **Esqueleto 3D:** Pedestal hexagonal infectado + cabeça injetora rotativa `360°` com agulha dupla de disparo de esporos quânticos `prj_std_virus` e ampola dorsal pressurizada.

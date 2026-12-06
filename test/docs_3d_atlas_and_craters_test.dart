@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:exofront/main.dart';
@@ -149,7 +148,8 @@ void _drawStudioFrame(
       ..strokeWidth = 1.1,
   );
 
-  final badgeRect = const Rect.fromLTWH(30, 26, 210, 20);
+  final badgeW = math.max(210.0, badge.length * 7.6 + 24.0);
+  final badgeRect = Rect.fromLTWH(30, 25, badgeW, 21);
   canvas.drawRRect(
     RRect.fromRectAndRadius(badgeRect, const Radius.circular(5)),
     Paint()..color = accent.withValues(alpha: 0.18),
@@ -157,23 +157,23 @@ void _drawStudioFrame(
   _drawText(
     canvas,
     badge,
-    const Offset(135, 29),
+    Offset(30 + badgeW * 0.5, 28.5),
     fontFamily: 'JetBrainsMono',
     fontSize: 10.5,
     fontWeight: FontWeight.w700,
     color: accent,
     align: TextAlign.center,
-    letterSpacing: 0.9,
+    letterSpacing: 0.85,
   );
   _drawText(
     canvas,
     title,
-    const Offset(252, 23),
+    Offset(30 + badgeW + 14.0, 23),
     fontFamily: 'Orbitron',
-    fontSize: 16.5,
+    fontSize: 16.0,
     fontWeight: FontWeight.w900,
     color: const Color(0xFFF8FAFC),
-    letterSpacing: 0.8,
+    letterSpacing: 0.75,
   );
   _drawText(
     canvas,
@@ -929,7 +929,7 @@ List<_AtlasPlateSpec> _buildAtlasPlateSpecs(
           badge: 'OBS_TECHNO_TREE • 16 ÁRVORES VIVAS',
           title: 'ÁRVORE TECNO-BOTÂNICA MULTI-COPA: VENTO DP & ESTADOS DE DESTRUIÇÃO',
           subtitle:
-              'Obstáculo bio-mineral destrutível (HP 4000 • Armor 8 • r=0.88). Oscila por cota Z em WindFieldDP, expõe xilema luminoso sob fogo e abre novas rotas ao cair!',
+              'Obstáculo bio-mineral destrutível (HP 4000 • Armor 10 • r=0.95). Oscila por cota Z em WindFieldDP, expõe xilema luminoso sob fogo e abre novas rotas ao cair!',
           accent: const Color(0xFF10B981),
           secondary: const Color(0xFF00E5FF),
         );
@@ -1000,7 +1000,7 @@ List<_AtlasPlateSpec> _buildAtlasPlateSpecs(
           badge: 'OBS_HABITAT_DOME_3021 • 6 DOMOS VÉSPERA',
           title: 'DOMO RESIDENCIAL PEROLADO 3021 (PROTOCOLO VÉSPERA)',
           subtitle:
-              'Abrigo civil selado em hiberno-estase (HP 6000 • Armor 12 • r=1.08) com escadaria frontal, janelas âmbar aquecidas, esqueleto geodésico interno e ruína octogonal.',
+              'Abrigo civil selado em hiberno-estase (HP 6000 • Armor 15 • r=1.15) com escadaria frontal, janelas âmbar aquecidas, esqueleto geodésico interno e ruína octogonal.',
           accent: const Color(0xFFFACC15),
           secondary: const Color(0xFF38BDF8),
         );
@@ -1068,7 +1068,7 @@ List<_AtlasPlateSpec> _buildAtlasPlateSpecs(
           badge: 'OBS_TECH_ARCH_3021 • 4 ARCOS QUÂNTICOS',
           title: 'ARCO-RELÍQUIA DE RESSONÂNCIA QUÂNTICA & PORTAL DE ESTABILIZAÇÃO',
           subtitle:
-              'Pórtico regulador das TerraVeins (HP 8000 • Armor 14 • r=1.02) com pilones inclinados de titânio, cristal suspenso e colapso estrutural em bases partidas.',
+              'Pórtico regulador das TerraVeins (HP 8000 • Armor 20 • r=1.20) com pilones inclinados de titânio, cristal suspenso e colapso estrutural em bases partidas.',
           accent: const Color(0xFF00E5FF),
           secondary: const Color(0xFFA855F7),
         );
@@ -1287,7 +1287,7 @@ List<_AtlasPlateSpec> _buildAtlasPlateSpecs(
     final fSpec = catalog.factionById(faction);
     final primary = AppConfig.factionPrimaryColor(faction);
     final accent = AppConfig.factionAccentColor(faction);
-    final crystalSpec = catalog.byId(fSpec.energyCrystalSpecId);
+    final crystalSpec = catalog.byId(fSpec.crystalSpecId);
     final baseSpec = catalog.byId(fSpec.baseSpecId);
     final reaSpec = catalog.byId(fSpec.reactorSpecId);
     final wepSpec = catalog.byId(fSpec.tacticalWeaponSpecId);
@@ -1317,7 +1317,7 @@ List<_AtlasPlateSpec> _buildAtlasPlateSpecs(
           final items = <(GameObjectSpec, String, bool)>[
             (crystalSpec, '+14 Mana/s • Embutido na Veia', true),
             (baseSpec, 'HP ${baseSpec.maxHp} • Cidadela Principal', false),
-            (reaSpec, 'HP ${reaSpec.maxHp} • Usina-Hangar 2+ Cristais', false),
+            (reaSpec, 'HP ${reaSpec.maxHp} • Usina-Hangar 1+ Cristal', false),
             (wepSpec, 'HP ${wepSpec.maxHp} • Sentinela 360°', false),
           ];
           for (var k = 0; k < 4; k++) {
@@ -1887,6 +1887,12 @@ void main() {
       final skipBtn = find.byKey(const Key('skip_intro_button'));
       if (skipBtn.evaluate().isNotEmpty) {
         await tester.tap(skipBtn);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+      }
+      final startBtn = find.byKey(const Key('exofront_start_button'));
+      if (startBtn.evaluate().isNotEmpty) {
+        await tester.tap(startBtn);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 450));
       }

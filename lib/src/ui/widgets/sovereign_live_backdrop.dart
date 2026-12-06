@@ -2115,6 +2115,8 @@ class SovereignLiveBackdropPainter extends CustomPainter {
       final order = EntityOrder.values[world.orders[i]];
       final isMoving = order == EntityOrder.move ||
           order == EntityOrder.attackMove ||
+          order == EntityOrder.harvestGather ||
+          order == EntityOrder.harvestReturn ||
           order == EntityOrder.constructStructure;
       final turretYaw = spec.isMachine && world.cooldownTicks[i] == 0
           ? angle + math.sin(visualTime * 1.65 + i * 1.1) * 0.30

@@ -3050,157 +3050,163 @@ class Structures3DModels {
         );
 
       case FactionId.axiomMachine:
-        // `bas_axiom` — Forja Matricial Omni-Core (`gameon_nota-outlive25`):
-        // Stepped hexagonal dark-titanium foundation + twin lateral mirrored-chrome reactor spheres with cyan conduits
-        // + monumental Triangular Manta Citadel with cyan wing runes + twin front hazard ramps (`drawHazardRamp3D`)
-        // + central Matrioshka dome with orthogonal gyroscopic rings & levitating Tesseract cube at apex!
-        Iso3D.drawPrism3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          sides: 6,
-          radiusBottom: r * 1.38,
-          radiusTop: r * 1.22,
-          zBottom: 0,
-          zTop: r * 0.20,
-          yaw: math.pi / 6,
-          wallColor: const Color(0xFF0F172A),
-          roofColor: const Color(0xFF1E293B),
-          rimColor: primary,
-        );
-        // Twin lateral mirrored-chrome reactor spheres + glowing cyan energy conduits
-        for (final side in const <double>[-0.90, 0.90]) {
-          final sx = cx + side * r;
-          final sy = cy - r * 0.18;
-          final condStart = Offset(sx, sy - r * 0.34 * Iso3D.zScale);
-          final condEnd = Offset(
-            cx + side * r * 0.36,
-            cy - r * 0.08 - r * 0.48 * Iso3D.zScale,
-          );
-          Iso3D.drawLineRound(
+        // `bas_axiom` — Forja Matricial Omni-Core (`12_bas_axiom_forja_matricial_omni_core.png`):
+        // Stepped pyramidal/octagonal chrome-silver & titanium citadel with 2 divergent front
+        // industrial hazard ramps (yellow/black stripes), 3 mirrored-chrome reactor spheres nestled
+        // in the Left, Right & Front bays (each with glowing cyan zenith node & front cyan viewport),
+        // central vertical cyan telemetry ladder & levitating 4D Tesseract Hypercube atop circular pedestal!
+        final pIdx = AxiomSkeletalRig.lookupPhaseIndex(visualTime);
+        final cubeHover = AxiomSkeletalRig.dpMagLevHoverZ[pIdx] * r * 0.14;
+
+        void drawOmniReactorSphere(double sx, double sy, double zBase, double rad) {
+          Iso3D.drawCoolingTowerOrCylinder3D(
             canvas,
-            condStart,
-            condEnd,
-            const Color(0xFF334155),
-            3.6,
-          );
-          Iso3D.drawLineButt(
-            canvas,
-            condStart,
-            condEnd,
-            const Color(0xFF67E8F9),
-            1.6,
+            cx: sx,
+            cy: sy,
+            radiusBottom: rad * 0.76,
+            radiusTop: rad * 0.72,
+            zBottom: 0,
+            zTop: zBase,
+            bodyColor: _axiomTitanium,
+            bandColor: _axiomSlate,
           );
           Iso3D.drawDome3D(
             canvas,
             cx: sx,
             cy: sy,
-            zBase: r * 0.20,
-            radius: r * 0.30,
+            zBase: zBase,
+            radius: rad,
             fullSphere: true,
-            domeColor: const Color(0xFFCBD5E1),
-            collarColor: primary,
+            domeColor: _axiomChrome,
+            collarColor: _axiomSlate,
           );
+          final zenithY = sy - (zBase + rad * 1.18) * Iso3D.zScale;
+          Iso3D.fillOval(
+            canvas,
+            Rect.fromCenter(
+              center: Offset(sx, zenithY),
+              width: rad * 0.92,
+              height: rad * 0.92 * Iso3D.tiltY,
+            ),
+            _axiomAbyss,
+          );
+          Iso3D.fillOval(
+            canvas,
+            Rect.fromCenter(
+              center: Offset(sx, zenithY),
+              width: rad * 0.56,
+              height: rad * 0.56 * Iso3D.tiltY,
+            ),
+            _axiomQuantumCyan,
+          );
+          final frontPort = Offset(
+            sx,
+            sy - (zBase + rad * 0.36) * Iso3D.zScale + rad * 0.28,
+          );
+          Iso3D.fillCircle(canvas, frontPort, rad * 0.24, _axiomAbyss);
+          Iso3D.fillCircle(canvas, frontPort, rad * 0.14, _axiomGlow);
         }
 
-        // Monumental Triangular Manta Citadel (`gameon_nota-outlive25`)
+        // 1. Stepped octagonal foundation & lateral rear buttresses
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
-          sides: 3,
-          radiusBottom: r * 1.34,
-          radiusTop: r * 0.92,
-          zBottom: r * 0.18,
-          zTop: r * 0.66,
-          yaw: math.pi * 0.5, // Apex pointing forward-south like Outlive 25!
-          stretchX: 1.14,
-          wallColor: const Color(0xFF1E293B),
-          roofColor: const Color(0xFF334155),
-          rimColor: primary,
-          rimWidth: 1.7,
+          sides: 8,
+          radiusBottom: r * 1.32,
+          radiusTop: r * 1.12,
+          zBottom: 0,
+          zTop: r * 0.22,
+          yaw: _iso45 * 0.5,
+          wallColor: _axiomTitanium,
+          roofColor: _axiomSlate,
+          rimColor: _axiomChrome,
         );
-        // Glowing cyan geometric Matrioshka runes along the triangular Manta roof wings
-        final roofZ = cy - r * 0.66 * Iso3D.zScale;
-        for (final side in const <double>[-1.0, 1.0]) {
-          final rWing = Offset(
-            cx + side * r * 0.72,
-            roofZ - r * 0.24 * Iso3D.tiltY,
+
+        // 2. Left & Right lateral mirrored-chrome reactor spheres (`Y` behind front ramps)
+        for (final side in const <double>[-0.98, 0.98]) {
+          drawOmniReactorSphere(
+            cx + side * r,
+            cy - r * 0.04,
+            r * 0.14,
+            r * 0.31,
           );
-          final rCenter = Offset(
-            cx + side * r * 0.18,
-            roofZ + r * 0.38 * Iso3D.tiltY,
-          );
-          Iso3D.drawLineRound(
-            canvas,
-            rWing,
-            rCenter,
-            const Color(0xFF67E8F9),
-            1.5,
-          );
-          Iso3D.fillCircle(canvas, rWing, 1.8, Colors.white);
         }
 
-        // Twin front yellow/black hazard ramps (`gameon_nota-outlive25`)
-        for (final ry in const <double>[-0.34, 0.34]) {
+        // 3. Stepped pyramidal chrome-silver & titanium Omni-Core bastion + vertical cyan spine
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy - r * 0.06,
+          sides: 8,
+          radiusBottom: r * 1.02,
+          radiusTop: r * 0.68,
+          zBottom: r * 0.18,
+          zTop: r * 0.72,
+          yaw: _iso45 * 0.5,
+          wallColor: _axiomChrome,
+          roofColor: _axiomMirror,
+          rimColor: _axiomSlate,
+          rimWidth: 1.5,
+        );
+        final stripTop =
+            Offset(cx, cy - r * 0.06 - r * 0.68 * Iso3D.zScale + r * 0.36);
+        final stripBot =
+            Offset(cx, cy - r * 0.06 - r * 0.24 * Iso3D.zScale + r * 0.44);
+        Iso3D.drawLineSquare(canvas, stripTop, stripBot, _axiomAbyss, 4.6);
+        Iso3D.drawLineSquare(canvas, stripTop, stripBot, _axiomQuantumCyan, 2.4);
+
+        // 4. Two divergent front industrial ramps with yellow/black hazard borders (`12_bas_axiom...`)
+        for (final side in const <double>[-1.0, 1.0]) {
           Iso3D.drawHazardRamp3D(
             canvas,
             cx: cx,
             cy: cy,
-            yaw: math.pi * 0.5,
-            startX: r * 0.52,
-            endX: r * 1.20,
-            offsetY: ry * r,
-            halfWidth: r * 0.18,
-            zHigh: r * 0.48,
+            yaw: math.pi * 0.5 - side * 0.42,
+            startX: r * 0.42,
+            endX: r * 1.24,
+            offsetY: side * r * 0.16,
+            halfWidth: r * 0.21,
+            zHigh: r * 0.50,
           );
         }
 
-        // Central Matrioshka quantum dome + orthogonal gyroscopic rings + levitating Tesseract cube at apex!
-        final domeY = cy - r * 0.08;
-        Iso3D.drawDome3D(
-          canvas,
-          cx: cx,
-          cy: domeY,
-          zBase: r * 0.66,
-          radius: r * 0.46,
-          domeColor: const Color(0xFF38BDF8),
-          collarColor: accent,
+        // 5. Front-center mirrored-chrome reactor sphere nestled between the 2 hazard ramps!
+        drawOmniReactorSphere(
+          cx,
+          cy + r * 0.50,
+          r * 0.12,
+          r * 0.30,
         );
-        final apexCenter = Offset(cx, domeY - r * 1.28 * Iso3D.zScale);
-        for (var ringIdx = 0; ringIdx < 2; ringIdx++) {
-          final tilt = (ringIdx == 0 ? 0.46 : -0.46) +
-              math.sin(visualTime * 0.5 + ringIdx * 1.4) * 0.22;
-          canvas.save();
-          canvas.translate(apexCenter.dx, apexCenter.dy);
-          canvas.rotate(tilt);
-          Iso3D.strokeOval(
-            canvas,
-            Rect.fromCenter(
-              center: Offset.zero,
-              width: r * 1.06,
-              height: r * 1.06 * Iso3D.tiltY * 0.62,
-            ),
-            Iso3D.withAlpha(
-              ringIdx == 0 ? accent : const Color(0xFF67E8F9),
-              0.88,
-            ),
-            1.5,
-          );
-          canvas.restore();
-        }
-        Iso3D.drawBox3D(
+
+        // 6. Circular cyan Holo-Pedestal on roof + levitating 4D Tesseract Hypercube!
+        final pedScreen = Offset(cx, cy - r * 0.06 - r * 0.73 * Iso3D.zScale);
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: pedScreen,
+            width: r * 0.88,
+            height: r * 0.88 * Iso3D.tiltY,
+          ),
+          _axiomAbyss,
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: pedScreen,
+            width: r * 0.72,
+            height: r * 0.72 * Iso3D.tiltY,
+          ),
+          _axiomQuantumCyan,
+          1.8,
+        );
+        _drawAxiomTesseractCube4D(
           canvas,
           cx: cx,
-          cy: domeY,
-          yaw: visualTime,
-          zBottom: r * 1.16,
-          zTop: r * 1.44,
-          halfLenX: r * 0.20,
-          halfWidY: r * 0.20,
-          baseColor: primary,
-          topColor: Colors.white,
-          rimColor: accent,
+          cy: cy - r * 0.06,
+          zCenter: r * 1.14 + cubeHover,
+          outerHalf: r * 0.32,
+          spinYaw: _iso45 + visualTime * 0.5,
         );
 
       case FactionId.chromeCyborg:

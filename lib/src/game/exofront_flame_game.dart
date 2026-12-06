@@ -2963,6 +2963,8 @@ class ExoFrontFlameGame extends FlameGame {
       final order = EntityOrder.values[simWorld.orders[i]];
       final isMoving = order == EntityOrder.move ||
           order == EntityOrder.attackMove ||
+          order == EntityOrder.harvestGather ||
+          order == EntityOrder.harvestReturn ||
           order == EntityOrder.constructStructure;
       final tankTurretYaw = spec.isMachine ? _visualTurretYaw[i] : angle;
 

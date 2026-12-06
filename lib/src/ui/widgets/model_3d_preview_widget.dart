@@ -20,6 +20,7 @@ class Model3DPreviewWidget extends StatelessWidget {
   final ValueListenable<double>? phaseListenable;
   final bool heroMounted;
   final bool heroHasUltimate;
+  final bool? isMoving;
   final double hpRatio;
   final double shieldRatio;
 
@@ -31,6 +32,7 @@ class Model3DPreviewWidget extends StatelessWidget {
     this.phaseListenable,
     this.heroMounted = false,
     this.heroHasUltimate = false,
+    this.isMoving,
     this.hpRatio = 1.0,
     this.shieldRatio = 0.0,
   });
@@ -66,6 +68,7 @@ class Model3DPreviewWidget extends StatelessWidget {
             phaseListenable: phaseListenable,
             heroMounted: heroMounted,
             heroHasUltimate: heroHasUltimate,
+            isMoving: isMoving,
             hpRatio: hpRatio,
             shieldRatio: shieldRatio,
           ),
@@ -81,6 +84,7 @@ class _Model3DPreviewPainter extends CustomPainter {
   final ValueListenable<double>? phaseListenable;
   final bool heroMounted;
   final bool heroHasUltimate;
+  final bool? isMoving;
   final double hpRatio;
   final double shieldRatio;
 
@@ -90,6 +94,7 @@ class _Model3DPreviewPainter extends CustomPainter {
     this.phaseListenable,
     required this.heroMounted,
     required this.heroHasUltimate,
+    this.isMoving,
     required this.hpRatio,
     required this.shieldRatio,
   }) : super(repaint: phaseListenable);
@@ -115,6 +120,7 @@ class _Model3DPreviewPainter extends CustomPainter {
                 spec.faction == FactionId.astralAlien));
     final isAstral = spec.faction == FactionId.astralAlien;
     final isCyborg = spec.faction == FactionId.chromeCyborg;
+    final isGaia = spec.faction == FactionId.gaiaMonster;
     final isGroundMountedCommander =
         spec.isCommander && heroMounted && !isAir;
     final cx = size.width *
@@ -132,16 +138,16 @@ class _Model3DPreviewPainter extends CustomPainter {
       unitScale = isAstral ? 0.182 : 0.190;
     } else if (isGroundMountedCommander) {
       unitScale = isCyborg ? 0.178 : 0.186;
-    } else if ((isAstral || isCyborg) && spec.isUltimateWeapon) {
-      unitScale = isCyborg ? 0.182 : 0.172;
-    } else if (isAstral && (spec.isMount || spec.isAircraft)) {
-      unitScale = 0.192;
+    } else if ((isAstral || isCyborg || isGaia) && spec.isUltimateWeapon) {
+      unitScale = isCyborg ? 0.182 : (isGaia ? 0.186 : 0.172);
+    } else if ((isAstral || isGaia) && (spec.isMount || spec.isAircraft)) {
+      unitScale = isGaia ? 0.188 : 0.192;
     } else if (isCyborg && spec.isAircraft) {
       unitScale = 0.192;
-    } else if ((isAstral || isCyborg) && spec.isMachine) {
-      unitScale = isCyborg ? 0.198 : 0.202;
-    } else if (isCyborg && (spec.isCommander || spec.isMonster)) {
-      unitScale = 0.196;
+    } else if ((isAstral || isCyborg || isGaia) && spec.isMachine) {
+      unitScale = isCyborg ? 0.198 : (isGaia ? 0.204 : 0.202);
+    } else if ((isCyborg || isGaia) && (spec.isCommander || spec.isMonster)) {
+      unitScale = isGaia ? 0.198 : 0.196;
     } else {
       unitScale = spec.isMachine ? 0.220 : 0.212;
     }
@@ -245,6 +251,11 @@ class _Model3DPreviewPainter extends CustomPainter {
       return;
     }
 
+    final effectiveMoving = isMoving ??
+        (phaseListenable == null
+            ? false
+            : ((effectivePhase % (4.0 * math.pi)) < (2.8 * math.pi)));
+
     Units3DModels.renderUnitOrWeapon3D(
       canvas,
       spec: spec,
@@ -257,7 +268,7 @@ class _Model3DPreviewPainter extends CustomPainter {
       primary: primary,
       accent: accent,
       visualTime: effectivePhase,
-      isMoving: true,
+      isMoving: effectiveMoving,
       heroMounted: heroMounted,
       heroHasUltimate: heroHasUltimate,
       abilityReady: true,
@@ -274,6 +285,7 @@ class _Model3DPreviewPainter extends CustomPainter {
         (oldDelegate.phase - phase).abs() > 0.02 ||
         oldDelegate.heroMounted != heroMounted ||
         oldDelegate.heroHasUltimate != heroHasUltimate ||
+        oldDelegate.isMoving != isMoving ||
         (oldDelegate.hpRatio - hpRatio).abs() > 0.02 ||
         (oldDelegate.shieldRatio - shieldRatio).abs() > 0.02;
   }

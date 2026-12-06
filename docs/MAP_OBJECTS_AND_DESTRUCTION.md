@@ -1,0 +1,158 @@
+# Catálogo Anatômico 3D, Esqueletos de Colisão, Ventos DP, Crateras & Destruição — Vale da Singularidade Viva (`terra_3021_nexus`)
+
+> **Versão Canônica:** `v4.8.0+23` • **Mapa Oficial:** `terra_3021_nexus` (`64 × 42` células = `2.688` células determinísticas `Fix32` Q16.16) • **Checksum do Catálogo:** `4.4.0|b1f361fa|83`  
+> **Documentos Relacionados:** [`README.md`](../README.md) • [`SINGULARITY_VALLEY_NEXUS.md`](./SINGULARITY_VALLEY_NEXUS.md) • [`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md) • [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md) • [`ARCHITECTURE.md`](./ARCHITECTURE.md) • [`GAME_OBJECTS_CATALOG.md`](./GAME_OBJECTS_CATALOG.md)
+
+---
+
+## 1. Visão Panorâmica 3D Integral do Vale (`terra_3021_nexus`)
+
+![Panorama Integral 3D do Vale da Singularidade Viva (64x42)](./assets/valley_objects/terra_3021_nexus_full_map.png)
+
+No ano **3021**, o **Vale da Singularidade Viva (`terra_3021_nexus`)** é o único anfiteatro geodésico equatorial da Terra onde as três correntes primordiais das **Veias de Tecnologia (*TerraVeins*)** — **Azul-Ciano** (*Noosfera / Cálculo*), **Verde-Esmeralda** (*Biogênese / Mutação*) e **Amarelo-Solar** (*Matéria / Energia Fotônica*) — convergem à flor da pele sob simetria radial perfeita `(x, y) ↔ (64 - x, 42 - y)` em torno do ponto zero **`Cor-Nexus (32, 21)`**.
+
+Sintetizado diretamente em geometria 3D procedural (`lib/src/game/render3d/`) fiel às referências visuais canônicas ([`ambientes_do_mapa.jpg`](../REFERENCIAS/ambientes_do_mapa/ambientes_do_mapa.jpg), [`referencia1.jpg`](../REFERENCIAS/ambientes_do_mapa/referencia1.jpg), [`referencia2.jpg`](../REFERENCIAS/ambientes_do_mapa/referencia2.jpg), [`chao_com_grama_pedra.png`](../REFERENCIAS/ambientes_do_mapa/chao_com_grama_pedra.png) e [`tijolo_pedra_chao.png`](../REFERENCIAS/ambientes_do_mapa/tijolo_pedra_chao.png)), cada elemento ambiental do mapa possui:
+1. **História viva e propósito ecológico/civilizacional** ligados ao *Protocolo Véspera* de 2984;
+2. **Esqueleto volumétrico 3D articulado** com extrusão `Z` real, iluminação Lambertiana zenital-noroeste em 3 tons, *rim light* e *Painter's Algorithm* `Y + Z` (`O(V)`);
+3. **Geometria física determinística em `Fix32` (`Q16.16`)**, contagem de referência de ocupação (`Uint8List terrainBlockedCount`) e consulta instantânea de área livre por **Programação Dinâmica em Tabela de Soma de Prefixos 2D (`isAreaClearO1` em `O(1)` = `4` leituras)**;
+4. **Resposta orgânica ao vento e às ondas de choque (`WindFieldDP` em `O(1)`)** e **estados progressivos de avaria estrutural (`100%–65%`, `< 65%`, `< 35%` e `0 HP`)** culminando em **crateras e ruínas 3D persistentes no solo (`GroundCraterRingBuffer` em `O(1)` Zero-GC)**.
+
+---
+
+## 2. Arquitetura Algorítmica `O(1)` de Colisão, Vento DP & Crateras Persistentes
+
+### 2.1. Contagem de Referência `terrainBlockedCount` & Soma de Prefixos 2D (`isAreaClearO1`)
+Em `SimulationWorld` ([`simulation_world.dart`](../packages/exofront_core/lib/src/ecs/simulation_world.dart)), todo objeto estático (`isStructure` ou `isObstacle`) carimba sua pegada discreta `2×2` (`[cx - 1 .. cx] × [cy - 1 .. cy]`) num par de buffers densos Zero-GC (`64 × 42 = 2.688` bytes):
+- **`Uint8List terrainBlockedCount`:** Incrementa `+1` na criação e decrementa `-1` na destruição. Somente quando `terrainBlockedCount[idx] == 0` o bit `terrainBlocked[idx]` e o custo `FlowFieldGrid.costs[idx]` retornam a `0` / `1`. Isso impede que a destruição de um Cristal ou obstáculo apague acidentalmente células de bloqueio compartilhadas por construções vizinhas!
+- **Tabela de Soma de Prefixos 2D (*2D Summed-Area Table* — `_blockedSat`):**
+  $$\text{sat}[y][x] = \text{blocked}[y-1][x-1] + \text{sat}[y-1][x] + \text{sat}[y][x-1] - \text{sat}[y-1][x-1]$$
+  Reconstruída de forma *lazy* apenas quando `_blockedSatDirty == true`, permite consultar qualquer retângulo `[x0..x1] × [y0..y1]` via `blockedCountInRectO1` e `isAreaClearO1` em **`O(1)` estrito (`4` leituras de `Int32List`)**, acelerando validação de canteiros (`canPlaceStructure`) e posicionamento tático da IA.
+
+### 2.2. Matriz de Interação Física por Classe de Unidade (`Fix32` + `FlowFieldGrid`)
+
+| Classe de Entidade | Exemplos Canônicos | `terrainBlocked` / Obstáculos Terrestres | `obs_crystal_water` (Água Hiper-Cristalina) | Alvejamento Deliberado de Obstáculos (`obs_techno_tree`, `obs_habitat_dome_3021`, `obs_tech_arch_3021`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Soberano a Pé (`commander`)** | `hero_solar`..`hero_virus` | Contorna via `FlowFieldGrid` + desvio tangencial anti-quina | **Bloqueado** (cruza pela Ponte Central `(32, 21)` ou flancos Boreal/Austral) | **Sim** (clique direto / ordem `TargetEntityCommand` abre novas rotas) |
+| **Soberano em Montaria Terrestre** | Valéria (`mnt_cyborg`), Krag'Mora (`mnt_gaia`) | Contorna em alta velocidade com separação espacial `O(1)` | **Bloqueado** (manobra anfíbia de margem e cabeceiras) | **Sim** (alto DPS para derrubar árvores/arcos de flanco) |
+| **Soberano em Montaria Alada (`isFlying`)** | Aurélio, AXIOM-0, Zha'Kael, Nyx-Phage | Voo livre sobre obstáculos e relevo (`Z` aéreo + sombra `Z = 0`) | **Sobrevoo Livre** em linha reta sobre o cânion turquesa | **Sim** (ataque aéreo desimpedido) |
+| **Construtor (`harvester`)** | `bld_solar`..`bld_virus` | Contorna via `FlowFieldGrid` até canteiros e Santuários | **Bloqueado** | **Sim** (limpeza tática de terreno para expansão) |
+| **Monstro (`monster`) & Máquina (`machine`)** | `mon_*`, `mac_*` | Contornam sem travar em quinas graças ao bloqueio diagonal SPFA + vetor tangente | **Bloqueado** | **Sim** (artilharia `mac_*` abre brechas florestais e urbanas) |
+| **Aeronave (`aircraft`)** | `air_solar`..`air_virus` | Voo livre a `Iso3D.airUnitBaseAltitude` com sombra projetada no solo | **Sobrevoo Livre** | **Sim** |
+
+### 2.3. Motor de Ventos & Ondas de Choque por Programação Dinâmica (`WindFieldDP` `O(1)`)
+Implementado em [`wind_field_dp.dart`](../lib/src/game/render3d/wind_field_dp.dart), combina duas recorrências em tempo constante por frame:
+1. **Recorrência Harmônica Espacial de Chebyshev (`8` fases sem recomputar `sin`):** A partir de apenas duas sementes `s[0] = sin(θ)` e `s[1] = sin(θ + π/4)`, gera todas as fases viajantes do vale via `s[k] = 2·cos(π/4)·s[k-1] - s[k-2]`.
+2. **Recorrência Temporal Amortecida de Rajadas & Choque Radial (`16` slots tipados):** Cada explosão (`SimEventType.explosion`, `abilityPulse`, `entityDestroyed`) injeta impulso em `gust[t] = decay · gust[t-1] + impulse` e propaga frentes radiais em `Float32List`, inclinando proporcionalmente à altura `Z` as 3 copas das `obs_techno_tree`, as gramíneas/flores, o pólen bioluminescente e as plumas de fumaça das estruturas e crateras!
+
+---
+
+## 3. Anatomia 3D, História & Destruição de Cada Objeto do Mapa
+
+### 3.1. Santuário de Cristal da Veia (`res_terravein_node` — *TerraVein Socket*)
+
+![Anatomia 3D do Santuário de Cristal da Veia (res_terravein_node)](./assets/valley_objects/obj_res_terravein_node.png)
+
+- **Quantidade e Coordenadas Simétricas (`13` Santuários):**
+  - *Anel Natal (4):* `(6, 13) ↔ (58, 29)` e `(6, 29) ↔ (58, 13)`
+  - *Terraços de Expansão (4):* `(16, 9) ↔ (48, 33)` e `(16, 33) ↔ (48, 9)`
+  - *Cabeceiras e Vaus do Cânion (4):* `(27, 19) ↔ (37, 23)` e `(32, 8) ↔ (32, 34)`
+  - *13º Alvéolo Central Supremo (`Cor-Nexus`):* **`(32, 21)`** sobre o centro da Ponte Aço-Fotônica.
+- **História Profunda em 3021:** Esculpidos durante a *Grande Convergência de 2984*, estes 13 plintos sagrados marcam as fissuras onde as três correntes sub-crustais das *TerraVeins* se entrelaçam sem entrar em curto-circuito. São os únicos pontos do planeta capazes de receber um Cristal de Energia Soberano (`str_crystal_*`) sem vaporizar a crosta.
+- **Esqueleto 3D (`_renderCrystalSocket3D`):**
+  1. *Fundação (`Z = 0..5`):* Plinto escalonado dodecagonal em basalto-titânio escuro com malha holográfica isométrica de encaixe;
+  2. *Anel Condutor & Monólitos Perimetrais (`Z = 5..14`):* Anel dourado embutido, 8 garras radiais de acoplamento e 2 arcos/pilares curvos ancestrais inspirados em [`referencia2.jpg`](../REFERENCIAS/ambientes_do_mapa/referencia2.jpg);
+  3. *Núcleo Emissor & Coluna Ascendente (`Z = 6..46`):* Quando vazio, pulsa com trifase aberta ciano/esmeralda/ouro; quando acoplado a um `str_crystal_*`, projeta uma coluna energética ascendente na cor da facção dominante (`pluggedCrystalFactionAtSocket`).
+- **Colisão & Mecânica Indestrutível de Reconquista:**
+  - Atributos canônicos: `maxHp: 9999`, `armor: 99`, `collisionRadiusMilliCells: 950` (`0.95` célula), categoria `resourceNode` (não bloqueia passagem quando vazio!).
+  - Quando um Soberano ou Construtor pluga um **`str_crystal_*`** (`HP 820`, `Escudo 260`, `Armor 2`) sobre o Santuário, o Cristal assume a ocupação física `2×2` e gera `+14 Mana/s` (`+6` suprimento e avanço de patamar `1+`, `2+`, `3+`).
+  - **Sob ataque inimigo, quem sofre dano e explode é exclusivamente o Cristal `str_crystal_*`!** No tick exato de sua destruição, o motor grava a cicatriz elétrica `crystalSocketDischarge` ao redor do plinto, decrementa `terrainBlockedCount` e **reabre instantaneamente o `res_terravein_node` intacto** para reconquista!
+
+---
+
+### 3.2. Ponte Aço-Fotônica Central `Cor-Nexus (32, 21)`, Muretas & Escadarias Duplas
+
+![Anatomia 3D da Ponte Aço-Fotônica Cor-Nexus e Escadarias](./assets/valley_objects/obj_singularity_bridge.png)
+
+- **História Profunda em 3021:** Erguida pelos engenheiros humanos e sintéticos antes da ruptura pós-singularidade, a Ponte Central atravessa o cânion abissal conectando as praças de basalto do Oeste `(24.8, 21)` e do Leste `(39.2, 21)`. No centro exato do tabuleiro repousa o 13º Santuário (`Cor-Nexus`), tornando a ponte a artéria mais disputada de 3021.
+- **Esqueleto 3D (`renderBridge3D` + `recordValleyCanyonAndTerracesOnGround`):**
+  1. *Subestrutura Submersa (`Z < 0`):* Pilares ciclópicos de aço-titânio cravados no leito turquesa do cânion com reflexos das veias submersas;
+  2. *Tabuleiro Chanfrado & Guarda-Corpos (`11.5 × 5.2` células, `specCode: 950`):* Lajes metálicas segmentadas com frisos âmbar-fotônicos e **4 balizas verticais iluminadas** nos cantos;
+  3. *Ribanceiras & Acessos (`ambientes_do_mapa.jpg`):* Muretas chanfradas de contenção margeando o cânion com postes de luz táticos e **4 escadarias metálicas duplas** ligando as cabeceiras às cotas das estradas.
+- **Colisão & Fluxo Tático:** Faixa central `y = 19..23` totalmente transitável (`terrainBlocked == 0`), dimensionada para escoar esquadrões inteiros sem congestionamento mesmo quando um Cristal está plugado em `(32, 21)` (mantendo os corredores laterais `y = 19..20` e `y = 22..23` abertos no `FlowFieldGrid`!).
+
+---
+
+### 3.3. Espelho d'Água Hiper-Cristalino & Cânion Hídrico (`obs_crystal_water`)
+
+![Anatomia 3D do Cânion Hídrico e Impacto de Explosão na Água](./assets/valley_objects/obj_obs_crystal_water.png)
+
+- **Quantidade e Coordenadas (`9` Células + Leito Contínuo):** Bacia Boreal (`(29,13)`, `(30,13)`, `(28,14)`, `(29,14)`, `(35,14)`) e Bacia Austral simétrica (`(35,29)`, `(34,29)`, `(36,28)`, `(35,28)`), interligadas visualmente pelo cânion turquesa sob a Ponte Central.
+- **História Profunda em 3021:** Águas glaciais purificadas por nanorrobôs silicáticos que refrigeram naturalmente o cruzamento geotérmico das *TerraVeins* no fundo do cânion.
+- **Esqueleto 3D & Dinâmica de Impacto:** Lâmina translúcida turquesa-celeste em 3 camadas de profundidade, filamentos luminosos submersos, afloramentos minerais e cáusticas animadas pelo vento.
+- **Colisão & Interação Terrestre vs. Aérea:**
+  - `maxHp: 9999`, `armor: 50`, `collisionRadiusMilliCells: 1100` (`isDestructibleObstacle == false` — marco geográfico permanente).
+  - **Terrestres:** Bloqueio absoluto; tropas contornam pela Ponte `(32, 21)` ou pelos vaus Boreal (`y <= 10`) e Austral (`y >= 32`).
+  - **Aéreos (`air_*` e Heróis em Montaria Alada):** Sobrevoam sem custo de terreno, projetando sombra elíptica em `Z = 0` sobre a água.
+  - **Explosões sobre a Água (`waterImpactRipple`):** Projéteis de artilharia ou poderes detonados sobre o cânion geram **anéis concêntricos 3D de espuma branca e refração turquesa** (`specCode: 967`) que se expandem e dissipam por DP temporal!
+
+---
+
+### 3.4. Árvore Tecno-Botânica Multi-Copa (`obs_techno_tree`)
+
+![Esqueleto 3D, Oscilação de Vento e Destruição da Árvore Tecno-Botânica](./assets/valley_objects/obj_obs_techno_tree.png)
+
+- **Quantidade e Coordenadas (`16` Árvores Simétricas):** Distribuídas em 8 pares radiais nos bosques de flanco e clareiras (`(5,6)↔(59,36)`, `(11,5)↔(53,37)`, `(20,5)↔(44,37)`, `(41,6)↔(23,36)`, `(53,5)↔(11,37)`, `(59,6)↔(5,36)`, `(21,14)↔(43,28)`, `(21,26)↔(43,16)`).
+- **História Profunda em 3021:** Sequoias bio-minerais híbridas cujas raízes bebem diretamente da corrente Verde-Esmeralda das *TerraVeins*, oxigenando o vale e liberando pólen fotônico dourado e ciano.
+- **Esqueleto 3D & Cinemática de Vento (`WindFieldDP`):**
+  1. *Raízes & Tronco Bio-Mineral (`Z = 0..14`):* Base rígida ancorada ao solo (`0.15×` deflexão);
+  2. *Copa Inferior & Média (`Z = 12..28`):* Esferas foliáceas volumétricas em 3 tons esmeralda com deflexão elástica intermediária (`0.55×`);
+  3. *Copa Apical & Botões Fotônicos (`Z = 24..38`):* Amplitude máxima de oscilação (`1.0×`) em resposta às ondas de Chebyshev e às ondas de choque radiais de explosões próximas!
+- **Colisão & Estados de Destruição (`HP 4000` • `Armor 10` • `r = 0.95`):**
+  - **`100%–65% HP` (*Íntegra*):** Copas densas, bioluminescência ativa e balanço suave ao vento.
+  - **`< 65% HP` (*Avariada*):** Fissuras escuras no tronco, perda parcial de folhagem e fumaça curvada pelo vento.
+  - **`< 35% HP` (*Crítica / Xilema Exposto*):** Copa chamuscada revelando nervuras internas de xilema esmeralda e labaredas 3D ativas.
+  - **`0 HP` (*Colapso — `treeStumpRuin`*):** Emite `SimEventType.entityDestroyed`, grava o **cepo bio-mineral carbonizado com raízes luminosas partidas** (`specCode: 962`), decrementa `terrainBlockedCount` e recalcula imediatamente os `FlowFieldGrid` ativos, abrindo atalhos florestais inéditos para emboscadas!
+
+---
+
+### 3.5. Domo Residencial Solar-3021 (`obs_habitat_dome_3021` — *Protocolo Véspera*)
+
+![Esqueleto 3D e Estados de Destruição do Domo Residencial 3021](./assets/valley_objects/obj_obs_habitat_dome_3021.png)
+
+- **Quantidade e Coordenadas (`6` Domos Simétricos):** `(13, 15) ↔ (51, 27)`, `(13, 27) ↔ (51, 15)` e `(25, 33) ↔ (39, 9)`.
+- **História Profunda (*Protocolo Véspera*):** Antes que a guerra pelos 13 Santuários eclodisse, as famílias humanas do vale selaram seus lares perolados em câmaras subterrâneas de hiberno-estase alimentadas pelas Veias, deixando as luzes âmbar acesas nas janelas como promessa de retorno. Para Aurélio Vance são relíquias sagradas a proteger; para AXIOM-0 ou Krag'Mora, obstáculos táticos no caminho da supremacia.
+- **Esqueleto 3D:** Plinto octogonal chanfrado + rampa/escadaria frontal de acesso (`ambientes_do_mapa.jpg`) + casca hemisférica perolada com janelas âmbar aquecidas + anel zenital coletor solar.
+- **Colisão & Estados de Destruição (`HP 6000` • `Armor 15` • `r = 1.15`):**
+  - Bloqueia passagem terrestre (`2×2`), servindo como *cover* posicional nas entradas dos platôs natais e flancos.
+  - **`< 65% HP`:** Trincas térmicas na cúpula perolada, janelas piscando e fumaça.
+  - **`< 35% HP`:** Casca rompida expondo as **costelas geodésicas internas de titânio** e incêndio estrutural.
+  - **`0 HP` (*Colapso — `domeRubbleRuin`*):** Desmorona num anel octogonal de escombros perolados (`specCode: 963`) e libera a área em `isAreaClearO1` para construção ou passagem de colunas blindadas.
+
+---
+
+### 3.6. Arco-Relíquia de Ressonância Quântica (`obs_tech_arch_3021`)
+
+![Esqueleto 3D e Estados de Destruição do Arco-Relíquia Quântico](./assets/valley_objects/obj_obs_tech_arch_3021.png)
+
+- **Quantidade e Coordenadas (`4` Arcos Simétricos):** `(20, 21) ↔ (44, 21)` (guardiões das estradas centrais Leste-Oeste) e `(25, 9) ↔ (39, 33)` (portais das rotas Boreal e Austral).
+- **História Profunda em 3021:** Pórticos reguladores de fase construídos para amortecer tempestades eletromagnéticas nos corredores principais das *TerraVeins*.
+- **Esqueleto 3D:** Sapatas gêmeas de basalto + 2 pilones inclinados convergentes em titânio azul-noite + cristal octaédrico suspenso em campo de ressonância ciano-dourado.
+- **Colisão & Estados de Destruição (`HP 8000` • `Armor 20` • `r = 1.20`):**
+  - Maior resistência estrutural entre os obstáculos destrutíveis do vale (`8000 HP`), funcionando como quebra-mar tático nos eixos `(20, 21)` e `(44, 21)`.
+  - **`< 65% HP`:** Centelhas instáveis de fase nos pilones e fumaça densa.
+  - **`< 35% HP`:** Arco energético colapsando, vigas internas expostas e chamas 3D.
+  - **`0 HP` (*Colapso — `archPylonRuin`*):** Deixa as duas **bases partidas de pilones e fragmentos cristalinos descarregados** (`specCode: 964`), abrindo linha reta direta nas avenidas rumo à Ponte Central!
+
+---
+
+### 3.7. Solo Vivo da Pradaria, Alvenaria de Basalto & Crateras de Explosão (`GroundCraterRingBuffer`)
+
+![Amostras 3D de Solo e Crateras Balísticas e Termo-Quânticas](./assets/valley_objects/obj_ground_and_explosion_craters.png)
+
+| Subsistema de Solo / Cicatriz | Referência / `GroundScarKind` | Geometria 3D & Iluminação | Gatilho no Motor & Comportamento `O(1)` |
+| :--- | :--- | :--- | :--- |
+| **Pradaria Viva & Pedras Facetadas** | [`chao_com_grama_pedra.png`](../REFERENCIAS/ambientes_do_mapa/chao_com_grama_pedra.png) | Pedras campestres em 3 facetas de granito/basalto + tufos duplos de gramíneas ao vento + flores brancas de miolo dourado | Base pré-gravada em `_staticGroundPicture` (`O(1)`) + passe frustum-culled animado por `WindFieldDP` |
+| **Praças de Basalto Chanfrado** | [`tijolo_pedra_chao.png`](../REFERENCIAS/ambientes_do_mapa/tijolo_pedra_chao.png) | Blocos retangulares imbricados em 4 tons escuros com chanfro superior iluminado e rejunte profundo | Nas 4 praças simétricas `(9.5, 21)`, `(54.5, 21)`, `(24.8, 21)` e `(39.2, 21)` (`O(1)`) |
+| **Cratera Balística (`specCode: 960`)** | `GroundScarKind.ballisticCrater` | Borda chanfrada elevada + **iluminação côncava Lambertiana invertida** (parede interna NW em sombra, SE iluminada) + estilhaços radiais | Explosões de artilharia/máquinas (`splash`) e quedas pesadas; coalescência automática de salvas próximas |
+| **Cratera Termo-Quântica (`specCode: 961`)** | `GroundScarKind.quantumVeinCrater` | Anel vitrificado de obsidiana + **5 micro-fissuras sub-crustais das *TerraVeins*** brilhando na cor da facção atacante + brasas pulsantes | Armas Supremas (`ult_*`) e Poderes Soberanos (`abilityPulse`); resfriamento gradual por DP temporal (`stepThermalCoolingDP`) |
+| **Ruínas Ambientais & Impacto Hídrico (`962..967`)** | `treeStumpRuin`, `domeRubbleRuin`, `archPylonRuin`, `crystalSocketDischarge`, `structureFoundationRuin`, `waterImpactRipple` | Cepos com xilema, anéis octogonais de escombros, pilones partidos, descarga em soquetes e anéis de espuma na água | `GroundCraterRingBuffer(capacity: 96)` Zero-GC com cache `Iso3D` `ui.Picture` (`< 0.15 ms/frame`) |
