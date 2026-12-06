@@ -2419,6 +2419,7 @@ class SimulationWorld {
         team == team1 ? (mapWidth * 2) ~/ 3 : mapWidth ~/ 3;
 
     var builderCount = 0;
+    int idleBuilderId = -1;
     int anyBuilderId = -1;
     int heroSlot = -1;
     int baseSlot = -1;
@@ -2466,10 +2467,18 @@ class SimulationWorld {
       if (spec.isHarvester) {
         builderCount++;
         if (anyBuilderId < 0) anyBuilderId = entityIds[i];
+        if (idleBuilderId < 0 &&
+            orders[i] != EntityOrder.constructStructure.index) {
+          idleBuilderId = entityIds[i];
+        }
       }
       if (spec.isCommander) {
         heroSlot = i;
         anyBuilderId = anyBuilderId < 0 ? entityIds[i] : anyBuilderId;
+        if (idleBuilderId < 0 &&
+            orders[i] != EntityOrder.constructStructure.index) {
+          idleBuilderId = entityIds[i];
+        }
       }
       if (spec.isMainBase && underConstruction[i] == 0 && baseSlot < 0) {
         baseSlot = i;
@@ -2525,8 +2534,11 @@ class SimulationWorld {
         (currentTick - _aiLastCrystalPlugTick[team] >=
             aiDifficulty.aiCrystalCooldownTicks);
 
+    // Prefer an idle builder so an in-flight Crystal Plug across the 256×168 Valley is never cancelled mid-walk!
+    final crystalBuilderId = idleBuilderId > 0 ? idleBuilderId : anyBuilderId;
+
     // 1. Plug Energy Crystals into nearest free TerraVein Sockets (respecting cooldown & home half during Phase 1!)
-    if (anyBuilderId > 0 &&
+    if (crystalBuilderId > 0 &&
         crystals < maxDesiredCrystals &&
         crystalReady &&
         teamMinerals[team] >= catalog.byId(fSpec.crystalSpecId).manaCost) {
@@ -2544,17 +2556,20 @@ class SimulationWorld {
             scheduledTick: currentTick,
             teamId: team,
             sequence: 701,
-            workerEntityId: anyBuilderId,
+            workerEntityId: crystalBuilderId,
             structureSpecId: fSpec.crystalSpecId,
             cellX: socket.$1,
             cellY: socket.$2,
           ),
         );
+        if (idleBuilderId == crystalBuilderId) {
+          idleBuilderId = -1;
+        }
       }
     }
 
-    // 2. Build Usina-Hangar, Tactical Field Weapon, or second Base when Mana is abundant
-    if (anyBuilderId > 0 && crystals >= 1 && teamMinerals[team] >= 260) {
+    // 2. Build Usina-Hangar, Tactical Field Weapon, or second Base when Mana is abundant (never interrupts active build!)
+    if (idleBuilderId > 0 && crystals >= 1 && teamMinerals[team] >= 260) {
       final reaCount = _countStructuresOfSpec(team, fSpec.reactorSpecId);
       final wepCount = _countStructuresOfSpec(team, fSpec.tacticalWeaponSpecId);
       final baseCount = _countStructuresOfSpec(team, fSpec.baseSpecId);
@@ -2571,7 +2586,7 @@ class SimulationWorld {
               scheduledTick: currentTick,
               teamId: team,
               sequence: 704,
-              workerEntityId: anyBuilderId,
+              workerEntityId: idleBuilderId,
               structureSpecId: fSpec.reactorSpecId,
               cellX: spot.$1,
               cellY: spot.$2,
@@ -2591,7 +2606,7 @@ class SimulationWorld {
               scheduledTick: currentTick,
               teamId: team,
               sequence: 705,
-              workerEntityId: anyBuilderId,
+              workerEntityId: idleBuilderId,
               structureSpecId: fSpec.tacticalWeaponSpecId,
               cellX: spot.$1,
               cellY: spot.$2,
@@ -2608,7 +2623,7 @@ class SimulationWorld {
               scheduledTick: currentTick,
               teamId: team,
               sequence: 706,
-              workerEntityId: anyBuilderId,
+              workerEntityId: idleBuilderId,
               structureSpecId: fSpec.baseSpecId,
               cellX: spot.$1,
               cellY: spot.$2,

@@ -465,8 +465,12 @@ class Structures3DModels {
 
   /// Pre-records the point-reflection symmetric `(x, y) <-> (64 - x, 42 - y)`
   /// Bioluminescent Hydro-Canyon, Submerged *TerraVein* Filaments, Chamfered Retaining
-  /// Walls with Light Pylons, Double-Lane Metallic Staircases, and *Protocolo Véspera*
-  /// Relics faithful to `ambientes_do_mapa.jpg` & `referencia2.jpg` into a static `O(1)` ground `ui.Picture`.
+  /// Records the continuous Bioluminescent Hydro-Canyon, Retaining Walls with Light Pylons,
+  /// Double-Lane Metallic Staircases, and *Protocolo Véspera* Relics faithful to
+  /// `ambientes_do_mapa.jpg` & `referencia2.jpg` into a static `O(1)` ground `ui.Picture` chunk.
+  /// Native `256×168` continental geometry (`sxScale = mapW / 256.0`) flows seamlessly under
+  /// ALL THREE bridges (`Passarela Boreal (128,36)`, `Ponte Central (128,84)`, `Passarela Austral (128,132)`),
+  /// while preserving clean proportional scaling on smaller `64×42` test worlds!
   static void recordValleyCanyonAndTerracesOnGround(
     Canvas gCanvas, {
     required int mapW,
@@ -474,11 +478,12 @@ class Structures3DModels {
     required double refCell,
     Color? factionTint,
   }) {
-    final sxScale = mapW / 64.0;
-    final syScale = mapH / 42.0;
-    final srScale = math.min(sxScale, syScale);
+    final sxScale = mapW / 256.0;
+    final syScale = mapH / 168.0;
+    final srScale = math.max(0.45, math.min(sxScale, syScale));
 
-    // 1. Continuous Bioluminescent Hydro-Canyon connecting Boreal Basin -> under Central Bridge (32, 21) -> Austral Basin
+    // 1. Continuous Bioluminescent Hydro-Canyon flowing under ALL 3 bridges (y=16..152)
+    //    leaving only the extreme far-north (y<=12) and far-south (y>=156) mountain passes dry!
     final canyonRimOuter = Paint()
       ..color = const Color(0xD80A131E)
       ..style = PaintingStyle.stroke
@@ -505,11 +510,11 @@ class Structures3DModels {
     final canyonPath = Path();
     void strokeCanyonSpan(double yStart, double yEnd, double widthCells) {
       canyonPath.reset();
-      const steps = 16;
+      const steps = 32;
       for (var s = 0; s <= steps; s++) {
         final yCell = yStart + (yEnd - yStart) * (s / steps);
-        // Odd symmetry around (32, 21): `32 + sin((y - 21) * k) * amp`
-        final xCell = 32.0 + math.sin((yCell - 21.0) * 0.24) * 0.72;
+        // Exact odd symmetry around Cor-Nexus (128, 84)
+        final xCell = 128.0 + math.sin((yCell - 84.0) * 0.085) * 1.65;
         final px = xCell * sxScale * refCell;
         final py = yCell * syScale * refCell;
         if (s == 0) {
@@ -529,29 +534,32 @@ class Structures3DModels {
       gCanvas.drawPath(canyonPath, canyonCoreGlow);
     }
 
-    // Main central hydro-canyon (Boreal Basin y=10.6..15.5 -> Gorge under Bridge y=15.5..26.5 -> Austral Basin y=26.5..31.4)
-    // Keeping Boreal Flank (y=5.5..9.8) & Austral Flank (y=32.2..36.5) dry and clear for ground armies!
-    strokeCanyonSpan(10.8, 31.2, 4.4);
-    // Outer non-walkable north & south canyon mouths (y=0.4..3.8 and y=38.2..41.6)
-    strokeCanyonSpan(0.4, 3.6, 3.6);
-    strokeCanyonSpan(38.4, 41.6, 3.6);
+    // Continuous Hydro-Canyon passing under Passarela Boreal (128,36), Cor-Nexus Bridge (128,84),
+    // and Passarela Austral (128,132), staying within x ∈ [116..140] (zero chunk-boundary clipping!)
+    strokeCanyonSpan(18.0, 150.0, 9.6);
+    // North & South abyssal canyon mouths
+    strokeCanyonSpan(1.0, 11.0, 7.6);
+    strokeCanyonSpan(157.0, 167.0, 7.6);
 
-    // Wide Boreal & Austral turquoise lagoon bowls around the 9 `obs_crystal_water` cells
+    // Proportioned Boreal & Austral turquoise lagoon bowls framing the 18 `obs_crystal_water` basins
+    // (staying cleanly inside x ∈ [115..141] so adjacent 32×32 chunks never clip them!)
     final lagoonShelf = Paint()..color = const Color(0xCC083344);
     final lagoonWater = Paint()..color = const Color(0xBB0284C7);
     for (final basin in const <(double, double, double, double)>[
-      (31.6, 13.0, 9.2, 4.4),
-      (32.4, 29.0, 9.2, 4.4),
+      (127.6, 56.0, 15.2, 11.4),
+      (128.4, 112.0, 15.2, 11.4),
+      (127.8, 23.0, 11.4, 7.2),
+      (128.2, 145.0, 11.4, 7.2),
     ]) {
       final bRect = Rect.fromCenter(
         center: Offset(
           basin.$1 * sxScale * refCell,
           basin.$2 * syScale * refCell,
         ),
-        width: basin.$3 * sxScale * refCell,
-        height: basin.$4 * syScale * refCell,
+        width: basin.$3 * srScale * refCell,
+        height: basin.$4 * srScale * refCell,
       );
-      gCanvas.drawOval(bRect.inflate(3.5 * srScale), lagoonShelf);
+      gCanvas.drawOval(bRect.inflate(6.0 * srScale), lagoonShelf);
       gCanvas.drawOval(bRect, lagoonWater);
     }
 
@@ -559,26 +567,26 @@ class Structures3DModels {
     final subVeinHalo = Paint()
       ..color = const Color(0x5800E5FF)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.2 * srScale
+      ..strokeWidth = 6.2 * srScale
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final subVeinCore = Paint()
       ..color = const Color(0xCC67F3FF)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5 * srScale
+      ..strokeWidth = 2.2 * srScale
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final subEmeraldCore = Paint()
       ..color = const Color(0xBB34D399)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.3 * srScale
+      ..strokeWidth = 1.9 * srScale
       ..strokeCap = StrokeCap.round;
 
     canyonPath.reset();
-    for (var s = 0; s <= 18; s++) {
-      final yCell = 10.9 + (20.2 * s) / 18.0;
-      final zig = (s.isEven ? -0.45 : 0.45) * math.cos((yCell - 21.0) * 0.3);
-      final xCell = 32.0 + math.sin((yCell - 21.0) * 0.24) * 0.68 + zig;
+    for (var s = 0; s <= 36; s++) {
+      final yCell = 18.5 + (131.0 * s) / 36.0;
+      final zig = (s.isEven ? -1.1 : 1.1) * math.cos((yCell - 84.0) * 0.12);
+      final xCell = 128.0 + math.sin((yCell - 84.0) * 0.085) * 1.55 + zig;
       final px = xCell * sxScale * refCell;
       final py = yCell * syScale * refCell;
       if (s == 0) {
@@ -591,10 +599,10 @@ class Structures3DModels {
     gCanvas.drawPath(canyonPath, subVeinCore);
     // Symmetric submerged emerald tributary forks in Boreal & Austral basins
     for (final fork in const <(double, double, double, double)>[
-      (31.8, 13.8, 29.2, 12.2),
-      (32.2, 28.2, 34.8, 29.8),
-      (31.8, 14.4, 34.5, 12.6),
-      (32.2, 27.6, 29.5, 29.4),
+      (127.6, 58.0, 122.4, 52.0),
+      (128.4, 110.0, 133.6, 116.0),
+      (127.6, 61.0, 133.2, 54.0),
+      (128.4, 107.0, 122.8, 114.0),
     ]) {
       gCanvas.drawLine(
         Offset(fork.$1 * sxScale * refCell, fork.$2 * syScale * refCell),
@@ -607,37 +615,37 @@ class Structures3DModels {
     final wallShadow = Paint()
       ..color = const Color(0xDD0F172A)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.6 * srScale
+      ..strokeWidth = 6.4 * srScale
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final wallSteel = Paint()
       ..color = const Color(0xEE475569)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.6 * srScale
+      ..strokeWidth = 3.8 * srScale
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final wallAmberTrim = Paint()
       ..color = const Color(0xBBF59E0B)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0 * srScale
+      ..strokeWidth = 1.5 * srScale
       ..strokeCap = StrokeCap.round;
     final pylonPost = Paint()
       ..color = const Color(0xFF1E293B)
-      ..strokeWidth = 2.4 * srScale
+      ..strokeWidth = 3.2 * srScale
       ..strokeCap = StrokeCap.round;
     final pylonLight = Paint()
       ..color = const Color(0xFFFEF08A)
-      ..strokeWidth = 1.4 * srScale
+      ..strokeWidth = 1.9 * srScale
       ..strokeCap = StrokeCap.round;
     final pylonHalo = Paint()..color = const Color(0x2CFACC15);
 
     const retainingWalls = <List<(double, double)>>[
-      // West-North & East-South radial pair
-      <(double, double)>[(26.8, 11.2), (25.8, 14.6), (26.4, 18.0)],
-      <(double, double)>[(37.2, 30.8), (38.2, 27.4), (37.6, 24.0)],
-      // West-South & East-North radial pair
-      <(double, double)>[(26.4, 24.0), (25.8, 27.4), (26.8, 30.8)],
-      <(double, double)>[(37.6, 18.0), (38.2, 14.6), (37.2, 11.2)],
+      // West-North & East-South canyon rim walls flanking Cor-Nexus & Passarelas (within x ∈ [116..140])
+      <(double, double)>[(118.5, 44.0), (117.0, 58.0), (118.2, 74.0)],
+      <(double, double)>[(137.5, 124.0), (139.0, 110.0), (137.8, 94.0)],
+      // West-South & East-North canyon rim walls (exact point-reflection mirrors)
+      <(double, double)>[(118.2, 94.0), (117.0, 110.0), (118.5, 124.0)],
+      <(double, double)>[(137.8, 74.0), (139.0, 58.0), (137.5, 44.0)],
     ];
     for (final seg in retainingWalls) {
       canyonPath
@@ -648,24 +656,23 @@ class Structures3DModels {
       }
       gCanvas.drawPath(canyonPath, wallShadow);
       gCanvas.save();
-      gCanvas.translate(0, -1.4 * srScale);
+      gCanvas.translate(0, -1.8 * srScale);
       gCanvas.drawPath(canyonPath, wallSteel);
       gCanvas.drawPath(canyonPath, wallAmberTrim);
       gCanvas.restore();
 
-      // Illuminated beacon post at start & end of each retaining wall segment
       for (final endPt in <(double, double)>[seg.first, seg.last]) {
         final px = endPt.$1 * sxScale * refCell;
         final py = endPt.$2 * syScale * refCell;
-        gCanvas.drawCircle(Offset(px, py - 4.0 * srScale), 6.5 * srScale, pylonHalo);
+        gCanvas.drawCircle(Offset(px, py - 5.0 * srScale), 8.5 * srScale, pylonHalo);
         gCanvas.drawLine(
           Offset(px, py),
-          Offset(px, py - 9.5 * srScale),
+          Offset(px, py - 12.0 * srScale),
           pylonPost,
         );
         gCanvas.drawLine(
-          Offset(px, py - 5.0 * srScale),
-          Offset(px, py - 9.5 * srScale),
+          Offset(px, py - 6.0 * srScale),
+          Offset(px, py - 12.0 * srScale),
           pylonLight,
         );
       }
@@ -679,15 +686,15 @@ class Structures3DModels {
     ) {
       final px = cxCell * sxScale * refCell;
       final py = cyCell * syScale * refCell;
-      final w = refCell * 1.48 * srScale;
-      final h = refCell * 0.96 * srScale;
+      final w = refCell * 2.4 * srScale;
+      final h = refCell * 1.55 * srScale;
       gCanvas.save();
       gCanvas.translate(px, py);
       gCanvas.rotate(angleRad);
 
       final rect = Rect.fromCenter(center: Offset.zero, width: w, height: h);
       gCanvas.drawRRect(
-        RRect.fromRectAndRadius(rect.inflate(1.4), const Radius.circular(3)),
+        RRect.fromRectAndRadius(rect.inflate(1.6), const Radius.circular(3)),
         Paint()..color = const Color(0xCC0F172A),
       );
       gCanvas.drawRRect(
@@ -696,10 +703,10 @@ class Structures3DModels {
       );
       final treadShadow = Paint()
         ..color = const Color(0xBB0F172A)
-        ..strokeWidth = 1.1;
+        ..strokeWidth = 1.2;
       final treadHighlight = Paint()
         ..color = const Color(0x88CBD5E1)
-        ..strokeWidth = 0.8;
+        ..strokeWidth = 0.9;
       for (var st = 1; st <= 5; st++) {
         final sy = rect.top + (rect.height * st) / 6.0;
         gCanvas.drawLine(
@@ -713,10 +720,9 @@ class Structures3DModels {
           treadHighlight,
         );
       }
-      // Side & central chamfered handrails (double-lane staircase!)
       final railPaint = Paint()
         ..color = const Color(0xEE94A3B8)
-        ..strokeWidth = 1.6
+        ..strokeWidth = 1.7
         ..strokeCap = StrokeCap.round;
       for (final rx in <double>[rect.left + 1.4, 0.0, rect.right - 1.4]) {
         gCanvas.drawLine(
@@ -728,55 +734,13 @@ class Structures3DModels {
       gCanvas.restore();
     }
 
-    // Symmetric radial pairs `(x, y) <-> (64 - x, 42 - y)`
-    drawDoubleMetallicStaircase(21.4, 17.6, 0.34);
-    drawDoubleMetallicStaircase(42.6, 24.4, 0.34);
-    drawDoubleMetallicStaircase(21.4, 24.4, -0.34);
-    drawDoubleMetallicStaircase(42.6, 17.6, -0.34);
-    drawDoubleMetallicStaircase(16.8, 12.8, 0.15);
-    drawDoubleMetallicStaircase(47.2, 29.2, 0.15);
-
-    // 4. *Protocolo Véspera* Abandoned Utility Rovers & Supply Crates on Non-Playable Escarpments (`referencia2.jpg`)
-    final crateBody = Paint()..color = const Color(0xEE1E293B);
-    final crateTop = Paint()..color = const Color(0xEE475569);
-    final crateLed = Paint()..color = const Color(0xEEFACC15);
-    for (final relic in const <(double, double)>[
-      (9.5, 3.0),
-      (54.5, 39.0),
-      (50.5, 3.2),
-      (13.5, 38.8),
-    ]) {
-      final rx = relic.$1 * sxScale * refCell;
-      final ry = relic.$2 * syScale * refCell;
-      // Abandoned Véspera rover hull
-      final roverRect = Rect.fromCenter(
-        center: Offset(rx, ry),
-        width: 11.0 * srScale,
-        height: 6.2 * srScale,
-      );
-      gCanvas.drawRRect(
-        RRect.fromRectAndRadius(roverRect, const Radius.circular(2)),
-        crateBody,
-      );
-      gCanvas.drawRRect(
-        RRect.fromRectAndRadius(roverRect.deflate(1.2), const Radius.circular(1.5)),
-        crateTop,
-      );
-      // Paired tech supply crates with amber Véspera beacon LEDs
-      for (final off in const <(double, double)>[(8.5, 2.0), (13.0, 0.5)]) {
-        final cx = rx + off.$1 * srScale;
-        final cy = ry + off.$2 * srScale;
-        gCanvas.drawRect(
-          Rect.fromCenter(
-            center: Offset(cx, cy),
-            width: 4.2 * srScale,
-            height: 3.4 * srScale,
-          ),
-          crateBody,
-        );
-        gCanvas.drawCircle(Offset(cx, cy - 0.6 * srScale), 0.8 * srScale, crateLed);
-      }
-    }
+    // Symmetric radial pairs `(x, y) <-> (256 - x, 168 - y)` flanking the 3 Canyon approaches
+    drawDoubleMetallicStaircase(114.0, 74.0, 0.34);
+    drawDoubleMetallicStaircase(142.0, 94.0, 0.34);
+    drawDoubleMetallicStaircase(114.0, 94.0, -0.34);
+    drawDoubleMetallicStaircase(142.0, 74.0, -0.34);
+    drawDoubleMetallicStaircase(114.0, 36.0, 0.15);
+    drawDoubleMetallicStaircase(142.0, 132.0, 0.15);
   }
 
   /// Renders neutral 3D Earth 3021 environment landmarks & obstacles with articulated

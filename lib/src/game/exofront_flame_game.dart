@@ -2082,6 +2082,33 @@ class ExoFrontFlameGame extends FlameGame {
     ).createShader(Rect.fromLTWH(0, 0, refW, refH));
     gCanvas.drawRect(worldRect, Paint()..shader = baseShader);
 
+    // 1.05. Subtle HD Valley Environmental Texture Overlay (`atlas_valley_env.png` cached `O(1)` inside each chunk!)
+    final envAtlas = HdIsometricAtlasRenderer.instance.atlasImage('atlas_valley_env.png');
+    final meadowTile = HdIsometricAtlasRenderer.instance.lookup('env_meadow_grass_stone');
+    if (envAtlas != null && meadowTile != null) {
+      final srcTile = Rect.fromLTWH(
+        meadowTile.x.toDouble() + 2.0,
+        meadowTile.y.toDouble() + 2.0,
+        math.max(16.0, meadowTile.w.toDouble() - 4.0),
+        math.max(16.0, meadowTile.h.toDouble() - 4.0),
+      );
+      final tilePaint = Paint()
+        ..color = const Color(0x16FFFFFF)
+        ..filterQuality = FilterQuality.low;
+      const tileCells = 16.0;
+      final tilePx = tileCells * refCell;
+      for (var ty = worldTop; ty < worldTop + chunkH; ty += tilePx) {
+        for (var tx = worldLeft; tx < worldLeft + chunkW; tx += tilePx) {
+          gCanvas.drawImageRect(
+            envAtlas,
+            srcTile,
+            Rect.fromLTWH(tx, ty, tilePx, tilePx),
+            tilePaint,
+          );
+        }
+      }
+    }
+
     // 1A. Sunlit meadow glades intersecting this chunk
     final meadowPaint1 = Paint()..color = const Color(0x3C256D45);
     final meadowPaint2 = Paint()..color = const Color(0x2C4A6B34);
@@ -2110,8 +2137,8 @@ class ExoFrontFlameGame extends FlameGame {
 
     // 1B. Bioluminescent Hydro-Canyon & Terraces (only on chunks straddling the central canyon x ≈ 128!)
     final canyonCenterX = simWorld.mapWidth * 0.5 * refCell;
-    if (worldLeft - refCell * 18.0 <= canyonCenterX &&
-        worldLeft + chunkW + refCell * 18.0 >= canyonCenterX) {
+    if (worldLeft - refCell * 22.0 <= canyonCenterX &&
+        worldLeft + chunkW + refCell * 22.0 >= canyonCenterX) {
       Structures3DModels.recordValleyCanyonAndTerracesOnGround(
         gCanvas,
         mapW: simWorld.mapWidth,
@@ -2560,8 +2587,13 @@ class ExoFrontFlameGame extends FlameGame {
     final driftX = windField.prevailingDirX * (_visualTime * 5.0);
     final driftY = windField.prevailingDirY * (_visualTime * 3.5);
 
+    // Exclude the Bioluminescent Hydro-Canyon water channel & all 3 Steel-Photon Bridge decks from grass tufts!
+    final grassCanyonMinX = (114.0 * sxScale).floor();
+    final grassCanyonMaxX = (142.0 * sxScale).ceil();
+
     for (var cy = minCy; cy <= maxCy; cy += 2) {
       for (var cx = minCx; cx <= maxCx; cx += 2) {
+        if (cx >= grassCanyonMinX && cx <= grassCanyonMaxX) continue;
         final hash = ((cx * 73856093) ^ (cy * 19349663)) & 0xFFFF;
         if (hash % 3 == 0) continue;
         final gx = (cx + ((hash & 0xFF) / 255.0 - 0.5) * 1.1) * cellSize;

@@ -729,9 +729,9 @@ class SovereignShowcaseController extends ChangeNotifier {
     const refCell = SovereignLiveBackdropPainter.refCellSize;
     final refW = mapW * refCell;
     final refH = mapH * refCell;
-    final sxScale = mapW / 64.0;
-    final syScale = mapH / 42.0;
-    final srScale = math.min(sxScale, syScale);
+    final sxScale = mapW / 256.0;
+    final syScale = mapH / 168.0;
+    final srScale = math.max(0.45, math.min(sxScale, syScale));
     final mapRect = Rect.fromLTWH(0, 0, refW, refH);
     final theme = SovereignBiomeTheme.of(faction);
     final factionPrimary = AppConfig.factionPrimaryColor(faction);
@@ -749,13 +749,15 @@ class SovereignShowcaseController extends ChangeNotifier {
     final outerPaint = Paint()..color = theme.gladeOuter;
     final innerPaint = Paint()..color = theme.gladeInner;
     for (final glade in const <(double, double, double)>[
-      (15, 21, 9.8),
-      (49, 21, 9.8),
-      (32, 21, 9.0),
-      (16, 10, 6.4),
-      (16, 33, 6.4),
-      (48, 10, 6.4),
-      (48, 33, 6.4),
+      (32, 84, 24.0),
+      (224, 84, 24.0),
+      (128, 84, 22.0),
+      (128, 36, 16.0),
+      (128, 132, 16.0),
+      (96, 62, 14.0),
+      (96, 106, 14.0),
+      (160, 62, 14.0),
+      (160, 106, 14.0),
     ]) {
       final center =
           Offset(glade.$1 * sxScale * refCell, glade.$2 * syScale * refCell);
@@ -782,12 +784,12 @@ class SovereignShowcaseController extends ChangeNotifier {
       ..strokeWidth = 1.5
       ..strokeCap = StrokeCap.round;
     const roadPolylines = <List<(double, double)>>[
-      <(double, double)>[(9.0, 21.0), (18.0, 21.0), (26.2, 21.0)],
-      <(double, double)>[(55.0, 21.0), (46.0, 21.0), (37.8, 21.0)],
-      <(double, double)>[(16.0, 9.5), (18.0, 16.0), (18.0, 26.0), (16.0, 32.5)],
-      <(double, double)>[(48.0, 9.5), (46.0, 16.0), (46.0, 26.0), (48.0, 32.5)],
-      <(double, double)>[(18.0, 16.0), (26.5, 19.0)],
-      <(double, double)>[(46.0, 26.0), (37.5, 23.0)],
+      <(double, double)>[(32.0, 84.0), (68.0, 84.0), (118.0, 84.0)],
+      <(double, double)>[(224.0, 84.0), (188.0, 84.0), (138.0, 84.0)],
+      <(double, double)>[(68.0, 84.0), (96.0, 62.0), (112.0, 36.0)],
+      <(double, double)>[(68.0, 84.0), (96.0, 106.0), (112.0, 132.0)],
+      <(double, double)>[(188.0, 84.0), (160.0, 62.0), (144.0, 36.0)],
+      <(double, double)>[(188.0, 84.0), (160.0, 106.0), (144.0, 132.0)],
     ];
     final roadPath = Path();
     for (final poly in roadPolylines) {
@@ -878,20 +880,21 @@ class SovereignShowcaseController extends ChangeNotifier {
       );
     }
 
-    drawCobblePlaza(9.5, 21.0, 2.8, 2.6);
-    drawCobblePlaza(54.5, 21.0, 2.8, 2.6);
-    drawCobblePlaza(24.8, 21.0, 1.5, 1.8);
-    drawCobblePlaza(39.2, 21.0, 1.5, 1.8);
+    drawCobblePlaza(116.0, 84.0, 3.2, 3.6);
+    drawCobblePlaza(140.0, 84.0, 3.2, 3.6);
+    drawCobblePlaza(116.0, 36.0, 2.6, 2.8);
+    drawCobblePlaza(140.0, 132.0, 2.6, 2.8);
 
-    // 1B-2. Continuous Bioluminescent Hydro-Canyon, Retaining Walls & Double Staircases (`ambientes_do_mapa.jpg` & `referencia2.jpg`)
+    // 1B-2. Continuous Bioluminescent Hydro-Canyon, Retaining Walls & Double Staircases (`256×168`)
     Structures3DModels.recordValleyCanyonAndTerracesOnGround(
       c,
       mapW: mapW,
       mapH: mapH,
       refCell: refCell,
+      factionTint: factionPrimary,
     );
 
-    // 1C. Meadow Field Stones, Wildflowers, Crystal Escarpments & Road Beacon Pylons
+    // 1C. Meadow Field Stones & Wildflowers restricted to the live showcase corridor around Cor-Nexus (O(1) fast!)
     final stoneShadow = Paint()..color = const Color(0x50060D14);
     final stoneDark = Paint()..color = const Color(0xC6333B45);
     final stoneMid = Paint()..color = const Color(0xD64B5563);
@@ -899,19 +902,15 @@ class SovereignShowcaseController extends ChangeNotifier {
     final flowerPetal = Paint()..color = const Color(0xC8F8FAFC);
     final flowerCore = Paint()..color = const Color(0xD8FACC15);
     final stonePath = Path();
-    final riverMinX = (27.0 * sxScale).floor();
-    final riverMaxX = (37.0 * sxScale).ceil();
-    final westPlazaMaxX = (13.0 * sxScale).ceil();
-    final eastPlazaMinX = (51.0 * sxScale).floor();
-    final plazaMinY = (18.0 * syScale).floor();
-    final plazaMaxY = (24.0 * syScale).ceil();
-    for (var gy = 4; gy <= mapH - 5; gy += 3) {
-      for (var gx = 4; gx <= mapW - 5; gx += 3) {
+    final riverMinX = (114.0 * sxScale).floor();
+    final riverMaxX = (142.0 * sxScale).ceil();
+    final showcaseMinX = math.max(4, (mapW ~/ 2) - 46);
+    final showcaseMaxX = math.min(mapW - 5, (mapW ~/ 2) + 46);
+    final showcaseMinY = math.max(4, (mapH ~/ 2) - 34);
+    final showcaseMaxY = math.min(mapH - 5, (mapH ~/ 2) + 34);
+    for (var gy = showcaseMinY; gy <= showcaseMaxY; gy += 3) {
+      for (var gx = showcaseMinX; gx <= showcaseMaxX; gx += 3) {
         if (gx >= riverMinX && gx <= riverMaxX) continue;
-        if ((gx <= westPlazaMaxX || gx >= eastPlazaMinX) &&
-            (gy >= plazaMinY && gy <= plazaMaxY)) {
-          continue;
-        }
         final h = ((gx * 92837111) ^ (gy * 689287499)) & 0xFFFF;
         if (h % 5 == 0) {
           final sx = (gx + ((h & 0xFF) / 255.0 - 0.5) * 1.4) * refCell;
@@ -974,14 +973,12 @@ class SovereignShowcaseController extends ChangeNotifier {
       ..strokeCap = StrokeCap.round;
     final lampHaloPaint = Paint()..color = const Color(0x24FACC15);
     for (final lamp in const <(double, double)>[
-      (18.0, 19.6),
-      (46.0, 22.4),
-      (23.2, 19.6),
-      (40.8, 22.4),
-      (18.8, 14.5),
-      (45.2, 27.5),
-      (18.8, 27.5),
-      (45.2, 14.5),
+      (112.0, 78.0),
+      (144.0, 90.0),
+      (112.0, 90.0),
+      (144.0, 78.0),
+      (96.0, 62.0),
+      (160.0, 106.0),
     ]) {
       final lx = lamp.$1 * sxScale * refCell;
       final ly = lamp.$2 * syScale * refCell;
@@ -990,20 +987,26 @@ class SovereignShowcaseController extends ChangeNotifier {
       c.drawLine(Offset(lx, ly - 5.2), Offset(lx, ly - 10.0), lampBeamPaint);
     }
 
-    // Faction-tinted tactical sub-grid
+    // Faction-tinted tactical sub-grid inside showcase corridor (`O(1)` fast!)
     final gridCol = factionPrimary.withValues(
       alpha: faction == FactionId.axiomMachine ? 0.11 : 0.06,
     );
     final gridPaint = Paint()
       ..color = gridCol
       ..strokeWidth = 0.85;
-    for (var x = 0; x <= mapW; x += 2) {
+    final gxStart = showcaseMinX & ~1;
+    final gyStart = showcaseMinY & ~1;
+    final gridTopPx = gyStart * refCell;
+    final gridBotPx = showcaseMaxY * refCell;
+    final gridLeftPx = gxStart * refCell;
+    final gridRightPx = showcaseMaxX * refCell;
+    for (var x = gxStart; x <= showcaseMaxX; x += 2) {
       final px = x * refCell;
-      c.drawLine(Offset(px, 0), Offset(px, refH), gridPaint);
+      c.drawLine(Offset(px, gridTopPx), Offset(px, gridBotPx), gridPaint);
     }
-    for (var y = 0; y <= mapH; y += 2) {
+    for (var y = gyStart; y <= showcaseMaxY; y += 2) {
       final py = y * refCell;
-      c.drawLine(Offset(0, py), Offset(refW, py), gridPaint);
+      c.drawLine(Offset(gridLeftPx, py), Offset(gridRightPx, py), gridPaint);
     }
 
     final pic = rec.endRecording();

@@ -68,19 +68,26 @@ namespace Terravein.EditorTools
 
             try
             {
-                var instance = (GameObject)PrefabUtility.InstantiatePrefab(_targetPrefab, stageRoot.transform);
+                var instance = PrefabUtility.InstantiatePrefab(_targetPrefab, stageRoot.transform) as GameObject;
+                if (instance == null)
+                {
+                    instance = Instantiate(_targetPrefab, stageRoot.transform);
+                }
                 instance.transform.localPosition = Vector3.zero;
                 var bounds = ComputeHierarchyBounds(instance);
                 instance.transform.localPosition = -bounds.center;
 
+                float maxExtent = Mathf.Max(0.5f, Mathf.Max(bounds.extents.x, bounds.extents.y, bounds.extents.z));
+                float camDist = maxExtent * 4.5f + 10f;
+
                 var cam = camObj.AddComponent<Camera>();
                 cam.orthographic = true;
-                cam.orthographicSize = Mathf.Max(bounds.extents.x, bounds.extents.y, bounds.extents.z) * 1.32f;
+                cam.orthographicSize = maxExtent * 1.32f;
                 cam.clearFlags = CameraClearFlags.SolidColor;
                 cam.backgroundColor = new Color(0f, 0f, 0f, 0f);
                 cam.targetTexture = rt;
                 cam.nearClipPlane = 0.05f;
-                cam.farClipPlane = 200f;
+                cam.farClipPlane = camDist * 2.5f + 50f;
 
                 var keyLight = keyLightObj.AddComponent<Light>();
                 keyLight.type = LightType.Directional;
@@ -98,7 +105,7 @@ namespace Terravein.EditorTools
                 {
                     float yaw = DimetricYawBaseDeg + (360f / _turntableAngles) * i;
                     var rot = Quaternion.Euler(DimetricPitchDeg, yaw, 0f);
-                    camObj.transform.position = rot * new Vector3(0f, 0f, -24f);
+                    camObj.transform.position = rot * new Vector3(0f, 0f, -camDist);
                     camObj.transform.LookAt(Vector3.zero);
 
                     cam.Render();

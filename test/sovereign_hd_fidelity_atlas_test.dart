@@ -179,13 +179,24 @@ void main() {
         img.dispose();
 
         var opaqueCount = 0;
+        var cornerOpaqueCount = 0;
         for (var p = 3; p < rgba.lengthInBytes; p += 4) {
           if (rgba.getUint8(p) > 80) opaqueCount++;
+        }
+        // Regression guard against opaque rectangular card boxes in sprite corners
+        for (final corner in const <(int, int)>[(2, 2), (157, 2), (2, 157), (157, 157)]) {
+          final off = (corner.$2 * 160 + corner.$1) * 4;
+          if (rgba.getUint8(off + 3) > 80) cornerOpaqueCount++;
         }
         expect(
           opaqueCount,
           greaterThan(350),
           reason: 'HD entity $key must draw substantial opaque pixels (got $opaqueCount)',
+        );
+        expect(
+          cornerOpaqueCount,
+          equals(0),
+          reason: 'HD entity $key must never leak rectangular card background into canvas corners',
         );
       }
 

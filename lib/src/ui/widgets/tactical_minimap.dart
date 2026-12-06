@@ -31,6 +31,8 @@ class TacticalMinimap extends StatefulWidget {
 
 class _TacticalMinimapState extends State<TacticalMinimap> {
   ui.Picture? _cachedFogTerrainPicture;
+  SimulationWorld? _cachedSimWorld;
+  int _cachedLocalTeam = -1;
   int _cachedFogGen = -1;
   bool _cachedRevealAll = false;
   int _cachedMapW = -1;
@@ -42,6 +44,7 @@ class _TacticalMinimapState extends State<TacticalMinimap> {
   void dispose() {
     _cachedFogTerrainPicture?.dispose();
     _cachedFogTerrainPicture = null;
+    _cachedSimWorld = null;
     super.dispose();
   }
 
@@ -49,6 +52,8 @@ class _TacticalMinimapState extends State<TacticalMinimap> {
     final sim = widget.game.simWorld;
     final reveal = widget.game.revealAllFog;
     if (_cachedFogTerrainPicture != null &&
+        identical(_cachedSimWorld, sim) &&
+        _cachedLocalTeam == widget.game.localTeam &&
         _cachedFogGen == sim.fogGeneration &&
         _cachedRevealAll == reveal &&
         _cachedMapW == sim.mapWidth &&
@@ -59,6 +64,8 @@ class _TacticalMinimapState extends State<TacticalMinimap> {
     }
 
     _cachedFogTerrainPicture?.dispose();
+    _cachedSimWorld = sim;
+    _cachedLocalTeam = widget.game.localTeam;
     _cachedFogGen = sim.fogGeneration;
     _cachedRevealAll = reveal;
     _cachedMapW = sim.mapWidth;

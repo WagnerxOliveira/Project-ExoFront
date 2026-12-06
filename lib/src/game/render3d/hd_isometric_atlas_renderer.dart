@@ -316,7 +316,7 @@ class HdIsometricAtlasRenderer {
     final slotPhase = (seedSlot & 15) * 0.41;
     final t = visualTime + slotPhase;
 
-    // 1. Sample all 6 Sovereign DP kinematic tables (`O(1)` lookup, zero heap allocations)
+    // 1. Sample true archetype-specific DP kinematic tables across all 6 Sovereigns (`O(1)`, Zero-GC)
     final double dpWalkCycle = SolarDpKinematics.lookupPeriodicLerpO1(
       SolarDpKinematics.chStrideFootX,
       t * (isMoving ? 4.8 : 1.5),
@@ -329,32 +329,15 @@ class HdIsometricAtlasRenderer {
         ? SolarDpKinematics.lookupRecoilO1(recoilProgress)
         : (isFiring ? 0.85 : 0.0);
     final int dpPhaseQ = AxiomSkeletalRig.lookupPhaseIndex(t * 2.2) & 63;
-    final double factionPulse = switch (faction) {
-      FactionId.solarHuman => SolarDpKinematics.lookupPeriodicLerpO1(
-          SolarDpKinematics.chWingShoulder,
-          t * 2.4,
-        ),
-      FactionId.axiomMachine =>
-        AxiomSkeletalRig.smoothAngleShortestArc(0.0, 0.35 * dpWalkCycle, 0.16),
-      FactionId.chromeCyborg =>
-        CyborgKinematicDpTable.boneGz(CyborgRigId.heroSolo, dpPhaseQ, 0)
-            .clamp(-1.0, 1.0),
-      FactionId.astralAlien => AstralSkeletalKinematicsDp.jointAtPhaseQ(
-          AstralRigArchetype.hierarchSolo,
-          dpPhaseQ,
-          0,
-          2,
-        ).clamp(-1.0, 1.0),
-      FactionId.gaiaMonster => GaiaFeralSkeletonRig.sample(
-          GaiaRigArchetype.kragMoraBiped,
-          channel: 0,
-          isMoving: isMoving,
-          phase: dpPhaseQ,
-        ).clamp(-1.0, 1.0),
-      FactionId.phageVirus =>
-        PhageOmegaSkeletonRig.sampleWhipWave(0, t * 2.6).clamp(-1.0, 1.0),
-      FactionId.neutral => dpWalkCycle,
-    };
+    final double factionPulse = _sampleFactionArchetypeDpPulse(
+      spec: spec,
+      faction: faction,
+      t: t,
+      dpPhaseQ: dpPhaseQ,
+      isMoving: isMoving,
+      heroMounted: heroMounted,
+      heroHasUltimate: heroHasUltimate,
+    );
 
     // Vertical screen-space altitude lift matching `Iso3D` and `ExoFrontFlameGame` hit-picking
     double liftPx = 0.0;
@@ -535,7 +518,7 @@ class HdIsometricAtlasRenderer {
     canvas.drawVertices(verts, BlendMode.srcOver, _meshPaint);
     verts.dispose();
 
-    // 5. Synchronized 3D Volumetric Accents (Gyro Halo / Muzzle Flash / Energy Shield / Battle Damage)
+    // 5. Synchronized 3D Volumetric Accents (Gyro Halo / 4D Tesseract / 360° Turret Aim / Muzzle Flash / Shield / Damage)
     final pivotScreenX = left + drawW * (flipHorizontal ? (1.0 - entry.pivotX) : entry.pivotX);
     final pivotScreenY = top + drawH * entry.pivotY;
 
@@ -553,6 +536,40 @@ class HdIsometricAtlasRenderer {
         math.pi * 1.25,
         Iso3D.withAlpha(heroHasUltimate ? accent : primary, heroHasUltimate ? 0.65 : 0.35),
         heroHasUltimate ? 2.0 : 1.3,
+      );
+      if (faction == FactionId.axiomMachine) {
+        _drawMiniTesseract4D(
+          canvas,
+          cx: pivotScreenX,
+          cy: top + drawH * 0.14,
+          halfSize: radius * 0.28,
+          spinYaw: t * 1.45,
+          color: accent,
+        );
+      }
+    }
+
+    // 360° Independent Turret Targeting Sight Accent for Heavy Siege Machines (`spec.isMachine`)
+    if (spec.isMachine) {
+      final aimCos = math.cos(turretYaw);
+      final aimSin = math.sin(turretYaw);
+      final aimStart = Offset(pivotScreenX, pivotScreenY - drawH * 0.08);
+      final aimTip = Offset(
+        aimStart.dx + aimCos * radius * 0.95,
+        aimStart.dy + aimSin * radius * 0.95 * Iso3D.tiltY,
+      );
+      Iso3D.drawLineRound(
+        canvas,
+        aimStart,
+        aimTip,
+        Iso3D.withAlpha(accent, isFiring ? 0.72 : 0.28),
+        isFiring ? 1.9 : 1.15,
+      );
+      Iso3D.fillCircle(
+        canvas,
+        aimTip,
+        isFiring ? 2.6 : 1.6,
+        Iso3D.withAlpha(accent, isFiring ? 0.85 : 0.45),
       );
     }
 
@@ -739,6 +756,35 @@ class HdIsometricAtlasRenderer {
       );
     }
 
+    if (faction == FactionId.axiomMachine && (spec.isMainBase || spec.isEnergyCrystal)) {
+      _drawMiniTesseract4D(
+        canvas,
+        cx: cx,
+        cy: top + drawH * (spec.isEnergyCrystal ? 0.24 : 0.20) - crystalHover,
+        halfSize: radius * (spec.isMainBase ? 0.32 : 0.28),
+        spinYaw: t * 1.35,
+        color: accent,
+      );
+    }
+
+    if (isTurret) {
+      final aimStart = Offset(
+        left + drawW * (flipHorizontal ? (1.0 - entry.pivotX) : entry.pivotX),
+        top + drawH * entry.pivotY,
+      );
+      final aimTip = Offset(
+        aimStart.dx + math.cos(turretYaw) * radius * 0.92,
+        aimStart.dy + math.sin(turretYaw) * radius * 0.92 * Iso3D.tiltY,
+      );
+      Iso3D.drawLineRound(
+        canvas,
+        aimStart,
+        aimTip,
+        Iso3D.withAlpha(accent, isFiring ? 0.75 : 0.30),
+        isFiring ? 2.0 : 1.15,
+      );
+    }
+
     if (isTurret && (isFiring || dpRecoil > 0.20)) {
       final mx = left + drawW * (flipHorizontal ? (1.0 - entry.muzzleX) : entry.muzzleX);
       final my = top + drawH * entry.muzzleY;
@@ -759,6 +805,138 @@ class HdIsometricAtlasRenderer {
     }
 
     return true;
+  }
+
+  static double _sampleFactionArchetypeDpPulse({
+    required GameObjectSpec spec,
+    required FactionId faction,
+    required double t,
+    required int dpPhaseQ,
+    required bool isMoving,
+    required bool heroMounted,
+    required bool heroHasUltimate,
+  }) {
+    switch (faction) {
+      case FactionId.solarHuman:
+        final ch = spec.isFlying || (spec.isCommander && heroMounted)
+            ? SolarDpKinematics.chWingShoulder
+            : (spec.isHarvester
+                ? SolarDpKinematics.chCraneBoom
+                : (spec.isMachine
+                    ? SolarDpKinematics.chSuspensionMid
+                    : (spec.isCommander
+                        ? SolarDpKinematics.chCapeMidWave
+                        : SolarDpKinematics.chStrideFootX)));
+        return SolarDpKinematics.lookupPeriodicLerpO1(ch, t * 2.4).clamp(-1.0, 1.0);
+      case FactionId.axiomMachine:
+        final table = spec.isHarvester
+            ? AxiomSkeletalRig.dpDroneHoverZ
+            : (spec.isMount || (spec.isCommander && heroMounted)
+                ? AxiomSkeletalRig.dpMagLevHoverZ
+                : (spec.isMonster || spec.isMachine
+                    ? AxiomSkeletalRig.dpChaosFootStrideX
+                    : AxiomSkeletalRig.dpHeroRadiatorBreath));
+        return AxiomSkeletalRig.sampleContinuous(table, t * 2.2).clamp(-1.0, 1.0);
+      case FactionId.chromeCyborg:
+        final rigId = spec.isCommander
+            ? (heroHasUltimate
+                ? CyborgRigId.heroSupreme
+                : (heroMounted ? CyborgRigId.heroMounted : CyborgRigId.heroSolo))
+            : (spec.isHarvester
+                ? CyborgRigId.vulcanoBuilder
+                : (spec.isMount
+                    ? CyborgRigId.fenrirMount
+                    : (spec.isMonster
+                        ? CyborgRigId.chimeraMonster
+                        : (spec.isMachine
+                            ? CyborgRigId.centurionMech
+                            : (spec.isAircraft
+                                ? CyborgRigId.valkyrieGunship
+                                : CyborgRigId.ragnarokPolearm)))));
+        return CyborgKinematicDpTable.boneGz(rigId, dpPhaseQ, 0).clamp(-1.0, 1.0);
+      case FactionId.astralAlien:
+        final arch = spec.isCommander
+            ? (heroMounted
+                ? AstralRigArchetype.hierarchMounted
+                : AstralRigArchetype.hierarchSolo)
+            : (spec.isHarvester
+                ? AstralRigArchetype.weaverAcolyte
+                : (spec.isMount
+                    ? AstralRigArchetype.celestialManta
+                    : (spec.isMonster
+                        ? AstralRigArchetype.voidLeviathan
+                        : (spec.isMachine
+                            ? AstralRigArchetype.archonTripod
+                            : (spec.isAircraft
+                                ? AstralRigArchetype.aurigaCruiser
+                                : AstralRigArchetype.quasarScepter)))));
+        return AstralSkeletalKinematicsDp.jointAtPhaseQ(arch, dpPhaseQ, 0, 2)
+            .clamp(-1.0, 1.0);
+      case FactionId.gaiaMonster:
+        final arch = spec.isCommander
+            ? (heroMounted
+                ? GaiaRigArchetype.kragMoraMounted
+                : GaiaRigArchetype.kragMoraBiped)
+            : (spec.isHarvester
+                ? GaiaRigArchetype.larvaHexapod
+                : (spec.isMount
+                    ? GaiaRigArchetype.behemothQuadruped
+                    : (spec.isMonster
+                        ? GaiaRigArchetype.carnifexTheropod
+                        : (spec.isMachine
+                            ? GaiaRigArchetype.carapaceMortarQuad
+                            : (spec.isAircraft
+                                ? GaiaRigArchetype.wyvernWinged
+                                : GaiaRigArchetype.symbioticHeartOrgan)))));
+        return GaiaFeralSkeletonRig.sample(
+          arch,
+          channel: 0,
+          isMoving: isMoving,
+          phase: dpPhaseQ,
+        ).clamp(-1.0, 1.0);
+      case FactionId.phageVirus:
+        final seg = spec.isCommander
+            ? 0
+            : (spec.isMount ? 1 : (spec.isMonster ? 2 : 0));
+        return PhageOmegaSkeletonRig.sampleWhipWave(seg, t * 2.6).clamp(-1.0, 1.0);
+      case FactionId.neutral:
+        return math.sin(t * 2.2);
+    }
+  }
+
+  static void _drawMiniTesseract4D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double halfSize,
+    required double spinYaw,
+    required Color color,
+  }) {
+    final c = math.cos(spinYaw);
+    final s = math.sin(spinYaw);
+    final inner = halfSize * 0.52;
+    final colOuter = Iso3D.withAlpha(color, 0.72);
+    final colStrut = Iso3D.withAlpha(Colors.white, 0.65);
+
+    for (final sz in const <double>[-1.0, 1.0]) {
+      final p0 = Iso3D.project(cx, cy, -halfSize, -halfSize, sz * halfSize, c, s);
+      final p1 = Iso3D.project(cx, cy, halfSize, -halfSize, sz * halfSize, c, s);
+      final p2 = Iso3D.project(cx, cy, halfSize, halfSize, sz * halfSize, c, s);
+      final p3 = Iso3D.project(cx, cy, -halfSize, halfSize, sz * halfSize, c, s);
+      Iso3D.drawLineRound(canvas, p0, p1, colOuter, 1.15);
+      Iso3D.drawLineRound(canvas, p1, p2, colOuter, 1.15);
+      Iso3D.drawLineRound(canvas, p2, p3, colOuter, 1.15);
+      Iso3D.drawLineRound(canvas, p3, p0, colOuter, 1.15);
+    }
+    for (final sx in const <double>[-1.0, 1.0]) {
+      for (final sy in const <double>[-1.0, 1.0]) {
+        final pTop = Iso3D.project(cx, cy, sx * halfSize, sy * halfSize, halfSize, c, s);
+        final pBot = Iso3D.project(cx, cy, sx * halfSize, sy * halfSize, -halfSize, c, s);
+        final pIn = Iso3D.project(cx, cy, sx * inner, sy * inner, inner, c, s);
+        Iso3D.drawLineRound(canvas, pTop, pBot, colOuter, 1.0);
+        Iso3D.drawLineRound(canvas, pTop, pIn, colStrut, 0.9);
+      }
+    }
   }
 
   static void _renderProgressiveDamageSmokeAndFire(
