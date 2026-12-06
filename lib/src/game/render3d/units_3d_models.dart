@@ -37,6 +37,7 @@ class Units3DModels {
   static const Color _gaiaCarapaceDark = Color(0xFF064E3B);
   static const Color _gaiaCarapaceMid = Color(0xFF065F46);
   static const Color _gaiaIvory = Color(0xFFECFDF5);
+  static const Color _gaiaBoneTan = Color(0xFFD6CEBA);
   static const Color _gaiaAmber = Color(0xFFFACC15);
   static const Color _gaiaMagma = Color(0xFFFB923C);
   static const Color _gaiaSynapseCyan = Color(0xFF00E5FF);
@@ -1529,7 +1530,7 @@ class Units3DModels {
   }
 
   /// Bespoke 360° quadruped terrestrial colossus (`mnt_gaia` — *Behemoth Escama-Trovão*),
-  /// shared between standalone mount and Krag'Mora's mounted morphology (`ridden: true`).
+  /// shared between standalone mount (`ridden: false`) and Krag'Mora's mounted morphology (`ridden: true`).
   static void _drawGaiaBehemothBody3D(
     Canvas canvas, {
     required double cx,
@@ -1539,7 +1540,7 @@ class Units3DModels {
     required double walkPhase,
     required double visualTime,
     required bool ridden,
-    bool drawHead = true,
+    bool drawNearFlankAndFront = true,
   }) {
     final c = math.cos(yaw);
     final s = math.sin(yaw);
@@ -1550,8 +1551,8 @@ class Units3DModels {
 
     void drawBehemothLegPair(double side) {
       for (final lx in <double>[firstLx, secondLx]) {
-        final phaseShift = (lx < 0 ? 0.0 : math.pi * 0.5) +
-            (side < 0 ? 0.0 : math.pi);
+        final phaseShift =
+            (lx < 0 ? 0.0 : math.pi * 0.5) + (side < 0 ? 0.0 : math.pi);
         final step = math.sin(walkPhase + phaseShift) * r * 0.20;
         Iso3D.drawArticulatedLeg3D(
           canvas,
@@ -1564,7 +1565,7 @@ class Units3DModels {
           footLx: lx + step,
           footLy: side * r * 0.78,
           kneeLiftZ: r * 0.20,
-          femurColor: _gaiaCarapaceDark,
+          femurColor: _gaiaBoneTan,
           tibiaColor: _gaiaIvory,
           jointGlow: _gaiaLime,
           thickness: 3.1,
@@ -1588,7 +1589,7 @@ class Units3DModels {
     drawBehemothLegPair(farSide);
 
     // 2. Head behind hull when facing north (`s < 0`)
-    if (drawHead && s < 0.0) {
+    if (s < 0.0) {
       _drawGaiaBehemothHead3D(
         canvas,
         cx: cx,
@@ -1600,7 +1601,7 @@ class Units3DModels {
       );
     }
 
-    // 3. Layered thunder-scale dorsal carapace & bioelectric spine
+    // 3. Layered thunder-scale dorsal carapace & cyan-emerald lightning conductor spine
     Iso3D.drawBox3D(
       canvas,
       cx: cx,
@@ -1651,20 +1652,22 @@ class Units3DModels {
         topTaper: 0.72,
         baseColor: _gaiaCarapaceMid,
         topColor: _gaiaEmerald,
-        rimColor: _gaiaLime,
+        rimColor: _gaiaSynapseCyan,
       );
       final nodeBase = Iso3D.project(cx, cy, pxOff * r, 0, r * 0.90, c, s);
       final nodeTip =
-          Iso3D.project(cx, cy, (pxOff - 0.08) * r, 0, r * 1.14, c, s);
-      Iso3D.drawLineRound(canvas, nodeBase, nodeTip, _gaiaLime, 2.2);
-      Iso3D.fillCircle(canvas, nodeTip, 1.5, _gaiaSynapseCyan);
+          Iso3D.project(cx, cy, (pxOff - 0.10) * r, 0, r * 1.18, c, s);
+      Iso3D.drawLineRound(canvas, nodeBase, nodeTip, _gaiaSynapseCyan, 2.4);
+      Iso3D.fillCircle(canvas, nodeTip, 1.5, Colors.white);
     }
+
+    if (!drawNearFlankAndFront) return;
 
     // 4. Near-side titanic quadruped legs
     drawBehemothLegPair(nearSide);
 
-    // 5. Head in front of hull when facing south (`s >= 0`) & unmounted
-    if (drawHead && !ridden && s >= 0.0) {
+    // 5. Head in front of hull when facing south (`s >= 0`), or tail in front when `s < 0`
+    if (s >= 0.0) {
       _drawGaiaBehemothHead3D(
         canvas,
         cx: cx,
@@ -1674,8 +1677,54 @@ class Units3DModels {
         c: c,
         s: s,
       );
+    } else {
+      _drawGaiaBehemothTail3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r,
+        visualTime: visualTime,
+        c: c,
+        s: s,
+      );
     }
+  }
 
+  static void _drawGaiaBehemothNearFlank3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double r,
+    required double yaw,
+    required double walkPhase,
+    required double visualTime,
+    required double c,
+    required double s,
+  }) {
+    final nearSide = c >= 0.0 ? 1.0 : -1.0;
+    final firstLx = s >= 0.0 ? -r * 0.54 : r * 0.54;
+    final secondLx = -firstLx;
+    for (final lx in <double>[firstLx, secondLx]) {
+      final phaseShift =
+          (lx < 0 ? 0.0 : math.pi * 0.5) + (nearSide < 0 ? 0.0 : math.pi);
+      final step = math.sin(walkPhase + phaseShift) * r * 0.20;
+      Iso3D.drawArticulatedLeg3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        yaw: yaw,
+        hipLx: lx,
+        hipLy: nearSide * r * 0.46,
+        hipLz: r * 0.46,
+        footLx: lx + step,
+        footLy: nearSide * r * 0.78,
+        kneeLiftZ: r * 0.20,
+        femurColor: _gaiaBoneTan,
+        tibiaColor: _gaiaIvory,
+        jointGlow: _gaiaLime,
+        thickness: 3.1,
+      );
+    }
     if (s < 0.0) {
       _drawGaiaBehemothTail3D(
         canvas,
@@ -1705,8 +1754,8 @@ class Units3DModels {
         Iso3D.project(cx, cy, -r * 0.92, sway * 0.5, torsoZ0 - r * 0.14, c, s);
     final t2 =
         Iso3D.project(cx, cy, -r * 1.42, sway, torsoZ0 - r * 0.24, c, s);
-    Iso3D.drawLineRound(canvas, t0, t1, _gaiaCarapaceMid, 4.0);
-    Iso3D.drawLineRound(canvas, t1, t2, _gaiaEmerald, 2.7);
+    Iso3D.drawLineRound(canvas, t0, t1, _gaiaBoneTan, 4.1);
+    Iso3D.drawLineRound(canvas, t1, t2, _gaiaCarapaceMid, 2.8);
     // Bioelectric dorsal fin-crests along the reptilian tail
     for (final seg in const <(double, double)>[(-0.74, 0.35), (-1.18, 0.80)]) {
       final crestBase = Iso3D.project(
@@ -1727,7 +1776,7 @@ class Units3DModels {
         c,
         s,
       );
-      Iso3D.drawLineRound(canvas, crestBase, crestTip, _gaiaLime, 2.0);
+      Iso3D.drawLineRound(canvas, crestBase, crestTip, _gaiaEmerald, 2.1);
       Iso3D.fillCircle(canvas, crestTip, 1.3, _gaiaSynapseCyan);
     }
   }
@@ -1742,7 +1791,6 @@ class Units3DModels {
     required double torsoZ1,
     required double side,
     required bool hasUlt,
-    required double visualTime,
     required double c,
     required double s,
   }) {
@@ -1763,7 +1811,7 @@ class Units3DModels {
       topTaper: 0.76,
       baseColor: _gaiaCarapaceDark,
       topColor: _gaiaEmerald,
-      rimColor: _gaiaLime,
+      rimColor: _gaiaAmber,
     );
     final hornBase = Iso3D.project(
       cx,
@@ -1787,7 +1835,7 @@ class Units3DModels {
     Iso3D.fillCircle(canvas, hornTip, 1.6, _gaiaLime);
 
     if (side < 0.0) {
-      // Left muscular symbiotic arm + fossil-ivory neuro-acid claws
+      // Left muscular symbiotic osteoderm arm + emerald gauntlet & neuro-acid claws
       final lShoulder = Iso3D.project(
         cx,
         cy,
@@ -1806,9 +1854,12 @@ class Units3DModels {
         c,
         s,
       );
-      Iso3D.drawLineRound(canvas, lShoulder, lClawWrist, _gaiaCarapaceMid, 3.3);
-      Iso3D.fillCircle(canvas, lClawWrist, 2.2, _gaiaEmerald);
-      for (final cOff in const <double>[-0.12, 0.10]) {
+      Iso3D.drawLineRound(canvas, lShoulder, lClawWrist, _gaiaBoneTan, 3.4);
+      Iso3D.fillCircle(canvas, lClawWrist, 2.4, _gaiaEmerald);
+      final clawOrder = c >= 0.0
+          ? const <double>[0.10, -0.12]
+          : const <double>[-0.12, 0.10];
+      for (final cOff in clawOrder) {
         final clawTip = Iso3D.project(
           cx,
           cy,
@@ -1818,13 +1869,13 @@ class Units3DModels {
           c,
           s,
         );
-        Iso3D.drawLineRound(canvas, lClawWrist, clawTip, _gaiaIvory, 1.8);
+        Iso3D.drawLineRound(canvas, lClawWrist, clawTip, _gaiaEmerald, 1.9);
         Iso3D.fillCircle(canvas, clawTip, 1.2, _gaiaLime);
       }
       return;
     }
 
-    // Right muscular arm + either neuro-acid talons or fused Symbiotic Cannon "Coração de Gaia"!
+    // Right muscular upper arm + wrist gauntlet (cannon assembly is ordered separately by true `wy`!)
     final rShoulder = Iso3D.project(
       cx,
       cy,
@@ -1838,100 +1889,19 @@ class Units3DModels {
       cx,
       cy,
       r * 0.46,
-      r * 0.76,
-      torsoZ0 + r * 0.40,
+      r * 0.74,
+      torsoZ0 + r * 0.42,
       c,
       s,
     );
-    Iso3D.drawLineRound(canvas, rShoulder, rWrist, _gaiaCarapaceMid, 3.4);
-    Iso3D.fillCircle(canvas, rWrist, 2.4, _gaiaEmerald);
+    Iso3D.drawLineRound(canvas, rShoulder, rWrist, _gaiaBoneTan, 3.5);
+    Iso3D.fillCircle(canvas, rWrist, 2.5, _gaiaEmerald);
 
-    if (hasUlt) {
-      // State 3 — Fused Living Volcanic Symbiote Cannon ("Coração de Gaia"), bounded & 360° depth-sorted!
-      final graftRear = Iso3D.project(
-        cx,
-        cy,
-        -r * 0.42,
-        r * 0.82,
-        torsoZ0 + r * 0.30,
-        c,
-        s,
-      );
-      final heartPt = Iso3D.project(
-        cx,
-        cy,
-        r * 0.78,
-        r * 0.68,
-        torsoZ0 + r * 0.54,
-        c,
-        s,
-      );
-      final muzzlePt = Iso3D.project(
-        cx,
-        cy,
-        r * 1.76,
-        r * 0.56,
-        torsoZ0 + r * 0.72,
-        c,
-        s,
-      );
-
-      void drawVolcanicMuzzle() {
-        Iso3D.drawLineRound(canvas, heartPt, muzzlePt, _gaiaCarapaceDark, 4.8);
-        Iso3D.drawLineRound(canvas, heartPt, muzzlePt, _gaiaLime, 2.4);
-        Iso3D.strokeCircle(
-          canvas,
-          muzzlePt,
-          r * 0.30,
-          Iso3D.withAlpha(_gaiaLime, 0.82),
-          1.4,
-        );
-        Iso3D.fillCircle(canvas, muzzlePt, 3.6, _gaiaMagma);
-        Iso3D.fillCircle(canvas, muzzlePt, 2.2, _gaiaAmber);
-        Iso3D.fillCircle(canvas, muzzlePt, 1.2, Colors.white);
-      }
-
-      if (s < 0.0) drawVolcanicMuzzle();
-
-      // Symbiotic root-tendons + pulsing volcanic-amber cardiac crystal + chitinous rib-arches
-      Iso3D.drawLineRound(canvas, graftRear, heartPt, _gaiaCarapaceDark, 4.2);
-      Iso3D.drawLineRound(canvas, graftRear, heartPt, _gaiaEmerald, 2.0);
-      Iso3D.drawCrystalOctahedron3D(
-        canvas,
-        cx: heartPt.dx,
-        cy: heartPt.dy,
-        zCenter: 0,
-        radius: r * 0.25,
-        halfHeight: r * 0.32,
-        spinAngle: yaw + visualTime,
-        primary: _gaiaEmerald,
-        accent: _gaiaAmber,
-      );
-      for (final ribLx in const <double>[0.52, 0.98]) {
-        final ribTop = Iso3D.project(
-          cx,
-          cy,
-          ribLx * r,
-          r * 0.52,
-          torsoZ0 + r * 0.76,
-          c,
-          s,
-        );
-        final ribBot = Iso3D.project(
-          cx,
-          cy,
-          ribLx * r,
-          r * 0.84,
-          torsoZ0 + r * 0.36,
-          c,
-          s,
-        );
-        Iso3D.drawLineRound(canvas, ribTop, ribBot, _gaiaIvory, 1.8);
-      }
-
-      if (s >= 0.0) drawVolcanicMuzzle();
-    } else {
-      for (final cOff in const <double>[-0.10, 0.12]) {
+    if (!hasUlt) {
+      final clawOrder = c >= 0.0
+          ? const <double>[-0.10, 0.12]
+          : const <double>[0.12, -0.10];
+      for (final cOff in clawOrder) {
         final clawTip = Iso3D.project(
           cx,
           cy,
@@ -1941,16 +1911,132 @@ class Units3DModels {
           c,
           s,
         );
-        Iso3D.drawLineRound(canvas, rWrist, clawTip, _gaiaIvory, 1.9);
+        Iso3D.drawLineRound(canvas, rWrist, clawTip, _gaiaEmerald, 1.9);
         Iso3D.fillCircle(canvas, clawTip, 1.3, _gaiaLime);
       }
     }
   }
 
+  /// State 3 — Fused Living Volcanic Symbiote Cannon (*Canhão Simbiótico "Coração de Gaia"*),
+  /// ordered by true projected isometric depth (`wy = lx * s + ly * c`) across all 360°!
+  static void _drawGaiaTitanSymbioticCannon3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double r,
+    required double yaw,
+    required double torsoZ0,
+    required double visualTime,
+    required double c,
+    required double s,
+  }) {
+    final graftWrist = Iso3D.project(
+      cx,
+      cy,
+      r * 0.36,
+      r * 0.74,
+      torsoZ0 + r * 0.42,
+      c,
+      s,
+    );
+    final heartPt = Iso3D.project(
+      cx,
+      cy,
+      r * 0.82,
+      r * 0.66,
+      torsoZ0 + r * 0.54,
+      c,
+      s,
+    );
+    final farBOff = c >= 0.0 ? -0.11 : 0.11;
+
+    void drawVolcanicTwinMuzzles() {
+      for (final bOff in <double>[farBOff, -farBOff]) {
+        final bStart = Iso3D.project(
+          cx,
+          cy,
+          r * 0.88,
+          r * (0.65 + bOff),
+          torsoZ0 + r * 0.56,
+          c,
+          s,
+        );
+        final bMuz = Iso3D.project(
+          cx,
+          cy,
+          r * 1.66,
+          r * (0.56 + bOff * 0.88),
+          torsoZ0 + r * 0.68,
+          c,
+          s,
+        );
+        Iso3D.drawLineRound(canvas, bStart, bMuz, _gaiaCarapaceDark, 3.6);
+        Iso3D.drawLineRound(canvas, bStart, bMuz, _gaiaMagma, 1.7);
+        Iso3D.fillCircle(canvas, bMuz, 2.3, _gaiaLime);
+        Iso3D.fillCircle(canvas, bMuz, 1.1, _gaiaAmber);
+      }
+    }
+
+    if (s < 0.0) drawVolcanicTwinMuzzles();
+
+    // Symbiotic root-tendons + pulsing volcanic-amber cardiac crystal + curved bone-ivory rib arches
+    Iso3D.drawLineRound(canvas, graftWrist, heartPt, _gaiaCarapaceDark, 4.6);
+    Iso3D.drawLineRound(canvas, graftWrist, heartPt, _gaiaMagma, 2.1);
+    Iso3D.drawCrystalOctahedron3D(
+      canvas,
+      cx: heartPt.dx,
+      cy: heartPt.dy,
+      zCenter: 0,
+      radius: r * 0.24,
+      halfHeight: r * 0.30,
+      spinAngle: yaw + visualTime,
+      primary: _gaiaMagma,
+      accent: _gaiaLime,
+    );
+    final ribOrder =
+        s >= 0.0 ? const <double>[0.56, 1.00] : const <double>[1.00, 0.56];
+    for (final ribLx in ribOrder) {
+      final ribIn = Iso3D.project(
+        cx,
+        cy,
+        ribLx * r,
+        r * 0.48,
+        torsoZ0 + r * 0.72,
+        c,
+        s,
+      );
+      final ribCtrl = Iso3D.project(
+        cx,
+        cy,
+        (ribLx + 0.06) * r,
+        r * 0.70,
+        torsoZ0 + r * 0.80,
+        c,
+        s,
+      );
+      final ribOut = Iso3D.project(
+        cx,
+        cy,
+        ribLx * r,
+        r * 0.84,
+        torsoZ0 + r * 0.36,
+        c,
+        s,
+      );
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(ribIn.dx, ribIn.dy)
+        ..quadraticBezierTo(ribCtrl.dx, ribCtrl.dy, ribOut.dx, ribOut.dy);
+      Iso3D.strokePath(canvas, Iso3D.scratchPath, _gaiaIvory, 1.9, round: true);
+    }
+
+    if (s >= 0.0) drawVolcanicTwinMuzzles();
+  }
+
   /// Bespoke 3D volumetric sculpture for **Character 5 — Krag'Mora** (`hero_gaia`):
   /// 1) Grounded Bio-Sentient Titan with osteoderm legs, bioelectric reptilian tail,
-  ///    emerald-obsidian chestplate housing the 3-stream TerraVein symbiotic core,
-  ///    horned chitinous pauldrons, neuro-acid claws & crowned draconic skull + telepathic halo;
+  ///    emerald-obsidian chestplate housing the 3-stream TerraVein symbiotic core + amber scales,
+  ///    horned chitinous pauldrons, neuro-acid claws & fossil-ivory crowned draconic skull + telepathic halo;
   /// 2) Anatomically coupled onto terrestrial *Behemoth Escama-Trovão* (`mounted == true`, `isFlying: false`);
   /// 3) Fused with the living *Canhão Simbiótico "Coração de Gaia"* (`hasUlt == true`), 360° Painter-sorted!
   static void _renderGaiaTitanHero3D(
@@ -2022,9 +2108,56 @@ class Units3DModels {
     final nearSide = -farSide;
     final torsoZ0 = mounted ? (mountedGroundAlt + r * 0.34) : (r * 0.42);
     final torsoZ1 = torsoZ0 + r * 0.76;
+    final behemothR = r * 1.02;
+    // True camera-space depth (`wy`) of the right-arm forward Symbiote Cannon centroid (`lx = 1.10, ly = 0.62`):
+    final cannonWy = 1.10 * s + 0.62 * c;
+
+    void drawSoloOsteodermLeg(double side) {
+      final stride =
+          math.sin(walkPhase + (side < 0 ? 0.0 : math.pi)) * r * 0.28;
+      Iso3D.drawArticulatedLeg3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        yaw: yaw,
+        hipLx: 0,
+        hipLy: side * r * 0.30,
+        hipLz: r * 0.44,
+        footLx: stride,
+        footLy: side * r * 0.36,
+        kneeLiftZ: r * 0.16,
+        femurColor: _gaiaBoneTan,
+        tibiaColor: _gaiaIvory,
+        jointGlow: _gaiaEmerald,
+        thickness: 3.3,
+      );
+    }
+
+    void drawMountedRiderThigh(double side) {
+      final hip = Iso3D.project(
+        cx,
+        cy,
+        -r * 0.04,
+        side * r * 0.34,
+        torsoZ0 + r * 0.02,
+        c,
+        s,
+      );
+      final stirrup = Iso3D.project(
+        cx,
+        cy,
+        r * 0.18,
+        side * r * 0.58,
+        mountedGroundAlt + r * 0.12,
+        c,
+        s,
+      );
+      Iso3D.drawLineRound(canvas, hip, stirrup, _gaiaBoneTan, 3.3);
+      Iso3D.fillCircle(canvas, stirrup, 2.0, _gaiaEmerald);
+    }
 
     if (mounted) {
-      final behemothR = r * 1.02;
+      // 1. Behemoth tail (`s >= 0`), far flank, north-facing head (`s < 0`) & dorsal thunder-plates
       _drawGaiaBehemothBody3D(
         canvas,
         cx: cx,
@@ -2034,43 +2167,9 @@ class Units3DModels {
         walkPhase: walkPhase,
         visualTime: visualTime,
         ridden: true,
-        drawHead: s < 0.0,
+        drawNearFlankAndFront: false,
       );
-      // Anatomical osteoderm thigh/greave coupling gripping the Behemoth's dorsal thunder-plates (far -> near)
-      for (var pass = 0; pass < 2; pass++) {
-        final side = pass == 0 ? farSide : nearSide;
-        final hip = Iso3D.project(
-          cx,
-          cy,
-          -r * 0.04,
-          side * r * 0.34,
-          torsoZ0 + r * 0.02,
-          c,
-          s,
-        );
-        final stirrup = Iso3D.project(
-          cx,
-          cy,
-          r * 0.18,
-          side * r * 0.56,
-          mountedGroundAlt + r * 0.12,
-          c,
-          s,
-        );
-        Iso3D.drawLineRound(canvas, hip, stirrup, _gaiaCarapaceMid, 3.2);
-        Iso3D.fillCircle(canvas, stirrup, 1.9, _gaiaIvory);
-      }
-      if (s >= 0.0) {
-        _drawGaiaBehemothHead3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          r: behemothR,
-          yaw: yaw,
-          c: c,
-          s: s,
-        );
-      }
+      drawMountedRiderThigh(farSide);
     } else {
       if (s >= 0.0) {
         _drawGaiaTitanTail3D(
@@ -2084,31 +2183,26 @@ class Units3DModels {
           s: s,
         );
       }
-      // State 1 (Solo): Articulated bipedal osteoderm legs (far -> near)
-      for (var pass = 0; pass < 2; pass++) {
-        final side = pass == 0 ? farSide : nearSide;
-        final stride =
-            math.sin(walkPhase + (side < 0 ? 0.0 : math.pi)) * r * 0.28;
-        Iso3D.drawArticulatedLeg3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          yaw: yaw,
-          hipLx: 0,
-          hipLy: side * r * 0.30,
-          hipLz: r * 0.44,
-          footLx: stride,
-          footLy: side * r * 0.36,
-          kneeLiftZ: r * 0.16,
-          femurColor: _gaiaCarapaceMid,
-          tibiaColor: _gaiaIvory,
-          jointGlow: _gaiaEmerald,
-          thickness: 3.3,
-        );
-      }
+      // Far-side osteoderm leg behind torso
+      drawSoloOsteodermLeg(farSide);
     }
 
-    // Far-side pauldron, arm & weapon (occluded behind chest/back!)
+    // Receding Symbiote Cannon (`cannonWy < 0`) occluded behind Krag'Mora's torso/back!
+    if (hasUlt && cannonWy < 0.0) {
+      _drawGaiaTitanSymbioticCannon3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r,
+        yaw: yaw,
+        torsoZ0: torsoZ0,
+        visualTime: visualTime,
+        c: c,
+        s: s,
+      );
+    }
+
+    // Far-side pauldron & arm (occluded behind chest/back!)
     _drawGaiaTitanLimbSide3D(
       canvas,
       cx: cx,
@@ -2119,12 +2213,11 @@ class Units3DModels {
       torsoZ1: torsoZ1,
       side: farSide,
       hasUlt: hasUlt,
-      visualTime: visualTime,
       c: c,
       s: s,
     );
 
-    // Beveled emerald-obsidian chitinous chestplate + frontal 3-stream TerraVein symbiotic core
+    // Beveled emerald-obsidian chitinous chestplate + foreshortened 3-stream TerraVein symbiotic core
     Iso3D.drawPrism3D(
       canvas,
       cx: cx,
@@ -2139,7 +2232,7 @@ class Units3DModels {
       stretchY: 1.10,
       wallColor: _gaiaCarapaceDark,
       roofColor: _gaiaCarapaceMid,
-      rimColor: _gaiaEmerald,
+      rimColor: _gaiaAmber,
     );
     if (s <= 0.12) {
       // Dorsal osteoderm bio-spines visible from back/side angles
@@ -2165,50 +2258,89 @@ class Units3DModels {
         Iso3D.drawLineRound(canvas, spB, spT, _gaiaLime, 2.1);
       }
     }
-    if (s >= -0.08) {
-      // Symbiotic TerraVein Heart uniting Solar-Amber, Biogenetic-Emerald & Noospheric-Cyan!
-      final corePt = Iso3D.project(
+    if (s > 0.06) {
+      // Foreshortened amber abdominal plates + 3-stream TerraVein Symbiotic Heart!
+      final frontScale = s.clamp(0.36, 1.0);
+      final abdPt = Iso3D.project(
         cx,
         cy,
-        r * 0.50,
+        r * 0.45,
         0,
-        (torsoZ0 + torsoZ1) * 0.54,
+        torsoZ0 + r * 0.18,
         c,
         s,
       );
-      Iso3D.fillCircle(canvas, corePt, r * 0.22, _gaiaAmber);
-      Iso3D.fillCircle(canvas, corePt, r * 0.15, _gaiaEmerald);
+      Iso3D.fillOval(
+        canvas,
+        Rect.fromCenter(
+          center: abdPt,
+          width: r * 0.30 * frontScale,
+          height: r * 0.24,
+        ),
+        _gaiaMagma,
+      );
+      final corePt = Iso3D.project(
+        cx,
+        cy,
+        r * 0.48,
+        0,
+        (torsoZ0 + torsoZ1) * 0.56,
+        c,
+        s,
+      );
+      Iso3D.fillOval(
+        canvas,
+        Rect.fromCenter(
+          center: corePt,
+          width: r * 0.40 * frontScale,
+          height: r * 0.38,
+        ),
+        _gaiaAmber,
+      );
+      Iso3D.fillOval(
+        canvas,
+        Rect.fromCenter(
+          center: corePt,
+          width: r * 0.26 * frontScale,
+          height: r * 0.26,
+        ),
+        _gaiaEmerald,
+      );
       Iso3D.fillCircle(canvas, corePt, r * 0.08, _gaiaSynapseCyan);
     }
 
-    if (!mounted && s < 0.0) {
-      _drawGaiaTitanTail3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        r: r,
-        torsoZ0: torsoZ0,
-        visualTime: visualTime,
-        c: c,
-        s: s,
-      );
+    if (!mounted) {
+      // Near-side osteoderm leg overlaps lower waist cleanly
+      drawSoloOsteodermLeg(nearSide);
+      if (s < 0.0) {
+        _drawGaiaTitanTail3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          r: r,
+          torsoZ0: torsoZ0,
+          visualTime: visualTime,
+          c: c,
+          s: s,
+        );
+      }
     }
 
-    // Draconic-Titanic Crowned Skull + bio-resonant horns & telepathic eyes
+    // Fossil-Ivory Draconic-Titanic Crowned Skull + bio-resonant horns & telepathic eyes
     final headZ = torsoZ1 + r * 0.02;
     final headPt = Iso3D.project(cx, cy, r * 0.10, 0, headZ, c, s);
 
     void drawSkullSnoutAndEyes() {
       final snoutPt =
-          Iso3D.project(cx, cy, r * 0.46, 0, headZ + r * 0.12, c, s);
-      Iso3D.drawLineRound(canvas, headPt, snoutPt, _gaiaEmerald, 3.2);
+          Iso3D.project(cx, cy, r * 0.48, 0, headZ + r * 0.10, c, s);
+      Iso3D.drawLineRound(canvas, headPt, snoutPt, _gaiaIvory, 3.4);
       for (final side in <double>[farSide, nearSide]) {
         final fang = Iso3D.project(
           cx,
           cy,
           r * 0.48,
           side * r * 0.18,
-          headZ + r * 0.04,
+          headZ + r * 0.02,
           c,
           s,
         );
@@ -2250,6 +2382,13 @@ class Units3DModels {
         s,
       );
       Iso3D.drawLineRound(canvas, hBase, hTip, _gaiaIvory, 2.5);
+      Iso3D.drawLineRound(
+        canvas,
+        Offset.lerp(hBase, hTip, 0.55)!,
+        hTip,
+        _gaiaEmerald,
+        2.1,
+      );
       Iso3D.fillCircle(canvas, hTip, 1.4, _gaiaLime);
     }
 
@@ -2260,15 +2399,41 @@ class Units3DModels {
       cx: headPt.dx,
       cy: headPt.dy,
       zBase: 0,
-      radius: r * 0.37,
+      radius: r * 0.36,
       fullSphere: true,
-      domeColor: _gaiaCarapaceMid,
-      collarColor: _gaiaLime,
+      domeColor: _gaiaIvory,
     );
     if (s >= 0.0) drawSkullSnoutAndEyes();
     drawCrownHorns(nearSide);
 
-    // Near-side pauldron, arm & weapon (strictly in front of torso!)
+    if (mounted) {
+      // Near-side Behemoth flank + Krag'Mora near thigh
+      _drawGaiaBehemothNearFlank3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: behemothR,
+        yaw: yaw,
+        walkPhase: walkPhase,
+        visualTime: visualTime,
+        c: c,
+        s: s,
+      );
+      drawMountedRiderThigh(nearSide);
+      if (s >= 0.0) {
+        _drawGaiaBehemothHead3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          r: behemothR,
+          yaw: yaw,
+          c: c,
+          s: s,
+        );
+      }
+    }
+
+    // Near-side pauldron & upper arm (strictly in front of torso!)
     _drawGaiaTitanLimbSide3D(
       canvas,
       cx: cx,
@@ -2279,10 +2444,24 @@ class Units3DModels {
       torsoZ1: torsoZ1,
       side: nearSide,
       hasUlt: hasUlt,
-      visualTime: visualTime,
       c: c,
       s: s,
     );
+
+    // Forward-facing Symbiote Cannon (`cannonWy >= 0`) strictly in front of torso & Behemoth!
+    if (hasUlt && cannonWy >= 0.0) {
+      _drawGaiaTitanSymbioticCannon3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        r: r,
+        yaw: yaw,
+        torsoZ0: torsoZ0,
+        visualTime: visualTime,
+        c: c,
+        s: s,
+      );
+    }
 
     // Levitating Bioelectric Telepathic Halo above Krag'Mora's horns
     final crownZ = headZ + r * 0.62 + math.sin(visualTime) * 0.8;
@@ -2291,20 +2470,20 @@ class Units3DModels {
       canvas,
       Rect.fromCenter(
         center: crownCenter,
-        width: r * 0.90,
-        height: r * 0.90 * Iso3D.tiltY,
+        width: r * 0.88,
+        height: r * 0.88 * Iso3D.tiltY,
       ),
-      _gaiaLime,
-      1.6,
+      Iso3D.withAlpha(_gaiaSynapseCyan, 0.86),
+      1.5,
     );
     Iso3D.strokeOval(
       canvas,
       Rect.fromCenter(
         center: crownCenter,
-        width: r * 0.64,
-        height: r * 0.64 * Iso3D.tiltY,
+        width: r * 0.62,
+        height: r * 0.62 * Iso3D.tiltY,
       ),
-      _gaiaSynapseCyan,
+      Iso3D.withAlpha(_gaiaLime, 0.82),
       1.1,
     );
     for (var k = 0; k < 3; k++) {
@@ -7145,8 +7324,8 @@ class Units3DModels {
             zBase: 0,
             radius: r * 0.46,
             fullSphere: true,
-            domeColor: _gaiaEmerald,
-            collarColor: _gaiaAmber,
+            domeColor: _gaiaLime,
+            collarColor: _gaiaEmerald,
           );
           final sapCore =
               Iso3D.project(cx, cy, -r * 0.52, 0, r * 0.56, c, s);
@@ -7159,7 +7338,7 @@ class Units3DModels {
         }
 
         void drawWeavingMandibles() {
-          for (final side in <double>[farSide, nearSide]) {
+          void drawSingleMandible(double side) {
             final p0 = Iso3D.project(
               cx,
               cy,
@@ -7180,6 +7359,8 @@ class Units3DModels {
             );
             Iso3D.drawLineRound(canvas, p0, p1, _gaiaIvory, 2.2);
           }
+
+          drawSingleMandible(farSide);
           final sparkPt = Iso3D.project(cx, cy, r * 1.16, 0, r * 0.38, c, s);
           Iso3D.fillCircle(
             canvas,
@@ -7187,6 +7368,7 @@ class Units3DModels {
             1.8 + math.sin(visualTime * 2.0).abs() * 0.8,
             _gaiaSynapseCyan,
           );
+          drawSingleMandible(nearSide);
         }
 
         drawSymbioteLegs(farSide);
@@ -7942,7 +8124,7 @@ class Units3DModels {
           jointGlow: _gaiaLime,
           thickness: 2.9,
         );
-        // Twin scythe-like raptorial fore-talon
+        // Twin scythe-like raptorial fore-talons (far -> near)
         final shoulder = Iso3D.project(
           cx,
           cy,
@@ -7961,25 +8143,29 @@ class Units3DModels {
           c,
           s,
         );
-        final scytheTip = Iso3D.project(
-          cx,
-          cy,
-          r * 1.18,
-          side * r * 0.40,
-          r * 0.30,
-          c,
-          s,
-        );
-        Iso3D.drawLineRound(canvas, shoulder, elbow, _gaiaEmerald, 2.2);
-        Iso3D.drawLineRound(canvas, elbow, scytheTip, _gaiaIvory, 2.3);
-        Iso3D.fillCircle(canvas, scytheTip, 1.3, _gaiaLime);
+        Iso3D.drawLineRound(canvas, shoulder, elbow, _gaiaEmerald, 2.3);
+        final clawOrder = c >= 0.0
+            ? const <double>[-0.08, 0.10]
+            : const <double>[0.10, -0.08];
+        for (final clawOff in clawOrder) {
+          final scytheTip = Iso3D.project(
+            cx,
+            cy,
+            r * 1.18,
+            side * r * (0.40 + clawOff),
+            r * (0.28 + clawOff * 0.4),
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, elbow, scytheTip, _gaiaIvory, 2.0);
+          Iso3D.fillCircle(canvas, scytheTip, 1.2, _gaiaLime);
+        }
       }
 
       void drawCarnifexHeadJaws() {
         final neck = Iso3D.project(cx, cy, r * 0.66, 0, r * 0.74, c, s);
         final skull = Iso3D.project(cx, cy, r * 1.06, 0, r * 0.84, c, s);
-        Iso3D.drawLineRound(canvas, neck, skull, _gaiaCarapaceMid, 4.2);
-        for (final side in <double>[farSide, nearSide]) {
+        void drawJawSide(double side) {
           final jawTip = Iso3D.project(
             cx,
             cy,
@@ -7991,9 +8177,13 @@ class Units3DModels {
           );
           Iso3D.drawLineRound(canvas, skull, jawTip, _gaiaIvory, 1.9);
         }
+
+        drawJawSide(farSide);
+        Iso3D.drawLineRound(canvas, neck, skull, _gaiaCarapaceMid, 4.2);
         final acidMaw = Iso3D.project(cx, cy, r * 1.24, 0, r * 0.76, c, s);
         Iso3D.fillCircle(canvas, acidMaw, 2.0, _gaiaLime);
         Iso3D.fillCircle(canvas, acidMaw, 1.0, _gaiaSynapseCyan);
+        drawJawSide(nearSide);
       }
 
       if (s >= 0.0) drawCarnifexTail();
@@ -8833,19 +9023,31 @@ class Units3DModels {
           }
         }
 
-        void drawFlankSac(double side) {
-          final sacPt =
-              Iso3D.project(cx, cy, -r * 0.08, side * r * 0.68, r * 0.52, c, s);
-          Iso3D.drawDome3D(
-            canvas,
-            cx: sacPt.dx,
-            cy: sacPt.dy,
-            zBase: 0,
-            radius: r * 0.24,
-            fullSphere: true,
-            domeColor: _gaiaLime,
-            collarColor: _gaiaEmerald,
-          );
+        void drawFlankSacs(double side) {
+          final sacOrder = s >= 0.0
+              ? const <double>[-0.30, 0.26]
+              : const <double>[0.26, -0.30];
+          for (final lxOff in sacOrder) {
+            final sacPt = Iso3D.project(
+              cx,
+              cy,
+              lxOff * r,
+              side * r * 0.68,
+              r * 0.52,
+              c,
+              s,
+            );
+            Iso3D.drawDome3D(
+              canvas,
+              cx: sacPt.dx,
+              cy: sacPt.dy,
+              zBase: 0,
+              radius: r * 0.21,
+              fullSphere: true,
+              domeColor: _gaiaLime,
+              collarColor: _gaiaEmerald,
+            );
+          }
         }
 
         void drawFrontTusks() {
@@ -8873,10 +9075,10 @@ class Units3DModels {
         }
 
         drawTitanMortarLegs(farSide);
-        drawFlankSac(farSide);
+        drawFlankSacs(farSide);
         if (s < 0.0) drawFrontTusks();
 
-        // Heavy octagonal abyssal-chitin carapace
+        // Heavy octagonal abyssal-chitin carapace with bronze-amber trim
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
@@ -8889,25 +9091,27 @@ class Units3DModels {
           yaw: yaw,
           wallColor: _gaiaCarapaceDark,
           roofColor: _gaiaCarapaceMid,
-          rimColor: _gaiaEmerald,
+          rimColor: _gaiaAmber,
         );
 
         if (s >= 0.0) drawFrontTusks();
-        drawFlankSac(nearSide);
+        drawFlankSacs(nearSide);
         drawTitanMortarLegs(nearSide);
 
-        // Independent 360° dorsal volcanic mortar turret (`turretYaw`: `tc`, `ts`)
+        // Independent 360° high-elevation dorsal volcanic mortar (`turretYaw`: `tc`, `ts`)
+        // Slope `dz/dx = 0.68 / 0.66 = 1.03 > tiltY/zScale (0.671)` => always aims steeply skyward!
         final tFarSide = tc >= 0.0 ? -1.0 : 1.0;
         final tNearSide = -tFarSide;
-        final breech = Iso3D.project(cx, cy, -r * 0.16, 0, r * 1.02, tc, ts);
-        final muzzle = Iso3D.project(cx, cy, r * 0.88, 0, r * 1.46, tc, ts);
+        final breech = Iso3D.project(cx, cy, -r * 0.10, 0, r * 0.98, tc, ts);
+        final midRing = Iso3D.project(cx, cy, r * 0.18, 0, r * 1.37, tc, ts);
+        final muzzle = Iso3D.project(cx, cy, r * 0.44, 0, r * 1.76, tc, ts);
 
         void drawStabilizerRib(double side) {
           final rBase = Iso3D.project(
             cx,
             cy,
-            r * 0.14,
-            side * r * 0.34,
+            r * 0.06,
+            side * r * 0.36,
             r * 0.96,
             tc,
             ts,
@@ -8915,42 +9119,77 @@ class Units3DModels {
           final rBrace = Iso3D.project(
             cx,
             cy,
-            r * 0.52,
+            r * 0.28,
             side * r * 0.16,
-            r * 1.30,
+            r * 1.44,
             tc,
             ts,
           );
           Iso3D.drawLineRound(canvas, rBase, rBrace, _gaiaIvory, 2.0);
         }
 
-        void drawMortarMouth() {
-          Iso3D.fillCircle(canvas, muzzle, r * 0.22, _gaiaMagma);
-          Iso3D.fillCircle(canvas, muzzle, r * 0.14, _gaiaAmber);
-          Iso3D.fillCircle(canvas, muzzle, r * 0.08, _gaiaLime);
-          Iso3D.strokeCircle(canvas, muzzle, r * 0.23, _gaiaIvory, 1.1);
+        void drawMortarBarrelAndMouth() {
+          Iso3D.drawLineRound(canvas, breech, muzzle, _gaiaBoneTan, 6.4);
+          Iso3D.drawLineRound(canvas, breech, muzzle, _gaiaCarapaceDark, 4.2);
+          Iso3D.fillCircle(canvas, midRing, 3.2, _gaiaIvory);
+          Iso3D.fillCircle(canvas, midRing, 1.9, _gaiaCarapaceMid);
+          final mouthW = r * 0.44;
+          final mouthH = mouthW * (0.48 + 0.26 * ts).clamp(0.24, 0.78);
+          final mouthRect = Rect.fromCenter(
+            center: muzzle,
+            width: mouthW,
+            height: mouthH,
+          );
+          Iso3D.fillOval(canvas, mouthRect, _gaiaMagma);
+          Iso3D.fillOval(
+            canvas,
+            Rect.fromCenter(
+              center: muzzle,
+              width: mouthW * 0.62,
+              height: mouthH * 0.62,
+            ),
+            _gaiaAmber,
+          );
+          Iso3D.strokeOval(canvas, mouthRect, _gaiaIvory, 1.3);
         }
 
-        Iso3D.drawPrism3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          sides: 6,
-          radiusBottom: r * 0.52,
-          radiusTop: r * 0.42,
-          zBottom: r * 0.86,
-          zTop: r * 1.08,
-          yaw: turretYaw,
-          wallColor: _gaiaEmerald,
-          roofColor: _gaiaLime,
-          rimColor: _gaiaIvory,
-        );
-        drawStabilizerRib(tFarSide);
-        if (ts < 0.0) drawMortarMouth();
-        Iso3D.drawLineRound(canvas, breech, muzzle, _gaiaCarapaceDark, 6.2);
-        Iso3D.drawLineRound(canvas, breech, muzzle, _gaiaEmerald, 3.4);
-        if (ts >= 0.0) drawMortarMouth();
-        drawStabilizerRib(tNearSide);
+        if (ts < 0.0) {
+          drawStabilizerRib(tFarSide);
+          drawMortarBarrelAndMouth();
+          Iso3D.drawPrism3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            sides: 6,
+            radiusBottom: r * 0.52,
+            radiusTop: r * 0.42,
+            zBottom: r * 0.86,
+            zTop: r * 1.06,
+            yaw: turretYaw,
+            wallColor: _gaiaCarapaceMid,
+            roofColor: _gaiaMagma,
+            rimColor: _gaiaAmber,
+          );
+          drawStabilizerRib(tNearSide);
+        } else {
+          Iso3D.drawPrism3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            sides: 6,
+            radiusBottom: r * 0.52,
+            radiusTop: r * 0.42,
+            zBottom: r * 0.86,
+            zTop: r * 1.06,
+            yaw: turretYaw,
+            wallColor: _gaiaCarapaceMid,
+            roofColor: _gaiaMagma,
+            rimColor: _gaiaAmber,
+          );
+          drawStabilizerRib(tFarSide);
+          drawMortarBarrelAndMouth();
+          drawStabilizerRib(tNearSide);
+        }
 
       case FactionId.axiomMachine:
         // `mac_axiom` — Aniquilador Hexa-Goliath: 360° Painter-sorted 6-legged hydraulic walker
@@ -10264,8 +10503,7 @@ class Units3DModels {
               Iso3D.project(cx, cy, r * 0.84, 0, alt + r * 0.38, c, s);
           final head =
               Iso3D.project(cx, cy, r * 1.34, 0, alt + r * 0.48, c, s);
-          Iso3D.drawLineRound(canvas, neck, head, _gaiaCarapaceMid, 3.6);
-          for (final side in <double>[farSide, nearSide]) {
+          void drawWyvernHorn(double side) {
             final horn = Iso3D.project(
               cx,
               cy,
@@ -10277,10 +10515,14 @@ class Units3DModels {
             );
             Iso3D.drawLineRound(canvas, head, horn, _gaiaIvory, 1.7);
           }
+
+          drawWyvernHorn(farSide);
+          Iso3D.drawLineRound(canvas, neck, head, _gaiaCarapaceMid, 3.6);
           final spark =
               Iso3D.project(cx, cy, r * 1.54, 0, alt + r * 0.44, c, s);
           Iso3D.drawLineRound(canvas, head, spark, _gaiaSynapseCyan, 1.8);
           Iso3D.fillCircle(canvas, spark, 1.8, _gaiaLime);
+          drawWyvernHorn(nearSide);
         }
 
         drawWyvernWing(farSide);
@@ -10883,7 +11125,10 @@ class Units3DModels {
 
       void drawRibCages(double side) {
         final pulse = 1.0 + math.sin(visualTime * 2.0) * 0.08;
-        for (final lxOff in const <double>[-0.36, 0.0, 0.36]) {
+        final ribOrder = s >= 0.0
+            ? const <double>[-0.36, 0.0, 0.36]
+            : const <double>[0.36, 0.0, -0.36];
+        for (final lxOff in ribOrder) {
           final rBot = Iso3D.project(
             cx,
             cy,
@@ -10897,8 +11142,8 @@ class Units3DModels {
             cx,
             cy,
             lxOff * r,
-            side * r * 0.62 * pulse,
-            zMid + r * 0.04,
+            side * r * 0.66 * pulse,
+            zMid + r * 0.05,
             c,
             s,
           );
@@ -10906,24 +11151,38 @@ class Units3DModels {
             cx,
             cy,
             lxOff * r,
-            side * r * 0.20,
-            zMid + r * 0.44,
+            side * r * 0.18,
+            zMid + r * 0.46,
             c,
             s,
           );
-          Iso3D.drawLineRound(canvas, rBot, rMid, _gaiaCarapaceMid, 2.4);
-          Iso3D.drawLineRound(canvas, rMid, rTop, _gaiaIvory, 2.1);
+          Iso3D.scratchPath
+            ..reset()
+            ..moveTo(rBot.dx, rBot.dy)
+            ..quadraticBezierTo(rMid.dx, rMid.dy, rTop.dx, rTop.dy);
+          Iso3D.strokePath(
+            canvas,
+            Iso3D.scratchPath,
+            _gaiaBoneTan,
+            2.6,
+            round: true,
+          );
+          Iso3D.strokePath(
+            canvas,
+            Iso3D.scratchPath,
+            _gaiaIvory,
+            1.2,
+            round: true,
+          );
         }
       }
 
       void drawVolcanicTwinBarrels() {
-        final muzzleCenter =
-            Iso3D.project(cx, cy, r * 1.46, 0, zMid + r * 0.14, c, s);
         for (final side in <double>[farSide * 0.22, nearSide * 0.22]) {
           final bStart = Iso3D.project(
             cx,
             cy,
-            r * 0.28,
+            r * 0.26,
             side * r,
             zMid + r * 0.02,
             c,
@@ -10932,18 +11191,18 @@ class Units3DModels {
           final bEnd = Iso3D.project(
             cx,
             cy,
-            r * 1.42,
-            side * r * 0.65,
+            r * 1.40,
+            side * r * 0.72,
             zMid + r * 0.14,
             c,
             s,
           );
-          Iso3D.drawLineRound(canvas, bStart, bEnd, _gaiaCarapaceDark, 3.8);
-          Iso3D.drawLineRound(canvas, bStart, bEnd, _gaiaLime, 1.8);
+          Iso3D.drawLineRound(canvas, bStart, bEnd, _gaiaCarapaceDark, 4.0);
+          Iso3D.drawLineRound(canvas, bStart, bEnd, _gaiaMagma, 1.8);
+          Iso3D.fillCircle(canvas, bEnd, 2.8, _gaiaMagma);
+          Iso3D.fillCircle(canvas, bEnd, 1.8, _gaiaAmber);
+          Iso3D.fillCircle(canvas, bEnd, 0.9, Colors.white);
         }
-        Iso3D.fillCircle(canvas, muzzleCenter, 4.6, _gaiaMagma);
-        Iso3D.fillCircle(canvas, muzzleCenter, 2.8, _gaiaAmber);
-        Iso3D.fillCircle(canvas, muzzleCenter, 1.4, Colors.white);
       }
 
       drawRibCages(farSide);

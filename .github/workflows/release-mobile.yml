@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag (ex: v4.7.0+19)'
+        description: 'Release tag (ex: v4.7.1+20)'
         required: true
-        default: 'v4.7.0+19'
+        default: 'v4.7.1+20'
 
 permissions:
   contents: write
@@ -17,6 +17,8 @@ permissions:
 jobs:
   build-android:
     runs-on: ubuntu-latest
+    env:
+      GRADLE_OPTS: -Dorg.gradle.internal.http.retry.maxRetries=6 -Dorg.gradle.internal.http.retry.initialBackoff=2500
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -26,6 +28,38 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+
+      - name: Cache Gradle Artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle*', 'pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Register Maven Central GCS Mirror Init Script (Anti-429)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat <<'EOF' > ~/.gradle/init.d/maven-central-mirror.init.gradle.kts
+          beforeSettings {
+            pluginManagement.repositories {
+              google()
+              maven("https://maven-central.storage-download.googleapis.com/maven2/")
+            }
+          }
+          allprojects {
+            buildscript.repositories {
+              google()
+              maven("https://maven-central.storage-download.googleapis.com/maven2/")
+            }
+            repositories {
+              google()
+              maven("https://maven-central.storage-download.googleapis.com/maven2/")
+            }
+          }
+          EOF
 
       - name: Set up Flutter Stable (Pinned)
         uses: subosito/flutter-action@v2

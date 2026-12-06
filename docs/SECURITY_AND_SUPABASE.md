@@ -1,4 +1,4 @@
-# Segurança Cibernética, Red Team e Blindagem Extrema do Supabase (`v4.7.0+19`)
+# Segurança Cibernética, Red Team e Blindagem Extrema do Supabase (`v4.7.1+20`)
 
 > Documento técnico detalhando todas as camadas de proteção **Zero-Trust** aplicadas ao banco PostgreSQL 17 no **Supabase**, às **Edge Functions autoritativas** (`submit-match-result` e `matchmaking-lobby`), às salas privadas **Realtime Lockstep** e ao **auto-atualizador mobile OTA**.
 

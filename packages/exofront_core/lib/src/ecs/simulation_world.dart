@@ -513,8 +513,8 @@ class SimulationWorld {
     ..fillRange(0, maxEntities, -1);
   final Int32List _socketSlots = Int32List(32)..fillRange(0, 32, -1);
   int _socketCount = 0;
-  static final Int32List _auraEmitterSlots0 = Int32List(maxEntities);
-  static final Int32List _auraEmitterSlots1 = Int32List(maxEntities);
+  final Int32List _auraEmitterSlots0 = Int32List(maxEntities);
+  final Int32List _auraEmitterSlots1 = Int32List(maxEntities);
   bool _deferEconomyTelemetry = false;
 
   int _activeHighWater = -1;

@@ -25,6 +25,7 @@ class Structures3DModels {
   static const Color _gaiaCarapaceDark = Color(0xFF064E3B);
   static const Color _gaiaCarapaceMid = Color(0xFF065F46);
   static const Color _gaiaIvory = Color(0xFFECFDF5);
+  static const Color _gaiaBoneTan = Color(0xFFD6CEBA);
   static const Color _gaiaAmber = Color(0xFFFACC15);
   static const Color _gaiaSynapseCyan = Color(0xFF00E5FF);
 
@@ -1551,36 +1552,42 @@ class Structures3DModels {
 
       case FactionId.gaiaMonster:
         // `str_crystal_gaia` — Cristal Bio-Esmeralda Vivo: 3 radial living roots siphoning
-        // Blue-Cyan, Emerald-Green & Solar-Yellow TerraVeins, chitinous petal calyx,
-        // orbiting voltaic spores & levitating multifaceted emerald-lime crystal!
+        // Blue-Cyan, Emerald-Green & Solar-Yellow TerraVeins (depth-sorted back/front),
+        // chitinous petal calyx, orbiting voltaic spores & levitating multifaceted emerald-lime crystal!
         const veinColors = <Color>[
           _gaiaSynapseCyan,
           _gaiaEmerald,
           _gaiaAmber,
         ];
-        for (var k = 0; k < 3; k++) {
-          final a = -math.pi * 0.5 + k * (2.0 * math.pi / 3.0);
-          final rx0 = cx + math.cos(a) * r * 1.18;
-          final ry0 = cy + math.sin(a) * r * 1.18 * Iso3D.tiltY;
-          final rx1 = cx + math.cos(a) * r * 0.56;
-          final ry1 = cy +
-              math.sin(a) * r * 0.56 * Iso3D.tiltY -
-              r * 0.28 * Iso3D.zScale;
-          Iso3D.drawLineRound(
-            canvas,
-            Offset(rx0, ry0),
-            Offset(rx1, ry1),
-            _gaiaCarapaceDark,
-            3.6,
-          );
-          Iso3D.drawLineRound(
-            canvas,
-            Offset(rx0, ry0),
-            Offset(rx1, ry1),
-            veinColors[k],
-            1.5,
-          );
+        void drawLivingRoots(bool frontPass) {
+          for (var k = 0; k < 3; k++) {
+            final a = -math.pi * 0.5 + k * (2.0 * math.pi / 3.0);
+            final isFront = math.sin(a) >= 0.0;
+            if (isFront != frontPass) continue;
+            final rx0 = cx + math.cos(a) * r * 1.18;
+            final ry0 = cy + math.sin(a) * r * 1.18 * Iso3D.tiltY;
+            final rx1 = cx + math.cos(a) * r * 0.54;
+            final ry1 = cy +
+                math.sin(a) * r * 0.54 * Iso3D.tiltY -
+                r * 0.30 * Iso3D.zScale;
+            Iso3D.drawLineRound(
+              canvas,
+              Offset(rx0, ry0),
+              Offset(rx1, ry1),
+              _gaiaBoneTan,
+              3.8,
+            );
+            Iso3D.drawLineRound(
+              canvas,
+              Offset(rx0, ry0),
+              Offset(rx1, ry1),
+              veinColors[k],
+              1.5,
+            );
+          }
         }
+
+        drawLivingRoots(false);
 
         // Chitinous root-cradle pedestal
         Iso3D.drawPrism3D(
@@ -1597,6 +1604,8 @@ class Structures3DModels {
           roofColor: _gaiaCarapaceMid,
           rimColor: _gaiaEmerald,
         );
+
+        drawLivingRoots(true);
 
         void drawCalyxPetals(bool frontPass) {
           for (var k = 0; k < 6; k++) {
@@ -1615,8 +1624,8 @@ class Structures3DModels {
                   math.sin(pa) * r * 0.78 * Iso3D.tiltY -
                   r * 0.74 * Iso3D.zScale,
             );
-            Iso3D.drawLineRound(canvas, pBase, pTip, _gaiaCarapaceMid, 2.8);
-            Iso3D.drawLineRound(canvas, pBase, pTip, _gaiaIvory, 1.1);
+            Iso3D.drawLineRound(canvas, pBase, pTip, _gaiaBoneTan, 2.8);
+            Iso3D.drawLineRound(canvas, pBase, pTip, _gaiaIvory, 1.2);
           }
         }
 
@@ -1657,9 +1666,17 @@ class Structures3DModels {
           primary: primary,
           accent: accent,
         );
-        // Bioelectric discharge arc from crystal apex
+        // Jagged 2-segment bioelectric discharge arc from crystal facet to active calyx petal
         final arcIdx = ((visualTime * 3.0).floor()) % 6;
         final aa = 0.26 + arcIdx * (math.pi / 3.0);
+        final arcStart = Offset(
+          cx + math.cos(aa) * r * 0.36,
+          eqY + math.sin(aa) * r * 0.36 * Iso3D.tiltY,
+        );
+        final arcKnee = Offset(
+          cx + math.cos(aa + 0.18) * r * 0.58,
+          eqY + math.sin(aa + 0.18) * r * 0.58 * Iso3D.tiltY + r * 0.08,
+        );
         final arcTip = Offset(
           cx + math.cos(aa) * r * 0.76,
           cy +
@@ -1668,10 +1685,17 @@ class Structures3DModels {
         );
         Iso3D.drawLineRound(
           canvas,
-          Offset(cx, eqY),
-          arcTip,
-          Iso3D.withAlpha(_gaiaSynapseCyan, 0.85),
+          arcStart,
+          arcKnee,
+          Iso3D.withAlpha(_gaiaSynapseCyan, 0.88),
           1.3,
+        );
+        Iso3D.drawLineRound(
+          canvas,
+          arcKnee,
+          arcTip,
+          Iso3D.withAlpha(_gaiaLime, 0.88),
+          1.2,
         );
 
         drawCalyxPetals(true);
@@ -3349,22 +3373,38 @@ class Structures3DModels {
             topColor: _gaiaEmerald,
             rimColor: _gaiaLime,
           );
-          // Chitinous rib arches + translucent incubation chamber dome
+          // Curved fossil-ivory vaulted rib arches + translucent incubation chamber dome
           for (final ry in const <double>[-0.32, 0.0, 0.32]) {
             final ribL = Offset(
-              vCx - r * 0.30,
-              vCy + ry * r * Iso3D.tiltY - r * 0.32 * Iso3D.zScale,
+              vCx - r * 0.32,
+              vCy + ry * r * Iso3D.tiltY - r * 0.26 * Iso3D.zScale,
             );
-            final ribTop = Offset(
+            final ribCtrl = Offset(
               vCx,
-              vCy + ry * r * Iso3D.tiltY - r * 0.84 * Iso3D.zScale,
+              vCy + ry * r * Iso3D.tiltY - r * 0.98 * Iso3D.zScale,
             );
             final ribR = Offset(
-              vCx + r * 0.30,
-              vCy + ry * r * Iso3D.tiltY - r * 0.32 * Iso3D.zScale,
+              vCx + r * 0.32,
+              vCy + ry * r * Iso3D.tiltY - r * 0.26 * Iso3D.zScale,
             );
-            Iso3D.drawLineRound(canvas, ribL, ribTop, _gaiaIvory, 1.6);
-            Iso3D.drawLineRound(canvas, ribTop, ribR, _gaiaIvory, 1.6);
+            Iso3D.scratchPath
+              ..reset()
+              ..moveTo(ribL.dx, ribL.dy)
+              ..quadraticBezierTo(ribCtrl.dx, ribCtrl.dy, ribR.dx, ribR.dy);
+            Iso3D.strokePath(
+              canvas,
+              Iso3D.scratchPath,
+              _gaiaBoneTan,
+              2.6,
+              round: true,
+            );
+            Iso3D.strokePath(
+              canvas,
+              Iso3D.scratchPath,
+              _gaiaIvory,
+              1.2,
+              round: true,
+            );
           }
           Iso3D.drawDome3D(
             canvas,
@@ -4177,8 +4217,35 @@ class Structures3DModels {
     }
 
     if (faction == FactionId.gaiaMonster) {
-      // `wep_gaia` — Espinho Cuspidor Neuro-Ácido: armored root pedestal with pressurized
-      // lateral acid sacs + 360° rotating chitinous head (`turretYaw`) with triple mandibles & twin stingers!
+      // `wep_gaia` — Espinho Cuspidor Neuro-Ácido: segmented armored bio-stalk anchored by
+      // 4 fossil-ivory root-talons, pressurized lime acid sacs & 360° rotating head (`turretYaw`)
+      // with strictly `wy`-sorted triple mandibles & twin neuro-acid stingers!
+      void drawRootTalons(bool frontPass) {
+        for (var k = 0; k < 4; k++) {
+          final ra = _iso45 + k * (math.pi * 0.5);
+          final isFront = math.sin(ra) >= 0.0;
+          if (isFront != frontPass) continue;
+          final rBase = Offset(
+            cx + math.cos(ra) * r * 0.60,
+            cy +
+                math.sin(ra) * r * 0.60 * Iso3D.tiltY -
+                r * 0.16 * Iso3D.zScale,
+          );
+          final rClaw = Offset(
+            cx + math.cos(ra) * r * 1.08,
+            cy + math.sin(ra) * r * 1.08 * Iso3D.tiltY,
+          );
+          Iso3D.drawLineRound(canvas, rBase, rClaw, _gaiaBoneTan, 3.3);
+          Iso3D.drawLineRound(
+            canvas,
+            Offset.lerp(rBase, rClaw, 0.45)!,
+            rClaw,
+            _gaiaIvory,
+            2.0,
+          );
+        }
+      }
+
       void drawAcidSacs(bool frontPass) {
         for (var k = 0; k < 3; k++) {
           final sa = 0.5 + k * (2.0 * math.pi / 3.0);
@@ -4190,8 +4257,8 @@ class Structures3DModels {
             canvas,
             cx: sx,
             cy: sy,
-            zBase: r * 0.14,
-            radius: r * 0.24,
+            zBase: r * 0.18,
+            radius: r * 0.25,
             fullSphere: true,
             domeColor: _gaiaLime,
             collarColor: _gaiaEmerald,
@@ -4199,6 +4266,7 @@ class Structures3DModels {
         }
       }
 
+      drawRootTalons(false);
       drawAcidSacs(false);
       Iso3D.drawPrism3D(
         canvas,
@@ -4206,25 +4274,25 @@ class Structures3DModels {
         cy: cy,
         sides: 8,
         radiusBottom: r * 0.90,
-        radiusTop: r * 0.62,
+        radiusTop: r * 0.58,
         zBottom: 0,
-        zTop: r * 0.48,
+        zTop: r * 0.58,
         yaw: _iso45 * 0.5,
         wallColor: _gaiaCarapaceDark,
-        roofColor: _gaiaCarapaceMid,
+        roofColor: _gaiaBoneTan,
         rimColor: _gaiaEmerald,
       );
       drawAcidSacs(true);
+      drawRootTalons(true);
 
       final c = math.cos(turretYaw);
       final s = math.sin(turretYaw);
       final farSide = c >= 0.0 ? -1.0 : 1.0;
       final nearSide = -farSide;
-      final headZ = r * 0.78;
+      final headZ = r * 0.90;
 
       void drawMandiblesAndTwinStingers() {
-        // Triple fossil-ivory mandibles (far lateral -> dorsal hook -> near lateral)
-        for (final side in <double>[farSide, nearSide]) {
+        void drawLateralMandible(double side) {
           final mBase = Iso3D.project(
             cx,
             cy,
@@ -4237,31 +4305,43 @@ class Structures3DModels {
           final mTip = Iso3D.project(
             cx,
             cy,
-            r * 1.04,
+            r * 1.06,
             side * r * 0.20,
-            headZ - r * 0.08,
+            headZ - r * 0.10,
             c,
             s,
           );
           Iso3D.drawLineRound(canvas, mBase, mTip, _gaiaIvory, 2.2);
         }
-        final dBase =
-            Iso3D.project(cx, cy, r * 0.30, 0, headZ + r * 0.20, c, s);
-        final dTip =
-            Iso3D.project(cx, cy, r * 0.96, 0, headZ + r * 0.12, c, s);
-        Iso3D.drawLineRound(canvas, dBase, dTip, _gaiaIvory, 2.0);
 
-        // Twin neuro-acid stinger barrels (far -> near)
-        for (final side in <double>[farSide * 0.16, nearSide * 0.16]) {
+        void drawNeuroAcidStinger(double sideScale) {
           final st0 =
-              Iso3D.project(cx, cy, r * 0.32, side * r, headZ, c, s);
-          final st1 =
-              Iso3D.project(cx, cy, r * 1.24, side * r, headZ + r * 0.04, c, s);
+              Iso3D.project(cx, cy, r * 0.32, sideScale * r, headZ, c, s);
+          final st1 = Iso3D.project(
+            cx,
+            cy,
+            r * 1.24,
+            sideScale * r,
+            headZ + r * 0.04,
+            c,
+            s,
+          );
           Iso3D.drawLineRound(canvas, st0, st1, _gaiaCarapaceDark, 3.0);
           Iso3D.drawLineRound(canvas, st0, st1, _gaiaLime, 1.4);
           Iso3D.fillCircle(canvas, st1, 2.2, _gaiaLime);
           Iso3D.fillCircle(canvas, st1, 1.1, _gaiaAmber);
         }
+
+        // Strict monotonic `wy` depth order: far mandible -> far stinger -> dorsal hook -> near stinger -> near mandible!
+        drawLateralMandible(farSide);
+        drawNeuroAcidStinger(farSide * 0.16);
+        final dBase =
+            Iso3D.project(cx, cy, r * 0.30, 0, headZ + r * 0.20, c, s);
+        final dTip =
+            Iso3D.project(cx, cy, r * 0.96, 0, headZ + r * 0.12, c, s);
+        Iso3D.drawLineRound(canvas, dBase, dTip, _gaiaIvory, 2.0);
+        drawNeuroAcidStinger(nearSide * 0.16);
+        drawLateralMandible(nearSide);
       }
 
       if (s < 0.0) drawMandiblesAndTwinStingers();
@@ -4272,17 +4352,17 @@ class Structures3DModels {
         sides: 6,
         radiusBottom: r * 0.54,
         radiusTop: r * 0.40,
-        zBottom: r * 0.48,
-        zTop: r * 0.96,
+        zBottom: r * 0.58,
+        zTop: r * 1.12,
         yaw: turretYaw,
-        stretchX: 1.15,
+        stretchX: 1.16,
         wallColor: _gaiaCarapaceMid,
         roofColor: _gaiaEmerald,
         rimColor: _gaiaLime,
       );
-      final eyeNode =
-          Iso3D.project(cx, cy, r * 0.18, 0, r * 0.98, c, s);
-      Iso3D.fillCircle(canvas, eyeNode, 2.0, _gaiaSynapseCyan);
+      final eyeNode = Iso3D.project(cx, cy, r * 0.22, 0, r * 1.14, c, s);
+      Iso3D.fillCircle(canvas, eyeNode, 2.2, _gaiaAmber);
+      Iso3D.fillCircle(canvas, eyeNode, 1.1, _gaiaSynapseCyan);
       if (s >= 0.0) drawMandiblesAndTwinStingers();
       return;
     }

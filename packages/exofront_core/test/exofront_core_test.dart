@@ -2104,6 +2104,234 @@ void main() {
   });
 
   test(
+      'gaiaMonster vs gaiaMonster mirror-match Lockstep: >32 crystal emitters without truncation, simultaneous lethal Erupção Bio-Tectônica casts, scaffold heal guard & MatchReplay hash',
+      () {
+    SimulationWorld buildMirrorWorld() {
+      final w = SimulationWorld(
+        catalog: catalog,
+        mapWidth: 64,
+        mapHeight: 42,
+        seed: 30210599,
+        team0Faction: FactionId.gaiaMonster,
+        team1Faction: FactionId.gaiaMonster,
+        enableEnemyAi: false,
+      );
+      w.teamMinerals[SimulationWorld.team0] = 12000;
+      w.teamMinerals[SimulationWorld.team1] = 12000;
+      return w;
+    }
+
+    // 1. >32 simultaneous emitters (`38` crystals + hero per team) on BOTH teams with zero truncation!
+    {
+      final w = buildMirrorWorld();
+      final h0 = w.spawnEntity(
+        specId: 'hero_gaia',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(8),
+        y: Fix32.fromInt(8),
+      );
+      final h1 = w.spawnEntity(
+        specId: 'hero_gaia',
+        teamId: SimulationWorld.team1,
+        x: Fix32.fromInt(56),
+        y: Fix32.fromInt(34),
+      );
+      for (var k = 0; k < 38; k++) {
+        w.spawnEntity(
+          specId: 'str_crystal_gaia',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(6 + (k % 10) * 2),
+          y: Fix32.fromInt(6 + (k ~/ 10) * 2),
+        );
+        w.spawnEntity(
+          specId: 'str_crystal_gaia',
+          teamId: SimulationWorld.team1,
+          x: Fix32.fromInt(36 + (k % 10) * 2),
+          y: Fix32.fromInt(26 + (k ~/ 10) * 2),
+        );
+      }
+      // Probe units near the 38th crystal (index 37: team0 at (20, 12), team1 at (50, 32))
+      // — >14 cells from heroes, proving the 38th emitter is NOT truncated at 32!
+      final p0 = w.spawnEntity(
+        specId: 'mon_gaia',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(24),
+        y: Fix32.fromInt(12),
+      );
+      final p1 = w.spawnEntity(
+        specId: 'mon_gaia',
+        teamId: SimulationWorld.team1,
+        x: Fix32.fromInt(54),
+        y: Fix32.fromInt(32),
+      );
+      final p0Slot = w.findSlotByEntityId(p0);
+      final p1Slot = w.findSlotByEntityId(p1);
+      w.hp[p0Slot] = 300;
+      w.shield[p0Slot] = 20;
+      w.hp[p1Slot] = 300;
+      w.shield[p1Slot] = 20;
+
+      // Allied scaffold under construction near `h0` MUST NOT be healed or accelerated by `gaia_bio_eruption`!
+      final scaffoldId = w.spawnEntity(
+        specId: 'wep_gaia',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(10),
+        y: Fix32.fromInt(8),
+        startUnderConstruction: true,
+      );
+      final scaffoldSlot = w.findSlotByEntityId(scaffoldId);
+      w.hp[scaffoldSlot] = 120;
+      w.shield[scaffoldSlot] = 0;
+      w.cooldownTicks[scaffoldSlot] = 16;
+
+      for (var t = 0; t < 21; t++) {
+        w.stepTick();
+      }
+      // Both team0 and team1 probes near the 38th crystal receive full +15 HP/s & +6 shield/s!
+      expect(w.hp[p0Slot], equals(315));
+      expect(w.shield[p0Slot], equals(26));
+      expect(w.hp[p1Slot], equals(315));
+      expect(w.shield[p1Slot], equals(26));
+
+      // Cast `gaia_bio_eruption` next to `scaffoldId`: scaffold must NOT receive +320 HP or +184 shield!
+      final hpBeforeCast = w.hp[scaffoldSlot];
+      w.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: w.currentTick,
+          teamId: SimulationWorld.team0,
+          sequence: 1,
+          casterEntityId: h0,
+        ),
+      );
+      w.stepTick();
+      expect(w.underConstruction[scaffoldSlot], equals(1));
+      expect(w.shield[scaffoldSlot], equals(0));
+      expect(w.hp[scaffoldSlot] - hpBeforeCast, lessThan(40));
+
+      // Simultaneous same-tick `gaia_bio_eruption` where `h0` kills low-HP `h1` mid-tick!
+      final h0Slot = w.findSlotByEntityId(h0);
+      final h1Slot = w.findSlotByEntityId(h1);
+      w.posXRaw[h0Slot] = Fix32.fromInt(30).raw;
+      w.posYRaw[h0Slot] = Fix32.fromInt(20).raw;
+      w.posXRaw[h1Slot] = Fix32.fromInt(32).raw;
+      w.posYRaw[h1Slot] = Fix32.fromInt(20).raw;
+      w.hp[h0Slot] = 500;
+      w.shield[h0Slot] = 0;
+      w.abilityCooldownLeft[h0Slot] = 0;
+      w.hp[h1Slot] = 100; // Lethal against 4-crystal eruption (`152 + 48 = 200` > `100` HP + armor)
+      w.shield[h1Slot] = 0;
+      w.abilityCooldownLeft[h1Slot] = 0;
+
+      w.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: w.currentTick,
+          teamId: SimulationWorld.team1,
+          sequence: 2,
+          casterEntityId: h1,
+        ),
+      );
+      w.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: w.currentTick,
+          teamId: SimulationWorld.team0,
+          sequence: 2,
+          casterEntityId: h0,
+        ),
+      );
+      w.stepTick();
+      // Canonical Lockstep order (`team0 < team1`): `h0` casts first, kills `h1` (`active == 0`),
+      // heals `500 + 320 (ally self-heal) + 40 (1-enemy siphon) = 860` HP, and dead `h1`'s scheduled cast no-ops!
+      expect(w.active[h1Slot], equals(0));
+      expect(w.hp[h0Slot], equals(860));
+    }
+
+    // 2. Command-only mirror match + MatchReplay bit-exact stateHashHex verification
+    final live = buildMirrorWorld();
+    live.setupScenario();
+    final id0 = live.entityIds[
+        List<int>.generate(live.activeHighWaterSlot + 1, (i) => i).firstWhere(
+      (i) =>
+          live.active[i] != 0 &&
+          live.teamIds[i] == SimulationWorld.team0 &&
+          catalog.byIndex(live.specIndices[i]).id == 'hero_gaia',
+    )];
+    final id1 = live.entityIds[
+        List<int>.generate(live.activeHighWaterSlot + 1, (i) => i).firstWhere(
+      (i) =>
+          live.active[i] != 0 &&
+          live.teamIds[i] == SimulationWorld.team1 &&
+          catalog.byIndex(live.specIndices[i]).id == 'hero_gaia',
+    )];
+    live.enqueueCommand(
+      MoveUnitsCommand(
+        scheduledTick: 0,
+        teamId: SimulationWorld.team0,
+        sequence: 1,
+        entityIds: <int>[id0],
+        targetX: Fix32.fromInt(31),
+        targetY: Fix32.fromInt(21),
+        attackMove: true,
+      ),
+    );
+    live.enqueueCommand(
+      MoveUnitsCommand(
+        scheduledTick: 0,
+        teamId: SimulationWorld.team1,
+        sequence: 1,
+        entityIds: <int>[id1],
+        targetX: Fix32.fromInt(33),
+        targetY: Fix32.fromInt(21),
+        attackMove: true,
+      ),
+    );
+    live.enqueueCommand(
+      CastAbilityCommand(
+        scheduledTick: 85,
+        teamId: SimulationWorld.team0,
+        sequence: 2,
+        casterEntityId: id0,
+      ),
+    );
+    live.enqueueCommand(
+      CastAbilityCommand(
+        scheduledTick: 85,
+        teamId: SimulationWorld.team1,
+        sequence: 2,
+        casterEntityId: id1,
+      ),
+    );
+    for (var t = 0; t < 100; t++) {
+      live.stepTick();
+    }
+    final mirrorReplay = MatchReplay(
+      title: 'Gaia Mirror Lockstep',
+      mapId: 'terra_3021_nexus',
+      mode: 'skirmish',
+      playerFaction: FactionId.gaiaMonster.name,
+      enemyFaction: FactionId.gaiaMonster.name,
+      localTeam: SimulationWorld.team0,
+      aiTeam: live.aiTeam,
+      aiDifficulty: live.aiDifficulty.id,
+      enableEnemyAi: false,
+      rngSeed: live.initialSeed,
+      catalogChecksum: catalog.checksumHex,
+      finalTick: live.currentTick,
+      finalStateHash: live.stateHashHex,
+      recordedAtIso: '3021-01-01T00:00:00Z',
+      commands: List<CommandIntent>.unmodifiable(live.recordedCommands),
+    );
+    final decoded = MatchReplay.fromJsonString(mirrorReplay.toJsonString());
+    final replayed = buildMirrorWorld()..setupScenario();
+    for (final cmd in decoded.commands) {
+      replayed.enqueueCommand(cmd, recordForReplay: false);
+    }
+    while (replayed.currentTick < decoded.finalTick) {
+      replayed.stepTick();
+    }
+    expect(replayed.stateHashHex, equals(live.stateHashHex));
+  });
+
+  test(
       'Character 4 — Zha\'Kael (astralAlien) 0->1+->2+->3+ Crystal progression, Véu Dimensional 2x + +4 mesh (>32 emitters), Tempestade Astral de Áuriga scaling & completed-enemy compression, flight over water & MatchReplay bit-exact stateHashHex',
       () {
     // 1. Controlled synthetic micro-world: exact boundary & edge-case verification for Véu Dimensional,

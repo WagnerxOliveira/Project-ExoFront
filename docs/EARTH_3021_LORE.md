@@ -1,6 +1,6 @@
 # 🌍 TERRAVEIN: SOVEREIGNS OF 3021 — A Bíblia Histórica da Terra Pós-Singularidade
 
-> **Documento Oficial de Lore & Worldbuilding (`v4.7.0+19`)**  
+> **Documento Oficial de Lore & Worldbuilding (`v4.7.1+20`)**  
 > **Cenário:** Planeta Terra • Ano **3021** (*Era da Tecno-Gênese*)  
 > **Teatro Principal:** *[Vale da Singularidade Viva (`terra_3021_nexus`)](./SINGULARITY_VALLEY_NEXUS.md)*
 

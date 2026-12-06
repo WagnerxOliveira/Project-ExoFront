@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v4.7.0+19`):**
+- **📲 Instalar ou Atualizar no Celular (`v4.7.1+20`):**
   - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v4.7.0`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v4.7.0+19`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v4.7.1+20`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,7 +30,7 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v4.7.0+19`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v4.7.1+20`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
 
@@ -56,7 +56,7 @@ Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial 
 | **[🏛️ Dossiê do Vale da Singularidade Viva (`SINGULARITY_VALLEY_NEXUS.md`)](./docs/SINGULARITY_VALLEY_NEXUS.md)** | Tratado canônico, psicológico (*Protocolo Véspera* & 13º Alvéolo `Cor-Nexus`), cartográfico (`64×42`) e arquitetural `O(1)` de `terra_3021_nexus`. |
 | **[🌌 Linha do Tempo & Crônicas (`GAME_LORE.md`)](./docs/GAME_LORE.md)** | Marcos históricos (2190–3021) e as 3 Crônicas jogáveis no Vale da Singularidade Viva. |
 | **[🧬 Catálogo Técnico 3D — 83 Entidades (`GAME_OBJECTS_CATALOG.md`)](./docs/GAME_OBJECTS_CATALOG.md)** | Ficha técnica dos 6 Soberanos, Bases, Usinas-Hangares, Construtores, Montarias, Monstros, Tanks, Naves, Cristais e Armas Supremas. |
-| **[📖 História do Projeto (`PROJECT_HISTORY.md`)](./docs/PROJECT_HISTORY.md)** | Evolução completa de engenharia desde o protótipo inicial até o motor 3D Zero-GC, Console Soberano Centralizado `O(1)`, os 6 Soberanos Bespoke `360°`, Dossiê `terra_3021_nexus` e `v4.7.0+19`. |
+| **[📖 História do Projeto (`PROJECT_HISTORY.md`)](./docs/PROJECT_HISTORY.md)** | Evolução completa de engenharia desde o protótipo inicial até o motor 3D Zero-GC, Console Soberano Centralizado `O(1)`, os 6 Soberanos Bespoke `360°`, Dossiê `terra_3021_nexus` e `v4.7.1+20`. |
 | **[📲 Tutorial Mobile (`MOBILE_INSTALL_AND_UPDATES.md`)](./docs/MOBILE_INSTALL_AND_UPDATES.md)** | Instalação e atualização em 1 toque em Android e iOS. |
 | **[🛠️ Stack & Ferramentas (`SETUP_AND_STACK.md`)](./docs/SETUP_AND_STACK.md)** | Guia de configuração de Flutter `3.47.5`, Dart, `render3d`, WebAssembly e Supabase. |
 | **[⚖️ Regras de Negócio (`BUSINESS_RULES.md`)](./docs/BUSINESS_RULES.md)** | Regras de Mana, Cristais, construção recursiva, aviação, Fog of War, Lockstep e segurança. |

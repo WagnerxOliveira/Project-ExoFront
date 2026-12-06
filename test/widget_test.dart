@@ -2047,7 +2047,120 @@ void main() {
     rec.endRecording().dispose();
     Iso3D.flushDeferredPictures();
 
-    // 3. Verify `Model3DPreviewWidget` framing keeps all 4 morph states of Krag'Mora 100% unclipped inside 108x108!
+    // 3. Verify `Model3DPreviewWidget` framing keeps ALL 13 `gaiaMonster` specs + 4 Krag'Mora morphs 100% unclipped inside 108x108!
+    Future<void> expectUnclipped108({
+      required GameObjectSpec spec,
+      required double phase,
+      bool mounted = false,
+      bool hasUlt = false,
+    }) async {
+      const boxSize = 108;
+      final pRec = ui.PictureRecorder();
+      final pCanvas = Canvas(
+        pRec,
+        Rect.fromLTWH(0, 0, boxSize.toDouble(), boxSize.toDouble()),
+      );
+      final isAir = spec.isFlying;
+      final levitatesLow = spec.isUltimateWeapon;
+      final isGroundMountedCommander = spec.isCommander && mounted && !isAir;
+      final cx = boxSize * (spec.isCommander && hasUlt ? 0.455 : 0.50);
+      final unitScale = (spec.isCommander && hasUlt)
+          ? (isGroundMountedCommander ? 0.178 : 0.182)
+          : (isGroundMountedCommander
+              ? 0.186
+              : (spec.isMachine ? 0.220 : 0.212));
+      final estR = boxSize * unitScale;
+      final double cy;
+      if (isAir) {
+        cy = (boxSize * 0.49 + 15.8 + estR * 0.28)
+            .clamp(boxSize * 0.60, boxSize * 0.87);
+      } else if (levitatesLow) {
+        cy = (boxSize * 0.52 + 7.0 + estR * 0.48)
+            .clamp(boxSize * 0.62, boxSize * 0.84);
+      } else if (isGroundMountedCommander) {
+        cy = boxSize * 0.74;
+      } else if (spec.isCommander) {
+        cy = boxSize * 0.72;
+      } else {
+        cy = boxSize * 0.65;
+      }
+
+      if (spec.category == ObjectCategory.projectile) {
+        Vfx3DModels.renderProjectile3D(
+          pCanvas,
+          faction: FactionId.gaiaMonster,
+          isUltimate: spec.id.startsWith('prj_ult_'),
+          isSplash: spec.id.startsWith('prj_ult_'),
+          startPx: const Offset(boxSize * 0.16, boxSize * 0.72),
+          currentPx: const Offset(boxSize * 0.78, boxSize * 0.36),
+          primary: primary,
+          accent: accent,
+        );
+      } else {
+        final yaw = math.pi * 0.22 + math.sin(phase * 0.9) * 0.42;
+        final turretYaw =
+            spec.isMachine ? yaw + math.sin(phase * 1.75) * 0.52 : yaw;
+        if (spec.isStructure) {
+          Structures3DModels.renderFactionStructure3D(
+            pCanvas,
+            spec: spec,
+            faction: FactionId.gaiaMonster,
+            cx: cx,
+            cy: boxSize * 0.72,
+            radius: boxSize * (spec.isMainBase ? 0.25 : 0.23),
+            turretYaw: yaw,
+            primary: primary,
+            accent: accent,
+            visualTime: phase,
+          );
+        } else {
+          Units3DModels.renderUnitOrWeapon3D(
+            pCanvas,
+            spec: spec,
+            faction: FactionId.gaiaMonster,
+            cx: cx,
+            cy: cy,
+            radius: estR,
+            yaw: yaw,
+            turretYaw: turretYaw,
+            primary: primary,
+            accent: accent,
+            visualTime: phase,
+            isMoving: true,
+            heroMounted: mounted,
+            heroHasUltimate: hasUlt,
+            abilityReady: true,
+            shieldRatio: spec.maxShield > 0 ? 0.90 : 0.0,
+            drawGroundShadow: !isAir,
+          );
+        }
+      }
+
+      final pic = pRec.endRecording();
+      final img = await pic.toImage(boxSize, boxSize);
+      final rgba = (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      img.dispose();
+      pic.dispose();
+
+      var borderTouches = 0;
+      for (var i = 0; i < boxSize; i++) {
+        if (rgba.getUint8(i * 4 + 3) > 20) borderTouches++;
+        if (rgba.getUint8(((boxSize - 1) * boxSize + i) * 4 + 3) > 20) {
+          borderTouches++;
+        }
+        if (rgba.getUint8((i * boxSize) * 4 + 3) > 20) borderTouches++;
+        if (rgba.getUint8((i * boxSize + (boxSize - 1)) * 4 + 3) > 20) {
+          borderTouches++;
+        }
+      }
+      expect(
+        borderTouches,
+        equals(0),
+        reason:
+            '${spec.id} preview clipped 108x108 border at mounted=$mounted hasUlt=$hasUlt phase=$phase!',
+      );
+    }
+
     for (final morph in const <(bool, bool)>[
       (false, false),
       (true, false),
@@ -2055,63 +2168,19 @@ void main() {
       (true, true),
     ]) {
       for (final phase in const <double>[0.0, 1.57, 3.14, 4.71]) {
-        const boxSize = 108;
-        final pRec = ui.PictureRecorder();
-        final pCanvas = Canvas(
-          pRec,
-          Rect.fromLTWH(0, 0, boxSize.toDouble(), boxSize.toDouble()),
-        );
-        final yaw = math.pi * 0.22 + math.sin(phase * 0.9) * 0.42;
-        final mounted = morph.$1;
-        final hasUlt = morph.$2;
-        final unitScale = hasUlt
-            ? (mounted ? 0.178 : 0.182)
-            : (mounted ? 0.186 : 0.212);
-        final estR = boxSize * unitScale;
-        final cx = boxSize * (hasUlt ? 0.455 : 0.50);
-        final cy = mounted ? boxSize * 0.74 : boxSize * 0.72;
-        Units3DModels.renderUnitOrWeapon3D(
-          pCanvas,
+        await expectUnclipped108(
           spec: heroSpec,
-          faction: FactionId.gaiaMonster,
-          cx: cx,
-          cy: cy,
-          radius: estR,
-          yaw: yaw,
-          primary: primary,
-          accent: accent,
-          visualTime: phase,
-          isMoving: true,
-          heroMounted: mounted,
-          heroHasUltimate: hasUlt,
-          abilityReady: true,
-          shieldRatio: 0.90,
-          drawGroundShadow: true,
+          phase: phase,
+          mounted: morph.$1,
+          hasUlt: morph.$2,
         );
-        final pic = pRec.endRecording();
-        final img = await pic.toImage(boxSize, boxSize);
-        final rgba =
-            (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
-        img.dispose();
-        pic.dispose();
-
-        var borderTouches = 0;
-        for (var i = 0; i < boxSize; i++) {
-          if (rgba.getUint8(i * 4 + 3) > 20) borderTouches++;
-          if (rgba.getUint8(((boxSize - 1) * boxSize + i) * 4 + 3) > 20) {
-            borderTouches++;
-          }
-          if (rgba.getUint8((i * boxSize) * 4 + 3) > 20) borderTouches++;
-          if (rgba.getUint8((i * boxSize + (boxSize - 1)) * 4 + 3) > 20) {
-            borderTouches++;
-          }
-        }
-        expect(
-          borderTouches,
-          equals(0),
-          reason:
-              'Krag\'Mora preview clipped 108x108 border at mounted=$mounted hasUlt=$hasUlt phase=$phase!',
-        );
+      }
+    }
+    for (final specId in gaiaIds) {
+      if (specId == 'hero_gaia') continue;
+      final spec = catalog.byId(specId);
+      for (final phase in const <double>[0.0, 1.57, 3.14, 4.71]) {
+        await expectUnclipped108(spec: spec, phase: phase);
       }
     }
   });
@@ -2212,6 +2281,47 @@ void main() {
       await tester.pump(const Duration(milliseconds: 45));
       expect(tester.takeException(), isNull);
     }
+
+    // Open CodexDialog at compact 800x360, filter to `Prole Senciente Gaia-Feral`, and verify `'Behemoth'` morph badge!
+    final codexBtn = find.text('Códice (83 Entidades)');
+    await tester.ensureVisible(codexBtn);
+    await tester.pump();
+    await tester.tap(codexBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull);
+
+    final gaiaChip = find.widgetWithText(
+      ChoiceChip,
+      catalog.factionById(FactionId.gaiaMonster).name,
+    );
+    await tester.ensureVisible(gaiaChip);
+    await tester.pump();
+    await tester.tap(gaiaChip);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    // Scroll past `prj_std_gaia` & `prj_ult_gaia` at 360px height to bring `hero_gaia` into view
+    await tester.drag(find.byType(ListView).last, const Offset(0, -240));
+    await tester.pump(const Duration(milliseconds: 100));
+    final behemothBadge = find.text('Behemoth');
+    await tester.ensureVisible(behemothBadge);
+    await tester.pump();
+    expect(behemothBadge, findsOneWidget);
+    for (final badgeLabel in const <String>['Solo', 'Behemoth', 'Ω']) {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.text(badgeLabel),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(tester.takeException(), isNull);
+    }
+
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(tester.takeException(), isNull);
 
     // Launch BattleScreen as Krag'Mora at 800x360: verify pt-BR war cry & Erupção Bio-Tectônica (Q) -> cooldown!
     final launchBtn = find.byKey(const Key('launch_terra_3021_button'));
