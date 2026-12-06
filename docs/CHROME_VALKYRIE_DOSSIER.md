@@ -1,4 +1,4 @@
-# Dossiê Oficial da Facção — Valéria Kross & Legião Cromo-Valquíria (`chromeCyborg` • `v4.8.1+24`)
+# Dossiê Oficial da Facção — Valéria Kross & Legião Cromo-Valquíria (`chromeCyborg` • `v5.0.0+25`)
 
 > **Soberana:** Valéria Kross (*A Valquíria Biomecânica*)
 > **Facção:** Legião Cromo-Valquíria (`chromeCyborg`)
@@ -7,6 +7,8 @@
 > **Lema:** *"Sangue Quente, Aço Frio, Vitória Imortal."*
 > **Grito de Guerra (`pt-BR`):** *"Sangue quente e aço frio — avancem sem piedade!"* (`voicePitch: 1.18`, `voiceRate: 1.08`)
 > **Documentos Relacionados:** [Cinemática Esquelética 3D & Programação Dinâmica `O(1)`](./CHROME_VALKYRIE_KINEMATICS_AND_RIGGING.md) • [Bíblia da Terra 3021](./EARTH_3021_LORE.md) • [Catálogo Oficial `v4.4.0`](./GAME_OBJECTS_CATALOG.md) • [Vale da Singularidade Viva](./SINGULARITY_VALLEY_NEXUS.md)
+
+![Prancha HD In-Engine v5.0.0 — Valéria Kross & Legião Cromo-Valquíria](./assets/sovereigns_hd/plate_cyborg.png)
 
 ![Prancha Oficial de Conceito — Valéria Kross & Legião Cromo-Valquíria](../REFERENCIAS/personagens_e_tropas/Cromo_Valquíria_personagem/Cromo_Valquíria_e_tropas.jpg)
 

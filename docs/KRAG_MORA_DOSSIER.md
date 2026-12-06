@@ -1,4 +1,4 @@
-# Dossiê Oficial da Facção — Krag'Mora & Prole Senciente de Gaia-Feral (`gaiaMonster` • `v4.8.1+24`)
+# Dossiê Oficial da Facção — Krag'Mora & Prole Senciente de Gaia-Feral (`gaiaMonster` • `v5.0.0+25`)
 
 > **Soberano:** Krag'Mora (*O Titã Simbiótico da Terra Viva • Patriarca Alfa Bio-Senciente*)
 > **Facção:** Prole Senciente Gaia-Feral (`gaiaMonster`)
@@ -7,6 +7,8 @@
 > **Lema:** *"A Terra Respira, Pensa e Devora Seus Invasores."*
 > **Grito de Guerra (`pt-BR`):** *"A Terra ruge por nossas presas — esmaguem os invasores!"* (`voicePitch: 0.65`, `voiceRate: 0.92`)
 > **Documentos Relacionados:** [Esqueleto 3D, Movimentação, Programação Dinâmica & Complexidade `O(1)`](./KRAG_MORA_KINEMATICS_AND_SKELETON.md) • [Bíblia da Terra 3021](./EARTH_3021_LORE.md) • [Catálogo Oficial `v4.4.0`](./GAME_OBJECTS_CATALOG.md) • [Vale da Singularidade Viva](./SINGULARITY_VALLEY_NEXUS.md) • [Regras de Negócio](./BUSINESS_RULES.md)
+
+![Prancha HD In-Engine v5.0.0 — Krag'Mora & Prole Senciente de Gaia-Feral](./assets/sovereigns_hd/plate_gaia.png)
 
 ![Prancha Oficial de Conceito — Krag'Mora & Prole Senciente de Gaia-Feral](../REFERENCIAS/personagens_e_tropas/krag_mora_personagem/krag_mora_personagem_e_tropas.jpg)
 

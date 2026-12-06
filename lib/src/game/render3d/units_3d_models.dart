@@ -8,6 +8,7 @@ import 'astral_skeletal_kinematics_dp.dart';
 import 'axiom_skeletal_kinematics.dart';
 import 'cyborg_skeletal_rig_3d.dart';
 import 'gaia_feral_skeleton_rig.dart';
+import 'hd_isometric_atlas_renderer.dart';
 import 'iso_volumetric_primitives.dart';
 import 'phage_omega_skeleton_rig.dart';
 import 'solar_skeletal_rig.dart';
@@ -215,6 +216,31 @@ class Units3DModels {
     double recoilProgress = 0.0,
   }) {
     if (radius <= 0.05) return;
+    if (HdIsometricAtlasRenderer.instance.renderUnitOrWeapon(
+      canvas,
+      spec: spec,
+      faction: faction,
+      cx: cx,
+      cy: cy,
+      radius: radius,
+      yaw: yaw,
+      turretYaw: turretYaw ?? yaw,
+      primary: primary,
+      accent: accent,
+      visualTime: visualTime,
+      isMoving: isMoving,
+      heroMounted: heroMounted,
+      heroHasUltimate: heroHasUltimate,
+      abilityReady: abilityReady,
+      shieldRatio: shieldRatio,
+      hpRatio: hpRatio,
+      seedSlot: seedSlot,
+      drawGroundShadow: drawGroundShadow,
+      isFiring: isFiring,
+      recoilProgress: recoilProgress,
+    )) {
+      return;
+    }
     final radiusPx = radius.round().clamp(4, 511);
     final yawQ = ((yaw / (2.0 * math.pi)) * 32.0).round() & 31;
     final hasTurret = spec.isMachine;

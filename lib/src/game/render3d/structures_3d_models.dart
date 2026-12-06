@@ -7,6 +7,7 @@ import 'astral_skeletal_kinematics_dp.dart';
 import 'axiom_skeletal_kinematics.dart';
 import 'cyborg_skeletal_rig_3d.dart';
 import 'gaia_feral_skeleton_rig.dart';
+import 'hd_isometric_atlas_renderer.dart';
 import 'iso_volumetric_primitives.dart';
 import 'wind_field_dp.dart';
 import 'phage_omega_skeleton_rig.dart';
@@ -1478,6 +1479,25 @@ class Structures3DModels {
     }
 
     if (radius <= 0.05) return;
+    if (HdIsometricAtlasRenderer.instance.renderStructure(
+      canvas,
+      spec: spec,
+      faction: faction,
+      cx: cx,
+      cy: cy,
+      radius: radius,
+      turretYaw: turretYaw,
+      primary: primary,
+      accent: accent,
+      visualTime: visualTime,
+      isProducing: isProducing,
+      hpRatio: hpRatio,
+      seedSlot: seedSlot,
+      isFiring: isFiring,
+      recoilProgress: recoilProgress,
+    )) {
+      return;
+    }
     final radiusPx = radius.round().clamp(4, 511);
     final lodRadius = radiusPx.toDouble();
     final isTurret =

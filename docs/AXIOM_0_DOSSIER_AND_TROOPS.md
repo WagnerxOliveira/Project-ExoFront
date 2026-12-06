@@ -1,6 +1,6 @@
 # ⚙️ Dossiê Oficial do Personagem 2 — AXIOM-0 & Arsenal do Domínio Soberano Axiom-Zero (`axiomMachine`)
 
-> **Documento Canônico de Personagem, Crônica Pós-Singularidade, Galeria Isolada & Engenharia Tática (`v4.8.1+24`)**  
+> **Documento Canônico de Personagem, Crônica Pós-Singularidade, Galeria Isolada, Atlas HD `2.5D` & Engenharia Tática (`v5.0.0+25`)**  
 > **Facção:** `FactionId.axiomMachine` • **Domínio Soberano Axiom-Zero**  
 > **Classe Soberana:** *Demiurgo Sintético (Máquina com Inteligência Artificial Super-Recursiva)*  
 > **Lema Oficial:** *"Ordem Geométrica. Compilação Planetária Absoluta."*  
@@ -9,6 +9,8 @@
 > **Catálogo Determinístico:** `v4.4.0` • Checksum FNV-1a `#b1f361fa` (`83` Entidades • `Fix32` `Q16.16`)
 
 **Navegação rápida:** [Portal Principal (`README.md`)](../README.md) • [Tratado de Esqueleto 3D & Programação Dinâmica (`AXIOM_0_SKELETON_AND_MOVEMENT.md`)](./AXIOM_0_SKELETON_AND_MOVEMENT.md) • [Bíblia da Terra 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md) • [Dossiê do Vale (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md) • [Construções & Cristais 3D (`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`)](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md) • [Catálogo 3D (`GAME_OBJECTS_CATALOG.md`)](./GAME_OBJECTS_CATALOG.md)
+
+![Prancha HD In-Engine v5.0.0 — AXIOM-0 & Domínio Axiom-Zero](./assets/sovereigns_hd/plate_axiom.png)
 
 ---
 

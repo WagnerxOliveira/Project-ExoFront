@@ -89,6 +89,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
 
   FactionId _selectedFaction = FactionId.solarHuman;
   FactionId _selectedEnemyFaction = FactionId.phageVirus;
+  AiDifficulty _selectedDifficulty = AiDifficulty.recruit;
   _ArsenalPreviewSlot _previewSlot = _ArsenalPreviewSlot.hero;
   _HeroMorphPreviewMode _heroMorphMode = _HeroMorphPreviewMode.supreme;
 
@@ -210,6 +211,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
         BattleLaunchConfig(
           playerFaction: _selectedFaction,
           enemyFaction: _selectedEnemyFaction,
+          difficulty: _selectedDifficulty,
         ),
       );
       return KeyEventResult.handled;
@@ -418,7 +420,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   Future<void> _openSkirmishConfiguratorModal() async {
     var playerFac = _selectedFaction;
     var enemyFac = _selectedEnemyFaction;
-    var difficulty = AiDifficulty.veteran;
+    var difficulty = _selectedDifficulty;
 
     await showDialog<void>(
       context: context,
@@ -583,6 +585,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                     setState(() {
                       _selectedFaction = playerFac;
                       _selectedEnemyFaction = enemyFac;
+                      _selectedDifficulty = difficulty;
                     });
                     _showcaseController.selectFaction(
                       playerFac,
@@ -1409,9 +1412,17 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           else
             bodyContent,
 
-          SizedBox(height: ultraCompact ? 4 : (compact ? 6 : 13)),
+          SizedBox(height: ultraCompact ? 4 : (compact ? 6 : 10)),
           HoloGradientDivider(color: primary),
-          SizedBox(height: ultraCompact ? 4 : (compact ? 6 : 11)),
+          SizedBox(height: ultraCompact ? 3.5 : (compact ? 5 : 8)),
+
+          // 2.5. Compact 1-Tap AI Difficulty Selector (defaults to Iniciado / recruit)
+          _buildDifficultySelectorBar(
+            primary: primary,
+            compact: compact,
+            ultraCompact: ultraCompact,
+          ),
+          SizedBox(height: ultraCompact ? 3.5 : (compact ? 5 : 8)),
 
           // 3. Integrated Chamfered Command Footer (`Key('launch_terra_3021_button')`)
           SizedBox(
@@ -1428,6 +1439,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 BattleLaunchConfig(
                   playerFaction: _selectedFaction,
                   enemyFaction: _selectedEnemyFaction,
+                  difficulty: _selectedDifficulty,
                 ),
               ),
             ),
@@ -1448,6 +1460,82 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 860),
       child: console,
+    );
+  }
+
+  Widget _buildDifficultySelectorBar({
+    required Color primary,
+    required bool compact,
+    required bool ultraCompact,
+  }) {
+    final shortLabels = <AiDifficulty, String>{
+      AiDifficulty.pacifistSandbox: 'Construtor',
+      AiDifficulty.recruit: 'Iniciado',
+      AiDifficulty.veteran: 'Veterano',
+      AiDifficulty.archon: 'Demiurgo',
+    };
+    return Row(
+      children: [
+        Text(
+          'IA:',
+          style: AppConfig.monoStyle(
+            fontSize: ultraCompact ? 8.6 : (compact ? 9.5 : 10.4),
+            fontWeight: FontWeight.w700,
+            color: AppConfig.textMuted,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final d in AiDifficulty.values) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(right: 5),
+                    child: InkWell(
+                      key: Key('difficulty_chip_${d.id}'),
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: () => setState(() => _selectedDifficulty = d),
+                      child: Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: ultraCompact ? 6.0 : (compact ? 7.5 : 9.5),
+                          vertical: ultraCompact ? 2.0 : (compact ? 3.0 : 4.0),
+                        ),
+                        decoration: BoxDecoration(
+                          color: _selectedDifficulty == d
+                              ? primary.withValues(alpha: 0.24)
+                              : AppConfig.bgPanel.withValues(alpha: 0.72),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: _selectedDifficulty == d
+                                ? primary
+                                : Colors.white12,
+                          ),
+                        ),
+                        child: Text(
+                          shortLabels[d] ?? d.label,
+                          style: AppConfig.uiStyle(
+                            fontSize: ultraCompact ? 9.2 : (compact ? 10.4 : 11.4),
+                            fontWeight: _selectedDifficulty == d
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                            height: 1.12,
+                            color: _selectedDifficulty == d
+                                ? AppConfig.textPrimary
+                                : AppConfig.textMuted,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 

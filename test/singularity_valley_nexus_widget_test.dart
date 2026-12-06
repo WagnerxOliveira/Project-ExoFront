@@ -30,23 +30,23 @@ void main() {
     game.onGameResize(Vector2(1280, 720));
     game.revealAllFog = true;
 
-    // Center camera directly on Cor-Nexus `(32, 21)` Singularity Bridge
-    game.centerCameraOnWorldCell(32.0, 21.0);
+    // Center camera directly on Cor-Nexus `(128, 84)` Singularity Bridge
+    game.centerCameraOnWorldCell(128.0, 84.0);
 
     final rec = ui.PictureRecorder();
     final canvas = ui.Canvas(rec, const ui.Rect.fromLTWH(0, 0, 1280, 720));
 
-    // Render across zoom extremes (`14.0`, `28.0`, `56.0`), reverse-Y multi-bucket entities & O(1) Crystal Socket beacons
-    for (var row = 38; row >= 4; row -= 2) {
+    // Render across zoom extremes (`16.0`, `40.0`, `68.0`), reverse-Y multi-bucket entities & O(1) Crystal Socket beacons
+    for (var row = 102; row >= 66; row -= 2) {
       game.simWorld.spawnEntity(
         specId: row.isEven ? 'mon_solar' : 'air_alien',
         teamId: row.isEven ? SimulationWorld.team0 : SimulationWorld.team1,
-        x: Fix32.fromInt(30 + (row % 5)),
+        x: Fix32.fromInt(126 + (row % 5)),
         y: Fix32.fromInt(row),
       );
     }
     game.pendingBuildSpecId = 'str_crystal_solar';
-    game.buildHoverWorldCell = const ui.Offset(32, 21);
+    game.buildHoverWorldCell = const ui.Offset(128, 84);
 
     for (final zoomFactor in const <double>[1.0, 0.5, 4.0]) {
       game.zoomAtScreenPoint(zoomFactor, const ui.Offset(640, 360));
@@ -54,7 +54,7 @@ void main() {
       game.render(canvas);
     }
     game.pendingBuildSpecId = null;
-    expect(game.cellSize, inInclusiveRange(14.0, 56.0));
+    expect(game.cellSize, inInclusiveRange(16.0, 68.0));
 
     // Verify all 5 neutral Earth 3021 landmark specIds hit O(1) Iso3D cache on second pass
     for (final specId in const <String>[
@@ -449,9 +449,9 @@ void main() {
       game.revealAllFog = true;
 
       for (final focal in const <(double, double)>[
-        (9.5, 21.0),
-        (24.8, 21.0),
-        (32.0, 21.0),
+        (32.0, 84.0),
+        (116.0, 84.0),
+        (128.0, 84.0),
       ]) {
         final probeUnit = game.simWorld.spawnEntity(
           specId: 'mon_solar',
@@ -463,7 +463,7 @@ void main() {
           ..clear()
           ..add(probeUnit);
 
-        for (final zoomCellSize in const <double>[14.0, 56.0]) {
+        for (final zoomCellSize in const <double>[16.0, 68.0]) {
           game.cellSize = zoomCellSize;
           game.centerCameraOnWorldCell(focal.$1, focal.$2);
           final rec = ui.PictureRecorder();

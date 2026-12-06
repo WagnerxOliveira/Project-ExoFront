@@ -1,6 +1,6 @@
 # Dossiê Ilustrado das Construções Únicas, Cristais de Energia & Relação com o Mapa dos 6 Soberanos (`TERRAVEIN 3021`)
 
-> **Versão Canônica:** `v4.8.1+24` • **Mapa Oficial:** `terra_3021_nexus` (`64 × 42`) • **Checksum do Catálogo:** `4.4.0|b1f361fa|83`  
+> **Versão Canônica:** `v5.0.0+25` • **Mapa Oficial:** `terra_3021_nexus` (`256 × 168` • 25 Santuários • 3 Pontes) • **Checksum do Catálogo:** `4.4.0|b1f361fa|83`  
 > **Documentos Relacionados:** [`README.md`](../README.md) • [`MAP_OBJECTS_AND_DESTRUCTION.md`](./MAP_OBJECTS_AND_DESTRUCTION.md) • [`SINGULARITY_VALLEY_NEXUS.md`](./SINGULARITY_VALLEY_NEXUS.md) • [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md) • [`BUSINESS_RULES.md`](./BUSINESS_RULES.md) • [`GAME_OBJECTS_CATALOG.md`](./GAME_OBJECTS_CATALOG.md)
 
 ---

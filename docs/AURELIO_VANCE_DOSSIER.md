@@ -1,10 +1,12 @@
 # ☀️ Dossiê Oficial — Personagem 1: Aurélio Vance & Ordem Noosférica Helioprisma (`solarHuman`)
 
-> **Enciclopédia Canônica de Lore, Arte Isolada 1:1 & Atributos Determinísticos (`v4.8.1+24` • `assets/data/game_objects.json` • `b1f361fa`)**  
+> **Enciclopédia Canônica de Lore, Arte Isolada 1:1, Atlas HD `2.5D Skinned-Atlas` & Atributos Determinísticos (`v5.0.0+25` • `assets/data/game_objects.json` • `b1f361fa`)**  
 > **Facção:** `solarHuman` — *Ordem Noosférica Helioprisma*  
 > **Arquétipo:** Humanos Neuro-Iluminados + Inteligência Artificial Solar Simbiótica  
 > **Paleta Oficial:** Ciano Noosférico (`#00E5FF`) • Ouro Helioprisma (`#FACC15`) • Platina Perolada (`#E2E8F0`) • Branco-Solar (`#F8FAFC`)  
 > **Navegação Rápida:** [Portal Principal (`README.md`)](../README.md) • [Esqueleto 3D & Programação Dinâmica (`AURELIO_VANCE_SKELETON_AND_MOVEMENT.md`)](./AURELIO_VANCE_SKELETON_AND_MOVEMENT.md) • [Bíblia da Terra 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md) • [Catálogo 3D (`GAME_OBJECTS_CATALOG.md`)](./GAME_OBJECTS_CATALOG.md)
+
+![Prancha HD In-Engine v5.0.0 — Aurélio Vance & Ordem Helioprisma](./assets/sovereigns_hd/plate_solar.png)
 
 ---
 

@@ -33,7 +33,7 @@ class BattleLaunchConfig {
     this.mapId = 'terra_3021_nexus',
     this.playerFaction = FactionId.solarHuman,
     this.enemyFaction = FactionId.phageVirus,
-    this.difficulty = AiDifficulty.veteran,
+    this.difficulty = AiDifficulty.recruit,
     this.rngSeed = 302101,
     this.campaignAct,
     this.replay,
@@ -323,6 +323,46 @@ class _BattleScreenState extends State<BattleScreen>
     return 'Tier 0 • Plugue Cristais!';
   }
 
+  Widget _buildStrategicPhasePill(HudTelemetry hud) {
+    final String label;
+    final Color col;
+    if (hud.aiDifficulty.isPacifist) {
+      label = 'Modo Construtor';
+      col = AppConfig.emeraldOk;
+    } else if (hud.aiStrategicPhase == AiStrategicPhase.foundationPact) {
+      final remSec = (hud.peaceGraceTicksRemaining / SimulationWorld.ticksPerSecond)
+          .ceil()
+          .clamp(0, 9999);
+      final mm = remSec ~/ 60;
+      final ss = (remSec % 60).toString().padLeft(2, '0');
+      label = 'Pacto de Fundação $mm:$ss';
+      col = AppConfig.cyanTactical;
+    } else if (hud.aiStrategicPhase == AiStrategicPhase.sanctuaryContest) {
+      label = 'Disputa Central';
+      col = AppConfig.amberCore;
+    } else {
+      label = 'Fronteira Ativa';
+      col = AppConfig.synapseCrimson;
+    }
+    return Container(
+      key: const Key('battle_strategic_phase_pill'),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: col.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: col.withValues(alpha: 0.55)),
+      ),
+      child: Text(
+        label,
+        style: AppConfig.monoStyle(
+          fontSize: 10.2,
+          fontWeight: FontWeight.w700,
+          color: col,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.sizeOf(context);
@@ -537,7 +577,11 @@ class _BattleScreenState extends State<BattleScreen>
                                       value:
                                           '${hud.supplyUsed}/${hud.supplyCap}',
                                     ),
-                                    const SizedBox(width: 12),
+                                    const SizedBox(width: 10),
+                                    if (_activeConfig.lockstepService == null) ...[
+                                      _buildStrategicPhasePill(hud),
+                                      const SizedBox(width: 10),
+                                    ],
                                   ] else ...[
                                     Text(
                                       'REPLAY',

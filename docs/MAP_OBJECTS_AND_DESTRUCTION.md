@@ -1,19 +1,19 @@
 # Catálogo Anatômico 3D, Esqueletos de Colisão, Ventos DP, Crateras & Destruição — Vale da Singularidade Viva (`terra_3021_nexus`)
 
-> **Versão Canônica:** `v4.8.1+24` • **Mapa Oficial:** `terra_3021_nexus` (`64 × 42` células = `2.688` células determinísticas `Fix32` Q16.16) • **Checksum do Catálogo:** `4.4.0|b1f361fa|83`  
+> **Versão Canônica:** `v5.0.0+25` • **Mapa Oficial:** `terra_3021_nexus` (`256 × 168` células = `43.008` células determinísticas `Fix32` Q16.16 — expansão continental `16×` com 3 pontes e 25 Santuários) • **Checksum do Catálogo:** `4.4.0|b1f361fa|83`  
 > **Documentos Relacionados:** [`README.md`](../README.md) • [`SINGULARITY_VALLEY_NEXUS.md`](./SINGULARITY_VALLEY_NEXUS.md) • [`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md) • [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md) • [`ARCHITECTURE.md`](./ARCHITECTURE.md) • [`GAME_OBJECTS_CATALOG.md`](./GAME_OBJECTS_CATALOG.md)
 
 ---
 
-## 1. Visão Panorâmica 3D Integral do Vale (`terra_3021_nexus`)
+## 1. Visão Panorâmica 2.5D/3D Integral do Vale Continental (`terra_3021_nexus`)
 
-![Panorama Integral 3D do Vale da Singularidade Viva (64x42)](./assets/valley_objects/terra_3021_nexus_full_map.png)
+![Panorama Integral 3D do Vale da Singularidade Viva](./assets/valley_objects/terra_3021_nexus_full_map.png)
 
-**Captura real do motor de jogo (`ExoFrontFlameGame`) — mapa `64×42` inteiro com 6 Cristais plugados e tropas na Ponte:**
+**Captura real do motor de jogo (`ExoFrontFlameGame` `v5.0.0+25`) — mapa continental `256×168` (`48` chunks `32×32`, 3 pontes e 25 Santuários):**
 
 ![Captura in-engine do mapa inteiro](./assets/valley_objects/terra_3021_nexus_ingame_full.png)
 
-**Captura real do motor de jogo — Ponte Aço-Fotônica e `Cor-Nexus (32, 21)` em zoom tático:**
+**Captura real do motor de jogo — Ponte Central Aço-Fotônica, `Cor-Nexus (128, 84)` e unidades HD `2.5D Skinned-Atlas` em zoom tático:**
 
 ![Captura in-engine da Ponte Cor-Nexus](./assets/valley_objects/terra_3021_nexus_ingame_bridge.png)
 

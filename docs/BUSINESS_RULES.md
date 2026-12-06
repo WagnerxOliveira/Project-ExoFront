@@ -1,6 +1,6 @@
-# Regras de Negócio e Regras Operacionais — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.8.1+24`)
+# Regras de Negócio e Regras Operacionais — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.0.0+25`)
 
-> Este documento define de forma clara, objetiva e numerada **todas as regras de negócio, mecânicas táticas 3D, regras de segurança, distribuição Web/Mobile e governança** de **TERRAVEIN: SOVEREIGNS OF 3021**.
+> Este documento define de forma clara, objetiva e numerada **todas as regras de negócio, mecânicas táticas 2.5D/3D, curva de dificuldade e IA estratégica em 3 Fases, mapa continental `256×168`, regras de segurança, distribuição Web/Mobile e governança** de **TERRAVEIN: SOVEREIGNS OF 3021**.
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [Dossiê do Vale (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md) • [Objetos 3D & Destruição (`MAP_OBJECTS_AND_DESTRUCTION.md`)](./MAP_OBJECTS_AND_DESTRUCTION.md) • [Construções & Cristais (`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`)](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md) • [Dossiê AXIOM-0 (`AXIOM_0_DOSSIER_AND_TROOPS.md`)](./AXIOM_0_DOSSIER_AND_TROOPS.md) • [Esqueleto & DP AXIOM-0 (`AXIOM_0_SKELETON_AND_MOVEMENT.md`)](./AXIOM_0_SKELETON_AND_MOVEMENT.md) • [Catálogo 3D (83 Entidades)](./GAME_OBJECTS_CATALOG.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [Bíblia da Terra 3021](./EARTH_3021_LORE.md)
 
@@ -13,8 +13,8 @@
 - Posições, alcances e velocidades usam exclusivamente **`Fix32` (`Q16.16`)** e `DeterministicRng`.
 
 ### `RN-002` — Economia de Mana Primordial & Desbloqueio por Cristais (`0`, `1+`, `2+`, `3+`)
-- Cada facção inicia no *Vale da Singularidade Viva* com **480 Mana**, sua **Base Soberana 3D (`+6 Mana/s`)**, seu **Soberano Construtor**, um **Construtor Especializado** e uma tropa inicial.
-- **Cristais de Energia (`str_crystal_*`)** só podem ser plugados em **Santuários das Veias (`res_terravein_node` — 13 alvéolos no Vale, incluindo o `Cor-Nexus` central em `(32, 21)`)**, gerando **`+14 Mana/s`**, **`+6 Suprimento`** e elevando o Tier da facção:
+- Cada facção inicia no *Vale da Singularidade Viva* (`256×168` = `43.008` células, bases em `(32, 84)` e `(224, 84)`) com **480 Mana**, sua **Base Soberana 3D (`+6 Mana/s`)**, seu **Soberano Construtor**, um **Construtor Especializado** e uma tropa inicial.
+- **Cristais de Energia (`str_crystal_*`)** só podem ser plugados em **Santuários das Veias (`res_terravein_node` — 25 alvéolos simétricos no Vale Continental, coroados pelo `Cor-Nexus` central em `(128, 84)` sob a Ponte Central e flanqueados pelas Passarelas Boreal `(128, 36)` e Austral `(128, 132)`)**, gerando **`+14 Mana/s`**, **`+6 Suprimento`** e elevando o Tier da facção:
   - **`0💎`:** Base Soberana e Cristais de Energia.
   - **`1+💎`:** Usina-Hangar 3D (`+9 Mana/s`, `+10 Suprimento`), Arma Tática de Defesa, Construtor Secundário, Montaria Única e Monstro/Vírus Único.
   - **`2+💎`:** Tank Pesado / Mecha de Cerco (`mac_*`) e Nave de Supremacia Aérea (`air_*`).
@@ -40,6 +40,17 @@
 - Vence imediatamente a facção que destruir todas as estruturas (`structure`) adversárias mantendo ao menos uma própria.
 - Combates ativos disparam alertas sonoros distintos para tropas vs. bases e exibem um **raio elétrico piscando (`⚡`)** tanto sobre o terreno 3D quanto no Minimapa Tático.
 
+### `RN-007b` — Curva de Dificuldade da IA em 4 Níveis & Máquina de Estados Estratégica em 3 Fases (`v5.0.0+25`)
+- **`AiDifficulty` (retrocompatível via `fromId`):**
+  1. **`pacifist_sandbox` (*Construtor*):** `0` bônus de Mana, janela de paz de **`900s` (`18.000` ticks)**, foco em construção defensiva e exploração livre.
+  2. **`recruit` (*Iniciado* — Novo Padrão Global):** `0` bônus de Mana, janela de paz de **`180s` (`3.600` ticks)** sem ataques além da linha central, cadência humana (`90` ticks = `4.5s`), intervalo de onda de `1.500` ticks (`75s`), ondas iniciais leves (`minWaveSize = 3`, sem enviar o Soberano inimigo nas primeiras ondas) e teto adaptativo de suprimento (*Dynamic Pacing Budget*).
+  3. **`veteran` (*Soberano Veterano*):** `0` bônus inicial injusto, janela tática de **`105s` (`2.100` ticks)**, cadência de `50` ticks (`2.5s`), intervalo de onda de `1.000` ticks (`50s`), disputando Santuários centrais antes de atacar a base.
+  4. **`archon` (*Demiurgo 3021*):** Desafio avançado com abertura justa mínima de **`55s` (`1.100` ticks)**, bônus moderado (`+120` Mana), intervalo de onda de `680` ticks (`34s`) e uso pleno da Arma Suprema.
+- **Máquina de Estados em 3 Fases (`AiStrategicPhase`):**
+  - **Fase 1 — *Protocolo de Fundação* (`currentTick < peaceGraceTicks`):** A IA jamais cruza a linha central do vale para atacar a base do jogador; expande Cristais com cadência limitada (`aiCrystalCooldownTicks`) e responde a invasões em seu próprio território apenas com **defesa local (*Provocation Override*)**.
+  - **Fase 2 — *Disputa de Santuários*:** Patrulhas moderadas disputam os 25 Santuários centrais sem empenhar o Soberano inimigo prematuramente.
+  - **Fase 3 — *Guerra Soberana*:** Ataques coordenados sob **Dynamic Pacing Budget** determinístico (`Fix32`) nos níveis `pacifist_sandbox` e `recruit`.
+
 ---
 
 ## 2. Soberanos, Contas, Multiplayer Lockstep e Anti-Cheat
@@ -62,7 +73,7 @@
 
 ## 3. Distribuição Web (Vercel), Mobile OTA em 1 Toque e Ergonomia
 
-### `RN-013` a `RN-015` — Link Web na Vercel & Atualização Mobile `SHA-256` (`v4.8.1+24`)
+### `RN-013` a `RN-015` — Link Web na Vercel & Atualização Mobile `SHA-256` (`v5.0.0+25`)
 - O jogo está disponível instantaneamente na Web em **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)** (em destaque no `README.md`).
 - No celular, o botão discreto no canto superior direito do Menu Principal consulta `public.app_releases` e GitHub Releases, baixa o APK assinado e aplica validação criptográfica *fail-closed* **`SHA-256`** de 64 caracteres antes de abrir o instalador nativo do Android.
 

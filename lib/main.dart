@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'src/config/app_config.dart';
+import 'src/game/render3d/render3d.dart';
 import 'src/services/commander_service.dart';
 import 'src/services/screen_orientation_service.dart';
 import 'src/services/update_service.dart';
@@ -25,6 +26,9 @@ Future<void> main() async {
 
   final rawCatalog = await rootBundle.loadString('assets/data/game_objects.json');
   final catalog = GameCatalog.fromJsonString(rawCatalog);
+
+  // Preload HD 2.5D Sovereign & Valley Atlases asynchronously in O(1) at boot
+  await HdIsometricAtlasRenderer.instance.preloadFromBundle();
 
   runApp(
     ExoFrontApp(

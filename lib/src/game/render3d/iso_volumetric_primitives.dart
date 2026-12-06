@@ -98,7 +98,7 @@ class Iso3D {
 
   static const Rect _unitRect = Rect.fromLTRB(-1.0, -1.0, 1.0, 1.0);
   static const int _maxCachedPictures = 2048;
-  static const int _maxCachedVfxPictures = 256;
+  static const int _maxCachedVfxPictures = 512;
   static const Rect _modelRecordBounds =
       Rect.fromLTRB(-512.0, -512.0, 512.0, 512.0);
   static final Map<int, Shader> _domeShaderCache = <int, Shader>{};
@@ -311,8 +311,9 @@ class Iso3D {
     double cx,
     double cy,
   ) {
-    final pic = _vfxPictureCache[packedKey];
+    final pic = _vfxPictureCache.remove(packedKey);
     if (pic == null) return false;
+    _vfxPictureCache[packedKey] = pic;
     canvas.translate(cx, cy);
     canvas.drawPicture(pic);
     canvas.translate(-cx, -cy);

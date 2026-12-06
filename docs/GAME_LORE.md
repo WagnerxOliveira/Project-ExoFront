@@ -1,4 +1,4 @@
-# 🌌 História Oficial e Campanha — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.8.1+24`)
+# 🌌 História Oficial e Campanha — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.0.0+25`)
 
 > Para a enciclopédia histórica completa da Terra no ano **3021**, das **Veias de Tecnologia** e dos propósitos filosóficos detalhados das **6 Potências**, consulte a **[Bíblia Histórica Oficial (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md)** e o **[Dossiê Canônico do Vale da Singularidade Viva (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md)**.
 

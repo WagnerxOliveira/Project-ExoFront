@@ -1,0 +1,2138 @@
+{
+  "atlases": {
+    "atlas_alien.png": {
+      "bytes": 1243949,
+      "height": 763,
+      "spriteCount": 13,
+      "width": 1270
+    },
+    "atlas_axiom.png": {
+      "bytes": 1245681,
+      "height": 944,
+      "spriteCount": 14,
+      "width": 1104
+    },
+    "atlas_cyborg.png": {
+      "bytes": 1311702,
+      "height": 940,
+      "spriteCount": 14,
+      "width": 1160
+    },
+    "atlas_gaia.png": {
+      "bytes": 1168963,
+      "height": 797,
+      "spriteCount": 15,
+      "width": 1250
+    },
+    "atlas_solar.png": {
+      "bytes": 1097595,
+      "height": 710,
+      "spriteCount": 13,
+      "width": 1235
+    },
+    "atlas_valley_env.png": {
+      "bytes": 864954,
+      "height": 730,
+      "spriteCount": 5,
+      "width": 780
+    },
+    "atlas_virus.png": {
+      "bytes": 1196593,
+      "height": 845,
+      "spriteCount": 13,
+      "width": 1172
+    }
+  },
+  "generatedBy": "tool/build_hd_sovereign_atlases.py",
+  "schemaVersion": "5.0.0",
+  "sprites": {
+    "air_alien": {
+      "anchorX": 0.5,
+      "anchorY": 0.58,
+      "atlas": "atlas_alien.png",
+      "baseFacing": "left",
+      "cellScale": 2.6,
+      "faction": "alien",
+      "h": 139,
+      "muzzleOffset": [
+        0.14,
+        0.48
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.217323,
+      "u1": 0.431496,
+      "v0": 0.802097,
+      "v1": 0.984273,
+      "w": 272,
+      "x": 276,
+      "y": 612
+    },
+    "air_axiom": {
+      "anchorX": 0.5,
+      "anchorY": 0.58,
+      "atlas": "atlas_axiom.png",
+      "baseFacing": "left",
+      "cellScale": 2.55,
+      "faction": "axiom",
+      "h": 156,
+      "muzzleOffset": [
+        0.16,
+        0.5
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.753623,
+      "u1": 0.996377,
+      "v0": 0.597458,
+      "v1": 0.762712,
+      "w": 268,
+      "x": 832,
+      "y": 564
+    },
+    "air_cyborg": {
+      "anchorX": 0.5,
+      "anchorY": 0.6,
+      "atlas": "atlas_cyborg.png",
+      "baseFacing": "left",
+      "cellScale": 2.55,
+      "faction": "cyborg",
+      "h": 205,
+      "muzzleOffset": [
+        0.16,
+        0.48
+      ],
+      "rigPivot": [
+        0.5,
+        0.48
+      ],
+      "u0": 0.217241,
+      "u1": 0.448276,
+      "v0": 0.604255,
+      "v1": 0.82234,
+      "w": 268,
+      "x": 252,
+      "y": 568
+    },
+    "air_gaia": {
+      "anchorX": 0.5,
+      "anchorY": 0.6,
+      "atlas": "atlas_gaia.png",
+      "baseFacing": "left",
+      "cellScale": 2.65,
+      "faction": "gaia",
+      "h": 130,
+      "muzzleOffset": [
+        0.16,
+        0.44
+      ],
+      "rigPivot": [
+        0.5,
+        0.48
+      ],
+      "u0": 0.7744,
+      "u1": 0.9952,
+      "v0": 0.70389,
+      "v1": 0.867001,
+      "w": 276,
+      "x": 968,
+      "y": 561
+    },
+    "air_solar": {
+      "anchorX": 0.5,
+      "anchorY": 0.58,
+      "atlas": "atlas_solar.png",
+      "baseFacing": "left",
+      "cellScale": 2.55,
+      "faction": "solar",
+      "h": 133,
+      "muzzleOffset": [
+        0.14,
+        0.48
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.631579,
+      "u1": 0.848583,
+      "v0": 0.757746,
+      "v1": 0.94507,
+      "w": 268,
+      "x": 780,
+      "y": 538
+    },
+    "air_virus": {
+      "anchorX": 0.5,
+      "anchorY": 0.6,
+      "atlas": "atlas_virus.png",
+      "baseFacing": "left",
+      "cellScale": 2.55,
+      "faction": "virus",
+      "h": 190,
+      "muzzleOffset": [
+        0.18,
+        0.48
+      ],
+      "rigPivot": [
+        0.5,
+        0.48
+      ],
+      "u0": 0.003413,
+      "u1": 0.232082,
+      "v0": 0.605917,
+      "v1": 0.830769,
+      "w": 268,
+      "x": 4,
+      "y": 512
+    },
+    "bas_alien": {
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "atlas": "atlas_alien.png",
+      "baseFacing": "right",
+      "cellScale": 3.15,
+      "faction": "alien",
+      "h": 312,
+      "muzzleOffset": [
+        0.5,
+        0.2
+      ],
+      "rigPivot": [
+        0.5,
+        0.38
+      ],
+      "u0": 0.240157,
+      "u1": 0.45748,
+      "v0": 0.005242,
+      "v1": 0.414155,
+      "w": 276,
+      "x": 305,
+      "y": 4
+    },
+    "bas_axiom": {
+      "anchorX": 0.5,
+      "anchorY": 0.84,
+      "atlas": "atlas_axiom.png",
+      "baseFacing": "right",
+      "cellScale": 3.15,
+      "faction": "axiom",
+      "h": 275,
+      "muzzleOffset": [
+        0.5,
+        0.26
+      ],
+      "rigPivot": [
+        0.5,
+        0.4
+      ],
+      "u0": 0.211957,
+      "u1": 0.494565,
+      "v0": 0.004237,
+      "v1": 0.295551,
+      "w": 312,
+      "x": 234,
+      "y": 4
+    },
+    "bas_cyborg": {
+      "anchorX": 0.5,
+      "anchorY": 0.84,
+      "atlas": "atlas_cyborg.png",
+      "baseFacing": "right",
+      "cellScale": 3.15,
+      "faction": "cyborg",
+      "h": 297,
+      "muzzleOffset": [
+        0.5,
+        0.24
+      ],
+      "rigPivot": [
+        0.5,
+        0.4
+      ],
+      "u0": 0.236207,
+      "u1": 0.505172,
+      "v0": 0.004255,
+      "v1": 0.320213,
+      "w": 312,
+      "x": 274,
+      "y": 4
+    },
+    "bas_gaia": {
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "atlas": "atlas_gaia.png",
+      "baseFacing": "right",
+      "cellScale": 3.15,
+      "faction": "gaia",
+      "h": 270,
+      "muzzleOffset": [
+        0.5,
+        0.24
+      ],
+      "rigPivot": [
+        0.5,
+        0.42
+      ],
+      "u0": 0.7048,
+      "u1": 0.9544,
+      "v0": 0.005019,
+      "v1": 0.343789,
+      "w": 312,
+      "x": 881,
+      "y": 4
+    },
+    "bas_solar": {
+      "anchorX": 0.5,
+      "anchorY": 0.84,
+      "atlas": "atlas_solar.png",
+      "baseFacing": "right",
+      "cellScale": 3.15,
+      "faction": "solar",
+      "h": 226,
+      "muzzleOffset": [
+        0.5,
+        0.24
+      ],
+      "rigPivot": [
+        0.5,
+        0.38
+      ],
+      "u0": 0.003239,
+      "u1": 0.25587,
+      "v0": 0.433803,
+      "v1": 0.752113,
+      "w": 312,
+      "x": 4,
+      "y": 308
+    },
+    "bas_virus": {
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "atlas": "atlas_virus.png",
+      "baseFacing": "right",
+      "cellScale": 3.15,
+      "faction": "virus",
+      "h": 218,
+      "muzzleOffset": [
+        0.5,
+        0.24
+      ],
+      "rigPivot": [
+        0.5,
+        0.42
+      ],
+      "u0": 0.68942,
+      "u1": 0.955631,
+      "v0": 0.32071,
+      "v1": 0.578698,
+      "w": 312,
+      "x": 808,
+      "y": 271
+    },
+    "bld_alien": {
+      "anchorX": 0.5,
+      "anchorY": 0.8,
+      "atlas": "atlas_alien.png",
+      "baseFacing": "left",
+      "cellScale": 2.05,
+      "faction": "alien",
+      "h": 206,
+      "muzzleOffset": [
+        0.24,
+        0.46
+      ],
+      "rigPivot": [
+        0.5,
+        0.46
+      ],
+      "u0": 0.807874,
+      "u1": 0.99685,
+      "v0": 0.429882,
+      "v1": 0.699869,
+      "w": 240,
+      "x": 1026,
+      "y": 328
+    },
+    "bld_axiom": {
+      "anchorX": 0.5,
+      "anchorY": 0.78,
+      "atlas": "atlas_axiom.png",
+      "baseFacing": "left",
+      "cellScale": 2.05,
+      "faction": "axiom",
+      "h": 186,
+      "muzzleOffset": [
+        0.26,
+        0.48
+      ],
+      "rigPivot": [
+        0.5,
+        0.48
+      ],
+      "u0": 0.289855,
+      "u1": 0.507246,
+      "v0": 0.597458,
+      "v1": 0.794492,
+      "w": 240,
+      "x": 320,
+      "y": 564
+    },
+    "bld_cyborg": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_cyborg.png",
+      "baseFacing": "left",
+      "cellScale": 2.1,
+      "faction": "cyborg",
+      "h": 215,
+      "muzzleOffset": [
+        0.24,
+        0.46
+      ],
+      "rigPivot": [
+        0.5,
+        0.48
+      ],
+      "u0": 0.003448,
+      "u1": 0.213793,
+      "v0": 0.604255,
+      "v1": 0.832979,
+      "w": 244,
+      "x": 4,
+      "y": 568
+    },
+    "bld_gaia": {
+      "anchorX": 0.5,
+      "anchorY": 0.88,
+      "atlas": "atlas_gaia.png",
+      "baseFacing": "left",
+      "cellScale": 2.05,
+      "faction": "gaia",
+      "h": 185,
+      "muzzleOffset": [
+        0.22,
+        0.52
+      ],
+      "rigPivot": [
+        0.5,
+        0.52
+      ],
+      "u0": 0.2208,
+      "u1": 0.4128,
+      "v0": 0.70389,
+      "v1": 0.93601,
+      "w": 240,
+      "x": 276,
+      "y": 561
+    },
+    "bld_solar": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_solar.png",
+      "baseFacing": "right",
+      "cellScale": 2.05,
+      "faction": "solar",
+      "h": 168,
+      "muzzleOffset": [
+        0.76,
+        0.48
+      ],
+      "rigPivot": [
+        0.5,
+        0.48
+      ],
+      "u0": 0.003239,
+      "u1": 0.197571,
+      "v0": 0.757746,
+      "v1": 0.994366,
+      "w": 240,
+      "x": 4,
+      "y": 538
+    },
+    "bld_virus": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_virus.png",
+      "baseFacing": "left",
+      "cellScale": 2.05,
+      "faction": "virus",
+      "h": 240,
+      "muzzleOffset": [
+        0.26,
+        0.46
+      ],
+      "rigPivot": [
+        0.5,
+        0.48
+      ],
+      "u0": 0.706485,
+      "u1": 0.866041,
+      "v0": 0.004734,
+      "v1": 0.288757,
+      "w": 187,
+      "x": 828,
+      "y": 4
+    },
+    "env_basalt_cobble": {
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "atlas": "atlas_valley_env.png",
+      "baseFacing": "right",
+      "cellScale": 4.0,
+      "faction": "neutral",
+      "h": 318,
+      "muzzleOffset": [
+        0.5,
+        0.5
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.005128,
+      "u1": 0.415385,
+      "v0": 0.005479,
+      "v1": 0.441096,
+      "w": 320,
+      "x": 4,
+      "y": 4
+    },
+    "env_bridge_deck_ref": {
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "atlas": "atlas_valley_env.png",
+      "baseFacing": "right",
+      "cellScale": 4.0,
+      "faction": "neutral",
+      "h": 247,
+      "muzzleOffset": [
+        0.5,
+        0.5
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.420513,
+      "u1": 0.830769,
+      "v0": 0.005479,
+      "v1": 0.343836,
+      "w": 320,
+      "x": 328,
+      "y": 4
+    },
+    "env_meadow_grass_stone": {
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "atlas": "atlas_valley_env.png",
+      "baseFacing": "right",
+      "cellScale": 4.0,
+      "faction": "neutral",
+      "h": 182,
+      "muzzleOffset": [
+        0.5,
+        0.5
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.005128,
+      "u1": 0.415385,
+      "v0": 0.745205,
+      "v1": 0.994521,
+      "w": 320,
+      "x": 4,
+      "y": 544
+    },
+    "env_terravein_glow_ref": {
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "atlas": "atlas_valley_env.png",
+      "baseFacing": "right",
+      "cellScale": 4.0,
+      "faction": "neutral",
+      "h": 214,
+      "muzzleOffset": [
+        0.5,
+        0.5
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.005128,
+      "u1": 0.497436,
+      "v0": 0.446575,
+      "v1": 0.739726,
+      "w": 384,
+      "x": 4,
+      "y": 326
+    },
+    "env_valley_terrain_ref": {
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "atlas": "atlas_valley_env.png",
+      "baseFacing": "right",
+      "cellScale": 4.0,
+      "faction": "neutral",
+      "h": 214,
+      "muzzleOffset": [
+        0.5,
+        0.5
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.502564,
+      "u1": 0.994872,
+      "v0": 0.446575,
+      "v1": 0.739726,
+      "w": 384,
+      "x": 392,
+      "y": 326
+    },
+    "hero_alien:mounted": {
+      "anchorX": 0.5,
+      "anchorY": 0.78,
+      "atlas": "atlas_alien.png",
+      "baseFacing": "right",
+      "cellScale": 3.05,
+      "faction": "alien",
+      "h": 294,
+      "muzzleOffset": [
+        0.82,
+        0.38
+      ],
+      "rigPivot": [
+        0.5,
+        0.45
+      ],
+      "u0": 0.620472,
+      "u1": 0.866142,
+      "v0": 0.005242,
+      "v1": 0.390564,
+      "w": 312,
+      "x": 788,
+      "y": 4
+    },
+    "hero_alien:solo": {
+      "anchorX": 0.5,
+      "anchorY": 0.9,
+      "atlas": "atlas_alien.png",
+      "baseFacing": "right",
+      "cellScale": 2.55,
+      "faction": "alien",
+      "h": 300,
+      "muzzleOffset": [
+        0.76,
+        0.4
+      ],
+      "rigPivot": [
+        0.5,
+        0.42
+      ],
+      "u0": 0.46063,
+      "u1": 0.617323,
+      "v0": 0.005242,
+      "v1": 0.398427,
+      "w": 199,
+      "x": 585,
+      "y": 4
+    },
+    "hero_alien:supreme": {
+      "anchorX": 0.5,
+      "anchorY": 0.8,
+      "atlas": "atlas_alien.png",
+      "baseFacing": "right",
+      "cellScale": 3.2,
+      "faction": "alien",
+      "h": 320,
+      "muzzleOffset": [
+        0.84,
+        0.34
+      ],
+      "rigPivot": [
+        0.5,
+        0.44
+      ],
+      "u0": 0.00315,
+      "u1": 0.237008,
+      "v0": 0.005242,
+      "v1": 0.42464,
+      "w": 297,
+      "x": 4,
+      "y": 4
+    },
+    "hero_axiom:mounted": {
+      "anchorX": 0.5,
+      "anchorY": 0.8,
+      "atlas": "atlas_axiom.png",
+      "baseFacing": "right",
+      "cellScale": 3.05,
+      "faction": "axiom",
+      "h": 217,
+      "muzzleOffset": [
+        0.8,
+        0.4
+      ],
+      "rigPivot": [
+        0.5,
+        0.46
+      ],
+      "u0": 0.003623,
+      "u1": 0.286232,
+      "v0": 0.597458,
+      "v1": 0.827331,
+      "w": 312,
+      "x": 4,
+      "y": 564
+    },
+    "hero_axiom:solo": {
+      "anchorX": 0.5,
+      "anchorY": 0.9,
+      "atlas": "atlas_axiom.png",
+      "baseFacing": "right",
+      "cellScale": 2.55,
+      "faction": "axiom",
+      "h": 300,
+      "muzzleOffset": [
+        0.76,
+        0.42
+      ],
+      "rigPivot": [
+        0.5,
+        0.42
+      ],
+      "u0": 0.003623,
+      "u1": 0.208333,
+      "v0": 0.004237,
+      "v1": 0.322034,
+      "w": 226,
+      "x": 4,
+      "y": 4
+    },
+    "hero_axiom:supreme": {
+      "anchorX": 0.5,
+      "anchorY": 0.8,
+      "atlas": "atlas_axiom.png",
+      "baseFacing": "right",
+      "cellScale": 3.2,
+      "faction": "axiom",
+      "h": 221,
+      "muzzleOffset": [
+        0.88,
+        0.4
+      ],
+      "rigPivot": [
+        0.5,
+        0.45
+      ],
+      "u0": 0.679348,
+      "u1": 0.969203,
+      "v0": 0.326271,
+      "v1": 0.560381,
+      "w": 320,
+      "x": 750,
+      "y": 308
+    },
+    "hero_cyborg:mounted": {
+      "anchorX": 0.5,
+      "anchorY": 0.88,
+      "atlas": "atlas_cyborg.png",
+      "baseFacing": "right",
+      "cellScale": 3.0,
+      "faction": "cyborg",
+      "h": 296,
+      "muzzleOffset": [
+        0.82,
+        0.42
+      ],
+      "rigPivot": [
+        0.5,
+        0.48
+      ],
+      "u0": 0.508621,
+      "u1": 0.777586,
+      "v0": 0.004255,
+      "v1": 0.319149,
+      "w": 312,
+      "x": 590,
+      "y": 4
+    },
+    "hero_cyborg:solo": {
+      "anchorX": 0.5,
+      "anchorY": 0.92,
+      "atlas": "atlas_cyborg.png",
+      "baseFacing": "right",
+      "cellScale": 2.55,
+      "faction": "cyborg",
+      "h": 300,
+      "muzzleOffset": [
+        0.78,
+        0.42
+      ],
+      "rigPivot": [
+        0.5,
+        0.42
+      ],
+      "u0": 0.003448,
+      "u1": 0.232759,
+      "v0": 0.004255,
+      "v1": 0.323404,
+      "w": 266,
+      "x": 4,
+      "y": 4
+    },
+    "hero_cyborg:supreme": {
+      "anchorX": 0.5,
+      "anchorY": 0.88,
+      "atlas": "atlas_cyborg.png",
+      "baseFacing": "left",
+      "cellScale": 3.15,
+      "faction": "cyborg",
+      "h": 177,
+      "muzzleOffset": [
+        0.14,
+        0.38
+      ],
+      "rigPivot": [
+        0.5,
+        0.46
+      ],
+      "u0": 0.682759,
+      "u1": 0.958621,
+      "v0": 0.604255,
+      "v1": 0.792553,
+      "w": 320,
+      "x": 792,
+      "y": 568
+    },
+    "hero_gaia:mounted": {
+      "anchorX": 0.5,
+      "anchorY": 0.88,
+      "atlas": "atlas_gaia.png",
+      "baseFacing": "right",
+      "cellScale": 3.05,
+      "faction": "gaia",
+      "h": 216,
+      "muzzleOffset": [
+        0.82,
+        0.4
+      ],
+      "rigPivot": [
+        0.5,
+        0.48
+      ],
+      "u0": 0.5168,
+      "u1": 0.7664,
+      "v0": 0.377666,
+      "v1": 0.648683,
+      "w": 312,
+      "x": 646,
+      "y": 301
+    },
+    "hero_gaia:solo": {
+      "anchorX": 0.5,
+      "anchorY": 0.9,
+      "atlas": "atlas_gaia.png",
+      "baseFacing": "right",
+      "cellScale": 2.6,
+      "faction": "gaia",
+      "h": 280,
+      "muzzleOffset": [
+        0.78,
+        0.44
+      ],
+      "rigPivot": [
+        0.5,
+        0.44
+      ],
+      "u0": 0.2624,
+      "u1": 0.5024,
+      "v0": 0.005019,
+      "v1": 0.356336,
+      "w": 300,
+      "x": 328,
+      "y": 4
+    },
+    "hero_gaia:supreme": {
+      "anchorX": 0.5,
+      "anchorY": 0.88,
+      "atlas": "atlas_gaia.png",
+      "baseFacing": "right",
+      "cellScale": 3.15,
+      "faction": "gaia",
+      "h": 293,
+      "muzzleOffset": [
+        0.86,
+        0.38
+      ],
+      "rigPivot": [
+        0.5,
+        0.46
+      ],
+      "u0": 0.0032,
+      "u1": 0.2592,
+      "v0": 0.005019,
+      "v1": 0.372647,
+      "w": 320,
+      "x": 4,
+      "y": 4
+    },
+    "hero_solar:mounted": {
+      "anchorX": 0.5,
+      "anchorY": 0.8,
+      "atlas": "atlas_solar.png",
+      "baseFacing": "right",
+      "cellScale": 3.05,
+      "faction": "solar",
+      "h": 271,
+      "muzzleOffset": [
+        0.82,
+        0.38
+      ],
+      "rigPivot": [
+        0.5,
+        0.46
+      ],
+      "u0": 0.364372,
+      "u1": 0.617004,
+      "v0": 0.005634,
+      "v1": 0.387324,
+      "w": 312,
+      "x": 450,
+      "y": 4
+    },
+    "hero_solar:solo": {
+      "anchorX": 0.5,
+      "anchorY": 0.92,
+      "atlas": "atlas_solar.png",
+      "baseFacing": "right",
+      "cellScale": 2.55,
+      "faction": "solar",
+      "h": 300,
+      "muzzleOffset": [
+        0.78,
+        0.44
+      ],
+      "rigPivot": [
+        0.5,
+        0.42
+      ],
+      "u0": 0.003239,
+      "u1": 0.127935,
+      "v0": 0.005634,
+      "v1": 0.428169,
+      "w": 154,
+      "x": 4,
+      "y": 4
+    },
+    "hero_solar:supreme": {
+      "anchorX": 0.5,
+      "anchorY": 0.82,
+      "atlas": "atlas_solar.png",
+      "baseFacing": "right",
+      "cellScale": 3.2,
+      "faction": "solar",
+      "h": 210,
+      "muzzleOffset": [
+        0.86,
+        0.36
+      ],
+      "rigPivot": [
+        0.5,
+        0.45
+      ],
+      "u0": 0.259109,
+      "u1": 0.518219,
+      "v0": 0.433803,
+      "v1": 0.729577,
+      "w": 320,
+      "x": 320,
+      "y": 308
+    },
+    "hero_virus:mounted": {
+      "anchorX": 0.5,
+      "anchorY": 0.8,
+      "atlas": "atlas_virus.png",
+      "baseFacing": "right",
+      "cellScale": 3.05,
+      "faction": "virus",
+      "h": 153,
+      "muzzleOffset": [
+        0.84,
+        0.4
+      ],
+      "rigPivot": [
+        0.5,
+        0.46
+      ],
+      "u0": 0.726962,
+      "u1": 0.996587,
+      "v0": 0.605917,
+      "v1": 0.786982,
+      "w": 316,
+      "x": 852,
+      "y": 512
+    },
+    "hero_virus:solo": {
+      "anchorX": 0.5,
+      "anchorY": 0.9,
+      "atlas": "atlas_virus.png",
+      "baseFacing": "right",
+      "cellScale": 2.55,
+      "faction": "virus",
+      "h": 263,
+      "muzzleOffset": [
+        0.78,
+        0.42
+      ],
+      "rigPivot": [
+        0.5,
+        0.44
+      ],
+      "u0": 0.003413,
+      "u1": 0.259386,
+      "v0": 0.004734,
+      "v1": 0.315976,
+      "w": 300,
+      "x": 4,
+      "y": 4
+    },
+    "hero_virus:supreme": {
+      "anchorX": 0.5,
+      "anchorY": 0.82,
+      "atlas": "atlas_virus.png",
+      "baseFacing": "right",
+      "cellScale": 3.2,
+      "faction": "virus",
+      "h": 167,
+      "muzzleOffset": [
+        0.86,
+        0.38
+      ],
+      "rigPivot": [
+        0.5,
+        0.45
+      ],
+      "u0": 0.235495,
+      "u1": 0.508532,
+      "v0": 0.605917,
+      "v1": 0.80355,
+      "w": 320,
+      "x": 276,
+      "y": 512
+    },
+    "mac_alien": {
+      "anchorX": 0.5,
+      "anchorY": 0.88,
+      "atlas": "atlas_alien.png",
+      "baseFacing": "left",
+      "cellScale": 2.75,
+      "faction": "alien",
+      "h": 280,
+      "muzzleOffset": [
+        0.24,
+        0.34
+      ],
+      "rigPivot": [
+        0.5,
+        0.38
+      ],
+      "u0": 0.00315,
+      "u1": 0.177953,
+      "v0": 0.429882,
+      "v1": 0.796855,
+      "w": 222,
+      "x": 4,
+      "y": 328
+    },
+    "mac_axiom": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_axiom.png",
+      "baseFacing": "left",
+      "cellScale": 2.75,
+      "faction": "axiom",
+      "h": 252,
+      "muzzleOffset": [
+        0.16,
+        0.36
+      ],
+      "rigPivot": [
+        0.5,
+        0.4
+      ],
+      "u0": 0.003623,
+      "u1": 0.257246,
+      "v0": 0.326271,
+      "v1": 0.59322,
+      "w": 280,
+      "x": 4,
+      "y": 308
+    },
+    "mac_cyborg": {
+      "anchorX": 0.5,
+      "anchorY": 0.88,
+      "atlas": "atlas_cyborg.png",
+      "baseFacing": "left",
+      "cellScale": 2.75,
+      "faction": "cyborg",
+      "h": 280,
+      "muzzleOffset": [
+        0.18,
+        0.36
+      ],
+      "rigPivot": [
+        0.5,
+        0.4
+      ],
+      "u0": 0.781034,
+      "u1": 0.996552,
+      "v0": 0.004255,
+      "v1": 0.302128,
+      "w": 250,
+      "x": 906,
+      "y": 4
+    },
+    "mac_gaia": {
+      "anchorX": 0.5,
+      "anchorY": 0.88,
+      "atlas": "atlas_gaia.png",
+      "baseFacing": "left",
+      "cellScale": 2.75,
+      "faction": "gaia",
+      "h": 280,
+      "muzzleOffset": [
+        0.32,
+        0.24
+      ],
+      "rigPivot": [
+        0.5,
+        0.42
+      ],
+      "u0": 0.5056,
+      "u1": 0.7016,
+      "v0": 0.005019,
+      "v1": 0.356336,
+      "w": 245,
+      "x": 632,
+      "y": 4
+    },
+    "mac_solar": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_solar.png",
+      "baseFacing": "left",
+      "cellScale": 2.7,
+      "faction": "solar",
+      "h": 168,
+      "muzzleOffset": [
+        0.14,
+        0.38
+      ],
+      "rigPivot": [
+        0.52,
+        0.42
+      ],
+      "u0": 0.20081,
+      "u1": 0.424291,
+      "v0": 0.757746,
+      "v1": 0.994366,
+      "w": 276,
+      "x": 248,
+      "y": 538
+    },
+    "mac_virus": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_virus.png",
+      "baseFacing": "left",
+      "cellScale": 2.75,
+      "faction": "virus",
+      "h": 237,
+      "muzzleOffset": [
+        0.16,
+        0.38
+      ],
+      "rigPivot": [
+        0.5,
+        0.42
+      ],
+      "u0": 0.003413,
+      "u1": 0.242321,
+      "v0": 0.32071,
+      "v1": 0.601183,
+      "w": 280,
+      "x": 4,
+      "y": 271
+    },
+    "mnt_alien": {
+      "anchorX": 0.5,
+      "anchorY": 0.64,
+      "atlas": "atlas_alien.png",
+      "baseFacing": "left",
+      "cellScale": 2.55,
+      "faction": "alien",
+      "h": 139,
+      "muzzleOffset": [
+        0.18,
+        0.46
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.434646,
+      "u1": 0.64252,
+      "v0": 0.802097,
+      "v1": 0.984273,
+      "w": 264,
+      "x": 552,
+      "y": 612
+    },
+    "mnt_axiom": {
+      "anchorX": 0.5,
+      "anchorY": 0.76,
+      "atlas": "atlas_axiom.png",
+      "baseFacing": "left",
+      "cellScale": 2.55,
+      "faction": "axiom",
+      "h": 179,
+      "muzzleOffset": [
+        0.2,
+        0.44
+      ],
+      "rigPivot": [
+        0.5,
+        0.48
+      ],
+      "u0": 0.51087,
+      "u1": 0.75,
+      "v0": 0.597458,
+      "v1": 0.787076,
+      "w": 264,
+      "x": 564,
+      "y": 564
+    },
+    "mnt_cyborg": {
+      "anchorX": 0.5,
+      "anchorY": 0.88,
+      "atlas": "atlas_cyborg.png",
+      "baseFacing": "left",
+      "cellScale": 2.5,
+      "faction": "cyborg",
+      "h": 205,
+      "muzzleOffset": [
+        0.18,
+        0.44
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.451724,
+      "u1": 0.67931,
+      "v0": 0.604255,
+      "v1": 0.82234,
+      "w": 264,
+      "x": 524,
+      "y": 568
+    },
+    "mnt_gaia": {
+      "anchorX": 0.5,
+      "anchorY": 0.88,
+      "atlas": "atlas_gaia.png",
+      "baseFacing": "left",
+      "cellScale": 2.6,
+      "faction": "gaia",
+      "h": 233,
+      "muzzleOffset": [
+        0.18,
+        0.42
+      ],
+      "rigPivot": [
+        0.5,
+        0.48
+      ],
+      "u0": 0.2992,
+      "u1": 0.5136,
+      "v0": 0.377666,
+      "v1": 0.670013,
+      "w": 268,
+      "x": 374,
+      "y": 301
+    },
+    "mnt_solar": {
+      "anchorX": 0.5,
+      "anchorY": 0.72,
+      "atlas": "atlas_solar.png",
+      "baseFacing": "left",
+      "cellScale": 2.55,
+      "faction": "solar",
+      "h": 186,
+      "muzzleOffset": [
+        0.2,
+        0.42
+      ],
+      "rigPivot": [
+        0.5,
+        0.46
+      ],
+      "u0": 0.738462,
+      "u1": 0.952227,
+      "v0": 0.433803,
+      "v1": 0.695775,
+      "w": 264,
+      "x": 912,
+      "y": 308
+    },
+    "mnt_virus": {
+      "anchorX": 0.5,
+      "anchorY": 0.72,
+      "atlas": "atlas_virus.png",
+      "baseFacing": "right",
+      "cellScale": 2.65,
+      "faction": "virus",
+      "h": 135,
+      "muzzleOffset": [
+        0.84,
+        0.44
+      ],
+      "rigPivot": [
+        0.5,
+        0.48
+      ],
+      "u0": 0.003413,
+      "u1": 0.238908,
+      "v0": 0.835503,
+      "v1": 0.995266,
+      "w": 276,
+      "x": 4,
+      "y": 706
+    },
+    "mon_alien": {
+      "anchorX": 0.5,
+      "anchorY": 0.76,
+      "atlas": "atlas_alien.png",
+      "baseFacing": "left",
+      "cellScale": 2.55,
+      "faction": "alien",
+      "h": 147,
+      "muzzleOffset": [
+        0.18,
+        0.44
+      ],
+      "rigPivot": [
+        0.5,
+        0.46
+      ],
+      "u0": 0.00315,
+      "u1": 0.214173,
+      "v0": 0.802097,
+      "v1": 0.994758,
+      "w": 268,
+      "x": 4,
+      "y": 612
+    },
+    "mon_axiom": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_axiom.png",
+      "baseFacing": "left",
+      "cellScale": 2.5,
+      "faction": "axiom",
+      "h": 240,
+      "muzzleOffset": [
+        0.2,
+        0.4
+      ],
+      "rigPivot": [
+        0.5,
+        0.44
+      ],
+      "u0": 0.436594,
+      "u1": 0.675725,
+      "v0": 0.326271,
+      "v1": 0.580508,
+      "w": 264,
+      "x": 482,
+      "y": 308
+    },
+    "mon_cyborg": {
+      "anchorX": 0.5,
+      "anchorY": 0.88,
+      "atlas": "atlas_cyborg.png",
+      "baseFacing": "left",
+      "cellScale": 2.5,
+      "faction": "cyborg",
+      "h": 245,
+      "muzzleOffset": [
+        0.2,
+        0.42
+      ],
+      "rigPivot": [
+        0.5,
+        0.46
+      ],
+      "u0": 0.426724,
+      "u1": 0.65431,
+      "v0": 0.32766,
+      "v1": 0.588298,
+      "w": 264,
+      "x": 495,
+      "y": 308
+    },
+    "mon_gaia": {
+      "anchorX": 0.5,
+      "anchorY": 0.88,
+      "atlas": "atlas_gaia.png",
+      "baseFacing": "left",
+      "cellScale": 2.55,
+      "faction": "gaia",
+      "h": 187,
+      "muzzleOffset": [
+        0.18,
+        0.42
+      ],
+      "rigPivot": [
+        0.5,
+        0.46
+      ],
+      "u0": 0.0032,
+      "u1": 0.2176,
+      "v0": 0.70389,
+      "v1": 0.938519,
+      "w": 268,
+      "x": 4,
+      "y": 561
+    },
+    "mon_solar": {
+      "anchorX": 0.5,
+      "anchorY": 0.78,
+      "atlas": "atlas_solar.png",
+      "baseFacing": "right",
+      "cellScale": 2.45,
+      "faction": "solar",
+      "h": 197,
+      "muzzleOffset": [
+        0.78,
+        0.4
+      ],
+      "rigPivot": [
+        0.5,
+        0.44
+      ],
+      "u0": 0.521457,
+      "u1": 0.735223,
+      "v0": 0.433803,
+      "v1": 0.711268,
+      "w": 264,
+      "x": 644,
+      "y": 308
+    },
+    "mon_virus": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_virus.png",
+      "baseFacing": "left",
+      "cellScale": 2.5,
+      "faction": "virus",
+      "h": 224,
+      "muzzleOffset": [
+        0.2,
+        0.42
+      ],
+      "rigPivot": [
+        0.5,
+        0.46
+      ],
+      "u0": 0.460751,
+      "u1": 0.686007,
+      "v0": 0.32071,
+      "v1": 0.585799,
+      "w": 264,
+      "x": 540,
+      "y": 271
+    },
+    "prj_std_cyborg": {
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "atlas": "atlas_cyborg.png",
+      "baseFacing": "right",
+      "cellScale": 1.5,
+      "faction": "cyborg",
+      "h": 41,
+      "muzzleOffset": [
+        0.9,
+        0.5
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.22069,
+      "u1": 0.386207,
+      "v0": 0.837234,
+      "v1": 0.880851,
+      "w": 192,
+      "x": 256,
+      "y": 787
+    },
+    "prj_std_gaia": {
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "atlas": "atlas_gaia.png",
+      "baseFacing": "right",
+      "cellScale": 1.35,
+      "faction": "gaia",
+      "h": 41,
+      "muzzleOffset": [
+        0.9,
+        0.5
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.0032,
+      "u1": 0.1312,
+      "v0": 0.943538,
+      "v1": 0.994981,
+      "w": 160,
+      "x": 4,
+      "y": 752
+    },
+    "prj_ult_gaia": {
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "atlas": "atlas_gaia.png",
+      "baseFacing": "left",
+      "cellScale": 1.65,
+      "faction": "gaia",
+      "h": 131,
+      "muzzleOffset": [
+        0.15,
+        0.5
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.6176,
+      "u1": 0.7712,
+      "v0": 0.70389,
+      "v1": 0.868256,
+      "w": 192,
+      "x": 772,
+      "y": 561
+    },
+    "rea_alien": {
+      "anchorX": 0.5,
+      "anchorY": 0.84,
+      "atlas": "atlas_alien.png",
+      "baseFacing": "right",
+      "cellScale": 2.85,
+      "faction": "alien",
+      "h": 231,
+      "muzzleOffset": [
+        0.5,
+        0.28
+      ],
+      "rigPivot": [
+        0.5,
+        0.44
+      ],
+      "u0": 0.581102,
+      "u1": 0.804724,
+      "v0": 0.429882,
+      "v1": 0.732634,
+      "w": 284,
+      "x": 738,
+      "y": 328
+    },
+    "rea_axiom": {
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "atlas": "atlas_axiom.png",
+      "baseFacing": "right",
+      "cellScale": 2.85,
+      "faction": "axiom",
+      "h": 258,
+      "muzzleOffset": [
+        0.5,
+        0.26
+      ],
+      "rigPivot": [
+        0.5,
+        0.42
+      ],
+      "u0": 0.498188,
+      "u1": 0.755435,
+      "v0": 0.004237,
+      "v1": 0.277542,
+      "w": 284,
+      "x": 550,
+      "y": 4
+    },
+    "rea_cyborg": {
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "atlas": "atlas_cyborg.png",
+      "baseFacing": "right",
+      "cellScale": 2.85,
+      "faction": "cyborg",
+      "h": 240,
+      "muzzleOffset": [
+        0.5,
+        0.28
+      ],
+      "rigPivot": [
+        0.5,
+        0.44
+      ],
+      "u0": 0.657759,
+      "u1": 0.902586,
+      "v0": 0.32766,
+      "v1": 0.582979,
+      "w": 284,
+      "x": 763,
+      "y": 308
+    },
+    "rea_gaia": {
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "atlas": "atlas_gaia.png",
+      "baseFacing": "right",
+      "cellScale": 2.85,
+      "faction": "gaia",
+      "h": 209,
+      "muzzleOffset": [
+        0.5,
+        0.28
+      ],
+      "rigPivot": [
+        0.5,
+        0.44
+      ],
+      "u0": 0.7696,
+      "u1": 0.9968,
+      "v0": 0.377666,
+      "v1": 0.6399,
+      "w": 284,
+      "x": 962,
+      "y": 301
+    },
+    "rea_solar": {
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "atlas": "atlas_solar.png",
+      "baseFacing": "right",
+      "cellScale": 2.85,
+      "faction": "solar",
+      "h": 272,
+      "muzzleOffset": [
+        0.5,
+        0.22
+      ],
+      "rigPivot": [
+        0.5,
+        0.4
+      ],
+      "u0": 0.131174,
+      "u1": 0.361134,
+      "v0": 0.005634,
+      "v1": 0.388732,
+      "w": 284,
+      "x": 162,
+      "y": 4
+    },
+    "rea_virus": {
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "atlas": "atlas_virus.png",
+      "baseFacing": "right",
+      "cellScale": 2.85,
+      "faction": "virus",
+      "h": 247,
+      "muzzleOffset": [
+        0.5,
+        0.24
+      ],
+      "rigPivot": [
+        0.5,
+        0.42
+      ],
+      "u0": 0.460751,
+      "u1": 0.703072,
+      "v0": 0.004734,
+      "v1": 0.297041,
+      "w": 284,
+      "x": 540,
+      "y": 4
+    },
+    "str_crystal_alien": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_alien.png",
+      "baseFacing": "right",
+      "cellScale": 2.45,
+      "faction": "alien",
+      "h": 248,
+      "muzzleOffset": [
+        0.5,
+        0.24
+      ],
+      "rigPivot": [
+        0.5,
+        0.42
+      ],
+      "u0": 0.307874,
+      "u1": 0.445669,
+      "v0": 0.429882,
+      "v1": 0.754915,
+      "w": 175,
+      "x": 391,
+      "y": 328
+    },
+    "str_crystal_axiom": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_axiom.png",
+      "baseFacing": "right",
+      "cellScale": 2.45,
+      "faction": "axiom",
+      "h": 248,
+      "muzzleOffset": [
+        0.5,
+        0.25
+      ],
+      "rigPivot": [
+        0.5,
+        0.42
+      ],
+      "u0": 0.26087,
+      "u1": 0.432971,
+      "v0": 0.326271,
+      "v1": 0.588983,
+      "w": 190,
+      "x": 288,
+      "y": 308
+    },
+    "str_crystal_cyborg": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_cyborg.png",
+      "baseFacing": "right",
+      "cellScale": 2.45,
+      "faction": "cyborg",
+      "h": 248,
+      "muzzleOffset": [
+        0.5,
+        0.25
+      ],
+      "rigPivot": [
+        0.5,
+        0.42
+      ],
+      "u0": 0.213793,
+      "u1": 0.423276,
+      "v0": 0.32766,
+      "v1": 0.591489,
+      "w": 243,
+      "x": 248,
+      "y": 308
+    },
+    "str_crystal_gaia": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_gaia.png",
+      "baseFacing": "right",
+      "cellScale": 2.45,
+      "faction": "gaia",
+      "h": 248,
+      "muzzleOffset": [
+        0.5,
+        0.24
+      ],
+      "rigPivot": [
+        0.5,
+        0.42
+      ],
+      "u0": 0.132,
+      "u1": 0.296,
+      "v0": 0.377666,
+      "v1": 0.688833,
+      "w": 205,
+      "x": 165,
+      "y": 301
+    },
+    "str_crystal_solar": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_solar.png",
+      "baseFacing": "right",
+      "cellScale": 2.45,
+      "faction": "solar",
+      "h": 248,
+      "muzzleOffset": [
+        0.5,
+        0.25
+      ],
+      "rigPivot": [
+        0.5,
+        0.42
+      ],
+      "u0": 0.798381,
+      "u1": 0.996761,
+      "v0": 0.005634,
+      "v1": 0.35493,
+      "w": 245,
+      "x": 986,
+      "y": 4
+    },
+    "str_crystal_virus": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_virus.png",
+      "baseFacing": "right",
+      "cellScale": 2.45,
+      "faction": "virus",
+      "h": 232,
+      "muzzleOffset": [
+        0.5,
+        0.24
+      ],
+      "rigPivot": [
+        0.5,
+        0.42
+      ],
+      "u0": 0.245734,
+      "u1": 0.457338,
+      "v0": 0.32071,
+      "v1": 0.595266,
+      "w": 248,
+      "x": 288,
+      "y": 271
+    },
+    "ult_alien": {
+      "anchorX": 0.5,
+      "anchorY": 0.58,
+      "atlas": "atlas_alien.png",
+      "baseFacing": "right",
+      "cellScale": 2.3,
+      "faction": "alien",
+      "h": 248,
+      "muzzleOffset": [
+        0.72,
+        0.24
+      ],
+      "rigPivot": [
+        0.5,
+        0.48
+      ],
+      "u0": 0.448819,
+      "u1": 0.577953,
+      "v0": 0.429882,
+      "v1": 0.754915,
+      "w": 164,
+      "x": 570,
+      "y": 328
+    },
+    "ult_axiom": {
+      "anchorX": 0.5,
+      "anchorY": 0.58,
+      "atlas": "atlas_axiom.png",
+      "baseFacing": "right",
+      "cellScale": 2.3,
+      "faction": "axiom",
+      "h": 126,
+      "muzzleOffset": [
+        0.88,
+        0.42
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.206522,
+      "u1": 0.431159,
+      "v0": 0.831568,
+      "v1": 0.965042,
+      "w": 248,
+      "x": 228,
+      "y": 785
+    },
+    "ult_cyborg": {
+      "anchorX": 0.5,
+      "anchorY": 0.6,
+      "atlas": "atlas_cyborg.png",
+      "baseFacing": "right",
+      "cellScale": 2.3,
+      "faction": "cyborg",
+      "h": 149,
+      "muzzleOffset": [
+        0.88,
+        0.38
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.003448,
+      "u1": 0.217241,
+      "v0": 0.837234,
+      "v1": 0.995745,
+      "w": 248,
+      "x": 4,
+      "y": 787
+    },
+    "ult_gaia": {
+      "anchorX": 0.5,
+      "anchorY": 0.6,
+      "atlas": "atlas_gaia.png",
+      "baseFacing": "left",
+      "cellScale": 2.3,
+      "faction": "gaia",
+      "h": 168,
+      "muzzleOffset": [
+        0.16,
+        0.42
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.416,
+      "u1": 0.6144,
+      "v0": 0.70389,
+      "v1": 0.91468,
+      "w": 248,
+      "x": 520,
+      "y": 561
+    },
+    "ult_solar": {
+      "anchorX": 0.5,
+      "anchorY": 0.6,
+      "atlas": "atlas_solar.png",
+      "baseFacing": "right",
+      "cellScale": 2.3,
+      "faction": "solar",
+      "h": 140,
+      "muzzleOffset": [
+        0.88,
+        0.36
+      ],
+      "rigPivot": [
+        0.5,
+        0.5
+      ],
+      "u0": 0.42753,
+      "u1": 0.62834,
+      "v0": 0.757746,
+      "v1": 0.95493,
+      "w": 248,
+      "x": 528,
+      "y": 538
+    },
+    "ult_virus": {
+      "anchorX": 0.5,
+      "anchorY": 0.6,
+      "atlas": "atlas_virus.png",
+      "baseFacing": "right",
+      "cellScale": 2.3,
+      "faction": "virus",
+      "h": 165,
+      "muzzleOffset": [
+        0.84,
+        0.36
+      ],
+      "rigPivot": [
+        0.5,
+        0.48
+      ],
+      "u0": 0.511945,
+      "u1": 0.723549,
+      "v0": 0.605917,
+      "v1": 0.801183,
+      "w": 248,
+      "x": 600,
+      "y": 512
+    },
+    "wep_alien": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_alien.png",
+      "baseFacing": "right",
+      "cellScale": 2.55,
+      "faction": "alien",
+      "h": 256,
+      "muzzleOffset": [
+        0.64,
+        0.24
+      ],
+      "rigPivot": [
+        0.5,
+        0.36
+      ],
+      "u0": 0.181102,
+      "u1": 0.304724,
+      "v0": 0.429882,
+      "v1": 0.7654,
+      "w": 157,
+      "x": 230,
+      "y": 328
+    },
+    "wep_axiom": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_axiom.png",
+      "baseFacing": "left",
+      "cellScale": 2.55,
+      "faction": "axiom",
+      "h": 256,
+      "muzzleOffset": [
+        0.26,
+        0.28
+      ],
+      "rigPivot": [
+        0.5,
+        0.36
+      ],
+      "u0": 0.759058,
+      "u1": 0.984601,
+      "v0": 0.004237,
+      "v1": 0.275424,
+      "w": 249,
+      "x": 838,
+      "y": 4
+    },
+    "wep_axiom_mod": {
+      "anchorX": 0.5,
+      "anchorY": 0.84,
+      "atlas": "atlas_axiom.png",
+      "baseFacing": "right",
+      "cellScale": 2.35,
+      "faction": "axiom",
+      "h": 155,
+      "muzzleOffset": [
+        0.78,
+        0.38
+      ],
+      "rigPivot": [
+        0.5,
+        0.44
+      ],
+      "u0": 0.003623,
+      "u1": 0.202899,
+      "v0": 0.831568,
+      "v1": 0.995763,
+      "w": 220,
+      "x": 4,
+      "y": 785
+    },
+    "wep_cyborg": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_cyborg.png",
+      "baseFacing": "left",
+      "cellScale": 2.55,
+      "faction": "cyborg",
+      "h": 256,
+      "muzzleOffset": [
+        0.24,
+        0.3
+      ],
+      "rigPivot": [
+        0.5,
+        0.38
+      ],
+      "u0": 0.003448,
+      "u1": 0.210345,
+      "v0": 0.32766,
+      "v1": 0.6,
+      "w": 240,
+      "x": 4,
+      "y": 308
+    },
+    "wep_gaia": {
+      "anchorX": 0.5,
+      "anchorY": 0.88,
+      "atlas": "atlas_gaia.png",
+      "baseFacing": "left",
+      "cellScale": 2.55,
+      "faction": "gaia",
+      "h": 256,
+      "muzzleOffset": [
+        0.38,
+        0.22
+      ],
+      "rigPivot": [
+        0.5,
+        0.36
+      ],
+      "u0": 0.0032,
+      "u1": 0.1288,
+      "v0": 0.377666,
+      "v1": 0.698871,
+      "w": 157,
+      "x": 4,
+      "y": 301
+    },
+    "wep_solar": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_solar.png",
+      "baseFacing": "right",
+      "cellScale": 2.55,
+      "faction": "solar",
+      "h": 256,
+      "muzzleOffset": [
+        0.64,
+        0.24
+      ],
+      "rigPivot": [
+        0.5,
+        0.34
+      ],
+      "u0": 0.620243,
+      "u1": 0.795142,
+      "v0": 0.005634,
+      "v1": 0.366197,
+      "w": 216,
+      "x": 766,
+      "y": 4
+    },
+    "wep_virus": {
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "atlas": "atlas_virus.png",
+      "baseFacing": "right",
+      "cellScale": 2.55,
+      "faction": "virus",
+      "h": 256,
+      "muzzleOffset": [
+        0.64,
+        0.24
+      ],
+      "rigPivot": [
+        0.5,
+        0.36
+      ],
+      "u0": 0.262799,
+      "u1": 0.457338,
+      "v0": 0.004734,
+      "v1": 0.307692,
+      "w": 228,
+      "x": 308,
+      "y": 4
+    }
+  }
+}

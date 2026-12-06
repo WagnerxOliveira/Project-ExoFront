@@ -205,8 +205,8 @@ class SovereignShowcaseSession {
   final Float64List prevYaw = Float64List(SimulationWorld.maxEntities);
   final Int32List trackedEntityId = Int32List(SimulationWorld.maxEntities);
 
-  double camWorldX = 31.0;
-  double camWorldY = 21.0;
+  double camWorldX = 128.0;
+  double camWorldY = 84.0;
 
   SovereignShowcaseSession({
     required this.catalog,
@@ -281,8 +281,8 @@ class SovereignShowcaseSession {
       rivalFaction: rivalFaction,
       seed: seed,
     );
-    camWorldX = 30.5;
-    camWorldY = 21.0;
+    camWorldX = world.mapWidth * 0.5 - 1.0;
+    camWorldY = world.mapHeight * 0.5;
     capturePreTickSnapshot();
     consumeRecentSimEvents(cellSizeHint: 28.0);
   }
@@ -317,8 +317,10 @@ class SovereignShowcaseSession {
     double visualTime,
     ShowcaseCameraMode mode,
   ) {
-    double targetX = 32.0 + math.sin(visualTime * 0.28) * 5.2;
-    double targetY = 21.0 + math.cos(visualTime * 0.22) * 2.4;
+    final centerMapX = world.mapWidth * 0.5;
+    final centerMapY = world.mapHeight * 0.5;
+    double targetX = centerMapX + math.sin(visualTime * 0.28) * 5.2;
+    double targetY = centerMapY + math.cos(visualTime * 0.22) * 2.4;
 
     if (mode == ShowcaseCameraMode.heroVanguard) {
       double? heroX;
@@ -343,8 +345,8 @@ class SovereignShowcaseSession {
         }
       }
 
-      final centroidX = combatCount > 0 ? combatSumX / combatCount : 32.0;
-      final centroidY = combatCount > 0 ? combatSumY / combatCount : 21.0;
+      final centroidX = combatCount > 0 ? combatSumX / combatCount : centerMapX;
+      final centroidY = combatCount > 0 ? combatSumY / combatCount : centerMapY;
       if (heroX != null && heroY != null) {
         targetX = heroX * 0.54 + centroidX * 0.46;
         targetY = heroY * 0.54 + centroidY * 0.46;
@@ -1020,8 +1022,8 @@ class SovereignShowcaseController extends ChangeNotifier {
     _cachedVeinMapH = mapH;
 
     const refCell = SovereignLiveBackdropPainter.refCellSize;
-    final sxScale = mapW / 64.0;
-    final syScale = mapH / 42.0;
+    final sxScale = mapW / 256.0;
+    final syScale = mapH / 168.0;
     final srScale = math.min(sxScale, syScale);
     final mapRect = Rect.fromLTWH(0, 0, mapW * refCell, mapH * refCell);
     final rec = ui.PictureRecorder();
@@ -1447,14 +1449,14 @@ class SovereignLiveBackdropPainter extends CustomPainter {
 
     // 1. Pre-recorded `O(1)` Faction Biome Terrain & Singularity Bridge
     _drawScaledPicture(canvas, groundPic, cellSize);
-    final sxScale = world.mapWidth / 64.0;
-    final syScale = world.mapHeight / 42.0;
+    final sxScale = world.mapWidth / 256.0;
+    final syScale = world.mapHeight / 168.0;
     Structures3DModels.renderBridge3D(
       canvas,
       cx: (world.mapWidth * 0.5) * cellSize,
       cy: (world.mapHeight * 0.5) * cellSize,
-      widthPx: 11.5 * sxScale * cellSize,
-      heightPx: 5.2 * syScale * cellSize,
+      widthPx: 22.0 * math.max(0.55, sxScale) * cellSize,
+      heightPx: 11.0 * math.max(0.55, syScale) * cellSize,
       visualTime: visualTime,
     );
 
@@ -1859,8 +1861,8 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     _sparkHeadsPath.reset();
     var anySparkHeads = false;
     final factionTint = AppConfig.factionPrimaryColor(faction);
-    final sxScale = world.mapWidth / 64.0;
-    final syScale = world.mapHeight / 42.0;
+    final sxScale = world.mapWidth / 256.0;
+    final syScale = world.mapHeight / 168.0;
 
     for (final channel in VeinCurrentChannel.values) {
       final (Color baseHalo, Color baseCore) = switch (channel) {

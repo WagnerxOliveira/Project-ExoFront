@@ -267,11 +267,15 @@ void main() {
       seed: 3021,
     );
     expect(
-      world.cellFogState(SimulationWorld.team0, 9, 21),
+      world.cellFogState(
+        SimulationWorld.team0,
+        TheaterMaps.terra3021Nexus.team0BaseX,
+        TheaterMaps.terra3021Nexus.team0BaseY,
+      ),
       equals(SimulationWorld.fogVisible),
     );
     expect(
-      world.cellFogState(SimulationWorld.team0, 62, 40),
+      world.cellFogState(SimulationWorld.team0, 250, 160),
       equals(SimulationWorld.fogUnexplored),
     );
   });
@@ -281,16 +285,14 @@ void main() {
         'Full Sovereign Lifecycle [${faction.name}]: Crystal Plugging -> Mana Stream -> Mount -> Base & Recursive Builder -> Monsters & Machines -> Ultimate Weapon -> Active Power',
         () {
       final fSpec = catalog.factionById(faction);
-      final world = SimulationWorld(
+      final world = SimulationWorld.forMap(
         catalog: catalog,
-        mapWidth: 64,
-        mapHeight: 42,
+        mapId: 'terra_3021_nexus',
         seed: 5000 + faction.index,
         team0Faction: faction,
         team1Faction: FactionId.phageVirus,
         enableEnemyAi: false,
       );
-      world.setupScenario();
       // Give generous Mana to test every unlock tier and construction step rapidly
       world.teamMinerals[SimulationWorld.team0] = 5000;
 
@@ -341,7 +343,7 @@ void main() {
 
       final initialManaRate = world.teamManaPerSec[SimulationWorld.team0];
 
-      // 1. Hero plugs 1st Energy Crystal at West Socket (6, 13)
+      // 1. Hero plugs 1st Energy Crystal at West Cradle Socket (20, 66)
       world.enqueueCommand(
         BuildStructureCommand(
           scheduledTick: world.currentTick + 1,
@@ -349,8 +351,8 @@ void main() {
           sequence: 1,
           workerEntityId: heroId,
           structureSpecId: fSpec.crystalSpecId,
-          cellX: 6,
-          cellY: 13,
+          cellX: 20,
+          cellY: 66,
         ),
       );
       for (var t = 0; t < 60; t++) {
@@ -408,7 +410,7 @@ void main() {
       expect(builderIds.length, greaterThanOrEqualTo(2));
       final secBuilderId = builderIds.last;
 
-      // 2. Plug 2nd & 3rd Energy Crystals using Secondary Constructor at (6, 29) & (16, 9)
+      // 2. Plug 2nd & 3rd Energy Crystals using Secondary Constructor at (20, 102) & (48, 52)
       world.enqueueCommand(
         BuildStructureCommand(
           scheduledTick: world.currentTick + 1,
@@ -416,8 +418,8 @@ void main() {
           sequence: 4,
           workerEntityId: secBuilderId,
           structureSpecId: fSpec.crystalSpecId,
-          cellX: 6,
-          cellY: 29,
+          cellX: 20,
+          cellY: 102,
         ),
       );
       world.enqueueCommand(
@@ -427,8 +429,8 @@ void main() {
           sequence: 5,
           workerEntityId: heroId,
           structureSpecId: fSpec.crystalSpecId,
-          cellX: 16,
-          cellY: 9,
+          cellX: 48,
+          cellY: 52,
         ),
       );
       for (var t = 0; t < 70; t++) {
@@ -444,8 +446,8 @@ void main() {
           sequence: 6,
           workerEntityId: secBuilderId,
           structureSpecId: fSpec.tacticalWeaponSpecId,
-          cellX: 14,
-          cellY: 21,
+          cellX: 40,
+          cellY: 84,
         ),
       );
       world.enqueueCommand(
@@ -476,7 +478,7 @@ void main() {
           unitSpecId: fSpec.aircraftSpecId,
         ),
       );
-      // Hero builds Usina-Hangar (`reactorSpecId`) on open ground at (9, 16)!
+      // Hero builds Usina-Hangar (`reactorSpecId`) on open ground at (32, 76)!
       world.enqueueCommand(
         BuildStructureCommand(
           scheduledTick: world.currentTick + 1,
@@ -484,8 +486,8 @@ void main() {
           sequence: 11,
           workerEntityId: heroId,
           structureSpecId: fSpec.reactorSpecId,
-          cellX: 9,
-          cellY: 16,
+          cellX: 32,
+          cellY: 76,
         ),
       );
 
@@ -813,16 +815,14 @@ void main() {
       'Character 1 — Aurélio Vance (solarHuman): Sinapse Iluminada shield/Mana aura, Convergência Helioprisma crystal scaling + Sincronia Sináptica + Alvorada-Ω overload, TargetEntity crystal plug, Grifo flight over water & bit-exact Replay',
       () {
     SimulationWorld createSolarDuel() {
-      final w = SimulationWorld(
+      final w = SimulationWorld.forMap(
         catalog: catalog,
-        mapWidth: 64,
-        mapHeight: 42,
+        mapId: 'terra_3021_nexus',
         seed: 30212712,
         team0Faction: FactionId.solarHuman,
         team1Faction: FactionId.phageVirus,
         enableEnemyAi: false,
       );
-      w.setupScenario();
       w.teamMinerals[SimulationWorld.team0] = 8000;
       return w;
     }
@@ -838,8 +838,8 @@ void main() {
       if (world.teamIds[i] == SimulationWorld.team0 && spec.id == 'hero_solar') {
         heroId = world.entityIds[i];
       } else if (spec.id == 'res_terravein_node' &&
-          Fix32.fromRaw(world.posXRaw[i]).toIntRound() == 6 &&
-          Fix32.fromRaw(world.posYRaw[i]).toIntRound() == 13) {
+          Fix32.fromRaw(world.posXRaw[i]).toIntRound() == 20 &&
+          Fix32.fromRaw(world.posYRaw[i]).toIntRound() == 66) {
         socketId = world.entityIds[i];
       }
     }
@@ -910,8 +910,8 @@ void main() {
     final crystalAllyId = spawnSynced(
       'wep_solar',
       SimulationWorld.team0,
-      Fix32.fromInt(8),
-      Fix32.fromInt(13),
+      Fix32.fromInt(22),
+      Fix32.fromInt(66),
     );
     final crystalAllySlot = world.findSlotByEntityId(crystalAllyId);
     world.shield[crystalAllySlot] = 50;
@@ -993,11 +993,11 @@ void main() {
     // 3. Spawn 5 additional completed Solar Crystals (total 6 -> capped at 4 for competitive balance),
     // invoke `mnt_solar` (Grifo Fotônico Aether-IX) and forge `ult_solar` (Lança Orbital "Alvorada-Ω")!
     for (final sock in const <(int, int)>[
-      (6, 29),
-      (16, 9),
-      (16, 33),
-      (27, 19),
-      (37, 23),
+      (20, 102),
+      (48, 52),
+      (48, 116),
+      (68, 84),
+      (96, 62),
     ]) {
       spawnSynced(
         'str_crystal_solar',
@@ -4298,7 +4298,11 @@ void main() {
         }
       }
       expect(waterX, greaterThan(0));
+      final heroSlot = world.findSlotByEntityId(hero0Id);
+      // Position Serpente-mounted Nyx-Phage 4 cells west of blocked water cell to verify direct over-water flight
       for (final w in <SimulationWorld>[world, twin]) {
+        w.posXRaw[heroSlot] = Fix32.fromInt(waterX - 4).raw;
+        w.posYRaw[heroSlot] = Fix32.fromInt(waterY).raw;
         w.enqueueCommand(
           MoveUnitsCommand(
             scheduledTick: w.currentTick,
@@ -4311,11 +4315,10 @@ void main() {
           recordForReplay: false,
         );
       }
-      for (var t = 0; t < 120; t++) {
+      for (var t = 0; t < 60; t++) {
         world.stepTick();
         twin.stepTick();
       }
-      final heroSlot = world.findSlotByEntityId(hero0Id);
       expect(
         FixVec2.fromRaw(world.posXRaw[heroSlot], world.posYRaw[heroSlot])
             .distanceTo(FixVec2.fromInts(waterX, waterY)),

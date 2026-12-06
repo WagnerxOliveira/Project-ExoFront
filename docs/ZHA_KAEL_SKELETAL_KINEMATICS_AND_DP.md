@@ -1,6 +1,6 @@
 # 🦴 Tratado de Esqueleto 3D, Cinemática em Programação Dinâmica & Complexidade `O(1)` — Zha'Kael & Conclave Astral de Veyr (`astralAlien`)
 
-> **Especificação de Engenharia Sênior — Rigging Hierárquico, `Tree-DP`, `2-Bone Analytic IK` & Zero-GC (`v4.8.1+24`)**  
+> **Especificação de Engenharia Sênior — Rigging Hierárquico, `Tree-DP`, `2-Bone Analytic IK`, `HdIsometricAtlasRenderer` & Zero-GC (`v5.0.0+25`)**  
 > **Módulo Fonte:** [`lib/src/game/render3d/astral_skeletal_kinematics_dp.dart`](../lib/src/game/render3d/astral_skeletal_kinematics_dp.dart)  
 > **Consumidores Diretos:** [`units_3d_models.dart`](../lib/src/game/render3d/units_3d_models.dart) • [`structures_3d_models.dart`](../lib/src/game/render3d/structures_3d_models.dart) • [`model_3d_preview_widget.dart`](../lib/src/ui/widgets/model_3d_preview_widget.dart)  
 > **Invariante Determinístico Preservado:** `packages/exofront_core` (`Fix32` Q16.16 • `stateHashHex` • `b1f361fa`) **100% intocado**

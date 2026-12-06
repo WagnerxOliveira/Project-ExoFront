@@ -1,4 +1,4 @@
-# Esqueleto 3D Articulado, Cinemática de Movimentação, Programação Dinâmica & Complexidade `O(1)` — Krag'Mora & Gaia-Feral (`gaiaMonster` • `v4.8.1+24`)
+# Esqueleto 2.5D/3D Articulado, Cinemática de Movimentação, Programação Dinâmica & Complexidade `O(1)` — Krag'Mora & Gaia-Feral (`gaiaMonster` • `v5.0.0+25`)
 
 > **Módulo de Engenharia:** [`lib/src/game/render3d/gaia_feral_skeleton_rig.dart`](../lib/src/game/render3d/gaia_feral_skeleton_rig.dart)
 > **Modeladores 3D & Vitrines Conectados:** [`units_3d_models.dart`](../lib/src/game/render3d/units_3d_models.dart) • [`structures_3d_models.dart`](../lib/src/game/render3d/structures_3d_models.dart) • [`vfx_3d_models.dart`](../lib/src/game/render3d/vfx_3d_models.dart) • [`model_3d_preview_widget.dart`](../lib/src/ui/widgets/model_3d_preview_widget.dart) • [`exofront_flame_game.dart`](../lib/src/game/exofront_flame_game.dart) • [`sovereign_live_backdrop.dart`](../lib/src/ui/widgets/sovereign_live_backdrop.dart)

@@ -22,6 +22,13 @@ enum MatchStatus {
   team1Victory,
 }
 
+/// Three-phase strategic progression of the tactical AI (`v5.0.0` pacing redesign).
+enum AiStrategicPhase {
+  foundationPact,
+  sanctuaryContest,
+  sovereignWar,
+}
+
 enum SimEventType {
   weaponShot,
   explosion,
@@ -349,9 +356,9 @@ class StopUnitsCommand extends CommandIntent {
 /// Hero Mounts, Ultimate Weapons, recursive construction, and bit-exact Lockstep/Replays.
 class SimulationWorld {
   static const int ticksPerSecond = 20;
-  static const int maxEntities = 1024;
-  static const int maxProjectiles = 512;
-  static const int maxFlowFields = 24;
+  static const int maxEntities = 2048;
+  static const int maxProjectiles = 768;
+  static const int maxFlowFields = 48;
   static const int maxProdQueue = 5;
 
   static const int team0 = 0;
@@ -499,8 +506,21 @@ class SimulationWorld {
   final Int32List projTotalTicks = Int32List(maxProjectiles);
   final Uint8List projFromAir = Uint8List(maxProjectiles);
 
-  // --- Shared Flow Field Pool, Fog of War, Reference-Counted Collision & O(1) SAT DP ---
+  // --- Shared Flow Field Pool, O(1) Memoization, Fog of War, Reference-Counted Collision & O(1) SAT DP ---
   late final List<FlowFieldGrid> flowFields;
+  final Int32List _flowGoalKey = Int32List(maxFlowFields)
+    ..fillRange(0, maxFlowFields, -1);
+  final Int32List _flowTerrainStamp = Int32List(maxFlowFields);
+  final Uint8List _flowRefreshMark = Uint8List(maxFlowFields);
+  int _terrainStamp = 1;
+  int fogGeneration = 0;
+
+  // --- Deterministic 3-Phase AI Strategic Pacing State ---
+  final Int32List _aiLastCrystalPlugTick = Int32List(3)
+    ..fillRange(0, 3, -10000);
+  final Int32List _aiWavesSent = Int32List(3);
+  final Uint8List _aiProvoked = Uint8List(3);
+
   final Uint8List terrainBlocked;
   final Uint8List terrainBlockedCount;
   Int32List? _blockedSat;
@@ -514,7 +534,7 @@ class SimulationWorld {
     ..fillRange(0, maxEntities, -1);
   final Int32List _entityCell = Int32List(maxEntities)
     ..fillRange(0, maxEntities, -1);
-  final Int32List _socketSlots = Int32List(32)..fillRange(0, 32, -1);
+  final Int32List _socketSlots = Int32List(64)..fillRange(0, 64, -1);
   int _socketCount = 0;
   final Int32List _auraEmitterSlots0 = Int32List(maxEntities);
   final Int32List _auraEmitterSlots1 = Int32List(maxEntities);
@@ -532,21 +552,44 @@ class SimulationWorld {
   /// Upper inclusive projectile slot index currently active (`-1` when none in flight).
   int get projHighWaterSlot => _projHighWater;
 
+  /// Current 3-phase strategic state of the AI for [teamId] (`O(1)`).
+  AiStrategicPhase strategicPhaseOfTeam(int teamId) {
+    if (aiDifficulty.isPacifist) return AiStrategicPhase.foundationPact;
+    if (currentTick < aiDifficulty.peaceGraceTicks) {
+      return AiStrategicPhase.foundationPact;
+    }
+    if (currentTick < aiDifficulty.totalWarTick) {
+      return AiStrategicPhase.sanctuaryContest;
+    }
+    return AiStrategicPhase.sovereignWar;
+  }
+
+  /// Remaining Foundation Pact grace ticks before AI may contest central sanctuaries (`0` once expired).
+  int peaceGraceTicksRemainingForTeam(int teamId) {
+    if (aiDifficulty.isPacifist) return aiDifficulty.peaceGraceTicks;
+    final rem = aiDifficulty.peaceGraceTicks - currentTick;
+    return rem > 0 ? rem : 0;
+  }
+
+  bool isTeamProvoked(int teamId) => teamId >= 0 && teamId < 3 && _aiProvoked[teamId] != 0;
+
+  int aiWavesSentByTeam(int teamId) => teamId >= 0 && teamId < 3 ? _aiWavesSent[teamId] : 0;
+
   final List<CommandIntent> _commandQueue = <CommandIntent>[];
   final List<CommandIntent> recordedCommands = <CommandIntent>[];
   final List<SimVfxEvent> recentEvents = <SimVfxEvent>[];
 
   SimulationWorld({
     required this.catalog,
-    this.mapWidth = 64,
-    this.mapHeight = 42,
+    this.mapWidth = Earth3021MapLayout.continentalWidth,
+    this.mapHeight = Earth3021MapLayout.continentalHeight,
     int seed = 302101,
     this.team0Faction = FactionId.solarHuman,
     this.team1Faction = FactionId.phageVirus,
     this.enableEnemyAi = true,
     this.attractBothTeamsAi = false,
     this.aiTeam = team1,
-    this.aiDifficulty = AiDifficulty.veteran,
+    this.aiDifficulty = AiDifficulty.recruit,
   })  : initialSeed = seed,
         rng = DeterministicRng(seed),
         terrainBlocked = Uint8List(mapWidth * mapHeight),
@@ -593,7 +636,7 @@ class SimulationWorld {
     bool enableEnemyAi = true,
     bool attractBothTeamsAi = false,
     int aiTeam = team1,
-    AiDifficulty aiDifficulty = AiDifficulty.veteran,
+    AiDifficulty aiDifficulty = AiDifficulty.recruit,
   }) {
     final map = TheaterMaps.byId(mapId);
     final world = SimulationWorld(
@@ -730,32 +773,44 @@ class SimulationWorld {
     final pSpec = catalog.factionById(team0Faction);
     final eSpec = catalog.factionById(team1Faction);
 
+    final cx = mapWidth ~/ 2;
+    final cy = mapHeight ~/ 2;
+    final baseOffX = mapWidth >= 128 ? 18 : 17;
+    final turretOffX = mapWidth >= 128 ? 11 : 11;
+
     // Team 0 (Chosen Sovereign) Citadel, Usina-Hangar, Turrets & 3 Plugged TerraVein Crystals
     final pBaseId = spawnEntity(
       specId: pSpec.baseSpecId,
       teamId: team0,
-      x: Fix32.fromInt(15),
-      y: Fix32.fromInt(21),
+      x: Fix32.fromInt(cx - baseOffX),
+      y: Fix32.fromInt(cy),
     );
     final pReactorId = spawnEntity(
       specId: pSpec.reactorSpecId,
       teamId: team0,
-      x: Fix32.fromInt(15),
-      y: Fix32.fromInt(15),
+      x: Fix32.fromInt(cx - baseOffX),
+      y: Fix32.fromInt(cy - 6),
     );
     spawnEntity(
       specId: pSpec.tacticalWeaponSpecId,
       teamId: team0,
-      x: Fix32.fromInt(21),
-      y: Fix32.fromInt(17),
+      x: Fix32.fromInt(cx - turretOffX),
+      y: Fix32.fromInt(cy - 4),
     );
     spawnEntity(
       specId: pSpec.tacticalWeaponSpecId,
       teamId: team0,
-      x: Fix32.fromInt(21),
-      y: Fix32.fromInt(25),
+      x: Fix32.fromInt(cx - turretOffX),
+      y: Fix32.fromInt(cy + 4),
     );
-    for (final sock in const <(int, int)>[(16, 9), (16, 33), (27, 19)]) {
+    final pCrystalSockets = mapWidth == Earth3021MapLayout.continentalWidth
+        ? const <(int, int)>[(96, 62), (96, 106), (112, 36)]
+        : <(int, int)>[
+            (cx - 16, (cy - 12).clamp(2, mapHeight - 3)),
+            (cx - 16, (cy + 12).clamp(2, mapHeight - 3)),
+            (cx - 5, (cy - 2).clamp(2, mapHeight - 3)),
+          ];
+    for (final sock in pCrystalSockets) {
       spawnEntity(
         specId: pSpec.crystalSpecId,
         teamId: team0,
@@ -768,28 +823,35 @@ class SimulationWorld {
     final eBaseId = spawnEntity(
       specId: eSpec.baseSpecId,
       teamId: team1,
-      x: Fix32.fromInt(49),
-      y: Fix32.fromInt(21),
+      x: Fix32.fromInt(cx + baseOffX),
+      y: Fix32.fromInt(cy),
     );
     final eReactorId = spawnEntity(
       specId: eSpec.reactorSpecId,
       teamId: team1,
-      x: Fix32.fromInt(49),
-      y: Fix32.fromInt(27),
+      x: Fix32.fromInt(cx + baseOffX),
+      y: Fix32.fromInt(cy + 6),
     );
     spawnEntity(
       specId: eSpec.tacticalWeaponSpecId,
       teamId: team1,
-      x: Fix32.fromInt(43),
-      y: Fix32.fromInt(18),
+      x: Fix32.fromInt(cx + turretOffX),
+      y: Fix32.fromInt(cy - 3),
     );
     spawnEntity(
       specId: eSpec.tacticalWeaponSpecId,
       teamId: team1,
-      x: Fix32.fromInt(43),
-      y: Fix32.fromInt(24),
+      x: Fix32.fromInt(cx + turretOffX),
+      y: Fix32.fromInt(cy + 3),
     );
-    for (final sock in const <(int, int)>[(48, 9), (48, 33), (37, 23)]) {
+    final eCrystalSockets = mapWidth == Earth3021MapLayout.continentalWidth
+        ? const <(int, int)>[(160, 62), (160, 106), (144, 132)]
+        : <(int, int)>[
+            (cx + 16, (cy - 12).clamp(2, mapHeight - 3)),
+            (cx + 16, (cy + 12).clamp(2, mapHeight - 3)),
+            (cx + 5, (cy + 2).clamp(2, mapHeight - 3)),
+          ];
+    for (final sock in eCrystalSockets) {
       spawnEntity(
         specId: eSpec.crystalSpecId,
         teamId: team1,
@@ -820,63 +882,63 @@ class SimulationWorld {
       productionTicksLeft[eReaSlot] = 22;
     }
 
-    // Team 0 Sovereign Hero (Mounted + Ultimate Weapon) & Full 3D Strike Group
+    // Team 0 Sovereign Hero (Mounted + Ultimate Weapon) & Full 3D Strike Group around Central Bridge
     final pHeroId = spawnEntity(
       specId: pSpec.heroSpecId,
       teamId: team0,
-      x: Fix32.fromInt(29),
-      y: Fix32.fromInt(21),
+      x: Fix32.fromInt(cx - 3),
+      y: Fix32.fromInt(cy),
     );
     _bondShowcaseSovereign(pHeroId, pSpec);
     spawnEntity(
       specId: pSpec.builderSpecId,
       teamId: team0,
-      x: Fix32.fromInt(18),
-      y: Fix32.fromInt(22),
+      x: Fix32.fromInt(cx - 14),
+      y: Fix32.fromInt(cy + 1),
     );
     final pVanguard = <int>[
       pHeroId,
       spawnEntity(
         specId: pSpec.mountSpecId,
         teamId: team0,
-        x: Fix32.fromInt(27),
-        y: Fix32.fromInt(20),
+        x: Fix32.fromInt(cx - 5),
+        y: Fix32.fromInt(cy - 1),
       ),
       spawnEntity(
         specId: pSpec.monsterSpecId,
         teamId: team0,
-        x: Fix32.fromInt(30),
-        y: Fix32.fromInt(19),
+        x: Fix32.fromInt(cx - 2),
+        y: Fix32.fromInt(cy - 2),
       ),
       spawnEntity(
         specId: pSpec.monsterSpecId,
         teamId: team0,
-        x: Fix32.fromInt(30),
-        y: Fix32.fromInt(23),
+        x: Fix32.fromInt(cx - 2),
+        y: Fix32.fromInt(cy + 2),
       ),
       spawnEntity(
         specId: pSpec.machineSpecId,
         teamId: team0,
-        x: Fix32.fromInt(27),
-        y: Fix32.fromInt(18),
+        x: Fix32.fromInt(cx - 5),
+        y: Fix32.fromInt(cy - 3),
       ),
       spawnEntity(
         specId: pSpec.machineSpecId,
         teamId: team0,
-        x: Fix32.fromInt(27),
-        y: Fix32.fromInt(24),
+        x: Fix32.fromInt(cx - 5),
+        y: Fix32.fromInt(cy + 3),
       ),
       spawnEntity(
         specId: pSpec.aircraftSpecId,
         teamId: team0,
-        x: Fix32.fromInt(28),
-        y: Fix32.fromInt(16),
+        x: Fix32.fromInt(cx - 4),
+        y: Fix32.fromInt(cy - 5),
       ),
       spawnEntity(
         specId: pSpec.aircraftSpecId,
         teamId: team0,
-        x: Fix32.fromInt(28),
-        y: Fix32.fromInt(26),
+        x: Fix32.fromInt(cx - 4),
+        y: Fix32.fromInt(cy + 5),
       ),
     ]..removeWhere((id) => id <= 0);
 
@@ -884,59 +946,59 @@ class SimulationWorld {
     final eHeroId = spawnEntity(
       specId: eSpec.heroSpecId,
       teamId: team1,
-      x: Fix32.fromInt(35),
-      y: Fix32.fromInt(21),
+      x: Fix32.fromInt(cx + 3),
+      y: Fix32.fromInt(cy),
     );
     _bondShowcaseSovereign(eHeroId, eSpec);
     spawnEntity(
       specId: eSpec.builderSpecId,
       teamId: team1,
-      x: Fix32.fromInt(46),
-      y: Fix32.fromInt(20),
+      x: Fix32.fromInt(cx + 14),
+      y: Fix32.fromInt(cy - 1),
     );
     final eVanguard = <int>[
       eHeroId,
       spawnEntity(
         specId: eSpec.mountSpecId,
         teamId: team1,
-        x: Fix32.fromInt(37),
-        y: Fix32.fromInt(22),
+        x: Fix32.fromInt(cx + 5),
+        y: Fix32.fromInt(cy + 1),
       ),
       spawnEntity(
         specId: eSpec.monsterSpecId,
         teamId: team1,
-        x: Fix32.fromInt(34),
-        y: Fix32.fromInt(19),
+        x: Fix32.fromInt(cx + 2),
+        y: Fix32.fromInt(cy - 2),
       ),
       spawnEntity(
         specId: eSpec.monsterSpecId,
         teamId: team1,
-        x: Fix32.fromInt(34),
-        y: Fix32.fromInt(23),
+        x: Fix32.fromInt(cx + 2),
+        y: Fix32.fromInt(cy + 2),
       ),
       spawnEntity(
         specId: eSpec.machineSpecId,
         teamId: team1,
-        x: Fix32.fromInt(37),
-        y: Fix32.fromInt(18),
+        x: Fix32.fromInt(cx + 5),
+        y: Fix32.fromInt(cy - 3),
       ),
       spawnEntity(
         specId: eSpec.machineSpecId,
         teamId: team1,
-        x: Fix32.fromInt(37),
-        y: Fix32.fromInt(24),
+        x: Fix32.fromInt(cx + 5),
+        y: Fix32.fromInt(cy + 3),
       ),
       spawnEntity(
         specId: eSpec.aircraftSpecId,
         teamId: team1,
-        x: Fix32.fromInt(36),
-        y: Fix32.fromInt(16),
+        x: Fix32.fromInt(cx + 4),
+        y: Fix32.fromInt(cy - 5),
       ),
       spawnEntity(
         specId: eSpec.aircraftSpecId,
         teamId: team1,
-        x: Fix32.fromInt(36),
-        y: Fix32.fromInt(26),
+        x: Fix32.fromInt(cx + 4),
+        y: Fix32.fromInt(cy + 5),
       ),
     ]..removeWhere((id) => id <= 0);
 
@@ -944,27 +1006,23 @@ class SimulationWorld {
     _recomputeEconomyTelemetry();
     _recomputeFogOfWar();
 
-    // Issue immediate convergence orders + initial Ultimate volley + Active Power pulse for Frame 0!
+    // Direct engagement orders (uses direct attack-target steering on Frame 0 so showcase init stays < 5ms even on 256x168!)
     _applyCommand(
-      MoveUnitsCommand(
+      TargetEntityCommand(
         scheduledTick: 0,
         teamId: team0,
         sequence: 1,
         entityIds: pVanguard,
-        targetX: Fix32.fromInt(40),
-        targetY: Fix32.fromInt(21),
-        attackMove: true,
+        targetEntityId: eHeroId,
       ),
     );
     _applyCommand(
-      MoveUnitsCommand(
+      TargetEntityCommand(
         scheduledTick: 0,
         teamId: team1,
         sequence: 2,
         entityIds: eVanguard,
-        targetX: Fix32.fromInt(24),
-        targetY: Fix32.fromInt(21),
-        attackMove: true,
+        targetEntityId: pHeroId,
       ),
     );
     final pHeroSlot = findSlotByEntityId(pHeroId);
@@ -1007,8 +1065,19 @@ class SimulationWorld {
   }
 
   void _populateEarth3021TerrainNodes() {
-    // 1. Sacred TerraVein Crystal Sockets
-    for (final pt in Earth3021MapLayout.crystalSockets) {
+    final isCanonical = mapWidth == Earth3021MapLayout.continentalWidth &&
+        mapHeight == Earth3021MapLayout.continentalHeight;
+
+    (int, int) mapCoord((int, int) pt) {
+      if (isCanonical) return pt;
+      final sx = (pt.$1 * mapWidth) ~/ Earth3021MapLayout.continentalWidth;
+      final sy = (pt.$2 * mapHeight) ~/ Earth3021MapLayout.continentalHeight;
+      return (sx.clamp(2, mapWidth - 3), sy.clamp(2, mapHeight - 3));
+    }
+
+    // 1. Sacred TerraVein Crystal Sockets (25 symmetric on 256x168)
+    for (final rawPt in Earth3021MapLayout.crystalSockets) {
+      final pt = mapCoord(rawPt);
       if (pt.$1 >= mapWidth - 1 || pt.$2 >= mapHeight - 1) continue;
       spawnEntity(
         specId: 'res_terravein_node',
@@ -1019,7 +1088,8 @@ class SimulationWorld {
     }
 
     // 2. Crystal-clear water lakes
-    for (final pt in Earth3021MapLayout.crystalWaterCells) {
+    for (final rawPt in Earth3021MapLayout.crystalWaterCells) {
+      final pt = mapCoord(rawPt);
       if (pt.$1 >= mapWidth - 2 || pt.$2 >= mapHeight - 2) continue;
       spawnEntity(
         specId: 'obs_crystal_water',
@@ -1030,7 +1100,8 @@ class SimulationWorld {
     }
 
     // 3. Bioluminescent Techno-Botanical Trees
-    for (final pt in Earth3021MapLayout.technoTrees) {
+    for (final rawPt in Earth3021MapLayout.technoTrees) {
+      final pt = mapCoord(rawPt);
       if (pt.$1 >= mapWidth - 2 || pt.$2 >= mapHeight - 2) continue;
       spawnEntity(
         specId: 'obs_techno_tree',
@@ -1041,7 +1112,8 @@ class SimulationWorld {
     }
 
     // 4. Futuristic 3021 Residential Solar Domes (Houses)
-    for (final pt in Earth3021MapLayout.habitatDomes3021) {
+    for (final rawPt in Earth3021MapLayout.habitatDomes3021) {
+      final pt = mapCoord(rawPt);
       if (pt.$1 >= mapWidth - 2 || pt.$2 >= mapHeight - 2) continue;
       spawnEntity(
         specId: 'obs_habitat_dome_3021',
@@ -1052,7 +1124,8 @@ class SimulationWorld {
     }
 
     // 5. Monumental 3021 Quantum Tech Arches
-    for (final pt in Earth3021MapLayout.techArches3021) {
+    for (final rawPt in Earth3021MapLayout.techArches3021) {
+      final pt = mapCoord(rawPt);
       if (pt.$1 >= mapWidth - 2 || pt.$2 >= mapHeight - 2) continue;
       spawnEntity(
         specId: 'obs_tech_arch_3021',
@@ -1067,8 +1140,19 @@ class SimulationWorld {
     _populateEarth3021TerrainNodes();
 
     // 6. Spawn Sovereign expedition forces for Team 0 (West) and Team 1 (East)
-    _spawnSovereignExpedition(team0, 9, 21, dirSign: 1);
-    _spawnSovereignExpedition(team1, 54, 21, dirSign: -1);
+    final isCanonical = mapWidth == Earth3021MapLayout.continentalWidth &&
+        mapHeight == Earth3021MapLayout.continentalHeight;
+    final t0x = isCanonical
+        ? TheaterMaps.terra3021Nexus.team0BaseX
+        : (mapWidth * 32) ~/ Earth3021MapLayout.continentalWidth;
+    final t1x = isCanonical
+        ? TheaterMaps.terra3021Nexus.team1BaseX
+        : (mapWidth * 224) ~/ Earth3021MapLayout.continentalWidth;
+    final baseY = isCanonical
+        ? TheaterMaps.terra3021Nexus.team0BaseY
+        : mapHeight ~/ 2;
+    _spawnSovereignExpedition(team0, t0x, baseY, dirSign: 1);
+    _spawnSovereignExpedition(team1, t1x, baseY, dirSign: -1);
   }
 
   void _spawnSovereignExpedition(
@@ -1465,6 +1549,7 @@ class SimulationWorld {
       }
     }
     _blockedSatDirty = true;
+    _terrainStamp++;
   }
 
   Int32List _ensureBlockedSat() {
@@ -1529,19 +1614,21 @@ class SimulationWorld {
   }
 
   void _refreshActiveFlowFieldsAfterTerrainOpened() {
-    var refreshedMask = 0;
+    _flowRefreshMark.fillRange(0, maxFlowFields, 0);
     for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] == 0) continue;
       final fSlot = flowSlots[i];
       if (fSlot < 0 || fSlot >= maxFlowFields) continue;
-      final bit = 1 << fSlot;
-      if ((refreshedMask & bit) != 0) continue;
-      refreshedMask |= bit;
+      if (_flowRefreshMark[fSlot] != 0) continue;
+      _flowRefreshMark[fSlot] = 1;
       final fg = flowFields[fSlot];
       final gx = fg.rawGoalCellX >= 0 ? fg.rawGoalCellX : fg.targetCellX;
       final gy = fg.rawGoalCellY >= 0 ? fg.rawGoalCellY : fg.targetCellY;
       if (gx >= 0 && gy >= 0) {
         fg.compute(gx, gy);
+        _flowGoalKey[fSlot] = gy.clamp(0, mapHeight - 1) * mapWidth +
+            gx.clamp(0, mapWidth - 1);
+        _flowTerrainStamp[fSlot] = _terrainStamp;
       }
     }
   }
@@ -1646,6 +1733,7 @@ class SimulationWorld {
         }
       }
     }
+    fogGeneration++;
   }
 
   void enqueueCommand(CommandIntent command, {bool recordForReplay = true}) {
@@ -1655,10 +1743,22 @@ class SimulationWorld {
     }
   }
 
+  /// Allocates or reuses a memoized [FlowFieldGrid] in `O(1)` by `(goalIdx, _terrainStamp)`.
+  /// Multiple units/squads ordered to the same goal share a single SPFA computation.
   int _allocateFlowField(int goalCellX, int goalCellY) {
+    final gx = goalCellX.clamp(0, mapWidth - 1);
+    final gy = goalCellY.clamp(0, mapHeight - 1);
+    final goalKey = gy * mapWidth + gx;
+    for (var s = 0; s < maxFlowFields; s++) {
+      if (_flowGoalKey[s] == goalKey && _flowTerrainStamp[s] == _terrainStamp) {
+        return s;
+      }
+    }
     final slot = _nextFlowSlot % maxFlowFields;
     _nextFlowSlot++;
-    flowFields[slot].compute(goalCellX, goalCellY);
+    flowFields[slot].compute(gx, gy);
+    _flowGoalKey[slot] = goalKey;
+    _flowTerrainStamp[slot] = _terrainStamp;
     return slot;
   }
 
@@ -1683,7 +1783,7 @@ class SimulationWorld {
     _updateBuildersAndHarvesters();
     _updateMovementAndCombat();
     _updateProjectiles();
-    if (currentTick % 2 == 0) {
+    if (currentTick % 5 == 0) {
       _recomputeFogOfWar();
     }
     _evaluateMatchVictory();
@@ -2301,21 +2401,68 @@ class SimulationWorld {
     }
   }
 
-  /// Universal Tactical AI capable of piloting all 6 Sovereign Classes on Earth 3021.
+  /// Universal 3-Phase Strategic Tactical AI capable of piloting all 6 Sovereign Classes on Earth 3021.
+  /// Enforces:
+  ///   - Phase 1 (`foundationPact`): builds home economy, respects crystal cooldown, NEVER crosses center
+  ///     or attacks player base (unless locally defending against an intruder via Provocation Override);
+  ///   - Phase 2 (`sanctuaryContest`): sends moderate patrols (holding Hero at home) to contest central sanctuaries;
+  ///   - Phase 3 (`sovereignWar`): coordinated waves with deterministic Dynamic Pacing Budget on `pacifist_sandbox` & `recruit`.
   void _runFactionTacticalAi(int team) {
     final fSpec = catalog.factionById(factionOfTeam(team));
+    final enemyTeam = 1 - team;
+    final isShowcase = attractBothTeamsAi;
+    final phase = isShowcase
+        ? AiStrategicPhase.sovereignWar
+        : strategicPhaseOfTeam(team);
+    final midX = mapWidth ~/ 2;
+    final homeThirdLimit =
+        team == team1 ? (mapWidth * 2) ~/ 3 : mapWidth ~/ 3;
 
     var builderCount = 0;
     int anyBuilderId = -1;
     int heroSlot = -1;
     int baseSlot = -1;
     int reactorSlot = -1;
-    int hqX = team == team0 ? 9 : 54;
-    int hqY = 21;
+    int hqX = team == team0
+        ? (mapWidth * 32) ~/ Earth3021MapLayout.continentalWidth
+        : (mapWidth * 224) ~/ Earth3021MapLayout.continentalWidth;
+    int hqY = mapHeight ~/ 2;
+
+    var aiCombatSupply = 0;
+    var playerCombatSupply = 0;
+    int intruderSlot = -1;
+    var intruderBestDist = Fix32.fromInt(9999);
 
     for (var i = 0; i <= _activeHighWater; i++) {
-      if (active[i] == 0 || teamIds[i] != team) continue;
+      if (active[i] == 0) continue;
+      final t = teamIds[i];
+      if (t == teamNeutral) continue;
       final spec = catalog.byIndex(specIndices[i]);
+
+      if (t == enemyTeam) {
+        if (spec.isMobile && !spec.isHarvester) {
+          playerCombatSupply += spec.supplyCost;
+        }
+        // Detect enemy intrusion into AI's home third for deterministic Provocation Override!
+        final ex = Fix32.fromRaw(posXRaw[i]).toIntFloor();
+        final inMyHome =
+            team == team1 ? ex >= homeThirdLimit : ex <= homeThirdLimit;
+        if (inMyHome) {
+          _aiProvoked[team] = 1;
+          final d = FixVec2.fromInts(hqX, hqY)
+              .distanceTo(FixVec2.fromRaw(posXRaw[i], posYRaw[i]));
+          if (d < intruderBestDist) {
+            intruderBestDist = d;
+            intruderSlot = i;
+          }
+        }
+        continue;
+      }
+
+      if (t != team) continue;
+      if (spec.isMobile && !spec.isHarvester) {
+        aiCombatSupply += spec.supplyCost;
+      }
       if (spec.isHarvester) {
         builderCount++;
         if (anyBuilderId < 0) anyBuilderId = entityIds[i];
@@ -2373,18 +2520,25 @@ class SimulationWorld {
     }
 
     final crystals = pluggedCrystalsOfTeam(team);
-    final maxDesiredCrystals = switch (aiDifficulty) {
-      AiDifficulty.recruit => 3,
-      AiDifficulty.veteran => 4,
-      AiDifficulty.archon => 6,
-    };
+    final maxDesiredCrystals = isShowcase ? 6 : aiDifficulty.maxDesiredCrystals;
+    final crystalReady = isShowcase ||
+        (currentTick - _aiLastCrystalPlugTick[team] >=
+            aiDifficulty.aiCrystalCooldownTicks);
 
-    // 1. Plug Energy Crystals into nearest free TerraVein Sockets to scale Mana & Unlock Tiers!
+    // 1. Plug Energy Crystals into nearest free TerraVein Sockets (respecting cooldown & home half during Phase 1!)
     if (anyBuilderId > 0 &&
         crystals < maxDesiredCrystals &&
+        crystalReady &&
         teamMinerals[team] >= catalog.byId(fSpec.crystalSpecId).manaCost) {
-      final socket = _findNearestFreeSocketFrom(hqX, hqY);
+      final restrictToHomeHalf =
+          !isShowcase && phase == AiStrategicPhase.foundationPact;
+      final socket = _findNearestFreeSocketFrom(
+        hqX,
+        hqY,
+        restrictTeamHalf: restrictToHomeHalf ? team : -1,
+      );
       if (socket != null) {
+        _aiLastCrystalPlugTick[team] = currentTick;
         _applyCommand(
           BuildStructureCommand(
             scheduledTick: currentTick,
@@ -2444,7 +2598,9 @@ class SimulationWorld {
             ),
           );
         }
-      } else if (baseCount < 2 && teamMinerals[team] >= 460) {
+      } else if (baseCount < 2 &&
+          !aiDifficulty.isPacifist &&
+          teamMinerals[team] >= 460) {
         final spot = _findBuildSpotNear(fSpec.baseSpecId, team, hqX, hqY);
         if (spot != null) {
           _applyCommand(
@@ -2465,6 +2621,7 @@ class SimulationWorld {
     // 3. Sovereign Hero crafts Unique Mount (1+ Crystal) & Ultimate Weapon (3+ Crystals)!
     if (heroSlot >= 0 && producingSpecIndex[heroSlot] < 0) {
       if (crystals >= 3 &&
+          !aiDifficulty.isPacifist &&
           !teamHasUltimateWeaponOrQueued(team) &&
           teamMinerals[team] >=
               catalog.byId(fSpec.ultimateWeaponSpecId).manaCost) {
@@ -2492,37 +2649,55 @@ class SimulationWorld {
       }
     }
 
+    // Deterministic Dynamic Pacing Budget (soft supply ceiling on pacifist_sandbox & recruit)
+    var canTrainMoreCombat = true;
+    if (!isShowcase && aiDifficulty.hasDynamicSupplyCap) {
+      final capFromPlayer =
+          playerCombatSupply + aiDifficulty.supplyAllowanceOverPlayer;
+      final maxAiCombatSupply = capFromPlayer > aiDifficulty.supplyFloor
+          ? capFromPlayer
+          : aiDifficulty.supplyFloor;
+      if (aiCombatSupply >= maxAiCombatSupply) {
+        canTrainMoreCombat = false;
+      }
+    }
+
     // 4. Base & Usina-Hangar train Secondary Constructors, Monsters, Heavy Tanks & Aircraft
     if (baseSlot >= 0 && producingSpecIndex[baseSlot] < 0 && crystals >= 1) {
-      String desiredUnitId;
+      String? desiredUnitId;
       if (heroSlot < 0 && teamMinerals[team] >= 300) {
         desiredUnitId = fSpec.heroSpecId;
       } else if (builderCount < 2) {
         desiredUnitId = fSpec.builderSpecId;
-      } else if (crystals >= 2 && teamMinerals[team] >= 220) {
-        final roll = rng.nextRange(100);
-        if (roll < 34) {
-          desiredUnitId = fSpec.machineSpecId;
-        } else if (roll < 64) {
-          desiredUnitId = fSpec.aircraftSpecId;
+      } else if (canTrainMoreCombat) {
+        if (crystals >= 2 && teamMinerals[team] >= 220) {
+          final roll = rng.nextRange(100);
+          if (roll < 34) {
+            desiredUnitId = fSpec.machineSpecId;
+          } else if (roll < 64) {
+            desiredUnitId = fSpec.aircraftSpecId;
+          } else {
+            desiredUnitId = fSpec.monsterSpecId;
+          }
         } else {
           desiredUnitId = fSpec.monsterSpecId;
         }
-      } else {
-        desiredUnitId = fSpec.monsterSpecId;
       }
-      _applyCommand(
-        ProduceUnitCommand(
-          scheduledTick: currentTick,
-          teamId: team,
-          sequence: 720,
-          structureEntityId: entityIds[baseSlot],
-          unitSpecId: desiredUnitId,
-        ),
-      );
+      if (desiredUnitId != null) {
+        _applyCommand(
+          ProduceUnitCommand(
+            scheduledTick: currentTick,
+            teamId: team,
+            sequence: 720,
+            structureEntityId: entityIds[baseSlot],
+            unitSpecId: desiredUnitId,
+          ),
+        );
+      }
     }
 
-    if (reactorSlot >= 0 &&
+    if (canTrainMoreCombat &&
+        reactorSlot >= 0 &&
         producingSpecIndex[reactorSlot] < 0 &&
         crystals >= 2 &&
         teamMinerals[team] >= 240) {
@@ -2538,39 +2713,130 @@ class SimulationWorld {
       );
     }
 
-    // 5. Coordinated Attack Waves toward enemy territory
+    // 5A. Local Self-Defense (Provocation Override): intercept intruders inside AI's home territory ONLY!
+    if (intruderSlot >= 0) {
+      final defenders = <int>[];
+      for (var i = 0; i <= _activeHighWater; i++) {
+        if (active[i] == 0 || teamIds[i] != team) continue;
+        final spec = catalog.byIndex(specIndices[i]);
+        if (spec.isMobile &&
+            !spec.isHarvester &&
+            orders[i] == EntityOrder.idle.index) {
+          defenders.add(entityIds[i]);
+        }
+      }
+      if (defenders.isNotEmpty) {
+        _applyCommand(
+          MoveUnitsCommand(
+            scheduledTick: currentTick,
+            teamId: team,
+            sequence: 995,
+            entityIds: defenders,
+            targetX: Fix32.fromRaw(posXRaw[intruderSlot]),
+            targetY: Fix32.fromRaw(posYRaw[intruderSlot]),
+            attackMove: true,
+          ),
+        );
+      }
+    }
+
+    // 5B. 3-Phase Strategic Offense Cadence
+    if (!isShowcase &&
+        (aiDifficulty.isPacifist || phase == AiStrategicPhase.foundationPact)) {
+      // Phase 1 (Foundation Pact) or Pacifist Sandbox: NEVER invade across center or attack player base!
+      return;
+    }
+
     if (currentTick > 0 &&
         currentTick % aiDifficulty.waveIntervalTicks <
             aiDifficulty.aiDecisionIntervalTicks) {
+      final allowHeroInWave = isShowcase ||
+          (phase == AiStrategicPhase.sovereignWar &&
+              (aiDifficulty.heroJoinsEarlyWaves || _aiWavesSent[team] >= 2));
+
       final raiders = <int>[];
       for (var i = 0; i <= _activeHighWater; i++) {
         if (active[i] == 0 || teamIds[i] != team) continue;
         final spec = catalog.byIndex(specIndices[i]);
-        if (spec.isMobile && !spec.isHarvester) {
-          raiders.add(entityIds[i]);
-        }
+        if (!spec.isMobile || spec.isHarvester) continue;
+        if (spec.isCommander && !allowHeroInWave) continue;
+        raiders.add(entityIds[i]);
       }
+
       if (raiders.length >= aiDifficulty.minWaveSize) {
-        final targetGoal = _findEnemyStructurePosition(1 - team);
-        if (targetGoal != null) {
+        if (!isShowcase && phase == AiStrategicPhase.sanctuaryContest) {
+          // Phase 2: Send a moderate tactical patrol to contest central neutral sanctuaries (keep home garrison!)
+          final maxPatrol = (aiDifficulty.minWaveSize + 2).clamp(3, raiders.length);
+          final patrol = raiders.sublist(0, maxPatrol);
+          final centralTarget = _findCentralSanctuaryGoal(midX);
+          _aiWavesSent[team]++;
           _applyCommand(
             MoveUnitsCommand(
               scheduledTick: currentTick,
               teamId: team,
-              sequence: 999,
-              entityIds: raiders,
-              targetX: targetGoal.x,
-              targetY: targetGoal.y,
+              sequence: 998,
+              entityIds: patrol,
+              targetX: centralTarget.x,
+              targetY: centralTarget.y,
               attackMove: true,
             ),
           );
+        } else {
+          // Phase 3 (Sovereign War): Coordinated offensive wave toward enemy base
+          final targetGoal = _findEnemyStructurePosition(enemyTeam);
+          if (targetGoal != null) {
+            final attackGroup = (!isShowcase &&
+                    aiDifficulty == AiDifficulty.recruit &&
+                    raiders.length > 2)
+                ? raiders.sublist(0, raiders.length - 1)
+                : raiders;
+            _aiWavesSent[team]++;
+            _applyCommand(
+              MoveUnitsCommand(
+                scheduledTick: currentTick,
+                teamId: team,
+                sequence: 999,
+                entityIds: attackGroup,
+                targetX: targetGoal.x,
+                targetY: targetGoal.y,
+                attackMove: true,
+              ),
+            );
+          }
         }
       }
     }
   }
 
-  (int, int)? _findNearestFreeSocketFrom(int cx, int cy) {
+  FixVec2 _findCentralSanctuaryGoal(int midX) {
+    final cy = mapHeight ~/ 2;
+    var bestX = midX;
+    var bestY = cy;
+    var bestDistToCenter = 999999;
+    for (var k = 0; k < _socketCount; k++) {
+      final i = _socketSlots[k];
+      if (i < 0 || active[i] == 0) continue;
+      final sx = Fix32.fromRaw(posXRaw[i]).toIntRound();
+      final sy = Fix32.fromRaw(posYRaw[i]).toIntRound();
+      if ((sx - midX).abs() > mapWidth ~/ 6) continue;
+      if (_isSocketOccupiedByCrystal(sx, sy)) continue;
+      final score = (sx - midX).abs() + (sy - cy).abs();
+      if (score < bestDistToCenter) {
+        bestDistToCenter = score;
+        bestX = sx;
+        bestY = sy;
+      }
+    }
+    return FixVec2.fromInts(bestX, bestY);
+  }
+
+  (int, int)? _findNearestFreeSocketFrom(
+    int cx,
+    int cy, {
+    int restrictTeamHalf = -1,
+  }) {
     final origin = FixVec2.fromInts(cx, cy);
+    final midX = mapWidth ~/ 2;
     var bestDist = Fix32.fromInt(9999);
     (int, int)? best;
     for (var k = 0; k < _socketCount; k++) {
@@ -2580,6 +2846,8 @@ class SimulationWorld {
       if (!spec.isResource) continue;
       final sx = Fix32.fromRaw(posXRaw[i]).toIntRound();
       final sy = Fix32.fromRaw(posYRaw[i]).toIntRound();
+      if (restrictTeamHalf == team0 && sx >= midX - 4) continue;
+      if (restrictTeamHalf == team1 && sx <= midX + 4) continue;
       if (_isSocketOccupiedByCrystal(sx, sy)) continue;
       final d = origin.distanceTo(FixVec2.fromInts(sx, sy));
       if (d < bestDist) {
@@ -3373,6 +3641,11 @@ class SimulationWorld {
 
     // Emit Under-Attack telemetry for distinct Unit vs Base audio alerts & flashing Lightning Bolt!
     if (vTeam != teamNeutral) {
+      if (victimSpec.isStructure &&
+          attackerTeam != vTeam &&
+          attackerTeam != teamNeutral) {
+        _aiProvoked[vTeam] = 1;
+      }
       recentEvents.add(
         SimVfxEvent(
           type: victimSpec.isStructure
@@ -3483,6 +3756,9 @@ class SimulationWorld {
       mix(teamPluggedCrystals[t]);
       mix(teamSupplyUsed[t]);
       mix(teamSupplyCap[t]);
+      mix(_aiLastCrystalPlugTick[t]);
+      mix(_aiWavesSent[t]);
+      mix(_aiProvoked[t]);
     }
     for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] == 0) continue;

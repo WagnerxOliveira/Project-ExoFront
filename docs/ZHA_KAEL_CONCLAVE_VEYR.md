@@ -1,6 +1,6 @@
 # 🌌 Dossiê Oficial Soberano — Zha'Kael & Conclave Astral de Veyr (`astralAlien`)
 
-> **Documento Canônico de Personagem, Lore, Galeria Isolada & Engenharia Tática (`v4.8.1+24`)**  
+> **Documento Canônico de Personagem, Lore, Galeria Isolada, Atlas HD `2.5D` & Engenharia Tática (`v5.0.0+25`)**  
 > **Facção:** `FactionId.astralAlien` • **Conclave Astral de Veyr**  
 > **Classe Soberana:** *Soberano Dimensional (Alienígena — Civilização Extraterrestre de Áuriga)*  
 > **Lema Oficial:** *"As Estrelas Reivindicam Este Berço Quântico."*  
@@ -9,6 +9,8 @@
 > **Catálogo Determinístico:** `v4.4.0` • Checksum FNV-1a `#b1f361fa` (`83` Entidades)
 
 **Navegação rápida:** [Portal Principal (`README.md`)](../README.md) • [Tratado de Esqueleto 3D & Programação Dinâmica (`ZHA_KAEL_SKELETAL_KINEMATICS_AND_DP.md`)](./ZHA_KAEL_SKELETAL_KINEMATICS_AND_DP.md) • [Bíblia da Terra 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md) • [Dossiê do Vale (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md) • [Catálogo 3D (`GAME_OBJECTS_CATALOG.md`)](./GAME_OBJECTS_CATALOG.md)
+
+![Prancha HD In-Engine v5.0.0 — Zha'Kael & Conclave Astral de Veyr](./assets/sovereigns_hd/plate_alien.png)
 
 ---
 

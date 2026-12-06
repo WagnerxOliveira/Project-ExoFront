@@ -1,4 +1,4 @@
-# 🧬 Enciclopédia Oficial: Nyx-Phage & Enxame Consciente Phage-Omega (`v4.8.1+24`)
+# 🧬 Enciclopédia Oficial: Nyx-Phage & Enxame Consciente Phage-Omega (`v5.0.0+25`)
 
 > **Facção Jogável #6:** `FactionId.phageVirus` — **Enxame Consciente Phage-Omega**  
 > **Classe Soberana:** *Consciência Pandêmica (Vírus Quântico-Biológico Senciente)*  
@@ -7,6 +7,8 @@
 > **Grito de Guerra (`pt-BR`):** *"Nós somos o código vivo — espalhem a infecção perfeita!"*  
 > **Paleta Oficial:** Magenta Bioluminescente (`#EC4899`) • Ciano-Turquesa Quântico (`#14B8A6` / `#2DD4BF`) • Obsidiana Bio-Cápside (`#1A0D22`)  
 > **Integridade do Catálogo:** `schemaVersion: 4.4.0` • Checksum `FNV-1a`: `b1f361fa` (`83` Entidades)
+
+![Prancha HD In-Engine v5.0.0 — Nyx-Phage & Enxame Phage-Omega](./assets/sovereigns_hd/plate_virus.png)
 
 ---
 

@@ -6,7 +6,7 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v4.8.1%2B24-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.0.0%2B25-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v4.8.1+24`):**
-  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v4.8.1`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v4.8.1+24`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v5.0.0+25`):**
+  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v5.0.0`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.0.0+25`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,10 +30,13 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v4.8.1+24`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.0.0+25`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
 
+- **🎨 Motor Híbrido `2.5D PBR Skinned-Atlas + Skeletal DP O(1)` (`HdIsometricAtlasRenderer`):** Fidelidade visual 1:1 às artes esculpidas dos 6 Soberanos! Todas as 82 peças oficiais isoladas empacotadas em 7 Atlas HD RGBA (`assets/atlases/`) com *alpha matting* limpo e *chroma de-spill* (`tool/build_hd_sovereign_atlases.py`), deformadas em tempo real por malha articulada `4×4` Zero-GC (`Canvas.drawVertices`) guiada pelos 6 esqueletos DP `O(1)`, com espelhamento `360°`, sombras de contato, clarões de cano, escudos 3D e ponte opcional Unity 6 (`tools/unity_turntable_exporter/SovereignTurntableBaker.cs`). Veja as pranchas HD geradas no motor: [Solar](./docs/assets/sovereigns_hd/plate_solar.png) • [Axiom](./docs/assets/sovereigns_hd/plate_axiom.png) • [Valquíria](./docs/assets/sovereigns_hd/plate_cyborg.png) • [Veyr](./docs/assets/sovereigns_hd/plate_alien.png) • [Gaia](./docs/assets/sovereigns_hd/plate_gaia.png) • [Phage](./docs/assets/sovereigns_hd/plate_virus.png).
+- **🧠 IA Estratégica em 3 Fases & 4 Níveis de Dificuldade (`Construtor`, `Iniciado` [Padrão], `Veterano`, `Demiurgo`):** Fim do rush injusto! Seletor em 1 toque na Tela Inicial e indicador tático de fase no HUD de Batalha: **Fase 1 (*Protocolo de Fundação*)** com janela de paz (`180s` no modo *Iniciado*) e defesa local *Provocation Override* → **Fase 2 (*Disputa de Santuários*)** → **Fase 3 (*Guerra Soberana*)** com *Dynamic Pacing Budget* determinístico (`Fix32`).
+- **🗺️ Vale da Singularidade Viva Continental `16×` (`256×168` = `43.008` células) em `O(V_viewport)`:** Simetria central perfeita em torno do **Alvéolo `Cor-Nexus (128, 84)`**, **3 Pontes sobre o Cânion Hídrico** (*Passarela Boreal*, *Ponte Central Cor-Nexus*, *Passarela Austral*), **25 Santuários de Cristal**, câmera tática legível (`cellSize: 40px`, zoom `16..68px`), renderização preguiçosa em `48` chunks `32×32` (`ui.Picture`), *Fog of War* Scanline RLE, minimapa geracional `4 Hz` e memoização `O(1)` de `FlowField`.
 - **✨ Tipografia Offline AAA (`Orbitron` + `Rajdhani` + `JetBrainsMono`), Iconografia Heráldica Vetorial `O(1)` & Console Soberano Centralizado:** Wordmark monumental metálico-prismática `TERRAVEIN: SOVEREIGNS OF 3021` com filamento cristalino *TerraVein*, 6 Brasões Heráldicos Vetoriais (`SovereignCrestWidget`), 24 Ícones Táticos Vetoriais (`TerraVeinIcon` / `TacticalIconBox` cacheados em `ui.Picture` `O(1)`) e Console Holográfico Octogonal Chanfrado no centro da tela (`maxWidth: 860px`) com grade tática `2x3` sem truncamento.
 - **🏛️ Motor de Modelagem Isométrica Volumétrica 3D (`render3d`) & 6 Teatros Panorâmicos de Gameplay ao Vivo (`O(1)`):** Construções, cidadelas escalonadas, torres de resfriamento gêmeas, heliportos `H`, silos, cristais de Mana multifacetados, construtores de 6 e 8 rodas (*Gatherer*), mechas aracnídeos (*Aracno-Chaos*), tanks pesados sobre esteiras, naves supersônicas com sombras projetadas por altitude, escudos esféricos 3D translúcidos, ondas elétricas PEM, nuvens nanovirais volumétricas, explosões em cogumelo e **Tela Inicial com 6 cenários atmosféricos panorâmicos e batalhas 3D ao vivo que alternam instantaneamente em `O(1)` conforme o Soberano escolhido**!
 - **👑 6 Classes de Personagem Principal Jogáveis (Soberanos Construtores & Elenco 3D Completo):**
@@ -53,8 +56,8 @@ Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial 
 | Documento | O que você encontra nele |
 | :--- | :--- |
 | **[🌍 Bíblia Histórica da Terra em 3021 (`EARTH_3021_LORE.md`)](./docs/EARTH_3021_LORE.md)** | A história detalhada da Terra em 3021, das Veias de Tecnologia e dos propósitos únicos das 6 potências. |
-| **[🏛️ Dossiê do Vale da Singularidade Viva (`SINGULARITY_VALLEY_NEXUS.md`)](./docs/SINGULARITY_VALLEY_NEXUS.md)** | Tratado canônico, psicológico (*Protocolo Véspera* & 13º Alvéolo `Cor-Nexus`), cartográfico (`64×42`) e arquitetural `O(1)` de `terra_3021_nexus`. |
-| **[🏔️ Objetos 3D do Mapa, Colisão DP `O(1)`, Ventos, Crateras & Destruição (`MAP_OBJECTS_AND_DESTRUCTION.md`)](./docs/MAP_OBJECTS_AND_DESTRUCTION.md)** | Panorama `64×42` e pranchas 3D `.png` isoladas dos objetos do vale, `Summed-Area Table` DP `O(1)`, `WindFieldDP`, `GroundCraterRingBuffer` e estados de avaria/destruição. |
+| **[🏛️ Dossiê do Vale da Singularidade Viva (`SINGULARITY_VALLEY_NEXUS.md`)](./docs/SINGULARITY_VALLEY_NEXUS.md)** | Tratado canônico, psicológico (*Protocolo Véspera* & Alvéolo `Cor-Nexus`), cartográfico continental `16×` (`256×168`, 3 pontes, 25 Santuários) e arquitetural `O(1)` de `terra_3021_nexus`. |
+| **[🏔️ Objetos 3D do Mapa, Colisão DP `O(1)`, Ventos, Crateras & Destruição (`MAP_OBJECTS_AND_DESTRUCTION.md`)](./docs/MAP_OBJECTS_AND_DESTRUCTION.md)** | Panorama continental `256×168` e pranchas 3D `.png` isoladas dos objetos do vale, chunks `32×32` `O(V_viewport)`, `Summed-Area Table` DP `O(1)`, `WindFieldDP`, `GroundCraterRingBuffer` e estados de avaria/destruição. |
 | **[🏰 Construções Únicas & Cristais de Energia dos 6 Soberanos (`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`)](./docs/SOVEREIGN_STRUCTURES_AND_CRYSTALS.md)** | Dossiê ilustrado em 6 capítulos com pranchas 3D `.png` isoladas de `str_crystal_*`, `bas_*`, `rea_*` e `wep_*`, relação psicológica com o mapa e mecânica de acoplamento nos Santuários. |
 | **[🌌 Linha do Tempo & Crônicas (`GAME_LORE.md`)](./docs/GAME_LORE.md)** | Marcos históricos (2190–3021) e as 3 Crônicas jogáveis no Vale da Singularidade Viva. |
 | **[🧬 Catálogo Técnico 3D — 83 Entidades (`GAME_OBJECTS_CATALOG.md`)](./docs/GAME_OBJECTS_CATALOG.md)** | Ficha técnica dos 6 Soberanos, Bases, Usinas-Hangares, Construtores, Montarias, Monstros, Tanks, Naves, Cristais e Armas Supremas. |
@@ -70,7 +73,7 @@ Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial 
 | **[🦕 Esqueleto 3D & Programação Dinâmica `O(1)` Gaia-Feral (`KRAG_MORA_KINEMATICS_AND_SKELETON.md`)](./docs/KRAG_MORA_KINEMATICS_AND_SKELETON.md)** | Árvores ósseas (`Mermaid`), `GaiaFeralSkeletonRig` (`9` arquétipos, `16` fases `animQ`, `Float64List` Zero-GC), trípode hexápode, cauda em S, asas multi-falange e provas `O(1)`. |
 | **[🦠 Enciclopédia Nyx-Phage & Enxame Phage-Omega (`NYX_PHAGE_CHARACTER_AND_TROOPS.md`)](./docs/NYX_PHAGE_CHARACTER_AND_TROOPS.md)** | História completa (2988–3021), 13 imagens isoladas `.png`, os 3 estados morfológicos, poderes e atributos 1:1 de todas as tropas e estruturas virais. |
 | **[🦴 Rigging Esquelético 3D & Programação Dinâmica `O(1)` (`NYX_PHAGE_KINEMATICS_AND_RIGGING.md`)](./docs/NYX_PHAGE_KINEMATICS_AND_RIGGING.md)** | Árvores ósseas (`Mermaid`), cinemática direta topológica `O(B)` sem recursão, LUTs harmônicas `O(1)` Zero-GC e prova formal de complexidade. |
-| **[📖 História do Projeto (`PROJECT_HISTORY.md`)](./docs/PROJECT_HISTORY.md)** | Evolução completa de engenharia desde o protótipo inicial até o motor 3D Zero-GC, Console Soberano Centralizado `O(1)`, os 6 Soberanos Bespoke `360°`, Dossiê `terra_3021_nexus` e `v4.8.1+24`. |
+| **[📖 História do Projeto (`PROJECT_HISTORY.md`)](./docs/PROJECT_HISTORY.md)** | Evolução completa de engenharia desde o protótipo inicial até o motor híbrido `2.5D Skinned-Atlas + Skeletal DP O(1)`, IA Estratégica em 3 Fases, Vale Continental `256×168` (`16×`) e `v5.0.0+25`. |
 | **[📲 Tutorial Mobile (`MOBILE_INSTALL_AND_UPDATES.md`)](./docs/MOBILE_INSTALL_AND_UPDATES.md)** | Instalação e atualização em 1 toque em Android e iOS. |
 | **[🛠️ Stack & Ferramentas (`SETUP_AND_STACK.md`)](./docs/SETUP_AND_STACK.md)** | Guia de configuração de Flutter `3.47.5`, Dart, `render3d`, WebAssembly e Supabase. |
 | **[⚖️ Regras de Negócio (`BUSINESS_RULES.md`)](./docs/BUSINESS_RULES.md)** | Regras de Mana, Cristais, construção recursiva, aviação, Fog of War, Lockstep e segurança. |

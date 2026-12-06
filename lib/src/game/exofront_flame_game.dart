@@ -82,6 +82,10 @@ class HudTelemetry {
   final bool isReplay;
   final double playbackSpeed;
   final double visualTime;
+  final AiDifficulty aiDifficulty;
+  final AiStrategicPhase aiStrategicPhase;
+  final int peaceGraceTicksRemaining;
+  final bool aiProvoked;
 
   const HudTelemetry({
     this.tick = 0,
@@ -118,6 +122,10 @@ class HudTelemetry {
     this.isReplay = false,
     this.playbackSpeed = 1.0,
     this.visualTime = 0.0,
+    this.aiDifficulty = AiDifficulty.recruit,
+    this.aiStrategicPhase = AiStrategicPhase.foundationPact,
+    this.peaceGraceTicksRemaining = 3600,
+    this.aiProvoked = false,
   });
 
   // Compatibility aliases
@@ -189,10 +197,29 @@ class ExoFrontFlameGame extends FlameGame {
   final Int32List _prevPosYRaw = Int32List(SimulationWorld.maxEntities);
 
   static const double _refBackdropCellSize = 28.0;
-  ui.Picture? _staticGroundPicture;
-  ui.Picture? _staticVeinGroovesPicture;
+  static const int terrainChunkCells = 32;
+  static const double minZoomCellSize = 16.0;
+  static const double defaultZoomCellSize = 40.0;
+  static const double maxZoomCellSize = 68.0;
+
+  // Lazy O(1) 32×32-cell Spatial Chunk Cache (`8 × 6 = 48` chunks of `896×896 px` on `256×168`)
+  List<ui.Picture?> _groundChunks = const <ui.Picture?>[];
+  List<ui.Picture?> _veinChunks = const <ui.Picture?>[];
+  int _chunksX = 0;
+  int _chunksY = 0;
   int _cachedBackdropMapW = -1;
   int _cachedBackdropMapH = -1;
+
+  /// Number of lazy `32×32` ground chunks currently allocated in GPU display-list memory.
+  int get allocatedGroundChunkCount {
+    var count = 0;
+    for (final p in _groundChunks) {
+      if (p != null) count++;
+    }
+    return count;
+  }
+
+  int get totalTerrainChunkGridCount => _chunksX * _chunksY;
 
   double _accumulator = 0.0;
   double _visualTime = 0.0;
@@ -219,7 +246,7 @@ class ExoFrontFlameGame extends FlameGame {
   Offset? buildHoverWorldCell;
 
   // Camera state (world cell coordinates -> pixels)
-  double cellSize = 28.0;
+  double cellSize = defaultZoomCellSize;
   Offset cameraOriginPx = const Offset(-40, -40);
 
   // Drag selection box in screen coordinates
@@ -284,7 +311,7 @@ class ExoFrontFlameGame extends FlameGame {
     this.playerFaction = FactionId.solarHuman,
     this.enemyFaction = FactionId.phageVirus,
     this.rngSeed = 302101,
-    this.aiDifficulty = AiDifficulty.veteran,
+    this.aiDifficulty = AiDifficulty.recruit,
     this.enableEnemyAi = true,
     this.replay,
     this.commandDelayTicks = 1,
@@ -395,15 +422,25 @@ class ExoFrontFlameGame extends FlameGame {
     );
   }
 
+  void _disposeTerrainChunks() {
+    for (final p in _groundChunks) {
+      p?.dispose();
+    }
+    for (final p in _veinChunks) {
+      p?.dispose();
+    }
+    _groundChunks = const <ui.Picture?>[];
+    _veinChunks = const <ui.Picture?>[];
+    _chunksX = 0;
+    _chunksY = 0;
+    _cachedBackdropMapW = -1;
+    _cachedBackdropMapH = -1;
+  }
+
   @override
   void onRemove() {
     audio.stopBattleMusic();
-    _staticGroundPicture?.dispose();
-    _staticGroundPicture = null;
-    _staticVeinGroovesPicture?.dispose();
-    _staticVeinGroovesPicture = null;
-    _cachedBackdropMapW = -1;
-    _cachedBackdropMapH = -1;
+    _disposeTerrainChunks();
     super.onRemove();
   }
 
@@ -458,7 +495,7 @@ class ExoFrontFlameGame extends FlameGame {
 
     if (!_centeredInitialCamera || rotatedIntoLandscapeEarly) {
       _centeredInitialCamera = true;
-      cellSize = (isNowLandscape && size.y < 460) ? 24.0 : 28.0;
+      cellSize = (isNowLandscape && size.y < 460) ? 32.0 : defaultZoomCellSize;
       centerCameraOnTeamBase(localTeam);
     } else {
       _clampCamera();
@@ -487,7 +524,8 @@ class ExoFrontFlameGame extends FlameGame {
 
   void zoomAtScreenPoint(double scaleFactor, Offset focalScreen) {
     final beforeWorld = screenToWorldCell(focalScreen);
-    cellSize = (cellSize * scaleFactor).clamp(14.0, 56.0);
+    cellSize =
+        (cellSize * scaleFactor).clamp(minZoomCellSize, maxZoomCellSize);
     cameraOriginPx =
         Offset(beforeWorld.dx * cellSize, beforeWorld.dy * cellSize) -
             focalScreen;
@@ -1681,6 +1719,11 @@ class ExoFrontFlameGame extends FlameGame {
       isReplay: isReplayMode,
       playbackSpeed: playbackSpeed,
       visualTime: _visualTime,
+      aiDifficulty: simWorld.aiDifficulty,
+      aiStrategicPhase: simWorld.strategicPhaseOfTeam(simWorld.aiTeam),
+      peaceGraceTicksRemaining:
+          simWorld.peaceGraceTicksRemainingForTeam(simWorld.aiTeam),
+      aiProvoked: simWorld.isTeamProvoked(simWorld.aiTeam),
     );
   }
 
@@ -1709,8 +1752,16 @@ class ExoFrontFlameGame extends FlameGame {
       windField.stepFrame(0.0, _visualTime);
     }
 
-    // 1. Lush Earth 3021 Living Meadow, Bioluminescent Canyon, 3D Segmented Bridge & Swaying Flora
-    _renderEarth3021Ground(canvas, mapW, mapH);
+    // 1. Lush Earth 3021 Living Meadow (`32×32` Lazy Spatial Chunks), Bioluminescent Canyon, 3 Bridges & Swaying Flora
+    _renderEarth3021Ground(
+      canvas,
+      mapW,
+      mapH,
+      cullLeft,
+      cullRight,
+      cullTop,
+      cullBottom,
+    );
 
     // 2. Discreet Animated Veins of Technology (Blue, Green & Yellow Electric Currents)
     _renderTerraVeins(canvas, mapW, mapH, cullLeft, cullRight, cullTop, cullBottom);
@@ -1857,7 +1908,7 @@ class ExoFrontFlameGame extends FlameGame {
       );
     }
 
-    // 6. Render Fog of War Shroud
+    // 6. Render Fog of War Shroud via Horizontal Scanline RLE (`O(V_viewport)` merged spans!)
     if (!revealAllFog) {
       final minCx =
           (cameraOriginPx.dx / cellSize).floor().clamp(0, simWorld.mapWidth - 1);
@@ -1872,17 +1923,27 @@ class ExoFrontFlameGame extends FlameGame {
           .clamp(0, simWorld.mapHeight - 1);
 
       for (var cy = minCy; cy <= maxCy; cy++) {
-        for (var cx = minCx; cx <= maxCx; cx++) {
+        var cx = minCx;
+        final py = cy * cellSize;
+        while (cx <= maxCx) {
           final fog = simWorld.cellFogState(localTeam, cx, cy);
-          if (fog == SimulationWorld.fogVisible) continue;
-          final cellRect = Rect.fromLTWH(
-            cx * cellSize,
-            cy * cellSize,
-            cellSize + 0.6,
-            cellSize + 0.6,
-          );
+          if (fog == SimulationWorld.fogVisible) {
+            cx++;
+            continue;
+          }
+          final runStart = cx;
+          cx++;
+          while (cx <= maxCx && simWorld.cellFogState(localTeam, cx, cy) == fog) {
+            cx++;
+          }
+          final runCells = cx - runStart;
           canvas.drawRect(
-            cellRect,
+            Rect.fromLTWH(
+              runStart * cellSize,
+              py,
+              runCells * cellSize + 0.6,
+              cellSize + 0.6,
+            ),
             fog == SimulationWorld.fogUnexplored
                 ? _fogUnexploredPaint
                 : _fogExploredPaint,
@@ -1963,31 +2024,52 @@ class ExoFrontFlameGame extends FlameGame {
     }
   }
 
-  void _ensureStaticBackdropPictures() {
-    if (_staticGroundPicture != null &&
-        _staticVeinGroovesPicture != null &&
-        _cachedBackdropMapW == simWorld.mapWidth &&
-        _cachedBackdropMapH == simWorld.mapHeight) {
+  void _ensureTerrainChunkGrid() {
+    if (_cachedBackdropMapW == simWorld.mapWidth &&
+        _cachedBackdropMapH == simWorld.mapHeight &&
+        _groundChunks.isNotEmpty) {
       return;
     }
-    _staticGroundPicture?.dispose();
-    _staticVeinGroovesPicture?.dispose();
+    _disposeTerrainChunks();
     _cachedBackdropMapW = simWorld.mapWidth;
     _cachedBackdropMapH = simWorld.mapHeight;
+    _chunksX = (simWorld.mapWidth + terrainChunkCells - 1) ~/ terrainChunkCells;
+    _chunksY = (simWorld.mapHeight + terrainChunkCells - 1) ~/ terrainChunkCells;
+    final total = _chunksX * _chunksY;
+    _groundChunks = List<ui.Picture?>.filled(total, null, growable: false);
+    _veinChunks = List<ui.Picture?>.filled(total, null, growable: false);
+  }
+
+  ui.Picture _getOrRecordGroundChunk(int chunkX, int chunkY) {
+    final idx = chunkY * _chunksX + chunkX;
+    final existing = _groundChunks[idx];
+    if (existing != null) return existing;
 
     const refCell = _refBackdropCellSize;
+    final x0Cell = chunkX * terrainChunkCells;
+    final y0Cell = chunkY * terrainChunkCells;
+    final x1Cell = math.min(simWorld.mapWidth, x0Cell + terrainChunkCells);
+    final y1Cell = math.min(simWorld.mapHeight, y0Cell + terrainChunkCells);
+    final chunkW = (x1Cell - x0Cell) * refCell;
+    final chunkH = (y1Cell - y0Cell) * refCell;
     final refW = simWorld.mapWidth * refCell;
     final refH = simWorld.mapHeight * refCell;
-    final sxScale = simWorld.mapWidth / 64.0;
-    final syScale = simWorld.mapHeight / 42.0;
+    final sxScale = simWorld.mapWidth / 256.0;
+    final syScale = simWorld.mapHeight / 168.0;
     final srScale = math.min(sxScale, syScale);
-    final mapRect = Rect.fromLTWH(0, 0, refW, refH);
+    final localRect = Rect.fromLTWH(0, 0, chunkW, chunkH);
+    final worldLeft = x0Cell * refCell;
+    final worldTop = y0Cell * refCell;
+    final worldRect = Rect.fromLTWH(worldLeft, worldTop, chunkW, chunkH);
+    final paddedWorld = worldRect.inflate(refCell * 12.0);
 
-    // 1. Pre-record static terrain base gradient, sunlit glades, cobblestone plazas (`tijolo_pedra_chao.png`),
-    //    compacted dirt roads + beacon pylons + escarpment crystals (`ambientes_do_mapa.jpg`), and faceted
-    //    meadow field stones + wildflowers (`chao_com_grama_pedra.png`) ONCE into `_staticGroundPicture` (`O(1)`/frame)!
     final gRec = ui.PictureRecorder();
-    final gCanvas = Canvas(gRec, mapRect);
+    final gCanvas = Canvas(gRec, localRect);
+    gCanvas.clipRect(localRect);
+    gCanvas.save();
+    gCanvas.translate(-worldLeft, -worldTop);
+
+    // 1. Base valley emerald-teal gradient aligned seamlessly across all 48 chunks
     final baseShader = const LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
@@ -1997,46 +2079,58 @@ class ExoFrontFlameGame extends FlameGame {
         Color(0xFF143C33),
         Color(0xFF0E2C2A),
       ],
-    ).createShader(mapRect);
-    gCanvas.drawRect(mapRect, Paint()..shader = baseShader);
+    ).createShader(Rect.fromLTWH(0, 0, refW, refH));
+    gCanvas.drawRect(worldRect, Paint()..shader = baseShader);
 
+    // 1A. Sunlit meadow glades intersecting this chunk
     final meadowPaint1 = Paint()..color = const Color(0x3C256D45);
     final meadowPaint2 = Paint()..color = const Color(0x2C4A6B34);
     for (final glade in const <(double, double, double)>[
-      (10, 21, 9.5),
-      (54, 21, 9.5),
-      (32, 21, 8.2),
-      (16, 10, 6.5),
-      (16, 33, 6.5),
-      (48, 10, 6.5),
-      (48, 33, 6.5),
-      (25, 13, 5.2),
-      (39, 29, 5.2),
+      (32, 84, 24.0),
+      (224, 84, 24.0),
+      (128, 84, 22.0),
+      (128, 36, 16.0),
+      (128, 132, 16.0),
+      (48, 52, 16.0),
+      (48, 116, 16.0),
+      (208, 52, 16.0),
+      (208, 116, 16.0),
+      (76, 30, 14.0),
+      (76, 138, 14.0),
+      (180, 30, 14.0),
+      (180, 138, 14.0),
     ]) {
       final c = Offset(glade.$1 * sxScale * refCell, glade.$2 * syScale * refCell);
-      gCanvas.drawCircle(c, glade.$3 * srScale * refCell, meadowPaint1);
-      gCanvas.drawCircle(c, glade.$3 * srScale * refCell * 0.62, meadowPaint2);
+      final rad = glade.$3 * srScale * refCell;
+      if (paddedWorld.overlaps(Rect.fromCircle(center: c, radius: rad))) {
+        gCanvas.drawCircle(c, rad, meadowPaint1);
+        gCanvas.drawCircle(c, rad * 0.62, meadowPaint2);
+      }
     }
 
-    // 1.0. Continuous Bioluminescent Hydro-Canyon, Retaining Walls & Double Metallic Staircases (`ambientes_do_mapa.jpg`)
-    Structures3DModels.recordValleyCanyonAndTerracesOnGround(
-      gCanvas,
-      mapW: simWorld.mapWidth,
-      mapH: simWorld.mapHeight,
-      refCell: refCell,
-    );
+    // 1B. Bioluminescent Hydro-Canyon & Terraces (only on chunks straddling the central canyon x ≈ 128!)
+    final canyonCenterX = simWorld.mapWidth * 0.5 * refCell;
+    if (worldLeft - refCell * 18.0 <= canyonCenterX &&
+        worldLeft + chunkW + refCell * 18.0 >= canyonCenterX) {
+      Structures3DModels.recordValleyCanyonAndTerracesOnGround(
+        gCanvas,
+        mapW: simWorld.mapWidth,
+        mapH: simWorld.mapHeight,
+        refCell: refCell,
+      );
+    }
 
-    // 1A. Point-reflection symmetric Compacted Dirt Roads & Tire-Track Ruts (`ambientes_do_mapa.jpg`)
+    // 1C. Point-reflection symmetric Continental Dirt Roads connecting Bases to all 3 Bridges
     final roadShoulder = Paint()
       ..color = const Color(0x99463728)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = refCell * 1.55 * srScale
+      ..strokeWidth = refCell * 1.95 * math.max(0.65, srScale)
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final roadCrown = Paint()
       ..color = const Color(0xAA6E5840)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = refCell * 1.08 * srScale
+      ..strokeWidth = refCell * 1.32 * math.max(0.65, srScale)
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final roadTrack = Paint()
@@ -2045,15 +2139,38 @@ class ExoFrontFlameGame extends FlameGame {
       ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round;
     const roadPolylines = <List<(double, double)>>[
-      <(double, double)>[(9.0, 21.0), (18.0, 21.0), (26.2, 21.0)],
-      <(double, double)>[(55.0, 21.0), (46.0, 21.0), (37.8, 21.0)],
-      <(double, double)>[(16.0, 9.5), (18.0, 16.0), (18.0, 26.0), (16.0, 32.5)],
-      <(double, double)>[(48.0, 9.5), (46.0, 16.0), (46.0, 26.0), (48.0, 32.5)],
-      <(double, double)>[(18.0, 16.0), (26.5, 19.0)],
-      <(double, double)>[(46.0, 26.0), (37.5, 23.0)],
+      // Central Highway (West Base -> Cor-Nexus Bridge -> East Base)
+      <(double, double)>[(32.0, 84.0), (68.0, 84.0), (118.0, 84.0)],
+      <(double, double)>[(224.0, 84.0), (188.0, 84.0), (138.0, 84.0)],
+      // Boreal Flank Highway (West -> Passarela Boreal -> East)
+      <(double, double)>[(32.0, 84.0), (48.0, 52.0), (76.0, 30.0), (118.0, 36.0)],
+      <(double, double)>[(224.0, 84.0), (208.0, 52.0), (180.0, 30.0), (138.0, 36.0)],
+      // Austral Flank Highway (West -> Passarela Austral -> East)
+      <(double, double)>[(32.0, 84.0), (48.0, 116.0), (76.0, 138.0), (118.0, 132.0)],
+      <(double, double)>[(224.0, 84.0), (208.0, 116.0), (180.0, 138.0), (138.0, 132.0)],
+      // Regional N-S Connector Rings
+      <(double, double)>[(68.0, 84.0), (96.0, 62.0), (112.0, 36.0)],
+      <(double, double)>[(68.0, 84.0), (96.0, 106.0), (112.0, 132.0)],
+      <(double, double)>[(188.0, 84.0), (160.0, 62.0), (144.0, 36.0)],
+      <(double, double)>[(188.0, 84.0), (160.0, 106.0), (144.0, 132.0)],
     ];
     final roadPath = Path();
     for (final poly in roadPolylines) {
+      var minPx = double.infinity;
+      var maxPx = double.negativeInfinity;
+      var minPy = double.infinity;
+      var maxPy = double.negativeInfinity;
+      for (final p in poly) {
+        final px = p.$1 * sxScale * refCell;
+        final py = p.$2 * syScale * refCell;
+        if (px < minPx) minPx = px;
+        if (px > maxPx) maxPx = px;
+        if (py < minPy) minPy = py;
+        if (py > maxPy) maxPy = py;
+      }
+      if (!paddedWorld.overlaps(Rect.fromLTRB(minPx, minPy, maxPx, maxPy))) {
+        continue;
+      }
       roadPath
         ..reset()
         ..moveTo(poly.first.$1 * sxScale * refCell, poly.first.$2 * syScale * refCell);
@@ -2064,13 +2181,13 @@ class ExoFrontFlameGame extends FlameGame {
       gCanvas.drawPath(roadPath, roadCrown);
       for (final rutOff in const <double>[-3.2, 3.2]) {
         gCanvas.save();
-        gCanvas.translate(rutOff * srScale, rutOff * 0.5 * srScale);
+        gCanvas.translate(rutOff, rutOff * 0.5);
         gCanvas.drawPath(roadPath, roadTrack);
         gCanvas.restore();
       }
     }
 
-    // 1B. Interlocking Beveled Dark-Basalt Cobblestone Plazas (`tijolo_pedra_chao.png`)
+    // 1D. Interlocking Beveled Dark-Basalt Cobblestone Plazas (Bases + 3 Bridgeheads)
     final mortarPaint = Paint()..color = const Color(0xCC161A20);
     final cobbleStonePaint = Paint();
     final cobbleBorderPaint = Paint()
@@ -2087,12 +2204,22 @@ class ExoFrontFlameGame extends FlameGame {
       Color(0xDD37404D),
       Color(0xDD222830),
     ];
-    void drawCobblePlaza(double cxCell, double cyCell, double halfWCell, double halfHCell) {
+    for (final plaza in const <(double, double, double, double)>[
+      (32.0, 84.0, 5.5, 5.0),
+      (224.0, 84.0, 5.5, 5.0),
+      (116.0, 84.0, 3.2, 3.6),
+      (140.0, 84.0, 3.2, 3.6),
+      (116.0, 36.0, 2.8, 3.0),
+      (140.0, 36.0, 2.8, 3.0),
+      (116.0, 132.0, 2.8, 3.0),
+      (140.0, 132.0, 2.8, 3.0),
+    ]) {
       final pRect = Rect.fromCenter(
-        center: Offset(cxCell * sxScale * refCell, cyCell * syScale * refCell),
-        width: halfWCell * 2.0 * sxScale * refCell,
-        height: halfHCell * 2.0 * syScale * refCell,
+        center: Offset(plaza.$1 * sxScale * refCell, plaza.$2 * syScale * refCell),
+        width: plaza.$3 * 2.0 * math.max(0.5, sxScale) * refCell,
+        height: plaza.$4 * 2.0 * math.max(0.5, syScale) * refCell,
       );
+      if (!worldRect.overlaps(pRect.inflate(4.0))) continue;
       gCanvas.drawRRect(
         RRect.fromRectAndRadius(pRect, const Radius.circular(8)),
         mortarPaint,
@@ -2130,13 +2257,7 @@ class ExoFrontFlameGame extends FlameGame {
       );
     }
 
-    // West & East Citadel Bastion Plazas + West & East Bridgehead Causeways (point-reflection symmetric!)
-    drawCobblePlaza(9.5, 21.0, 2.8, 2.6);
-    drawCobblePlaza(54.5, 21.0, 2.8, 2.6);
-    drawCobblePlaza(24.8, 21.0, 1.5, 1.8);
-    drawCobblePlaza(39.2, 21.0, 1.5, 1.8);
-
-    // 1C. Meadow Field Stones & Wildflower Clusters (`chao_com_grama_pedra.png`)
+    // 1E. Meadow Field Stones & Wildflower Clusters ONLY inside this chunk's cells (`O(32×32) = O(1)`)
     final stoneShadow = Paint()..color = const Color(0x55060D14);
     final stoneDark = Paint()..color = const Color(0xCC333B45);
     final stoneMid = Paint()..color = const Color(0xDD4B5563);
@@ -2144,20 +2265,16 @@ class ExoFrontFlameGame extends FlameGame {
     final flowerPetal = Paint()..color = const Color(0xCCF8FAFC);
     final flowerCore = Paint()..color = const Color(0xDDFACC15);
     final stonePath = Path();
-    final riverMinX = (27.0 * sxScale).floor();
-    final riverMaxX = (37.0 * sxScale).ceil();
-    final westPlazaMaxX = (13.0 * sxScale).ceil();
-    final eastPlazaMinX = (51.0 * sxScale).floor();
-    final plazaMinY = (18.0 * syScale).floor();
-    final plazaMaxY = (24.0 * syScale).ceil();
-    for (var gy = 4; gy <= simWorld.mapHeight - 5; gy += 3) {
-      for (var gx = 4; gx <= simWorld.mapWidth - 5; gx += 3) {
-        // Keep central crystal river and Citadel plazas clear
+    final riverMinX = (118.0 * sxScale).floor();
+    final riverMaxX = (138.0 * sxScale).ceil();
+    final startGy = math.max(4, (y0Cell ~/ 3) * 3 + 1);
+    final endGy = math.min(simWorld.mapHeight - 5, y1Cell + 2);
+    final startGx = math.max(4, (x0Cell ~/ 3) * 3 + 1);
+    final endGx = math.min(simWorld.mapWidth - 5, x1Cell + 2);
+
+    for (var gy = startGy; gy <= endGy; gy += 3) {
+      for (var gx = startGx; gx <= endGx; gx += 3) {
         if (gx >= riverMinX && gx <= riverMaxX) continue;
-        if ((gx <= westPlazaMaxX || gx >= eastPlazaMinX) &&
-            (gy >= plazaMinY && gy <= plazaMaxY)) {
-          continue;
-        }
         final h = ((gx * 92837111) ^ (gy * 689287499)) & 0xFFFF;
         if (h % 5 == 0) {
           final sx = (gx + ((h & 0xFF) / 255.0 - 0.5) * 1.4) * refCell;
@@ -2210,102 +2327,52 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
 
-    // 1D. Perimeter Basalt Escarpments, Glowing Crystal Outcrops & Road Beacon Pylons (`ambientes_do_mapa.jpg`)
-    final cliffPaint = Paint()..color = const Color(0xCC111827);
-    final cliffHighlight = Paint()..color = const Color(0x99334155);
-    final shardPaint = Paint();
-    for (final outcrop in const <(double, double, bool)>[
-      (6.5, 2.2, true),
-      (57.5, 39.8, true),
-      (22.0, 2.0, false),
-      (42.0, 40.0, false),
-      (42.0, 2.0, true),
-      (22.0, 40.0, true),
-      (57.5, 2.2, false),
-      (6.5, 39.8, false),
-    ]) {
-      final ox = outcrop.$1 * sxScale * refCell;
-      final oy = outcrop.$2 * syScale * refCell;
-      final isCyan = outcrop.$3;
-      gCanvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(ox, oy),
-          width: refCell * 2.4 * srScale,
-          height: refCell * 1.25 * srScale,
-        ),
-        cliffPaint,
-      );
-      gCanvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(ox - 3, oy - 2),
-          width: refCell * 1.4 * srScale,
-          height: refCell * 0.7 * srScale,
-        ),
-        cliffHighlight,
-      );
-      final cCol = isCyan ? const Color(0xDD38BDF8) : const Color(0xDDFACC15);
-      final cTip = isCyan ? const Color(0xFFE0F2FE) : const Color(0xFFFEF9C3);
-      for (final shard in const <(double, double, double)>[
-        (-6.0, 1.0, 8.5),
-        (0.0, -1.0, 11.5),
-        (5.5, 1.5, 7.5),
-      ]) {
-        final bx = ox + shard.$1;
-        final by = oy + shard.$2;
-        final sh = shard.$3;
-        stonePath
-          ..reset()
-          ..moveTo(bx - 2.4, by)
-          ..lineTo(bx + shard.$1 * 0.18, by - sh)
-          ..lineTo(bx + 2.4, by)
-          ..close();
-        shardPaint.color = cCol;
-        gCanvas.drawPath(stonePath, shardPaint);
-        shardPaint.color = cTip;
-        gCanvas.drawCircle(Offset(bx + shard.$1 * 0.18, by - sh), 1.0, shardPaint);
-      }
-    }
-
-    // Illuminated vertical tactical lampposts along symmetric valley road junctions
-    final postPaint = Paint()
-      ..color = const Color(0xFF1E293B)
-      ..strokeWidth = 2.2
-      ..strokeCap = StrokeCap.round;
-    final lampBeamPaint = Paint()
-      ..color = const Color(0xEEFEF08A)
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round;
-    final lampHaloPaint = Paint()..color = const Color(0x28FACC15);
-    for (final lamp in const <(double, double)>[
-      (18.0, 19.6),
-      (46.0, 22.4),
-      (23.2, 19.6),
-      (40.8, 22.4),
-      (18.8, 14.5),
-      (45.2, 27.5),
-      (18.8, 27.5),
-      (45.2, 14.5),
-    ]) {
-      final lx = lamp.$1 * sxScale * refCell;
-      final ly = lamp.$2 * syScale * refCell;
-      gCanvas.drawCircle(Offset(lx, ly), 7.5, lampHaloPaint);
-      gCanvas.drawLine(Offset(lx, ly), Offset(lx, ly - 10.5), postPaint);
-      gCanvas.drawLine(Offset(lx, ly - 5.5), Offset(lx, ly - 10.5), lampBeamPaint);
-    }
-
-    for (var x = 0; x <= simWorld.mapWidth; x += 2) {
+    // 1F. Subtle 2-cell tactical grid strictly inside this chunk
+    final gx0 = (x0Cell + 1) & ~1;
+    for (var x = gx0; x <= x1Cell; x += 2) {
       final px = x * refCell;
-      gCanvas.drawLine(Offset(px, 0), Offset(px, refH), _gridPaint);
+      gCanvas.drawLine(Offset(px, worldTop), Offset(px, worldTop + chunkH), _gridPaint);
     }
-    for (var y = 0; y <= simWorld.mapHeight; y += 2) {
+    final gy0 = (y0Cell + 1) & ~1;
+    for (var y = gy0; y <= y1Cell; y += 2) {
       final py = y * refCell;
-      gCanvas.drawLine(Offset(0, py), Offset(refW, py), _gridPaint);
+      gCanvas.drawLine(Offset(worldLeft, py), Offset(worldLeft + chunkW, py), _gridPaint);
     }
-    _staticGroundPicture = gRec.endRecording();
 
-    // 2. Pre-record static recessed TerraVein tectonic fissures, lateral micro-branches & baseline glow (`referencia2.jpg`) ONCE!
+    gCanvas.restore();
+    final pic = gRec.endRecording();
+    _groundChunks[idx] = pic;
+    return pic;
+  }
+
+  ui.Picture _getOrRecordVeinChunk(int chunkX, int chunkY) {
+    final idx = chunkY * _chunksX + chunkX;
+    final existing = _veinChunks[idx];
+    if (existing != null) return existing;
+
+    const refCell = _refBackdropCellSize;
+    final x0Cell = chunkX * terrainChunkCells;
+    final y0Cell = chunkY * terrainChunkCells;
+    final x1Cell = math.min(simWorld.mapWidth, x0Cell + terrainChunkCells);
+    final y1Cell = math.min(simWorld.mapHeight, y0Cell + terrainChunkCells);
+    final chunkW = (x1Cell - x0Cell) * refCell;
+    final chunkH = (y1Cell - y0Cell) * refCell;
+    final worldLeft = x0Cell * refCell;
+    final worldTop = y0Cell * refCell;
+    final localRect = Rect.fromLTWH(0, 0, chunkW, chunkH);
+    final paddedWorld = Rect.fromLTWH(worldLeft, worldTop, chunkW, chunkH)
+        .inflate(refCell * 3.0);
+
+    final sxScale = simWorld.mapWidth / 256.0;
+    final syScale = simWorld.mapHeight / 168.0;
+    final srScale = math.min(sxScale, syScale);
+
     final vRec = ui.PictureRecorder();
-    final vCanvas = Canvas(vRec, mapRect);
+    final vCanvas = Canvas(vRec, localRect);
+    vCanvas.clipRect(localRect);
+    vCanvas.save();
+    vCanvas.translate(-worldLeft, -worldTop);
+
     final grooveRimPaint = Paint()
       ..color = const Color(0x77040C16)
       ..style = PaintingStyle.stroke
@@ -2332,7 +2399,6 @@ class ExoFrontFlameGame extends FlameGame {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.15
       ..strokeCap = StrokeCap.round;
-    final path = Path();
 
     for (var segIdx = 0;
         segIdx < Earth3021MapLayout.veinSegments.length;
@@ -2345,24 +2411,26 @@ class ExoFrontFlameGame extends FlameGame {
         VeinCurrentChannel.emeraldBiogenesis => const Color(0x5210B981),
         VeinCurrentChannel.solarMatter => const Color(0x52FACC15),
       };
-      path
-        ..reset()
-        ..moveTo(pts.first.$1 * sxScale * refCell, pts.first.$2 * syScale * refCell);
-      for (var i = 1; i < pts.length; i++) {
-        path.lineTo(pts[i].$1 * sxScale * refCell, pts[i].$2 * syScale * refCell);
-      }
-      vCanvas.drawPath(path, grooveRimPaint);
-      vCanvas.drawPath(path, groovePaint);
       glowPaint.color = veinColor;
-      vCanvas.drawPath(path, glowPaint);
-
-      // Deterministic tectonic micro-branch fissures (`referencia2.jpg`)
       branchGlowPaint.color = veinColor;
+
       for (var i = 0; i < pts.length - 1; i++) {
         final x0 = pts[i].$1 * sxScale * refCell;
         final y0 = pts[i].$2 * syScale * refCell;
         final x1 = pts[i + 1].$1 * sxScale * refCell;
         final y1 = pts[i + 1].$2 * syScale * refCell;
+        final segRect = Rect.fromLTRB(
+          math.min(x0, x1),
+          math.min(y0, y1),
+          math.max(x0, x1),
+          math.max(y0, y1),
+        );
+        if (!paddedWorld.overlaps(segRect)) continue;
+
+        vCanvas.drawLine(Offset(x0, y0), Offset(x1, y1), grooveRimPaint);
+        vCanvas.drawLine(Offset(x0, y0), Offset(x1, y1), groovePaint);
+        vCanvas.drawLine(Offset(x0, y0), Offset(x1, y1), glowPaint);
+
         final dx = x1 - x0;
         final dy = y1 - y0;
         final segLen = math.sqrt(dx * dx + dy * dy);
@@ -2374,7 +2442,7 @@ class ExoFrontFlameGame extends FlameGame {
           final bx = x0 + dx * t;
           final by = y0 + dy * t;
           final sign = ((segIdx + i + b).isEven ? 1.0 : -1.0);
-          final bLen = refCell * (0.55 + (b & 1) * 0.25) * srScale;
+          final bLen = refCell * (0.55 + (b & 1) * 0.25) * math.max(0.6, srScale);
           final ex = bx + (dx / segLen) * bLen * 0.55 + nx * sign * bLen;
           final ey = by + (dy / segLen) * bLen * 0.55 + ny * sign * bLen;
           vCanvas.drawLine(Offset(bx, by), Offset(ex, ey), branchRimPaint);
@@ -2382,18 +2450,42 @@ class ExoFrontFlameGame extends FlameGame {
         }
       }
     }
-    _staticVeinGroovesPicture = vRec.endRecording();
+
+    vCanvas.restore();
+    final pic = vRec.endRecording();
+    _veinChunks[idx] = pic;
+    return pic;
   }
 
-  void _drawScaledBackdropPicture(Canvas canvas, ui.Picture pic) {
-    final s = cellSize / _refBackdropCellSize;
-    if ((s - 1.0).abs() <= 1e-4) {
-      canvas.drawPicture(pic);
-    } else {
-      canvas.save();
-      canvas.scale(s, s);
-      canvas.drawPicture(pic);
-      canvas.restore();
+  void _drawVisibleChunks(
+    Canvas canvas, {
+    required double cullLeft,
+    required double cullRight,
+    required double cullTop,
+    required double cullBottom,
+    required bool isVeinLayer,
+  }) {
+    _ensureTerrainChunkGrid();
+    final chunkPx = terrainChunkCells * cellSize;
+    final minChunkX = (cullLeft / chunkPx).floor().clamp(0, _chunksX - 1);
+    final maxChunkX = (cullRight / chunkPx).floor().clamp(0, _chunksX - 1);
+    final minChunkY = (cullTop / chunkPx).floor().clamp(0, _chunksY - 1);
+    final maxChunkY = (cullBottom / chunkPx).floor().clamp(0, _chunksY - 1);
+    final scale = cellSize / _refBackdropCellSize;
+
+    for (var cy = minChunkY; cy <= maxChunkY; cy++) {
+      for (var cx = minChunkX; cx <= maxChunkX; cx++) {
+        final pic = isVeinLayer
+            ? _getOrRecordVeinChunk(cx, cy)
+            : _getOrRecordGroundChunk(cx, cy);
+        canvas.save();
+        canvas.translate(cx * chunkPx, cy * chunkPx);
+        if ((scale - 1.0).abs() > 1e-4) {
+          canvas.scale(scale, scale);
+        }
+        canvas.drawPicture(pic);
+        canvas.restore();
+      }
     }
   }
 
@@ -2402,21 +2494,48 @@ class ExoFrontFlameGame extends FlameGame {
   static final Path _pollenPathGold = Path();
   static final Path _sparkHeadsPath = Path();
 
-  void _renderEarth3021Ground(Canvas canvas, double mapW, double mapH) {
-    _ensureStaticBackdropPictures();
-    _drawScaledBackdropPicture(canvas, _staticGroundPicture!);
-
-    // Central 3D Segmented Steel-Photon Walkway Bridge (`REFERENCIAS/7AY3QUFDZVPHZKCJSAODGQ5PJQ.png`)
-    final sxScale = simWorld.mapWidth / 64.0;
-    final syScale = simWorld.mapHeight / 42.0;
-    Structures3DModels.renderBridge3D(
+  void _renderEarth3021Ground(
+    Canvas canvas,
+    double mapW,
+    double mapH,
+    double cullLeft,
+    double cullRight,
+    double cullTop,
+    double cullBottom,
+  ) {
+    _drawVisibleChunks(
       canvas,
-      cx: (simWorld.mapWidth * 0.5) * cellSize,
-      cy: (simWorld.mapHeight * 0.5) * cellSize,
-      widthPx: 11.5 * sxScale * cellSize,
-      heightPx: 5.2 * syScale * cellSize,
-      visualTime: _visualTime,
+      cullLeft: cullLeft,
+      cullRight: cullRight,
+      cullTop: cullTop,
+      cullBottom: cullBottom,
+      isVeinLayer: false,
     );
+
+    // Triple Symmetric 3D Segmented Steel-Photon Bridges across the Hydro-Canyon (frustum-culled!)
+    final sxScale = simWorld.mapWidth / 256.0;
+    final syScale = simWorld.mapHeight / 168.0;
+    for (final bCenter in Earth3021MapLayout.hydroBridgeCenters) {
+      final isCentral = bCenter.$2 == Earth3021MapLayout.corNexusY;
+      final bx = bCenter.$1 * sxScale * cellSize;
+      final by = bCenter.$2 * syScale * cellSize;
+      final bw = (isCentral ? 22.0 : 18.0) * math.max(0.55, sxScale) * cellSize;
+      final bh = (isCentral ? 11.0 : 8.2) * math.max(0.55, syScale) * cellSize;
+      if (bx + bw * 0.7 < cullLeft ||
+          bx - bw * 0.7 > cullRight ||
+          by + bh * 0.8 < cullTop ||
+          by - bh * 0.8 > cullBottom) {
+        continue;
+      }
+      Structures3DModels.renderBridge3D(
+        canvas,
+        cx: bx,
+        cy: by,
+        widthPx: bw,
+        heightPx: bh,
+        visualTime: _visualTime,
+      );
+    }
 
     // Visible Viewport Culling for Swaying Grasses & Bioluminescent Flora
     final minCx =
@@ -2495,14 +2614,23 @@ class ExoFrontFlameGame extends FlameGame {
     double cullTop,
     double cullBottom,
   ) {
-    _ensureStaticBackdropPictures();
-    _drawScaledBackdropPicture(canvas, _staticVeinGroovesPicture!);
+    _drawVisibleChunks(
+      canvas,
+      cullLeft: cullLeft,
+      cullRight: cullRight,
+      cullTop: cullTop,
+      cullBottom: cullBottom,
+      isVeinLayer: true,
+    );
 
     for (var j = 0; j < 8; j++) {
       _sparkJitterTable[j] = math.sin(_visualTime * 14.0 + j * 0.9) * 1.8;
     }
     _sparkHeadsPath.reset();
     var anySparkHeads = false;
+
+    final sxScale = simWorld.mapWidth / 256.0;
+    final syScale = simWorld.mapHeight / 168.0;
 
     for (final channel in VeinCurrentChannel.values) {
       final (Color haloCol, Color coreCol) = switch (channel) {
@@ -2522,9 +2650,6 @@ class ExoFrontFlameGame extends FlameGame {
 
       Iso3D.scratchPath.reset();
       var hasSparks = false;
-
-      final sxScale = simWorld.mapWidth / 64.0;
-      final syScale = simWorld.mapHeight / 42.0;
 
       for (var segIdx = 0;
           segIdx < Earth3021MapLayout.veinSegments.length;

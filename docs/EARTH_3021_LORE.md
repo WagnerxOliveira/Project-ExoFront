@@ -1,6 +1,6 @@
 # 🌍 TERRAVEIN: SOVEREIGNS OF 3021 — A Bíblia Histórica da Terra Pós-Singularidade
 
-> **Documento Oficial de Lore & Worldbuilding (`v4.8.1+24`)**
+> **Documento Oficial de Lore & Worldbuilding (`v5.0.0+25`)**
 > **Cenário:** Planeta Terra • Ano **3021** (*Era da Tecno-Gênese*)  
 > **Teatro Principal:** *[Vale da Singularidade Viva (`terra_3021_nexus`)](./SINGULARITY_VALLEY_NEXUS.md)* • *[Objetos 3D, Ventos & Crateras (`MAP_OBJECTS_AND_DESTRUCTION.md`)](./MAP_OBJECTS_AND_DESTRUCTION.md)* • *[Construções & Cristais dos 6 Soberanos (`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`)](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md)* • *[Dossiê Aurélio Vance (`AURELIO_VANCE_DOSSIER.md`)](./AURELIO_VANCE_DOSSIER.md)* • *[Dossiê AXIOM-0 (`AXIOM_0_DOSSIER_AND_TROOPS.md`)](./AXIOM_0_DOSSIER_AND_TROOPS.md)* • *[Dossiê Krag'Mora (`KRAG_MORA_DOSSIER.md`)](./KRAG_MORA_DOSSIER.md)* • *[Enciclopédia Nyx-Phage (`NYX_PHAGE_CHARACTER_AND_TROOPS.md`)](./NYX_PHAGE_CHARACTER_AND_TROOPS.md)*
 

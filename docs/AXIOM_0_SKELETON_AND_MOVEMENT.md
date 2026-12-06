@@ -1,6 +1,6 @@
 # 🦴 Tratado de Engenharia Esquelética 3D, Cinemática Procedural & Programação Dinâmica `O(1)` — AXIOM-0 & Arsenal Axiom-Zero (`axiomMachine`)
 
-> **Especificação Algorítmica & Biomecânica Robótica Oficial (`v4.8.1+24`)**  
+> **Especificação Algorítmica & Biomecânica Robótica Oficial (`v5.0.0+25` • `HdIsometricAtlasRenderer` + `AxiomSkeletalRig`)**  
 > **Módulos de Referência:** [`lib/src/game/render3d/axiom_skeletal_kinematics.dart`](../lib/src/game/render3d/axiom_skeletal_kinematics.dart) • [`lib/src/game/render3d/units_3d_models.dart`](../lib/src/game/render3d/units_3d_models.dart) • [`lib/src/game/render3d/structures_3d_models.dart`](../lib/src/game/render3d/structures_3d_models.dart) • [`lib/src/game/exofront_flame_game.dart`](../lib/src/game/exofront_flame_game.dart)  
 > **Complexidade Garantida:** **`O(1)` no Melhor Caso e Caso Amortizado** • **Zero-GC** (`Float64List` / `Int8List` estáticos) • **`100%` Isolado de `SimulationWorld.stateHashHex` (`b1f361fa`)**
 
