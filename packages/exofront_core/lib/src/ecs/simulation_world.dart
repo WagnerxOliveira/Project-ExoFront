@@ -372,6 +372,14 @@ class SimulationWorld {
   static const int solarSynapseExtraShieldRegen = 5;
   static const int maxSolarHarmonyCrystalBonus = 4;
 
+  /// Tactical radius (`6.5` cells in Q16.16 milli-cells) of Krag'Mora's `Fome Evolutiva` /
+  /// `Florescimento Selvagem` bioelectric HP & carapace shield regeneration around
+  /// `hero_gaia` and completed `str_crystal_gaia`.
+  static const int gaiaBioAuraMilliCells = 6500;
+  static const int gaiaBioExtraHpRegen = 6;
+  static const int gaiaBioExtraShieldRegen = 3;
+  static const int maxGaiaResonanceCrystalBonus = 4;
+
   /// Tactical radius (`6.5` cells in Q16.16 milli-cells) of Nyx-Phage's `Replicação Exponencial`
   /// nanoviral homeostasis around `hero_virus` and completed `str_crystal_virus`.
   static const int phageHomeostasisAuraMilliCells = 6500;
@@ -487,6 +495,8 @@ class SimulationWorld {
   int _socketCount = 0;
   final Int32List _solarEmitterSlots0 = Int32List(maxEntities);
   final Int32List _solarEmitterSlots1 = Int32List(maxEntities);
+  final Int32List _gaiaEmitterSlots0 = Int32List(maxEntities);
+  final Int32List _gaiaEmitterSlots1 = Int32List(maxEntities);
   final Int32List _phageEmitterSlots0 = Int32List(maxEntities);
   final Int32List _phageEmitterSlots1 = Int32List(maxEntities);
 
@@ -647,10 +657,11 @@ class SimulationWorld {
     return FactionId.neutral;
   }
 
-  int manaOfTeam(int teamId) => teamId < 3 ? teamMinerals[teamId] : 0;
+  int manaOfTeam(int teamId) =>
+      teamId >= 0 && teamId < 3 ? teamMinerals[teamId] : 0;
 
   int pluggedCrystalsOfTeam(int teamId) =>
-      teamId < 3 ? teamPluggedCrystals[teamId] : 0;
+      teamId >= 0 && teamId < 3 ? teamPluggedCrystals[teamId] : 0;
 
   String get stateHashHex =>
       computeStateHash().toUnsigned(32).toRadixString(16).padLeft(8, '0');
@@ -1375,6 +1386,8 @@ class SimulationWorld {
       // Faction Passive Economy Bonuses
       if (fId == FactionId.solarHuman && heroAlive && crystals > 0) {
         manaRate += crystals * 2; // Sinapse Iluminada (+2 Mana/s per Crystal)
+      } else if (fId == FactionId.gaiaMonster && heroAlive && crystals > 0) {
+        manaRate += crystals * 2; // Ressonancia da Mae Feral (+2 Mana/s per Crystal)
       } else if (fId == FactionId.phageVirus &&
           crystals > 0 &&
           (heroAlive || crystals >= 2)) {
@@ -1509,23 +1522,30 @@ class SimulationWorld {
 
     // Apply 1Hz Faction Sovereign Passives (every 20 ticks = 1.0s)
     if (currentTick > 0 && currentTick % 20 == 0) {
-      // Collect active aura emitters (`hero_solar`/`str_crystal_solar` & `hero_virus`/`str_crystal_virus`)
+      // Collect active aura emitters (`hero_solar`/`str_crystal_solar`,
+      // `hero_gaia`/`str_crystal_gaia` & `hero_virus`/`str_crystal_virus`)
       // in a single Zero-GC linear pass (`0.._activeHighWater`, zero truncation!).
       var solarEmitCount0 = 0;
       var solarEmitCount1 = 0;
+      var gaiaEmitCount0 = 0;
+      var gaiaEmitCount1 = 0;
       var phageEmitCount0 = 0;
       var phageEmitCount1 = 0;
       final hasSolar = team0Faction == FactionId.solarHuman ||
           team1Faction == FactionId.solarHuman;
+      final hasGaia = team0Faction == FactionId.gaiaMonster ||
+          team1Faction == FactionId.gaiaMonster;
       final hasPhage = team0Faction == FactionId.phageVirus ||
           team1Faction == FactionId.phageVirus;
-      if (hasSolar || hasPhage) {
+      if (hasSolar || hasGaia || hasPhage) {
         for (var e = 0; e <= _activeHighWater; e++) {
           if (active[e] == 0 || underConstruction[e] != 0) continue;
           final et = teamIds[e];
           if (et != team0 && et != team1) continue;
           final ef = factionOfTeam(et);
-          if (ef != FactionId.solarHuman && ef != FactionId.phageVirus) {
+          if (ef != FactionId.solarHuman &&
+              ef != FactionId.gaiaMonster &&
+              ef != FactionId.phageVirus) {
             continue;
           }
           final eSpec = catalog.byIndex(specIndices[e]);
@@ -1536,6 +1556,13 @@ class SimulationWorld {
             } else if (et == team1 &&
                 solarEmitCount1 < _solarEmitterSlots1.length) {
               _solarEmitterSlots1[solarEmitCount1++] = e;
+            }
+          } else if (ef == FactionId.gaiaMonster) {
+            if (et == team0 && gaiaEmitCount0 < _gaiaEmitterSlots0.length) {
+              _gaiaEmitterSlots0[gaiaEmitCount0++] = e;
+            } else if (et == team1 &&
+                gaiaEmitCount1 < _gaiaEmitterSlots1.length) {
+              _gaiaEmitterSlots1[gaiaEmitCount1++] = e;
             }
           } else {
             if (et == team0 && phageEmitCount0 < _phageEmitterSlots0.length) {
@@ -1549,6 +1576,8 @@ class SimulationWorld {
       }
       final solarAuraRaw = Fix32.fromMilli(solarSynapseAuraMilliCells).raw;
       final solarAuraBoxRaw = solarAuraRaw + 256;
+      final gaiaAuraRaw = Fix32.fromMilli(gaiaBioAuraMilliCells).raw;
+      final gaiaAuraBoxRaw = gaiaAuraRaw + 256;
       final phageAuraRaw = Fix32.fromMilli(phageHomeostasisAuraMilliCells).raw;
       final phageAuraBoxRaw = phageAuraRaw + 256;
 
@@ -1559,8 +1588,38 @@ class SimulationWorld {
         final fId = factionOfTeam(t);
         final spec = catalog.byIndex(specIndices[i]);
 
+        final needsShieldRegen = maxShield[i] > 0 && shield[i] < maxShield[i];
+        final needsHpRegen = hp[i] < maxHp[i];
+
+        var inGaiaAura = false;
+        if (fId == FactionId.gaiaMonster &&
+            (needsShieldRegen || needsHpRegen)) {
+          final emitCount = t == team0 ? gaiaEmitCount0 : gaiaEmitCount1;
+          if (emitCount > 0) {
+            final emitSlots =
+                t == team0 ? _gaiaEmitterSlots0 : _gaiaEmitterSlots1;
+            final px = posXRaw[i];
+            final py = posYRaw[i];
+            for (var k = 0; k < emitCount; k++) {
+              final eSlot = emitSlots[k];
+              if (eSlot == i) {
+                inGaiaAura = true;
+                break;
+              }
+              final ex = posXRaw[eSlot];
+              if ((px - ex).abs() > gaiaAuraBoxRaw) continue;
+              final ey = posYRaw[eSlot];
+              if ((py - ey).abs() > gaiaAuraBoxRaw) continue;
+              if (FixVec2.distanceRaw(px, py, ex, ey) <= gaiaAuraRaw) {
+                inGaiaAura = true;
+                break;
+              }
+            }
+          }
+        }
+
         var inPhageHomeostasis = false;
-        if (fId == FactionId.phageVirus) {
+        if (fId == FactionId.phageVirus && (needsShieldRegen || needsHpRegen)) {
           final emitCount = t == team0 ? phageEmitCount0 : phageEmitCount1;
           if (emitCount > 0) {
             final emitSlots =
@@ -1585,9 +1644,9 @@ class SimulationWorld {
           }
         }
 
-        // Shield regeneration (Astral Alien 2x everywhere; Solar Human `Sinapse Iluminada`
-        // & Phage-Omega `Replicação Exponencial` grant aura shield recharge near Hero or Crystals)
-        if (maxShield[i] > 0 && shield[i] < maxShield[i]) {
+        // Shield regeneration (Astral Alien 2x everywhere; Solar Human `Sinapse Iluminada`,
+        // Gaia-Feral `Florescimento Selvagem` & Phage-Omega `Replicação Exponencial` grant aura shield recharge)
+        if (needsShieldRegen) {
           var boost = fId == FactionId.astralAlien ? 7 : 3;
           if (fId == FactionId.solarHuman) {
             final emitCount = t == team0 ? solarEmitCount0 : solarEmitCount1;
@@ -1612,6 +1671,8 @@ class SimulationWorld {
                 }
               }
             }
+          } else if (inGaiaAura) {
+            boost += gaiaBioExtraShieldRegen;
           } else if (inPhageHomeostasis) {
             boost += phageHomeostasisExtraShieldRegen;
           }
@@ -1620,7 +1681,7 @@ class SimulationWorld {
         }
 
         // AXIOM-0 Self-Repairing Mesh, Gaia-Feral Bio-Regeneration & Phage-Omega Nanoviral Homeostasis
-        if (hp[i] < maxHp[i]) {
+        if (needsHpRegen) {
           if (fId == FactionId.axiomMachine &&
               (spec.isStructure ||
                   spec.isMachine ||
@@ -1629,7 +1690,8 @@ class SimulationWorld {
             final nextHp = hp[i] + 7;
             hp[i] = nextHp > maxHp[i] ? maxHp[i] : nextHp;
           } else if (fId == FactionId.gaiaMonster) {
-            final nextHp = hp[i] + 9;
+            final hpBoost = inGaiaAura ? (9 + gaiaBioExtraHpRegen) : 9;
+            final nextHp = hp[i] + hpBoost;
             hp[i] = nextHp > maxHp[i] ? maxHp[i] : nextHp;
           } else if (inPhageHomeostasis) {
             final nextHp = hp[i] + phageHomeostasisHpRegen;
@@ -1878,15 +1940,21 @@ class SimulationWorld {
         final radiusBoxRaw = radiusRaw + 256;
         final abilityId = spec.abilityId ?? '';
         final isSolarDome = abilityId == 'solar_helioprism_dome';
+        final isGaiaEruption = abilityId == 'gaia_bio_eruption';
         final isPhageOutbreak = abilityId == 'virus_omega_outbreak';
-        // Projeto Berço Eterno & Transdução Ômega: deterministic scaling per plugged Crystal,
-        // capped at `4` for competitive Zero-Pay-to-Win parity.
+        // Deterministic scaling per plugged Crystal, capped at `4` for competitive Zero-Pay-to-Win parity.
         final solarHarmonyCrystals = isSolarDome
             ? pluggedCrystalsOfTeam(cmd.teamId)
                 .clamp(0, maxSolarHarmonyCrystalBonus)
             : 0;
         final solarUltOverload =
             isSolarDome && heroUltimateEquipped[slot] != 0;
+        final gaiaCrystals = isGaiaEruption
+            ? pluggedCrystalsOfTeam(cmd.teamId)
+                .clamp(0, maxGaiaResonanceCrystalBonus)
+            : 0;
+        final gaiaUltOverload =
+            isGaiaEruption && heroUltimateEquipped[slot] != 0;
         final phageCrystals = isPhageOutbreak
             ? pluggedCrystalsOfTeam(cmd.teamId)
                 .clamp(0, maxPhageReplicationCrystalBonus)
@@ -1914,13 +1982,18 @@ class SimulationWorld {
               'solar_helioprism_dome' => 190 +
                   solarHarmonyCrystals * 25 +
                   (solarUltOverload ? 45 : 0),
+              'gaia_bio_eruption' => 120 +
+                  gaiaCrystals * 16 +
+                  (gaiaUltOverload ? 30 : 0),
               'virus_omega_outbreak' => 170 +
                   phageCrystals * 24 +
                   (phageUltOverload ? 45 : 0),
               _ => 120,
             };
             final hpRestore = switch (abilityId) {
-              'gaia_bio_eruption' => 240,
+              'gaia_bio_eruption' => 240 +
+                  gaiaCrystals * 20 +
+                  (gaiaUltOverload ? 45 : 0),
               'axiom_singularity_emp' => 190,
               'solar_helioprism_dome' => 130 +
                   solarHarmonyCrystals * 15 +
@@ -1941,11 +2014,15 @@ class SimulationWorld {
                 hp[j] = nextH > maxHp[j] ? maxHp[j] : nextH;
               }
             }
-            // Sincronia Sináptica: partially accelerates allied weapon readiness inside dome
+            // Sincronia Sináptica & Instinto Alfa Telepático: deterministic allied attack readiness boost
             if (isSolarDome &&
                 underConstruction[j] == 0 &&
                 cooldownTicks[j] > 0) {
               cooldownTicks[j] = cooldownTicks[j] ~/ 2;
+            } else if (isGaiaEruption &&
+                underConstruction[j] == 0 &&
+                cooldownTicks[j] > 1) {
+              cooldownTicks[j] = (cooldownTicks[j] * 3) ~/ 4;
             }
           } else {
             enemiesHit++;
@@ -1954,6 +2031,10 @@ class SimulationWorld {
               effectiveAbilityPower = spec.abilityPower +
                   solarHarmonyCrystals * 12 +
                   (solarUltOverload ? 35 : 0);
+            } else if (isGaiaEruption) {
+              effectiveAbilityPower = spec.abilityPower +
+                  gaiaCrystals * 12 +
+                  (gaiaUltOverload ? 36 : 0);
             } else if (isPhageOutbreak) {
               effectiveAbilityPower = spec.abilityPower +
                   phageCrystals * 12 +
@@ -1963,9 +2044,17 @@ class SimulationWorld {
             }
             _applyDamage(j, effectiveAbilityPower, cmd.teamId);
             if (active[j] != 0) {
-              if (abilityId == 'axiom_singularity_emp' ||
-                  abilityId == 'gaia_bio_eruption') {
+              if (abilityId == 'axiom_singularity_emp') {
                 cooldownTicks[j] += 30;
+              } else if (isGaiaEruption) {
+                // Entorpecimento Neuro-Ácido with deterministic Lockstep cap (`attackCooldownTicks + 45`)
+                final victimWep =
+                    _effectiveWeaponSpec(j, catalog.byIndex(specIndices[j]));
+                final cap = victimWep.attackCooldownTicks + 45;
+                if (cooldownTicks[j] < cap) {
+                  final nextCd = cooldownTicks[j] + 30;
+                  cooldownTicks[j] = nextCd > cap ? cap : nextCd;
+                }
               } else if (isPhageOutbreak) {
                 // Transdução Ômega: quantum-viral corrosion of enemy weapon reload
                 cooldownTicks[j] +=
@@ -1975,11 +2064,17 @@ class SimulationWorld {
           }
         }
 
-        // Unique Caster Self-Synergies (Valeria lifesteal / Nyx-Phage Mana synthesis & capsid regen)
+        // Unique Caster Self-Synergies (Valeria lifesteal / Krag'Mora biomass siphon / Nyx-Phage Mana & capsid regen)
         if (abilityId == 'cyborg_adrenal_impact' && enemiesHit > 0) {
           final vamp = enemiesHit * 85;
           final nextH = hp[slot] + vamp;
           hp[slot] = nextH > maxHp[slot] ? maxHp[slot] : nextH;
+        } else if (isGaiaEruption && enemiesHit > 0 && active[slot] != 0) {
+          if (hp[slot] < maxHp[slot]) {
+            final siphonHp = (enemiesHit.clamp(0, 4)) * 40;
+            final nextH = hp[slot] + siphonHp;
+            hp[slot] = nextH > maxHp[slot] ? maxHp[slot] : nextH;
+          }
         } else if (isPhageOutbreak && enemiesHit > 0) {
           final manaPerHit =
               36 + phageCrystals * 6 + (phageUltOverload ? 14 : 0);

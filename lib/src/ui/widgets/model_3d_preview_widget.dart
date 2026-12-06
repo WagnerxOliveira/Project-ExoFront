@@ -110,13 +110,17 @@ class _Model3DPreviewPainter extends CustomPainter {
         (spec.isMonster &&
             (spec.faction == FactionId.solarHuman ||
                 spec.faction == FactionId.astralAlien));
+    final isGroundMountedCommander =
+        spec.isCommander && heroMounted && !isAir;
     final cx = size.width *
         (spec.isCommander && heroHasUltimate ? 0.455 : 0.50);
     final unitScale = (spec.isCommander && heroHasUltimate)
-        ? (isAir ? 0.176 : 0.182)
+        ? (isAir ? 0.176 : (isGroundMountedCommander ? 0.178 : 0.182))
         : ((isAir && spec.isCommander)
             ? 0.190
-            : (spec.isMachine ? 0.220 : 0.212));
+            : (isGroundMountedCommander
+                ? 0.186
+                : (spec.isMachine ? 0.220 : 0.212)));
     final estRadius = size.width * unitScale;
     final double cy;
     if (isAir) {
@@ -133,6 +137,8 @@ class _Model3DPreviewPainter extends CustomPainter {
     } else if (levitatesLow) {
       cy = (size.height * 0.52 + 7.0 + estRadius * 0.48)
           .clamp(size.height * 0.62, size.height * 0.84);
+    } else if (isGroundMountedCommander) {
+      cy = size.height * 0.74;
     } else if (spec.isCommander) {
       cy = size.height * 0.72;
     } else {

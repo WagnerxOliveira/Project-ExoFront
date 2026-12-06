@@ -23,7 +23,7 @@
 - **AXIOM-0** (*Domínio Soberano Axiom-Zero*): *"Cálculo concluído, a Terra curvar-se-á às máquinas!"*
 - **Valéria Kross** (*Legião Cromo-Valquíria*): *"Sangue quente e aço frio, avancem sem piedade!"*
 - **Zha'Kael** (*Conclave Astral de Veyr*): *"As estrelas reclamam este mundo, marchemos pelo cosmos!"*
-- **Krag'Mora** (*Prole Senciente Gaia-Feral*): *"A Terra ruge por nossas presas, esmaguem os invasores!"*
+- **Krag'Mora** (*Prole Senciente Gaia-Feral*): *"A Terra ruge por nossas presas — esmaguem os invasores!"*
 - **Nyx-Phage** (*Enxame Consciente Phage-Omega*): *"Nós somos o código vivo — espalhem a infecção perfeita!"*
 
 ---
@@ -40,8 +40,8 @@
 | `prj_ult_cyborg` | **Disparo Supremo — Alabarda Termo-Cinética "Ragnarok-Prime"** | `chromeCyborg` | `projectile` | 0 | 0 | 1 / 0 | 0 |
 | `prj_std_alien` | **Pulso Energético (Zha'Kael)** | `astralAlien` | `projectile` | 0 | 0 | 1 / 0 | 0 |
 | `prj_ult_alien` | **Disparo Supremo — Cetro de Quasar "Estrela de Veyr"** | `astralAlien` | `projectile` | 0 | 0 | 1 / 0 | 0 |
-| `prj_std_gaia` | **Pulso Energético (Krag'Mora)** | `gaiaMonster` | `projectile` | 0 | 0 | 1 / 0 | 0 |
-| `prj_ult_gaia` | **Disparo Supremo — Canhão Simbiótico "Coração de Gaia"** | `gaiaMonster` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_std_gaia` | **Espinho Bio-Elétrico Neuro-Ácido** | `gaiaMonster` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_ult_gaia` | **Meteoro Bio-Vulcânico "Coração de Gaia"** | `gaiaMonster` | `projectile` | 0 | 0 | 1 / 0 | 0 |
 | `prj_std_virus` | **Esporo Quântico Nanoviral** | `phageVirus` | `projectile` | 0 | 0 | 1 / 0 | 0 |
 | `prj_ult_virus` | **Rasgo Molecular "Paciente Zero-Ω"** | `phageVirus` | `projectile` | 0 | 0 | 1 / 0 | 0 |
 | `res_terravein_node` | **Santuário de Cristal da Veia (TerraVein Socket)** | `neutral` | `resourceNode` | 0 | 0 | 9999 / 0 | 0 |

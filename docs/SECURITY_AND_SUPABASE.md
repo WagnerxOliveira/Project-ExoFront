@@ -1,8 +1,8 @@
-# Segurança Cibernética, Red Team e Blindagem Extrema do Supabase (`v4.4.0+16`)
+# Segurança Cibernética, Red Team e Blindagem Extrema do Supabase (`v4.5.0+17`)
 
 > Documento técnico detalhando todas as camadas de proteção **Zero-Trust** aplicadas ao banco PostgreSQL 17 no **Supabase**, às **Edge Functions autoritativas** (`submit-match-result` e `matchmaking-lobby`), às salas privadas **Realtime Lockstep** e ao **auto-atualizador mobile OTA**.
 
-**Navegação rápida:** [Voltar ao README](../README.md) • [Migração Inicial](../supabase/migrations/20261129130000_exofront_initial_schema.sql) • [Migração v4.0.0 3D](../supabase/migrations/20261205173000_terravein_3021_v4_3d_catalog.sql) • [Migração Catálogo v4.4.0](../supabase/migrations/20261206010500_terravein_3021_v4_4_0_phage_catalog.sql) • [Regras de Negócio](./BUSINESS_RULES.md)
+**Navegação rápida:** [Voltar ao README](../README.md) • [Migração Inicial](../supabase/migrations/20261129130000_exofront_initial_schema.sql) • [Migração v4.0.0 3D](../supabase/migrations/20261205173000_terravein_3021_v4_3d_catalog.sql) • [Migração Catálogo v4.4.0 Gaia](../supabase/migrations/20261206033500_terravein_3021_v4_5_0_gaia_catalog.sql) • [Regras de Negócio](./BUSINESS_RULES.md)
 
 ---
 

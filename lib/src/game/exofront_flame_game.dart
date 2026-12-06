@@ -1016,10 +1016,10 @@ class ExoFrontFlameGame extends FlameGame {
     if (spec.isMount && spec.isFlying) {
       return Iso3D.flyingMountBaseAltitude * Iso3D.zScale;
     }
-    if (spec.isCommander &&
-        simWorld.heroMounted[slot] != 0 &&
-        _factionMountFlies(simWorld.teamIds[slot])) {
-      return Iso3D.flyingHeroBaseAltitude * Iso3D.zScale;
+    if (spec.isCommander && simWorld.heroMounted[slot] != 0) {
+      return _factionMountFlies(simWorld.teamIds[slot])
+          ? Iso3D.flyingHeroBaseAltitude * Iso3D.zScale
+          : 6.5 * Iso3D.zScale;
     }
     return 0.0;
   }
@@ -1027,7 +1027,8 @@ class ExoFrontFlameGame extends FlameGame {
   int _pickEntityAtScreen(Offset screenPos, {double radiusTolerancePx = 20.0}) {
     var bestSlot = -1;
     var bestScore = double.infinity;
-    for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0) continue;
       final spec = catalog.byIndex(simWorld.specIndices[i]);
       if (spec.isObstacle) continue;
@@ -1053,7 +1054,7 @@ class ExoFrontFlameGame extends FlameGame {
 
       // Slight priority to airborne & mobile units over sprawling background footprints
       final priorityBias =
-          liftPx > 0.0 ? 5.0 : (spec.isMobile ? 2.5 : 0.0);
+          _isSlotAirborne(i, spec) ? 5.0 : (spec.isMobile ? 2.5 : 0.0);
       final score = d - priorityBias;
       if (score <= bestScore) {
         bestScore = score;
@@ -2152,13 +2153,16 @@ class ExoFrontFlameGame extends FlameGame {
       return;
     }
 
+    final isGroundMountedHero =
+        !isAir && spec.isCommander && simWorld.heroMounted[i] != 0;
     if (isSelected) {
       // Isometric foreshortened selection ring on ground plane (`Z = 0`)
+      final ringPad = isGroundMountedHero ? 8.5 : 6.5;
       canvas.drawOval(
         Rect.fromCenter(
           center: Offset(px, py),
-          width: (radius + 6.5) * 2.0,
-          height: (radius + 6.5) * 2.0 * Iso3D.tiltY,
+          width: (radius + ringPad) * 2.0,
+          height: (radius + ringPad) * 2.0 * Iso3D.tiltY,
         ),
         _selectRingPaint,
       );
@@ -2320,7 +2324,11 @@ class ExoFrontFlameGame extends FlameGame {
           ? (spec.isCommander ? radius * 1.82 + 20.0 : radius + 26.0)
           : (spec.isStructure
               ? radius * 1.38 + 8.0
-              : (spec.isCommander ? radius * 1.70 + 10.0 : radius * 1.15 + 8.0));
+              : (isGroundMountedHero
+                  ? radius * 2.04 + 12.0
+                  : (spec.isCommander
+                      ? radius * 1.70 + 10.0
+                      : radius * 1.15 + 8.0)));
       final barY = py - heightOffset;
 
       if (simWorld.maxShield[i] > 0) {

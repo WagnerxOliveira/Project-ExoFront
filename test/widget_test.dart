@@ -2159,4 +2159,509 @@ void main() {
     expect(find.textContaining('Nyx-Phage'), findsWidgets);
     expect(find.textContaining('Surto Nano-Viral Ômega'), findsWidgets);
   });
+
+  test(
+      'Character 5 — Krag\'Mora (gaiaMonster) 360-degree 3D sculptures: all 32 yaw & turretYaw buckets across 13 specs, 4 Hero morph states, bioTectonicEruption VFX, prj_ult_gaia/prj_std_gaia, O(1) cache hits & unclipped 108x108 turntable',
+      () async {
+    final primary = AppConfig.factionPrimaryColor(FactionId.gaiaMonster);
+    final accent = AppConfig.factionAccentColor(FactionId.gaiaMonster);
+    final heroSpec = catalog.byId('hero_gaia');
+
+    // 1. Sweep all 32 quantized yaw & turretYaw angles across all 13 `gaiaMonster` specs & 4 Hero morph states
+    const gaiaIds = <String>[
+      'hero_gaia',
+      'bas_gaia',
+      'rea_gaia',
+      'str_crystal_gaia',
+      'bld_gaia',
+      'mnt_gaia',
+      'mon_gaia',
+      'mac_gaia',
+      'air_gaia',
+      'wep_gaia',
+      'ult_gaia',
+      'prj_std_gaia',
+      'prj_ult_gaia',
+    ];
+    final rec = ui.PictureRecorder();
+    final canvas = Canvas(rec, const Rect.fromLTWH(0, 0, 512, 512));
+
+    for (var q = 0; q < 32; q++) {
+      final yaw = (q / 32.0) * 2.0 * math.pi;
+      final turretYaw = ((31 - q) / 32.0) * 2.0 * math.pi;
+      for (final morph in const <(bool, bool)>[
+        (false, false),
+        (true, false),
+        (false, true),
+        (true, true),
+      ]) {
+        Units3DModels.renderUnitOrWeapon3D(
+          canvas,
+          spec: heroSpec,
+          faction: FactionId.gaiaMonster,
+          cx: 256,
+          cy: 280,
+          radius: 26,
+          yaw: yaw,
+          primary: primary,
+          accent: accent,
+          visualTime: q * 0.2,
+          isMoving: true,
+          heroMounted: morph.$1,
+          heroHasUltimate: morph.$2,
+          abilityReady: true,
+          shieldRatio: 0.85,
+          hpRatio: q % 3 == 0 ? 0.22 : 1.0,
+        );
+      }
+
+      for (final specId in gaiaIds) {
+        if (specId == 'hero_gaia') continue;
+        final spec = catalog.byId(specId);
+        if (spec.category == ObjectCategory.projectile) {
+          Vfx3DModels.renderProjectile3D(
+            canvas,
+            faction: FactionId.gaiaMonster,
+            isUltimate: specId == 'prj_ult_gaia',
+            isSplash: specId == 'prj_ult_gaia' || q.isEven,
+            startPx: const Offset(110, 320),
+            currentPx: Offset(110 + math.cos(yaw) * 90, 320 + math.sin(yaw) * 60),
+            primary: primary,
+            accent: accent,
+          );
+        } else if (spec.isStructure) {
+          Structures3DModels.renderFactionStructure3D(
+            canvas,
+            spec: spec,
+            faction: FactionId.gaiaMonster,
+            cx: 256,
+            cy: 280,
+            radius: 30,
+            turretYaw: turretYaw,
+            primary: primary,
+            accent: accent,
+            visualTime: q * 0.2,
+            hpRatio: q % 4 == 0 ? 0.42 : 1.0,
+          );
+        } else {
+          Units3DModels.renderUnitOrWeapon3D(
+            canvas,
+            spec: spec,
+            faction: FactionId.gaiaMonster,
+            cx: 256,
+            cy: 280,
+            radius: 25,
+            yaw: yaw,
+            turretYaw: turretYaw,
+            primary: primary,
+            accent: accent,
+            visualTime: q * 0.2,
+            isMoving: true,
+            shieldRatio: spec.maxShield > 0 ? 0.85 : 0.0,
+            hpRatio: q % 4 == 0 ? 0.25 : 1.0,
+          );
+        }
+      }
+    }
+
+    // 2. Verify `VolumetricVfxKind.bioTectonicEruption` mapping & cached display-list hits across all progress buckets
+    final eruptionVfx = Vfx3DModels.fromAbilityPulse(
+      abilityId: 'gaia_bio_eruption',
+      faction: FactionId.gaiaMonster,
+      worldCell: const Offset(8, 8),
+      radiusCells: 5.0,
+      primary: primary,
+      accent: accent,
+    );
+    expect(eruptionVfx.kind, equals(VolumetricVfxKind.bioTectonicEruption));
+    for (var b = 0; b < 10; b++) {
+      eruptionVfx.ttl = eruptionVfx.totalTtl * (1.0 - (b + 0.5) / 10.0);
+      Vfx3DModels.renderVolumetricVfx3D(
+        canvas,
+        vfx: eruptionVfx,
+        cellSize: 32.0,
+        visualTime: b * 0.25,
+      );
+    }
+    final eruptionCacheKey = Iso3D.packModelKey(
+      specCode: 900 + VolumetricVfxKind.bioTectonicEruption.index,
+      radiusPx: 160,
+      yawQ: 32 & 31,
+      turretQ: (32 >> 5) & 31,
+      animQ: 4,
+      paletteCode: Iso3D.internPalette(
+        VolumetricVfxKind.bioTectonicEruption.index,
+        primary,
+        accent,
+      ),
+    );
+    expect(
+      Iso3D.drawCachedVfxHit3D(canvas, eruptionCacheKey, 256, 256),
+      isTrue,
+    );
+
+    // Verify `prj_ult_gaia` ("Coração de Gaia" meteor) caches volcanic flare under disjoint `specCode: 922`
+    final gaiaMeteorKey = Iso3D.packModelKey(
+      specCode: 922,
+      radiusPx: 14,
+      paletteCode: Iso3D.internPalette(FactionId.gaiaMonster.index, primary, accent),
+    );
+    expect(Iso3D.drawCachedVfxHit3D(canvas, gaiaMeteorKey, 200, 260), isTrue);
+
+    // Verify O(1) unit display-list cache hit for mounted + Ult Krag'Mora
+    Units3DModels.renderUnitOrWeapon3D(
+      canvas,
+      spec: heroSpec,
+      faction: FactionId.gaiaMonster,
+      cx: 256,
+      cy: 280,
+      radius: 26,
+      yaw: 0.0,
+      primary: primary,
+      accent: accent,
+      visualTime: 0.0,
+      isMoving: true,
+      heroMounted: true,
+      heroHasUltimate: true,
+      abilityReady: true,
+      shieldRatio: 0.90,
+      hpRatio: 1.0,
+      drawGroundShadow: true,
+    );
+    final kragPackedKey = Iso3D.packModelKey(
+      specCode: Iso3D.internSpecId('hero_gaia'),
+      radiusPx: 26,
+      yawQ: 0,
+      turretQ: 0,
+      animQ: 0,
+      flags: 1 | 2 | 4 | 8 | 16,
+      shieldQ: 2,
+      dmgQ: 0,
+      slotPhase: 0,
+      paletteCode: Iso3D.internPalette(FactionId.gaiaMonster.index, primary, accent),
+    );
+    expect(Iso3D.drawCachedHit3D(canvas, kragPackedKey, 256, 280), isTrue);
+
+    rec.endRecording().dispose();
+    Iso3D.flushDeferredPictures();
+
+    // 3. Verify `Model3DPreviewWidget` framing keeps all 4 morph states of Krag'Mora 100% unclipped inside 108x108!
+    for (final morph in const <(bool, bool)>[
+      (false, false),
+      (true, false),
+      (false, true),
+      (true, true),
+    ]) {
+      for (final phase in const <double>[0.0, 1.57, 3.14, 4.71]) {
+        const boxSize = 108;
+        final pRec = ui.PictureRecorder();
+        final pCanvas = Canvas(
+          pRec,
+          Rect.fromLTWH(0, 0, boxSize.toDouble(), boxSize.toDouble()),
+        );
+        final yaw = math.pi * 0.22 + math.sin(phase * 0.9) * 0.42;
+        final mounted = morph.$1;
+        final hasUlt = morph.$2;
+        final unitScale = hasUlt
+            ? (mounted ? 0.178 : 0.182)
+            : (mounted ? 0.186 : 0.212);
+        final estR = boxSize * unitScale;
+        final cx = boxSize * (hasUlt ? 0.455 : 0.50);
+        final cy = mounted ? boxSize * 0.74 : boxSize * 0.72;
+        Units3DModels.renderUnitOrWeapon3D(
+          pCanvas,
+          spec: heroSpec,
+          faction: FactionId.gaiaMonster,
+          cx: cx,
+          cy: cy,
+          radius: estR,
+          yaw: yaw,
+          primary: primary,
+          accent: accent,
+          visualTime: phase,
+          isMoving: true,
+          heroMounted: mounted,
+          heroHasUltimate: hasUlt,
+          abilityReady: true,
+          shieldRatio: 0.90,
+          drawGroundShadow: true,
+        );
+        final pic = pRec.endRecording();
+        final img = await pic.toImage(boxSize, boxSize);
+        final rgba =
+            (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        img.dispose();
+        pic.dispose();
+
+        var borderTouches = 0;
+        for (var i = 0; i < boxSize; i++) {
+          if (rgba.getUint8(i * 4 + 3) > 20) borderTouches++;
+          if (rgba.getUint8(((boxSize - 1) * boxSize + i) * 4 + 3) > 20) {
+            borderTouches++;
+          }
+          if (rgba.getUint8((i * boxSize) * 4 + 3) > 20) borderTouches++;
+          if (rgba.getUint8((i * boxSize + (boxSize - 1)) * 4 + 3) > 20) {
+            borderTouches++;
+          }
+        }
+        expect(
+          borderTouches,
+          equals(0),
+          reason:
+              'Krag\'Mora preview clipped 108x108 border at mounted=$mounted hasUlt=$hasUlt phase=$phase!',
+        );
+      }
+    }
+
+    // 4. Verify all other 10 `gaiaMonster` 3D entities + 2 projectiles remain unclipped via Model3DPreviewWidget!
+    for (final specId in gaiaIds) {
+      if (specId == 'hero_gaia') continue;
+      final spec = catalog.byId(specId);
+      for (final phase in const <double>[0.0, 1.57, 3.14, 4.71]) {
+        const boxSize = 108;
+        final pRec = ui.PictureRecorder();
+        final pCanvas = Canvas(
+          pRec,
+          Rect.fromLTWH(0, 0, boxSize.toDouble(), boxSize.toDouble()),
+        );
+        // Replicate exact `Model3DPreviewWidget` framing math
+        final isAir = spec.isFlying;
+        final levitatesLow = spec.isUltimateWeapon;
+        final unitScale = spec.isMachine ? 0.220 : 0.212;
+        final estR = boxSize * unitScale;
+        const cx = boxSize * 0.50;
+        final double cy;
+        if (isAir) {
+          cy = (boxSize * 0.49 + 15.8 + estR * 0.28)
+              .clamp(boxSize * 0.60, boxSize * 0.87);
+        } else if (levitatesLow) {
+          cy = (boxSize * 0.52 + 7.0 + estR * 0.48)
+              .clamp(boxSize * 0.62, boxSize * 0.84);
+        } else {
+          cy = boxSize * 0.65;
+        }
+        if (spec.category == ObjectCategory.projectile) {
+          Vfx3DModels.renderProjectile3D(
+            pCanvas,
+            faction: spec.faction,
+            isUltimate: spec.id.startsWith('prj_ult_'),
+            isSplash: spec.id.startsWith('prj_ult_'),
+            startPx: const Offset(boxSize * 0.16, boxSize * 0.72),
+            currentPx: const Offset(boxSize * 0.78, boxSize * 0.36),
+            primary: primary,
+            accent: accent,
+          );
+        } else if (spec.isStructure) {
+          final yaw = math.pi * 0.22 + math.sin(phase * 0.9) * 0.42;
+          Structures3DModels.renderFactionStructure3D(
+            pCanvas,
+            spec: spec,
+            faction: spec.faction,
+            cx: cx,
+            cy: boxSize * 0.72,
+            radius: boxSize * (spec.isMainBase ? 0.25 : 0.23),
+            turretYaw: yaw,
+            primary: primary,
+            accent: accent,
+            visualTime: phase,
+          );
+        } else {
+          final yaw = math.pi * 0.22 + math.sin(phase * 0.9) * 0.42;
+          Units3DModels.renderUnitOrWeapon3D(
+            pCanvas,
+            spec: spec,
+            faction: spec.faction,
+            cx: cx,
+            cy: cy,
+            radius: estR,
+            yaw: yaw,
+            turretYaw: spec.isMachine
+                ? yaw + math.sin(phase * 1.75) * 0.52
+                : yaw,
+            primary: primary,
+            accent: accent,
+            visualTime: phase,
+            isMoving: true,
+            shieldRatio: spec.maxShield > 0 ? 0.85 : 0.0,
+            drawGroundShadow: !isAir,
+          );
+        }
+        final pic = pRec.endRecording();
+        final img = await pic.toImage(boxSize, boxSize);
+        final rgba =
+            (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        img.dispose();
+        pic.dispose();
+
+        var borderTouches = 0;
+        for (var i = 0; i < boxSize; i++) {
+          if (rgba.getUint8(i * 4 + 3) > 20) borderTouches++;
+          if (rgba.getUint8(((boxSize - 1) * boxSize + i) * 4 + 3) > 20) {
+            borderTouches++;
+          }
+          if (rgba.getUint8((i * boxSize) * 4 + 3) > 20) borderTouches++;
+          if (rgba.getUint8((i * boxSize + (boxSize - 1)) * 4 + 3) > 20) {
+            borderTouches++;
+          }
+        }
+        expect(
+          borderTouches,
+          equals(0),
+          reason:
+              'Gaia preview `$specId` clipped 108x108 border at phase=$phase!',
+        );
+      }
+    }
+  });
+
+  testWidgets(
+      'Character 5 — Krag\'Mora Console Soberano (11 slots + 3 morphs), CodexDialog ("Behemoth" badge), terrestrial mounted hit-picking & BattleScreen HUD at 800x360',
+      (WidgetTester tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async => null);
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.devicePixelRatio = 1.0;
+
+    // 1. Verify terrestrial mounted Krag'Mora hit-picking & elevated torso selection in ExoFrontFlameGame
+    final flameGame = ExoFrontFlameGame(
+      catalog: catalog,
+      playerFaction: FactionId.gaiaMonster,
+      enableEnemyAi: false,
+    );
+    flameGame.onGameResize(Vector2(800, 360));
+    flameGame.revealAllFog = true;
+    int kragId = -1;
+    for (var i = 0; i <= flameGame.simWorld.activeHighWaterSlot; i++) {
+      if (flameGame.simWorld.active[i] != 0 &&
+          flameGame.simWorld.teamIds[i] == SimulationWorld.team0 &&
+          catalog.byIndex(flameGame.simWorld.specIndices[i]).id == 'hero_gaia') {
+        kragId = flameGame.simWorld.entityIds[i];
+        flameGame.simWorld.heroMounted[i] = 1; // Mounted on Behemoth Escama-Trovão (`isFlying: false`)
+        flameGame.simWorld.posXRaw[i] = Fix32.fromInt(22).raw;
+        flameGame.simWorld.posYRaw[i] = Fix32.fromInt(20).raw;
+        break;
+      }
+    }
+    expect(kragId, greaterThan(0));
+    flameGame.centerCameraOnWorldCell(22, 20);
+    final groundPt = flameGame.worldCellToScreen(22, 20);
+    flameGame.selectedEntityIds.clear();
+    flameGame.handleTapSelectionOrCommand(
+      Offset(groundPt.dx, groundPt.dy - 8.0),
+      mode: TacticalTouchMode.select,
+    );
+    expect(flameGame.selectedEntityIds, contains(kragId));
+    final gRec = ui.PictureRecorder();
+    flameGame.render(Canvas(gRec, const Rect.fromLTWH(0, 0, 800, 360)));
+    gRec.endRecording().dispose();
+    flameGame.onRemove();
+
+    // 2. Compact 800x360 Console Soberano: select Krag'Mora (`gaiaMonster`), test 3 Hero morph modes + 11 Arsenal slots + CodexDialog + Battle HUD
+    tester.view.physicalSize = const Size(800, 360);
+    await tester.pumpWidget(
+      ExoFrontApp(
+        catalog: catalog,
+        updateController: UpdateController(),
+        commanderService: CommanderService(),
+        skipIntro: true,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 140));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('sovereign_card_gaiaMonster')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    expect(find.text('JOGAR COM KRAG\'MORA'), findsOneWidget);
+
+    for (final morphKey in const <String>[
+      'hero_morph_solo',
+      'hero_morph_mounted',
+      'hero_morph_supreme',
+    ]) {
+      final finder = find.byKey(Key(morphKey));
+      await tester.ensureVisible(finder);
+      await tester.tap(finder);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.takeException(), isNull);
+    }
+
+    for (final slotLabel in const <String>[
+      '3D Cidadela',
+      '3D Usina',
+      '3D Cristal',
+      '3D Construtor',
+      '3D Montaria',
+      '3D Monstro',
+      '3D Tank',
+      '3D Nave',
+      '3D Defesa',
+      '3D Suprema',
+      '3D Soberano',
+    ]) {
+      final slotFinder = find.text(slotLabel);
+      await tester.ensureVisible(slotFinder);
+      await tester.tap(slotFinder);
+      await tester.pump(const Duration(milliseconds: 45));
+      expect(tester.takeException(), isNull);
+    }
+
+    // Open CodexDialog at 800x360, filter by `Prole Senciente Gaia-Feral`, inspect Krag'Mora & cycle Solo / Behemoth / Ω with zero overflow!
+    final codexBtn = find.text('Códice (83 Entidades)');
+    await tester.ensureVisible(codexBtn);
+    await tester.pump();
+    await tester.tap(codexBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull);
+
+    final gaiaChip = find.widgetWithText(
+      ChoiceChip,
+      'Prole Senciente Gaia-Feral',
+    );
+    await tester.ensureVisible(gaiaChip);
+    await tester.pump();
+    await tester.tap(gaiaChip);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -240));
+    await tester.pump(const Duration(milliseconds: 100));
+    final behemothBadge = find.text('Behemoth');
+    await tester.ensureVisible(behemothBadge);
+    await tester.pump();
+    expect(behemothBadge, findsOneWidget);
+    await tester.tap(behemothBadge);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Launch BattleScreen as Krag'Mora at 800x360: verify pt-BR war cry & Erupção Bio-Tectônica (Q) -> cooldown!
+    final launchBtn = find.byKey(const Key('launch_terra_3021_button'));
+    await tester.ensureVisible(launchBtn);
+    await tester.tap(launchBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(tester.takeException(), isNull);
+
+    expect(
+      find.text(
+        '🎙️ Krag\'Mora: "A Terra ruge por nossas presas — esmaguem os invasores!"',
+      ),
+      findsOneWidget,
+    );
+    final eruptionBtn = find.text('⚡ Erupção Bio-Tectônica (Q)');
+    expect(eruptionBtn, findsOneWidget);
+    await tester.ensureVisible(eruptionBtn);
+    await tester.tap(eruptionBtn);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('Poder 13s'), findsOneWidget);
+  });
 }

@@ -9,6 +9,7 @@ enum VolumetricVfxKind {
   empSparkRing,
   photonicShieldDome,
   bioPandemicCloud,
+  bioTectonicEruption,
   mushroomExplosion,
   quasarBeamStorm,
 }
@@ -86,12 +87,16 @@ class Vfx3DModels {
     final kind = switch (abilityId) {
       'axiom_singularity_emp' => VolumetricVfxKind.empSparkRing,
       'solar_helioprism_dome' => VolumetricVfxKind.photonicShieldDome,
-      'virus_omega_outbreak' || 'gaia_bio_eruption' =>
-        VolumetricVfxKind.bioPandemicCloud,
+      'virus_omega_outbreak' => VolumetricVfxKind.bioPandemicCloud,
+      'gaia_bio_eruption' => VolumetricVfxKind.bioTectonicEruption,
       'alien_quasar_tempest' => VolumetricVfxKind.quasarBeamStorm,
       _ => VolumetricVfxKind.mushroomExplosion,
     };
-    final ttl = kind == VolumetricVfxKind.bioPandemicCloud ? 2.2 : 1.35;
+    final ttl = switch (kind) {
+      VolumetricVfxKind.bioPandemicCloud => 2.2,
+      VolumetricVfxKind.bioTectonicEruption => 1.65,
+      _ => 1.35,
+    };
     return VolumetricVfxInstance(
       kind: kind,
       worldCell: worldCell,
@@ -451,6 +456,150 @@ class Vfx3DModels {
           canvas.drawCircle(Offset.zero, 1.0, Iso3D.shaderPaint);
           canvas.restore();
         }
+
+      case VolumetricVfxKind.bioTectonicEruption:
+        // `gaia_bio_eruption` — Erupção Bio-Tectônica: concentric emerald-amber seismic rings,
+        // 3D ring of erupting chitinous-crystalline roots/thorns, central volcanic bio-acid geyser
+        // & ascending healing spore spiral (100% cached in `_vfxPictureCache` Zero-GC)!
+        const gaiaEmerald = Color(0xFF10B981);
+        const gaiaLime = Color(0xFF84CC16);
+        const gaiaCarapace = Color(0xFF065F46);
+        const gaiaIvory = Color(0xFFECFDF5);
+        const gaiaAmber = Color(0xFFFACC15);
+        const gaiaMagma = Color(0xFFFB923C);
+        const gaiaCyan = Color(0xFF00E5FF);
+
+        final surge = math.sin(progress * math.pi * 0.72).clamp(0.0, 1.0);
+        final fissureR = maxR * (0.38 + 0.62 * surge);
+
+        // 1. Concentric emerald-amber seismic shockwave & magma fissure rings
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: const Offset(cx, cy),
+            width: fissureR * 1.94,
+            height: fissureR * 1.94 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(gaiaEmerald, 0.80 * fade),
+          2.6,
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: const Offset(cx, cy),
+            width: fissureR * 1.38,
+            height: fissureR * 1.38 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(gaiaAmber, 0.76 * fade),
+          1.9,
+        );
+
+        void drawEruptingThorns(bool frontPass) {
+          const thornCount = 8;
+          final spikeLift = (14.0 + cellSize * 0.78) *
+              math.sin(progress * math.pi).clamp(0.15, 1.0) *
+              Iso3D.zScale;
+          for (var k = 0; k < thornCount; k++) {
+            final a = 0.22 + k * (2.0 * math.pi / thornCount);
+            final isFront = math.sin(a) >= 0.0;
+            if (isFront != frontPass) continue;
+            final dist = fissureR * (k.isEven ? 0.82 : 0.60);
+            final bx = cx + math.cos(a) * dist;
+            final by = cy + math.sin(a) * dist * Iso3D.tiltY;
+            final tx = bx + math.cos(a) * 4.5;
+            final ty = by - spikeLift * (k.isEven ? 1.0 : 0.78);
+            Iso3D.fillOval(
+              canvas,
+              Rect.fromCenter(
+                center: Offset(bx, by),
+                width: 9.0 * fade + 2.0,
+                height: (9.0 * fade + 2.0) * Iso3D.tiltY,
+              ),
+              Iso3D.withAlpha(gaiaCarapace, 0.75 * fade),
+            );
+            Iso3D.drawLineRound(
+              canvas,
+              Offset(bx, by),
+              Offset(tx, ty),
+              Iso3D.withAlpha(gaiaCarapace, 0.92 * fade),
+              4.2 * fade + 1.2,
+            );
+            Iso3D.drawLineRound(
+              canvas,
+              Offset(bx, by),
+              Offset(tx, ty),
+              Iso3D.withAlpha(k.isEven ? gaiaEmerald : gaiaLime, 0.90 * fade),
+              2.0 * fade + 0.6,
+            );
+            Iso3D.fillCircle(
+              canvas,
+              Offset(tx, ty),
+              1.9 * fade + 0.5,
+              Iso3D.withAlpha(gaiaIvory, 0.92 * fade),
+            );
+          }
+        }
+
+        // 2. Northern erupting thorns behind central volcanic geyser
+        drawEruptingThorns(false);
+
+        // 3. Central bio-acid magma crater & volcanic geyser column
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: const Offset(cx, cy),
+            width: (maxR * 0.52).clamp(10.0, 64.0),
+            height: (maxR * 0.52).clamp(10.0, 64.0) * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(gaiaMagma, 0.74 * fade),
+        );
+        final geyserH =
+            (28.0 + maxR * 0.62) * (0.45 + 0.55 * progress) * Iso3D.zScale;
+        final geyserW = (16.0 * fade).clamp(3.0, 20.0);
+        Iso3D.drawLineRound(
+          canvas,
+          const Offset(cx, cy),
+          Offset(cx, cy - geyserH),
+          Iso3D.withAlpha(gaiaMagma, 0.62 * fade),
+          geyserW * 1.35,
+        );
+        Iso3D.drawLineRound(
+          canvas,
+          const Offset(cx, cy),
+          Offset(cx, cy - geyserH),
+          Iso3D.withAlpha(gaiaLime, 0.80 * fade),
+          geyserW * 0.76,
+        );
+        Iso3D.drawLineRound(
+          canvas,
+          const Offset(cx, cy),
+          Offset(cx, cy - geyserH),
+          Iso3D.withAlpha(const Color(0xFFFEF08A), 0.92 * fade),
+          geyserW * 0.34,
+        );
+
+        // 4. Southern erupting thorns in front of central geyser
+        drawEruptingThorns(true);
+
+        // 5. Ascending spiral of healing wild-bloom spores
+        for (var sIdx = 0; sIdx < 10; sIdx++) {
+          final sa = sIdx * 2.39996 + progress * 3.4;
+          final sr = fissureR * (0.24 + (sIdx / 10.0) * 0.66);
+          final lift = (8.0 + progress * 42.0 + sIdx * 3.4) * Iso3D.zScale;
+          final sx = cx + math.cos(sa) * sr;
+          final sy = cy + math.sin(sa) * sr * Iso3D.tiltY - lift;
+          final sporeCol = switch (sIdx % 3) {
+            0 => gaiaEmerald,
+            1 => gaiaLime,
+            _ => gaiaCyan,
+          };
+          Iso3D.fillCircle(
+            canvas,
+            Offset(sx, sy),
+            2.4 * fade + 0.8,
+            Iso3D.withAlpha(sporeCol, 0.88 * fade),
+          );
+        }
     }
   }
 
@@ -541,6 +690,113 @@ class Vfx3DModels {
           },
         );
       }
+      return;
+    }
+
+    if (faction == FactionId.gaiaMonster && isUltimate) {
+      // `prj_ult_gaia` — Meteoro Bio-Vulcânico "Coração de Gaia": incandescent amber-lime
+      // bio-magma core wrapped in a double bioelectric helix + cached volcanic impact flare (`specCode: 922`)!
+      final segLen = math.min(dist, 56.0);
+      final tailStart = dist > 1.0 ? cPt - (delta / dist) * segLen : sPt;
+      Offset? prevA;
+      Offset? prevB;
+      for (var step = 0; step <= 5; step++) {
+        final t = step / 5.0;
+        final basePt = Offset(
+          tailStart.dx + (cPt.dx - tailStart.dx) * t,
+          tailStart.dy + (cPt.dy - tailStart.dy) * t,
+        );
+        final wave = math.sin(t * math.pi * 2.5) * 4.4 * (1.0 - t * 0.35);
+        final ptA = basePt + perp * wave;
+        final ptB = basePt - perp * wave;
+        if (prevA != null && prevB != null) {
+          Iso3D.drawLineRound(
+            canvas,
+            prevA,
+            ptA,
+            Iso3D.withAlpha(const Color(0xFF10B981), 0.88),
+            2.6,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            prevB,
+            ptB,
+            Iso3D.withAlpha(const Color(0xFF00E5FF), 0.80),
+            1.8,
+          );
+        }
+        prevA = ptA;
+        prevB = ptB;
+      }
+      Iso3D.drawLineRound(
+        canvas,
+        tailStart,
+        cPt,
+        Iso3D.withAlpha(const Color(0xFFFB923C), 0.76),
+        4.2,
+      );
+
+      final gaiaMeteorKey = Iso3D.packModelKey(
+        specCode: 922,
+        radiusPx: 14,
+        paletteCode: Iso3D.internPalette(faction.index, primary, accent),
+      );
+      if (!Iso3D.drawCachedVfxHit3D(canvas, gaiaMeteorKey, cPt.dx, cPt.dy)) {
+        Iso3D.recordAndDrawVfx3D(
+          canvas,
+          cx: cPt.dx,
+          cy: cPt.dy,
+          packedKey: gaiaMeteorKey,
+          recordVfxAtOrigin: (mc) {
+            Iso3D.strokeOval(
+              mc,
+              Rect.fromCenter(center: Offset.zero, width: 22.0, height: 14.0),
+              const Color(0xD984CC16),
+              1.7,
+            );
+            Iso3D.fillCircle(mc, Offset.zero, 8.8, const Color(0xDEFB923C));
+            Iso3D.fillCircle(mc, Offset.zero, 6.0, const Color(0xEE84CC16));
+            Iso3D.fillCircle(mc, Offset.zero, 3.8, const Color(0xFFFACC15));
+            Iso3D.fillCircle(mc, Offset.zero, 1.9, Colors.white);
+          },
+        );
+      }
+      return;
+    }
+
+    if (faction == FactionId.gaiaMonster) {
+      // `prj_std_gaia` — Espinho Bio-Elétrico Neuro-Ácido: organic ivory-emerald thorn
+      // with neuro-acid plasma wake and bioelectric cyan tip!
+      if (isSplash && dist > 2.0) {
+        for (var k = 1; k <= 3; k++) {
+          final t = k * 0.16;
+          final tx = cPt.dx + (sPt.dx - cPt.dx) * t;
+          final ty = cPt.dy + (sPt.dy - cPt.dy) * t;
+          Iso3D.fillCircle(
+            canvas,
+            Offset(tx, ty),
+            (3.8 - k * 0.7).clamp(1.2, 4.0),
+            Iso3D.withAlpha(const Color(0xFF84CC16), 0.46 - k * 0.10),
+          );
+        }
+      }
+      final thornTail = dist > 11.0 ? cPt - (delta / dist) * 10.5 : sPt;
+      Iso3D.drawLineRound(
+        canvas,
+        thornTail,
+        cPt,
+        Iso3D.withAlpha(const Color(0xFF10B981), 0.90),
+        3.6,
+      );
+      Iso3D.drawLineRound(
+        canvas,
+        thornTail,
+        cPt,
+        const Color(0xFFECFDF5),
+        1.7,
+      );
+      Iso3D.fillCircle(canvas, cPt, 2.8, const Color(0xFF84CC16));
+      Iso3D.fillCircle(canvas, cPt, 1.4, const Color(0xFF00E5FF));
       return;
     }
 

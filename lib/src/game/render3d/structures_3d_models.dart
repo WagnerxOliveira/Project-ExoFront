@@ -11,6 +11,14 @@ import 'iso_volumetric_primitives.dart';
 /// Strictly Zero-GC per frame via `Iso3D` pre-allocated paints, paths & cached shaders.
 class Structures3DModels {
   static const double _iso45 = math.pi * 0.25;
+  static const Color _gaiaEmerald = Color(0xFF10B981);
+  static const Color _gaiaLime = Color(0xFF84CC16);
+  static const Color _gaiaCarapaceDark = Color(0xFF064E3B);
+  static const Color _gaiaCarapaceMid = Color(0xFF065F46);
+  static const Color _gaiaIvory = Color(0xFFECFDF5);
+  static const Color _gaiaBoneTan = Color(0xFFD6CEBA);
+  static const Color _gaiaAmber = Color(0xFFFACC15);
+  static const Color _gaiaSynapseCyan = Color(0xFF00E5FF);
 
   static final Shader _unitWaterShader = const RadialGradient(
     center: Alignment(-0.25, -0.3),
@@ -928,31 +936,139 @@ class Structures3DModels {
         );
 
       case FactionId.gaiaMonster:
-        // Organic bio-root cradle + pulsing emerald geode
+        // `str_crystal_gaia` — Cristal Bio-Esmeralda Vivo: 3 radial living roots siphoning
+        // Blue-Cyan, Emerald-Green & Solar-Yellow TerraVeins (depth-sorted back/front),
+        // chitinous petal calyx, orbiting voltaic spores & levitating multifaceted emerald-lime crystal!
+        const veinColors = <Color>[
+          _gaiaSynapseCyan,
+          _gaiaEmerald,
+          _gaiaAmber,
+        ];
+        void drawLivingRoots(bool frontPass) {
+          for (var k = 0; k < 3; k++) {
+            final a = -math.pi * 0.5 + k * (2.0 * math.pi / 3.0);
+            final isFront = math.sin(a) >= 0.0;
+            if (isFront != frontPass) continue;
+            final rx0 = cx + math.cos(a) * r * 1.18;
+            final ry0 = cy + math.sin(a) * r * 1.18 * Iso3D.tiltY;
+            final rx1 = cx + math.cos(a) * r * 0.54;
+            final ry1 = cy +
+                math.sin(a) * r * 0.54 * Iso3D.tiltY -
+                r * 0.30 * Iso3D.zScale;
+            Iso3D.drawLineRound(
+              canvas,
+              Offset(rx0, ry0),
+              Offset(rx1, ry1),
+              _gaiaBoneTan,
+              3.8,
+            );
+            Iso3D.drawLineRound(
+              canvas,
+              Offset(rx0, ry0),
+              Offset(rx1, ry1),
+              veinColors[k],
+              1.5,
+            );
+          }
+        }
+
+        drawLivingRoots(false);
+
+        // Chitinous root-cradle pedestal
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
-          sides: 7,
-          radiusBottom: r * 0.92,
-          radiusTop: r * 0.65,
+          sides: 8,
+          radiusBottom: r * 0.90,
+          radiusTop: r * 0.64,
           zBottom: 0,
-          zTop: r * 0.36,
-          wallColor: const Color(0xFF064E3B),
-          roofColor: const Color(0xFF065F46),
-          rimColor: accent,
+          zTop: r * 0.34,
+          yaw: _iso45 * 0.5,
+          wallColor: _gaiaCarapaceDark,
+          roofColor: _gaiaCarapaceMid,
+          rimColor: _gaiaEmerald,
         );
+
+        drawLivingRoots(true);
+
+        void drawCalyxPetals(bool frontPass) {
+          for (var k = 0; k < 6; k++) {
+            final pa = 0.26 + k * (math.pi / 3.0);
+            final isFront = math.sin(pa) >= 0.0;
+            if (isFront != frontPass) continue;
+            final pBase = Offset(
+              cx + math.cos(pa) * r * 0.54,
+              cy +
+                  math.sin(pa) * r * 0.54 * Iso3D.tiltY -
+                  r * 0.32 * Iso3D.zScale,
+            );
+            final pTip = Offset(
+              cx + math.cos(pa) * r * 0.78,
+              cy +
+                  math.sin(pa) * r * 0.78 * Iso3D.tiltY -
+                  r * 0.74 * Iso3D.zScale,
+            );
+            Iso3D.drawLineRound(canvas, pBase, pTip, _gaiaBoneTan, 2.8);
+            Iso3D.drawLineRound(canvas, pBase, pTip, _gaiaIvory, 1.2);
+          }
+        }
+
+        drawCalyxPetals(false);
+
+        final zCrystal = r * 0.98 + hoverZ;
+        final eqY = cy - zCrystal * Iso3D.zScale;
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(cx, eqY),
+            width: r * 1.48,
+            height: r * 1.48 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(_gaiaLime, 0.76),
+          1.4,
+        );
+        for (var k = 0; k < 3; k++) {
+          final sa = visualTime + k * (2.0 * math.pi / 3.0);
+          final sx = cx + math.cos(sa) * r * 0.74;
+          final sy = eqY + math.sin(sa) * r * 0.74 * Iso3D.tiltY;
+          Iso3D.fillCircle(
+            canvas,
+            Offset(sx, sy),
+            1.8,
+            k == 0 ? _gaiaSynapseCyan : _gaiaLime,
+          );
+        }
+
         Iso3D.drawCrystalOctahedron3D(
           canvas,
           cx: cx,
           cy: cy,
-          zCenter: r * 0.95 + hoverZ,
-          radius: r * 0.60,
-          halfHeight: r * 0.72,
+          zCenter: zCrystal,
+          radius: r * 0.58,
+          halfHeight: r * 0.76,
           spinAngle: visualTime * 0.5,
           primary: primary,
           accent: accent,
         );
+        // Bioelectric discharge arc from crystal center to active petal
+        final arcIdx = ((visualTime * 3.0).floor()) % 6;
+        final aa = 0.26 + arcIdx * (math.pi / 3.0);
+        final arcTip = Offset(
+          cx + math.cos(aa) * r * 0.76,
+          cy +
+              math.sin(aa) * r * 0.76 * Iso3D.tiltY -
+              r * 0.72 * Iso3D.zScale,
+        );
+        Iso3D.drawLineRound(
+          canvas,
+          Offset(cx, eqY),
+          arcTip,
+          Iso3D.withAlpha(_gaiaSynapseCyan, 0.85),
+          1.3,
+        );
+
+        drawCalyxPetals(true);
 
       case FactionId.phageVirus:
         // `str_crystal_virus` — Cristal Nanoviral Cápside-Ω: infected sub-crustal socket
@@ -1437,54 +1553,179 @@ class Structures3DModels {
         );
 
       case FactionId.gaiaMonster:
-        // Living Bio-Cathedral with vaulted chitinous ribs & glowing emerald spawning lagoon
+        // `bas_gaia` — Catedral-Ninho Bio-Gênese: stepped organic root foundation,
+        // 4 diagonal root-buttresses with emerald/cyan veins, central luminous bio-lagoon,
+        // chitinous hatching ramp & 6 vaulted cathedral ribs crowned by a pulsing spore-beacon!
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
-          sides: 7,
-          radiusBottom: r * 1.20,
-          radiusTop: r * 0.88,
+          sides: 8,
+          radiusBottom: r * 1.22,
+          radiusTop: r * 1.05,
           zBottom: 0,
-          zTop: r * 0.52,
-          yaw: 0.4,
-          wallColor: const Color(0xFF064E3B),
-          roofColor: const Color(0xFF065F46),
-          rimColor: primary,
+          zTop: r * 0.30,
+          yaw: _iso45 * 0.5,
+          wallColor: _gaiaCarapaceDark,
+          roofColor: _gaiaCarapaceMid,
+          rimColor: _gaiaEmerald,
         );
-        // Glowing emerald bio-lagoon in the nest heart
-        final poolY = cy - r * 0.52 * Iso3D.zScale;
+
+        // Back diagonal root-buttresses (`sin(ba) < 0`)
+        for (var k = 0; k < 4; k++) {
+          final ba = _iso45 + k * (math.pi * 0.5);
+          if (math.sin(ba) >= 0.0) continue;
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: ba,
+            bx: r * 0.92,
+            by: 0,
+            zBottom: 0,
+            zTop: r * 0.48,
+            halfLenX: r * 0.28,
+            halfWidY: r * 0.16,
+            topTaper: 0.68,
+            baseColor: _gaiaCarapaceDark,
+            topColor: _gaiaEmerald,
+            rimColor: _gaiaLime,
+          );
+        }
+
+        // Upper nest terrace
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 8,
+          radiusBottom: r * 0.94,
+          radiusTop: r * 0.80,
+          zBottom: r * 0.30,
+          zTop: r * 0.56,
+          yaw: _iso45 * 0.5,
+          wallColor: _gaiaCarapaceMid,
+          roofColor: _gaiaCarapaceDark,
+          rimColor: _gaiaLime,
+        );
+
+        // Front chitinous hatching ramp with bioluminescent lime guide-stripes
+        Iso3D.drawHazardRamp3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: _iso45,
+          startX: r * 0.72,
+          endX: r * 1.28,
+          offsetY: 0,
+          halfWidth: r * 0.26,
+          zHigh: r * 0.32,
+          stripeColor: _gaiaLime,
+        );
+
+        // Front diagonal root-buttresses (`sin(ba) >= 0`) with emerald/cyan vascular veins
+        for (var k = 0; k < 4; k++) {
+          final ba = _iso45 + k * (math.pi * 0.5);
+          if (math.sin(ba) < 0.0) continue;
+          Iso3D.drawBox3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: ba,
+            bx: r * 0.92,
+            by: 0,
+            zBottom: 0,
+            zTop: r * 0.48,
+            halfLenX: r * 0.28,
+            halfWidY: r * 0.16,
+            topTaper: 0.68,
+            baseColor: _gaiaCarapaceDark,
+            topColor: _gaiaEmerald,
+            rimColor: _gaiaSynapseCyan,
+          );
+        }
+
+        // Glowing cyan-emerald bio-genesis lagoon in the heart of the nest
+        final poolY = cy - r * 0.56 * Iso3D.zScale;
         Iso3D.fillOval(
           canvas,
           Rect.fromCenter(
             center: Offset(cx, poolY),
-            width: r * 1.10,
-            height: r * 0.68,
+            width: r * 1.18,
+            height: r * 0.74,
           ),
-          Iso3D.withAlpha(accent, 0.88),
+          Iso3D.withAlpha(_gaiaEmerald, 0.90),
         );
-        // 4 overarching chitinous cathedral ribs curving upward
-        final apex = Offset(cx, cy - r * 1.28 * Iso3D.zScale);
-        Iso3D.roundStrokePaint
-          ..color = const Color(0xFF10B981)
-          ..strokeWidth = 3.2;
-        for (var k = 0; k < 4; k++) {
-          final a = 0.4 + k * (math.pi * 0.5);
-          final bx = cx + math.cos(a) * r * 0.92;
-          final by = cy +
-              math.sin(a) * r * 0.92 * Iso3D.tiltY -
-              r * 0.35 * Iso3D.zScale;
-          Iso3D.scratchPath
-            ..reset()
-            ..moveTo(bx, by)
-            ..quadraticBezierTo(
-              (bx + apex.dx) * 0.5,
-              apex.dy - 6,
-              apex.dx,
-              apex.dy,
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(cx, poolY),
+            width: r * 0.78,
+            height: r * 0.48,
+          ),
+          Iso3D.withAlpha(_gaiaSynapseCyan, 0.88),
+        );
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(cx, poolY),
+            width: r * 0.36,
+            height: r * 0.22,
+          ),
+          Iso3D.withAlpha(Colors.white, 0.90),
+        );
+
+        // 6 overarching chitinous cathedral ribs sorted back-to-front around pulsing spore-beacon
+        final apexZ = r * 1.36 + math.sin(visualTime) * 0.9;
+        final apex = Offset(cx, cy - apexZ * Iso3D.zScale);
+
+        void drawCathedralRibs(bool frontPass) {
+          for (var k = 0; k < 6; k++) {
+            final a = 0.28 + k * (math.pi / 3.0);
+            final isFront = math.sin(a) >= 0.0;
+            if (isFront != frontPass) continue;
+            final bx = cx + math.cos(a) * r * 0.88;
+            final by = cy +
+                math.sin(a) * r * 0.88 * Iso3D.tiltY -
+                r * 0.52 * Iso3D.zScale;
+            Iso3D.scratchPath
+              ..reset()
+              ..moveTo(bx, by)
+              ..quadraticBezierTo(
+                cx + math.cos(a) * r * 0.52,
+                apex.dy - r * 0.12,
+                apex.dx,
+                apex.dy,
+              );
+            Iso3D.strokePath(
+              canvas,
+              Iso3D.scratchPath,
+              _gaiaCarapaceMid,
+              3.4,
+              round: true,
             );
-          canvas.drawPath(Iso3D.scratchPath, Iso3D.roundStrokePaint);
+            Iso3D.strokePath(
+              canvas,
+              Iso3D.scratchPath,
+              _gaiaSynapseCyan,
+              1.2,
+              round: true,
+            );
+          }
         }
+
+        drawCathedralRibs(false);
+        Iso3D.drawDome3D(
+          canvas,
+          cx: apex.dx,
+          cy: apex.dy,
+          zBase: 0,
+          radius: r * 0.24,
+          fullSphere: true,
+          domeColor: _gaiaSynapseCyan,
+          collarColor: _gaiaLime,
+        );
+        drawCathedralRibs(true);
 
       case FactionId.phageVirus:
         // `bas_virus` — Núcleo Incubador Cápside-Suprema: infected sub-crustal foundation
@@ -1915,23 +2156,114 @@ class Structures3DModels {
         );
 
       case FactionId.gaiaMonster:
-        // Double-vaulted corrugated organic hangar (`outlive-02.webp`)
-        for (final vxOff in const <double>[-0.34, 0.34]) {
+        // `rea_gaia` — Abóbada Incubadora Trovão-Vivo: basal bone-rimmed platform,
+        // twin ribbed chitinous vaults Y-sorted north->south, translucent incubation pods,
+        // thunder-green bioelectric arcs & organic Wyvern launch deck!
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 8,
+          radiusBottom: r * 1.08,
+          radiusTop: r * 0.96,
+          zBottom: 0,
+          zTop: r * 0.22,
+          yaw: _iso45 * 0.5,
+          wallColor: _gaiaBoneTan,
+          roofColor: _gaiaCarapaceMid,
+          rimColor: _gaiaIvory,
+        );
+
+        // Elevated organic Wyvern takeoff deck on the eastern terrace
+        final deckCenter = Offset(
+          cx + r * 0.46,
+          cy + r * 0.06 - r * 0.26 * Iso3D.zScale,
+        );
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: deckCenter,
+            width: r * 0.68,
+            height: r * 0.68 * Iso3D.tiltY,
+          ),
+          _gaiaCarapaceDark,
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: deckCenter,
+            width: r * 0.60,
+            height: r * 0.60 * Iso3D.tiltY,
+          ),
+          _gaiaBoneTan,
+          1.8,
+        );
+
+        void drawRibbedVault(double vx, double vy) {
+          final vCx = cx + vx;
+          final vCy = cy + vy;
           Iso3D.drawBox3D(
             canvas,
-            cx: cx + vxOff * r,
-            cy: cy,
-            yaw: _iso45 * 0.3,
-            zBottom: 0,
-            zTop: r * 0.68,
-            halfLenX: r * 0.36,
-            halfWidY: r * 0.78,
-            topTaper: 0.72,
-            baseColor: const Color(0xFF065F46),
-            topColor: const Color(0xFF10B981),
-            rimColor: accent,
+            cx: vCx,
+            cy: vCy,
+            yaw: _iso45 * 0.25,
+            zBottom: r * 0.20,
+            zTop: r * 0.76,
+            halfLenX: r * 0.34,
+            halfWidY: r * 0.60,
+            topTaper: 0.70,
+            baseColor: _gaiaCarapaceMid,
+            topColor: _gaiaEmerald,
+            rimColor: _gaiaLime,
+          );
+          // Fossil-ivory rib arches + translucent incubation chamber dome
+          for (final ry in const <double>[-0.32, 0.0, 0.32]) {
+            final ribL = Offset(
+              vCx - r * 0.30,
+              vCy + ry * r * Iso3D.tiltY - r * 0.32 * Iso3D.zScale,
+            );
+            final ribTop = Offset(
+              vCx,
+              vCy + ry * r * Iso3D.tiltY - r * 0.84 * Iso3D.zScale,
+            );
+            final ribR = Offset(
+              vCx + r * 0.30,
+              vCy + ry * r * Iso3D.tiltY - r * 0.32 * Iso3D.zScale,
+            );
+            Iso3D.drawLineRound(canvas, ribL, ribTop, _gaiaIvory, 1.8);
+            Iso3D.drawLineRound(canvas, ribTop, ribR, _gaiaIvory, 1.8);
+          }
+          Iso3D.drawDome3D(
+            canvas,
+            cx: vCx,
+            cy: vCy,
+            zBase: r * 0.76,
+            radius: r * 0.22,
+            domeColor: _gaiaLime,
+            collarColor: _gaiaAmber,
           );
         }
+
+        // Strict Y-depth sort: northern vault (`vy < 0`) -> thunder-green arcs -> southern vault (`vy > 0`)!
+        drawRibbedVault(-r * 0.36, -r * 0.18);
+        final northCrest = Offset(
+          cx - r * 0.36,
+          (cy - r * 0.18) - r * 0.90 * Iso3D.zScale,
+        );
+        final southCrest = Offset(
+          cx - r * 0.04,
+          (cy + r * 0.22) - r * 0.90 * Iso3D.zScale,
+        );
+        final arcMid = Offset(
+          (northCrest.dx + southCrest.dx) * 0.5,
+          (northCrest.dy + southCrest.dy) * 0.5 -
+              4.0 -
+              math.sin(visualTime * 2.0) * 2.5,
+        );
+        Iso3D.drawLineRound(canvas, northCrest, arcMid, _gaiaSynapseCyan, 2.0);
+        Iso3D.drawLineRound(canvas, arcMid, southCrest, _gaiaLime, 2.0);
+        Iso3D.fillCircle(canvas, arcMid, 2.0, Colors.white);
+        drawRibbedVault(-r * 0.04, r * 0.22);
 
       case FactionId.phageVirus:
         // `rea_virus` — Silo Pandêmico Nanoviral-Ω: armored subterranean launch silo (`outlive-25-4`)
@@ -2339,6 +2671,143 @@ class Structures3DModels {
       );
 
       if (s >= 0.0) drawTripleHypodermicInjectors();
+      return;
+    }
+
+    if (faction == FactionId.gaiaMonster) {
+      // `wep_gaia` — Espinho Cuspidor Neuro-Ácido: armored root pedestal anchored by 4 fossil-ivory
+      // root-talons, pressurized lateral lime acid sacs + 360° rotating chitinous head (`turretYaw`)!
+      void drawRootTalons(bool frontPass) {
+        for (var k = 0; k < 4; k++) {
+          final ra = _iso45 + k * (math.pi * 0.5);
+          final isFront = math.sin(ra) >= 0.0;
+          if (isFront != frontPass) continue;
+          final rBase = Offset(
+            cx + math.cos(ra) * r * 0.62,
+            cy +
+                math.sin(ra) * r * 0.62 * Iso3D.tiltY -
+                r * 0.14 * Iso3D.zScale,
+          );
+          final rClaw = Offset(
+            cx + math.cos(ra) * r * 1.06,
+            cy + math.sin(ra) * r * 1.06 * Iso3D.tiltY,
+          );
+          Iso3D.drawLineRound(canvas, rBase, rClaw, _gaiaBoneTan, 3.2);
+          Iso3D.drawLineRound(
+            canvas,
+            Offset.lerp(rBase, rClaw, 0.45)!,
+            rClaw,
+            _gaiaIvory,
+            2.0,
+          );
+        }
+      }
+
+      void drawAcidSacs(bool frontPass) {
+        for (var k = 0; k < 3; k++) {
+          final sa = 0.5 + k * (2.0 * math.pi / 3.0);
+          final isFront = math.sin(sa) >= 0.0;
+          if (isFront != frontPass) continue;
+          final sx = cx + math.cos(sa) * r * 0.68;
+          final sy = cy + math.sin(sa) * r * 0.68 * Iso3D.tiltY;
+          Iso3D.drawDome3D(
+            canvas,
+            cx: sx,
+            cy: sy,
+            zBase: r * 0.14,
+            radius: r * 0.25,
+            fullSphere: true,
+            domeColor: _gaiaLime,
+            collarColor: _gaiaEmerald,
+          );
+        }
+      }
+
+      drawRootTalons(false);
+      drawAcidSacs(false);
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 8,
+        radiusBottom: r * 0.90,
+        radiusTop: r * 0.62,
+        zBottom: 0,
+        zTop: r * 0.48,
+        yaw: _iso45 * 0.5,
+        wallColor: _gaiaCarapaceDark,
+        roofColor: _gaiaBoneTan,
+        rimColor: _gaiaEmerald,
+      );
+      drawAcidSacs(true);
+      drawRootTalons(true);
+
+      final c = math.cos(turretYaw);
+      final s = math.sin(turretYaw);
+      final farSide = c >= 0.0 ? -1.0 : 1.0;
+      final nearSide = -farSide;
+      final headZ = r * 0.78;
+
+      void drawMandiblesAndTwinStingers() {
+        // Triple fossil-ivory mandibles (far lateral -> dorsal hook -> near lateral)
+        for (final side in <double>[farSide, nearSide]) {
+          final mBase = Iso3D.project(
+            cx,
+            cy,
+            r * 0.34,
+            side * r * 0.36,
+            headZ - r * 0.04,
+            c,
+            s,
+          );
+          final mTip = Iso3D.project(
+            cx,
+            cy,
+            r * 1.04,
+            side * r * 0.20,
+            headZ - r * 0.08,
+            c,
+            s,
+          );
+          Iso3D.drawLineRound(canvas, mBase, mTip, _gaiaIvory, 2.2);
+        }
+        final dBase =
+            Iso3D.project(cx, cy, r * 0.30, 0, headZ + r * 0.20, c, s);
+        final dTip =
+            Iso3D.project(cx, cy, r * 0.96, 0, headZ + r * 0.12, c, s);
+        Iso3D.drawLineRound(canvas, dBase, dTip, _gaiaIvory, 2.0);
+
+        // Twin neuro-acid stinger barrels (far -> near)
+        for (final side in <double>[farSide * 0.16, nearSide * 0.16]) {
+          final st0 = Iso3D.project(cx, cy, r * 0.32, side * r, headZ, c, s);
+          final st1 =
+              Iso3D.project(cx, cy, r * 1.24, side * r, headZ + r * 0.04, c, s);
+          Iso3D.drawLineRound(canvas, st0, st1, _gaiaCarapaceDark, 3.0);
+          Iso3D.drawLineRound(canvas, st0, st1, _gaiaLime, 1.4);
+          Iso3D.fillCircle(canvas, st1, 2.2, _gaiaLime);
+          Iso3D.fillCircle(canvas, st1, 1.1, _gaiaAmber);
+        }
+      }
+
+      if (s < 0.0) drawMandiblesAndTwinStingers();
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 6,
+        radiusBottom: r * 0.54,
+        radiusTop: r * 0.40,
+        zBottom: r * 0.48,
+        zTop: r * 0.96,
+        yaw: turretYaw,
+        stretchX: 1.15,
+        wallColor: _gaiaCarapaceMid,
+        roofColor: _gaiaEmerald,
+        rimColor: _gaiaLime,
+      );
+      final eyeNode = Iso3D.project(cx, cy, r * 0.18, 0, r * 0.98, c, s);
+      Iso3D.fillCircle(canvas, eyeNode, 2.0, _gaiaSynapseCyan);
+      if (s >= 0.0) drawMandiblesAndTwinStingers();
       return;
     }
 

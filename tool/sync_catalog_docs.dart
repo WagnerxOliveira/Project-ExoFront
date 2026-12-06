@@ -196,6 +196,11 @@ void main() {
     if (fId == 'solarHuman') {
       f['battleCryPtBr'] =
           'Pela mente humana eterna — avante às veias solares!';
+    } else if (fId == 'gaiaMonster') {
+      f['battleCryPtBr'] =
+          'A Terra ruge por nossas presas — esmaguem os invasores!';
+      f['voicePitch'] = 0.65;
+      f['voiceRate'] = 0.92;
     } else if (fId == 'phageVirus') {
       f['battleCryPtBr'] =
           'Nós somos o código vivo — espalhem a infecção perfeita!';
@@ -226,6 +231,29 @@ void main() {
   prjUltSolar['name'] = 'Disparo Supremo Orbital "Alvorada-Ω"';
   prjUltSolar['roleSummary'] =
       'Duplo feixe orbital contínuo de alta energia com ponto de ignição solar incandescente da Lança Orbital "Alvorada-Ω".';
+
+  // Canonical Character 5 — Krag'Mora (`gaiaMonster`) & Prole Senciente Gaia-Feral definitions
+  final heroGaia = byId['hero_gaia']!;
+  heroGaia['battleCryPtBr'] =
+      'A Terra ruge por nossas presas — esmaguem os invasores!';
+  heroGaia['roleSummary'] =
+      'Titã Simbiótico da Terra Viva e Patriarca Alfa Bio-Senciente. Vitalidade titânica, florescimento celular selvagem, simbiose terrestre com o Behemoth Escama-Trovão e criador do Canhão Simbiótico "Coração de Gaia".';
+  heroGaia['abilityName'] = 'Erupção Bio-Tectônica';
+  heroGaia['abilitySummary'] =
+      'Rompe a crosta num raio de 5.0 cél. com raízes quitinosas e magma neuro-ácido: cura profundamente HP/escudos aliados, acelera a prontidão de ataque (Instinto Alfa), entorpece armas inimigas (+30 ticks com teto determinístico) e sifona biomassa vital para Krag\'Mora — escalonando por Cristais Bio-Ressonantes e em sobrecarga vulcânica com o Canhão Simbiótico "Coração de Gaia".';
+  heroGaia['passiveName'] = 'Fome Evolutiva';
+  heroGaia['passiveSummary'] =
+      'Cristais Bio-Ressonantes canalizam +2 Mana/s extras (Ressonância da Mãe Feral) enquanto Krag\'Mora vive; toda a prole/arquitetura regenera +9 HP/s organicamente, e aliados a até 6.5 cél. de Krag\'Mora ou de Cristais Bio-Esmeralda concluídos recebem +6 HP/s extras (+15 HP/s totais) e +3 escudo/s de Florescimento Selvagem.';
+
+  final prjStdGaia = byId['prj_std_gaia']!;
+  prjStdGaia['name'] = 'Espinho Bio-Elétrico Neuro-Ácido';
+  prjStdGaia['roleSummary'] =
+      'Disparo orgânico-voltaico revestido de plasma neuro-ácido disparado por Krag\'Mora e pela Prole Senciente de Gaia-Feral.';
+
+  final prjUltGaia = byId['prj_ult_gaia']!;
+  prjUltGaia['name'] = 'Meteoro Bio-Vulcânico "Coração de Gaia"';
+  prjUltGaia['roleSummary'] =
+      'Disparo cataclísmico de magma bio-ácido e relâmpagos verde-esmeralda da Arma Suprema Canhão Simbiótico "Coração de Gaia".';
 
   // Canonical Character 6 — Nyx-Phage (`phageVirus`) & Phage-Omega Conscious Swarm definitions
   final heroVirus = byId['hero_virus']!;

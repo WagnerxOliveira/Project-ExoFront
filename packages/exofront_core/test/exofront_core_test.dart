@@ -1467,4 +1467,558 @@ void main() {
     expect(MatchReplay.fromJsonString(replayStr).finalStateHash, equals(world.stateHashHex));
     expect(sawPhageAbilityPulse || aiMatch.currentTick > 0, isTrue);
   });
+
+  test(
+      'Character 5 — Krag\'Mora (gaiaMonster): Ressonância da Mãe Feral (+2 Mana/s), Florescimento Selvagem Q16.16 6.49/6.50/6.51 aura (team0 & team1), Erupção Bio-Tectônica crystal/Ult scaling + neuro-acid cap + biomass siphon, terrestrial Behemoth vs Wyvern flight & MatchReplay bit-exact hash',
+      () {
+    SimulationWorld buildGaiaWorld() {
+      final w = SimulationWorld(
+        catalog: catalog,
+        mapWidth: 64,
+        mapHeight: 42,
+        seed: 30210505,
+        team0Faction: FactionId.gaiaMonster,
+        team1Faction: FactionId.astralAlien,
+        enableEnemyAi: false,
+      );
+      w.setupScenario();
+      w.teamMinerals[SimulationWorld.team0] = 9500;
+      w.teamMinerals[SimulationWorld.team1] = 9500;
+      return w;
+    }
+
+    final world = buildGaiaWorld();
+    int heroId = -1;
+    for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+      if (world.active[i] != 0 &&
+          world.teamIds[i] == SimulationWorld.team0 &&
+          catalog.byIndex(world.specIndices[i]).id == 'hero_gaia') {
+        heroId = world.entityIds[i];
+        break;
+      }
+    }
+    expect(heroId, greaterThan(0));
+    final heroSlot = world.findSlotByEntityId(heroId);
+
+    // 1. Economy passive: Ressonância da Mãe Feral (+2 Mana/s per completed Crystal while Krag'Mora lives)
+    expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(0));
+    expect(world.teamManaPerSec[SimulationWorld.team0], equals(6)); // `bas_gaia`
+
+    int builderId = -1;
+    for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+      if (world.active[i] != 0 &&
+          world.teamIds[i] == SimulationWorld.team0 &&
+          catalog.byIndex(world.specIndices[i]).id == 'bld_gaia') {
+        builderId = world.entityIds[i];
+        break;
+      }
+    }
+    final sockets = <(int, int)>[];
+    for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+      if (world.active[i] != 0 &&
+          catalog.byIndex(world.specIndices[i]).id == 'res_terravein_node') {
+        sockets.add((
+          Fix32.fromRaw(world.posXRaw[i]).toIntRound(),
+          Fix32.fromRaw(world.posYRaw[i]).toIntRound(),
+        ));
+      }
+    }
+    expect(sockets.length, greaterThanOrEqualTo(6));
+
+    // Controlled precision probe for Q16.16 boundary, Erupção Bio-Tectônica edge cases & team1 parity
+    {
+      final w0 = buildGaiaWorld();
+      final hSlot0 = w0.findSlotByEntityId(heroId);
+      w0.posXRaw[hSlot0] = Fix32.fromInt(20).raw;
+      w0.posYRaw[hSlot0] = Fix32.fromInt(20).raw;
+      w0.hp[hSlot0] = 500;
+      w0.shield[hSlot0] = 20;
+
+      // Q16.16 boundary test for 1Hz `Florescimento Selvagem` aura (`6.50` cells = `425984` raw):
+      // Place 3 `mon_gaia` at 6.49, 6.50, and 6.51 cells from `hero_gaia` (and far from any crystals)
+      final in649 = w0.spawnEntity(
+        specId: 'mon_gaia',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(20) + Fix32.fromMilli(6490),
+        y: Fix32.fromInt(20),
+      );
+      final on650 = w0.spawnEntity(
+        specId: 'mon_gaia',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(20) + Fix32.fromMilli(6500),
+        y: Fix32.fromInt(20),
+      );
+      final out651 = w0.spawnEntity(
+        specId: 'mon_gaia',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(20) + Fix32.fromMilli(6510),
+        y: Fix32.fromInt(20),
+      );
+      // Unbuilt `str_crystal_gaia` next to `out651` MUST NOT emit aura or +2 Mana/s!
+      w0.spawnEntity(
+        specId: 'str_crystal_gaia',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(27),
+        y: Fix32.fromInt(20),
+        startUnderConstruction: true,
+      );
+      expect(w0.teamManaPerSec[SimulationWorld.team0], equals(6));
+
+      final s649 = w0.findSlotByEntityId(in649);
+      final s650 = w0.findSlotByEntityId(on650);
+      final s651 = w0.findSlotByEntityId(out651);
+      for (final s in <int>[s649, s650, s651]) {
+        w0.hp[s] = 400;
+        w0.shield[s] = 30;
+      }
+
+      for (var t = 0; t < 21; t++) {
+        w0.stepTick();
+      }
+      // Inside `6.49` & `6.50` cells: +9 basal + 6 Wild Bloom = +15 HP, +3 basal + 3 Wild Bloom = +6 shield!
+      expect(w0.hp[s649], equals(415));
+      expect(w0.shield[s649], equals(36));
+      expect(w0.hp[s650], equals(415));
+      expect(w0.shield[s650], equals(36));
+      // Outside at `6.51` cells: only +9 basal HP and +3 basal shield!
+      expect(w0.hp[s651], equals(409));
+      expect(w0.shield[s651], equals(33));
+
+      // Test `Erupção Bio-Tectônica` at 0, 2, and 4 (plus 6 -> capped at 4) Crystals + Ultimate Overload
+      // + Instinto Alfa readiness boost + Sifão Simbiótico + Lockstep neuro-acid stun cap + unbuilt ally guard + lethal enemy guard!
+      final allyId = w0.spawnEntity(
+        specId: 'mac_gaia',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(22),
+        y: Fix32.fromInt(20),
+      );
+      final allyEdge1Cd = w0.spawnEntity(
+        specId: 'mon_gaia',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(24),
+        y: Fix32.fromInt(20),
+      );
+      final unbuiltAllyId = w0.spawnEntity(
+        specId: 'wep_gaia',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(21),
+        y: Fix32.fromInt(22),
+        startUnderConstruction: true,
+      );
+      final allySlot = w0.findSlotByEntityId(allyId);
+      final allyEdgeSlot = w0.findSlotByEntityId(allyEdge1Cd);
+      final unbuiltAllySlot = w0.findSlotByEntityId(unbuiltAllyId);
+      w0.hp[allySlot] = 300;
+      w0.shield[allySlot] = 10;
+      w0.cooldownTicks[allySlot] = 20;
+      w0.cooldownTicks[allyEdgeSlot] = 1; // Must remain 1 during cast -> 0 after cooldown pass!
+      w0.cooldownTicks[unbuiltAllySlot] = 12;
+
+      // Spawn 4 durable enemy structures + 1 fragile 10-HP enemy unit inside 5.0-cell eruption radius
+      final enemySlots = <int>[];
+      for (var k = 0; k < 4; k++) {
+        final eid = w0.spawnEntity(
+          specId: 'bas_alien',
+          teamId: SimulationWorld.team1,
+          x: Fix32.fromInt(16 + (k % 2)),
+          y: Fix32.fromInt(19 + (k ~/ 2)),
+        );
+        enemySlots.add(w0.findSlotByEntityId(eid));
+      }
+      final fragileEnemyId = w0.spawnEntity(
+        specId: 'bld_alien',
+        teamId: SimulationWorld.team1,
+        x: Fix32.fromInt(18),
+        y: Fix32.fromInt(20),
+      );
+      final fragileEnemySlot = w0.findSlotByEntityId(fragileEnemyId);
+      w0.hp[fragileEnemySlot] = 10;
+      w0.shield[fragileEnemySlot] = 0;
+
+      w0.hp[hSlot0] = 400;
+      w0.shield[hSlot0] = 10;
+      w0.abilityCooldownLeft[hSlot0] = 0;
+      final foe0ShieldBefore = w0.shield[enemySlots[0]];
+
+      // Cast #1 at 0 Crystals, no Ult:
+      // - Ally heal = 240, shield = 120; readiness: 20 -> (20*3)~/4 = 15, then -1 in tick cooldown pass = 14
+      // - Edge cooldown = 1 -> untouched (1), then -1 in tick cooldown pass = 0 (never negative!)
+      // - Unbuilt ally: cooldownTicks 12 -> NOT halved/3-quartered by Eruption (only -1 in tick pass = 11), shield stays 0!
+      // - Fragile enemy killed (`active == 0`), cooldownTicks stays 0; 5 enemies hit -> clamped to 4 * 40 = 160 siphon!
+      w0.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: w0.currentTick,
+          teamId: SimulationWorld.team0,
+          sequence: 1,
+          casterEntityId: heroId,
+        ),
+      );
+      w0.stepTick();
+      expect(w0.hp[allySlot], equals(540));
+      expect(w0.shield[allySlot], equals(130));
+      expect(w0.cooldownTicks[allySlot], equals(14));
+      expect(w0.cooldownTicks[allyEdgeSlot], equals(0));
+      expect(w0.shield[unbuiltAllySlot], equals(0));
+      expect(w0.cooldownTicks[unbuiltAllySlot], equals(11));
+      expect(w0.active[fragileEnemySlot], equals(0));
+      expect(w0.cooldownTicks[fragileEnemySlot], equals(0));
+      expect(foe0ShieldBefore - w0.shield[enemySlots[0]], equals(152));
+      expect(w0.cooldownTicks[enemySlots[0]], equals(29));
+      expect(w0.hp[hSlot0], equals(800));
+
+      // Plug 2 completed `str_crystal_gaia`:
+      // Mana rate: 6 (`bas_gaia`) + 2 * 14 + 2 * 2 (`Ressonância da Mãe Feral`) = 38 Mana/s!
+      final c1 = w0.spawnEntity(
+        specId: 'str_crystal_gaia',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(40),
+        y: Fix32.fromInt(10),
+      );
+      w0.spawnEntity(
+        specId: 'str_crystal_gaia',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(44),
+        y: Fix32.fromInt(10),
+      );
+      expect(w0.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(2));
+      expect(w0.teamManaPerSec[SimulationWorld.team0], equals(38));
+
+      // Verify completed `str_crystal_gaia` at (40, 10) ALSO emits 6.5-cell Wild Bloom aura!
+      final nearCrystalUnit = w0.spawnEntity(
+        specId: 'mon_gaia',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(46),
+        y: Fix32.fromInt(10), // 6.0 cells <= 6.5 cells from `c1`
+      );
+      expect(c1, greaterThan(0));
+      final ncSlot = w0.findSlotByEntityId(nearCrystalUnit);
+      w0.hp[ncSlot] = 300;
+      w0.shield[ncSlot] = 20;
+      while (w0.currentTick % 20 != 0) {
+        w0.stepTick();
+      }
+      w0.stepTick();
+      expect(w0.hp[ncSlot], equals(315));
+      expect(w0.shield[ncSlot], equals(26));
+
+      // Cast #2 at 2 Crystals, no Ult:
+      final allyBase = w0.spawnEntity(
+        specId: 'bas_gaia',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(20),
+        y: Fix32.fromInt(23),
+      );
+      final allyBaseSlot = w0.findSlotByEntityId(allyBase);
+      w0.hp[allyBaseSlot] = 500;
+      w0.shield[allyBaseSlot] = 50;
+      w0.shield[enemySlots[0]] = 600;
+      w0.cooldownTicks[enemySlots[0]] = 42;
+      w0.abilityCooldownLeft[hSlot0] = 0;
+
+      w0.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: w0.currentTick,
+          teamId: SimulationWorld.team0,
+          sequence: 2,
+          casterEntityId: heroId,
+        ),
+      );
+      w0.stepTick();
+      expect(w0.hp[allyBaseSlot], equals(780)); // 500 + 280
+      expect(w0.shield[allyBaseSlot], equals(202)); // 50 + 152
+      expect(600 - w0.shield[enemySlots[0]], equals(176));
+      // Capped at `18 + 45 = 63` during CastAbilityCommand, then `-1` in cooldown pass = `62`!
+      expect(w0.cooldownTicks[enemySlots[0]], equals(62));
+
+      // Cast #3 consecutively: 62 + 30 capped at 63, then `-1` = 62 (zero infinite stunlock accumulation!)
+      w0.abilityCooldownLeft[hSlot0] = 0;
+      w0.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: w0.currentTick,
+          teamId: SimulationWorld.team0,
+          sequence: 3,
+          casterEntityId: heroId,
+        ),
+      );
+      w0.stepTick();
+      expect(w0.cooldownTicks[enemySlots[0]], equals(62));
+
+      // Plug 4 more crystals (total 6 -> capped at 4) & equip `ult_gaia` ("Coração de Gaia") overload:
+      for (var k = 0; k < 4; k++) {
+        w0.spawnEntity(
+          specId: 'str_crystal_gaia',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(48 + k * 2),
+          y: Fix32.fromInt(10),
+        );
+      }
+      expect(w0.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(6));
+      final ultIdx = catalog.indexOfId('ult_gaia');
+      w0.heroUltimateEquipped[hSlot0] = 1;
+      w0.equippedWeaponSpecIndex[hSlot0] = ultIdx;
+
+      w0.hp[allyBaseSlot] = 500;
+      w0.shield[allyBaseSlot] = 50;
+      w0.shield[enemySlots[0]] = 600;
+      w0.abilityCooldownLeft[hSlot0] = 0;
+      w0.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: w0.currentTick,
+          teamId: SimulationWorld.team0,
+          sequence: 4,
+          casterEntityId: heroId,
+        ),
+      );
+      w0.stepTick();
+      // 4-crystal cap + Ult overload:
+      // hpRestore = 240 + 4*20 + 45 = 365 -> 500 + 365 = 865
+      // shieldRestore = 120 + 4*16 + 30 = 214 -> 50 + 214 = 264
+      // damage = 152 + 4*12 + 36 = 236 -> 600 - 236 = 364
+      expect(w0.hp[allyBaseSlot], equals(865));
+      expect(w0.shield[allyBaseSlot], equals(264));
+      expect(600 - w0.shield[enemySlots[0]], equals(236));
+
+      // Deactivating Krag'Mora immediately removes the +2 Mana/s per Crystal Sovereign bonus:
+      expect(
+        w0.teamManaPerSec[SimulationWorld.team0],
+        equals(12 + 6 * 14 + 6 * 2),
+      );
+      w0.active[hSlot0] = 0;
+      w0.stepTick();
+      expect(w0.teamManaPerSec[SimulationWorld.team0], equals(12 + 6 * 14));
+
+      // Verify `team1` (`_gaiaEmitterSlots1`) aura parity when `gaiaMonster` plays on team1!
+      final wTeam1 = SimulationWorld(
+        catalog: catalog,
+        mapWidth: 64,
+        mapHeight: 42,
+        seed: 30210506,
+        team0Faction: FactionId.solarHuman,
+        team1Faction: FactionId.gaiaMonster,
+        enableEnemyAi: false,
+      )..setupScenario();
+      int t1HeroSlot = -1;
+      for (var i = 0; i <= wTeam1.activeHighWaterSlot; i++) {
+        if (wTeam1.active[i] != 0 &&
+            wTeam1.teamIds[i] == SimulationWorld.team1 &&
+            catalog.byIndex(wTeam1.specIndices[i]).id == 'hero_gaia') {
+          t1HeroSlot = i;
+          break;
+        }
+      }
+      expect(t1HeroSlot, greaterThanOrEqualTo(0));
+      wTeam1.hp[t1HeroSlot] = 600;
+      wTeam1.shield[t1HeroSlot] = 30;
+      for (var t = 0; t < 21; t++) {
+        wTeam1.stepTick();
+      }
+      expect(wTeam1.hp[t1HeroSlot], equals(615));
+      expect(wTeam1.shield[t1HeroSlot], equals(36));
+    }
+
+    // 2. Full Command-Driven Progression + Terrestrial Mount (`mnt_gaia`) vs Flying Wyvern (`air_gaia`) + MatchReplay Bit-Exact Verification!
+    expect(builderId, greaterThan(0));
+    world.enqueueCommand(
+      BuildStructureCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 10,
+        workerEntityId: heroId,
+        structureSpecId: 'str_crystal_gaia',
+        cellX: sockets[0].$1,
+        cellY: sockets[0].$2,
+      ),
+    );
+    world.enqueueCommand(
+      BuildStructureCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 11,
+        workerEntityId: builderId,
+        structureSpecId: 'str_crystal_gaia',
+        cellX: sockets[1].$1,
+        cellY: sockets[1].$2,
+      ),
+    );
+    for (var t = 0; t < 110; t++) {
+      world.stepTick();
+    }
+    expect(
+      world.pluggedCrystalsOfTeam(SimulationWorld.team0),
+      greaterThanOrEqualTo(2),
+    );
+
+    int baseId = -1;
+    for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+      if (world.active[i] != 0 &&
+          world.teamIds[i] == SimulationWorld.team0 &&
+          catalog.byIndex(world.specIndices[i]).id == 'bas_gaia') {
+        baseId = world.entityIds[i];
+        break;
+      }
+    }
+    final shieldBeforeMount = world.maxShield[heroSlot];
+    world.enqueueCommand(
+      ProduceUnitCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 20,
+        structureEntityId: heroId,
+        unitSpecId: 'mnt_gaia',
+      ),
+    );
+    world.enqueueCommand(
+      ProduceUnitCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 21,
+        structureEntityId: baseId,
+        unitSpecId: 'air_gaia',
+      ),
+    );
+    for (var t = 0; t < 70; t++) {
+      world.stepTick();
+    }
+    expect(world.heroMounted[heroSlot], equals(1));
+    expect(world.maxShield[heroSlot], equals(shieldBeforeMount + 220));
+
+    int wyvernId = -1;
+    for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+      if (world.active[i] != 0 &&
+          world.teamIds[i] == SimulationWorld.team0 &&
+          catalog.byIndex(world.specIndices[i]).id == 'air_gaia') {
+        wyvernId = world.entityIds[i];
+        break;
+      }
+    }
+    expect(wyvernId, greaterThan(0));
+    final wyvernSlot = world.findSlotByEntityId(wyvernId);
+
+    int waterX = -1;
+    int waterY = -1;
+    for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+      if (world.active[i] != 0 &&
+          catalog.byIndex(world.specIndices[i]).id == 'obs_crystal_water') {
+        final cx = Fix32.fromRaw(world.posXRaw[i]).toIntRound();
+        final cy = Fix32.fromRaw(world.posYRaw[i]).toIntRound();
+        if (world.terrainBlocked[cy * world.mapWidth + cx] == 1) {
+          waterX = cx;
+          waterY = cy;
+          break;
+        }
+      }
+    }
+    expect(waterX, greaterThan(0));
+
+    world.enqueueCommand(
+      MoveUnitsCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 30,
+        entityIds: <int>[heroId, wyvernId],
+        targetX: Fix32.fromInt(waterX),
+        targetY: Fix32.fromInt(waterY),
+      ),
+    );
+    world.enqueueCommand(
+      CastAbilityCommand(
+        scheduledTick: world.currentTick + 10,
+        teamId: SimulationWorld.team0,
+        sequence: 31,
+        casterEntityId: heroId,
+      ),
+    );
+    for (var t = 0; t < 95; t++) {
+      world.stepTick();
+    }
+
+    expect(
+      FixVec2.fromRaw(world.posXRaw[wyvernSlot], world.posYRaw[wyvernSlot])
+          .distanceTo(FixVec2.fromInts(waterX, waterY)),
+      lessThan(Fix32.one),
+    );
+    final heroCellX = Fix32.fromRaw(world.posXRaw[heroSlot])
+        .toIntFloor()
+        .clamp(0, world.mapWidth - 1);
+    final heroCellY = Fix32.fromRaw(world.posYRaw[heroSlot])
+        .toIntFloor()
+        .clamp(0, world.mapHeight - 1);
+    expect(
+      world.terrainBlocked[heroCellY * world.mapWidth + heroCellX],
+      equals(0),
+      reason: 'Terrestrial mounted Krag\'Mora must respect water terrain collision!',
+    );
+
+    // Verify +45% mounted speed bonus over 10 ticks on open flat land
+    final speedProbeWorld = buildGaiaWorld();
+    final spHeroSlot = speedProbeWorld.findSlotByEntityId(heroId);
+    speedProbeWorld.posXRaw[spHeroSlot] = Fix32.fromInt(10).raw;
+    speedProbeWorld.posYRaw[spHeroSlot] = Fix32.fromInt(21).raw;
+    speedProbeWorld.enqueueCommand(
+      MoveUnitsCommand(
+        scheduledTick: 0,
+        teamId: SimulationWorld.team0,
+        sequence: 1,
+        entityIds: <int>[heroId],
+        targetX: Fix32.fromInt(22),
+        targetY: Fix32.fromInt(21),
+      ),
+    );
+    for (var t = 0; t < 10; t++) {
+      speedProbeWorld.stepTick();
+    }
+    final soloDistRaw =
+        speedProbeWorld.posXRaw[spHeroSlot] - Fix32.fromInt(10).raw;
+
+    final mountedProbeWorld = buildGaiaWorld();
+    final mpHeroSlot = mountedProbeWorld.findSlotByEntityId(heroId);
+    mountedProbeWorld.heroMounted[mpHeroSlot] = 1;
+    mountedProbeWorld.posXRaw[mpHeroSlot] = Fix32.fromInt(10).raw;
+    mountedProbeWorld.posYRaw[mpHeroSlot] = Fix32.fromInt(21).raw;
+    mountedProbeWorld.enqueueCommand(
+      MoveUnitsCommand(
+        scheduledTick: 0,
+        teamId: SimulationWorld.team0,
+        sequence: 1,
+        entityIds: <int>[heroId],
+        targetX: Fix32.fromInt(22),
+        targetY: Fix32.fromInt(21),
+      ),
+    );
+    for (var t = 0; t < 10; t++) {
+      mountedProbeWorld.stepTick();
+    }
+    final mountedDistRaw =
+        mountedProbeWorld.posXRaw[mpHeroSlot] - Fix32.fromInt(10).raw;
+    expect(mountedDistRaw, greaterThan((soloDistRaw * 135) ~/ 100));
+
+    // Replay bit-exact verification via `MatchReplay` JSON round-trip!
+    final replay = MatchReplay(
+      title: 'Krag\'Mora Wild Bloom Verification',
+      mapId: 'terra_3021_nexus',
+      mode: 'skirmish',
+      playerFaction: FactionId.gaiaMonster.name,
+      enemyFaction: FactionId.astralAlien.name,
+      localTeam: SimulationWorld.team0,
+      aiTeam: world.aiTeam,
+      aiDifficulty: world.aiDifficulty.id,
+      enableEnemyAi: false,
+      rngSeed: world.initialSeed,
+      catalogChecksum: catalog.checksumHex,
+      finalTick: world.currentTick,
+      finalStateHash: world.stateHashHex,
+      recordedAtIso: '3021-01-01T00:00:00Z',
+      commands: List<CommandIntent>.unmodifiable(world.recordedCommands),
+    );
+    final decodedReplay = MatchReplay.fromJsonString(replay.toJsonString());
+
+    final replayWorld = buildGaiaWorld();
+    for (final cmd in decodedReplay.commands) {
+      replayWorld.enqueueCommand(cmd, recordForReplay: false);
+    }
+    while (replayWorld.currentTick < decodedReplay.finalTick) {
+      replayWorld.stepTick();
+    }
+    expect(replayWorld.stateHashHex, equals(world.stateHashHex));
+  });
 }
