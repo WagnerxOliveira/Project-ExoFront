@@ -1,8 +1,8 @@
-# Guia Completo de Instalação de Ferramentas, Arquitetura e Stack Tecnológica (`v4.5.0+17`)
+# Guia Completo de Instalação de Ferramentas, Arquitetura e Stack Tecnológica (`v4.6.0+18`)
 
-> Este tutorial explica passo a passo, em linguagem simples e objetiva, **como preparar seu computador do zero** para desenvolver, testar e compilar **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.5.0+17`)**, detalhando todas as ferramentas, bibliotecas, APIs, contratos JSON e bancos de dados utilizados.
+> Este tutorial explica passo a passo, em linguagem simples e objetiva, **como preparar seu computador do zero** para desenvolver, testar e compilar **TERRAVEIN: SOVEREIGNS OF 3021 (`v4.6.0+18`)**, detalhando todas as ferramentas, bibliotecas, APIs, contratos JSON e bancos de dados utilizados.
 
-**Navegação rápida:** [Voltar ao README](../README.md) • [Arquitetura 3D & ECS](./ARCHITECTURE.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [Catálogo 3D (83 Entidades)](./GAME_OBJECTS_CATALOG.md)
+**Navegação rápida:** [Voltar ao README](../README.md) • [Dossiê do Vale (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md) • [Arquitetura 3D & ECS](./ARCHITECTURE.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [Catálogo 3D (83 Entidades)](./GAME_OBJECTS_CATALOG.md)
 
 ---
 

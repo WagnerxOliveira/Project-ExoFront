@@ -92,11 +92,11 @@ const List<_FactionV4Upgrade> _upgrades = <_FactionV4Upgrade>[
     reactorId: 'rea_cyborg',
     reactorName: 'Heliporto Termo-Nuclear Valquíria-H',
     reactorSummary:
-        'Plataforma couraçada 3D com convés elevado marcado "H", tanques pressurizados e radar rotativo (Requer 1+ Cristal). Gera +9 Mana/s, provê +10 de suprimento e lança Gunship Rotor-Duplo Valquíria-H, Mecha Centurião-Valkyr e Tecno-Forjador Vulcano-7.',
+        'Plataforma couraçada 3D com convés elevado marcado "H", esferas termo-nucleares pressurizadas, radar rotativo ATC e aura da Forja Viva (+6 HP/s) (Requer 1+ Cristal). Gera +9 Mana/s, provê +10 de suprimento e lança Gunship Rotor-Duplo Valquíria-H, Mecha Centurião-Valkyr e Tecno-Forjador Vulcano-7.',
     aircraftId: 'air_cyborg',
     aircraftName: 'Gunship Rotor-Duplo Valquíria-H',
     aircraftSummary:
-        'Helicóptero gunship blindado de ataque de Legião Cromo-Valquíria (Requer 2+ Cristais). Rotores duplos contra-rotativos e casulos laterais de foguetes termobáricos.',
+        'Helicóptero gunship blindado em tandem de Legião Cromo-Valquíria (Requer 2+ Cristais). Rotores duplos contra-rotativos 3D, canhão rotativo sob o queixo e casulos laterais de foguetes termobáricos.',
     airHp: 720,
     airShield: 210,
     airArmor: 3,
@@ -196,6 +196,31 @@ void main() {
     if (fId == 'solarHuman') {
       f['battleCryPtBr'] =
           'Pela mente humana eterna — avante às veias solares!';
+    } else if (fId == 'axiomMachine') {
+      f['primaryColorHex'] = '#38BDF8';
+      f['accentColorHex'] = '#E2E8F0';
+      f['battleCryPtBr'] =
+          'Cálculo concluído — a Terra curvar-se-á às máquinas!';
+      f['voicePitch'] = 0.72;
+      f['voiceRate'] = 0.94;
+    } else if (fId == 'chromeCyborg') {
+      f['primaryColorHex'] = '#FF3D71';
+      f['accentColorHex'] = '#FB923C';
+      f['summary'] =
+          'Assalto relâmpago biomecânico de altíssimo impacto, forjas termo-nucleares, aura de sangue sintético pressurizado, frenesi adrenal e mechas de salva termobárica.';
+      f['purposeSummary'] =
+          'A Soberania da Forja Viva — dominar as TerraVeins para alimentar as Grandes Forjas de Ascensão, unindo paixão visceral e poder industrial na imortalidade biomecânica.';
+      f['battleCryPtBr'] =
+          'Sangue quente e aço frio — avancem sem piedade!';
+      f['voicePitch'] = 1.18;
+      f['voiceRate'] = 1.08;
+    } else if (fId == 'astralAlien') {
+      f['primaryColorHex'] = '#A855F7';
+      f['accentColorHex'] = '#22D3EE';
+      f['battleCryPtBr'] =
+          'As estrelas reclamam este mundo — marchemos pelo cosmos!';
+      f['voicePitch'] = 0.86;
+      f['voiceRate'] = 0.96;
     } else if (fId == 'gaiaMonster') {
       f['battleCryPtBr'] =
           'A Terra ruge por nossas presas — esmaguem os invasores!';
@@ -231,6 +256,74 @@ void main() {
   prjUltSolar['name'] = 'Disparo Supremo Orbital "Alvorada-Ω"';
   prjUltSolar['roleSummary'] =
       'Duplo feixe orbital contínuo de alta energia com ponto de ignição solar incandescente da Lança Orbital "Alvorada-Ω".';
+
+  // Canonical Character 2 — AXIOM-0 (`axiomMachine`) & Sovereign Domain Axiom-Zero definitions
+  final heroAxiom = byId['hero_axiom']!;
+  heroAxiom['roleSummary'] =
+      'O Demiurgo de Silício e Construtor Soberano (desperto em 2609). Blindagem titânica abissal, Compilação Matrioshka, Malha Auto-Reparadora e forjador exclusivo do Canhão de Horizonte "Kronos-Null".';
+  heroAxiom['battleCryPtBr'] =
+      'Cálculo concluído — a Terra curvar-se-á às máquinas!';
+  heroAxiom['abilitySummary'] =
+      'Detona pulso gravitacional-PEM (5.0 cél.) que restaura integridade/defletores aliados com Overclock de Cálculo-Zero, drena escudos inimigos, causa implosão gravitacional com travamento lógico PEM e converte entropia em escudo próprio — escalonando por Cristais Quânticos e sobrecarga Kronos-Null.';
+  heroAxiom['passiveSummary'] =
+      'Compilação Matrioshka (+2 Mana/s extras por Cristal Quântico enquanto AXIOM-0 vive) e Malha Auto-Reparadora (+7 HP/s base em todas as entidades sintéticas concluídas, mais +5 HP/s e +3 Escudo/s extras no raio matricial de 6.5 cél. de AXIOM-0 ou Cristais Quânticos).';
+
+  final prjStdAxiom = byId['prj_std_axiom']!;
+  prjStdAxiom['name'] = 'Pulso Gauss-Quântico Axiom';
+  prjStdAxiom['roleSummary'] =
+      'Projétil eletromagnético hiper-coerente disparado por AXIOM-0 e pela legião do Domínio Soberano Axiom-Zero.';
+
+  final prjUltAxiom = byId['prj_ult_axiom']!;
+  prjUltAxiom['name'] = 'Disparo Supremo Orbital/Horizonte "Kronos-Null"';
+  prjUltAxiom['roleSummary'] =
+      'Feixe duplo de horizonte de eventos e micro-singularidade implosiva em área do Canhão de Horizonte "Kronos-Null".';
+
+  // Canonical Character 3 — Valéria Kross (`chromeCyborg`) & Legião Cromo-Valquíria definitions
+  final heroCyborg = byId['hero_cyborg']!;
+  heroCyborg['roleSummary'] =
+      'Valquíria Biomecânica Soberana e Construtora de Guerra da Forja Viva. Couraça em titânio-cromo com asas dorsais termo-adrenais, acopla-se ao Lobo Blindado Fenrir-V8 e forja a Alabarda "Ragnarok-Prime".';
+  heroCyborg['battleCryPtBr'] =
+      'Sangue quente e aço frio — avancem sem piedade!';
+  heroCyborg['abilityName'] = 'Impacto Adrenal-Titânio';
+  heroCyborg['abilitySummary'] =
+      'Detona onda de choque termo-sísmica rubra (4.6 cél.) que rasga formações inimigas, drena bio-energia e escudos para Valéria por alvo atingido, restaura HP/escudos aliados e acelera pela metade a recarga das armas (Assalto Implacável) — escalonando por Cristais Termo-Cromo e sobrecarregando com a Alabarda Ragnarok-Prime.';
+  heroCyborg['passiveName'] = 'Reator Cromo-Fúria & Forja Viva';
+  heroCyborg['passiveSummary'] =
+      'Cristais Termo-Cromo canalizam +2 Mana/s extras enquanto Valéria vive; aliados próximos a Valéria ou às Forjas (Valhala-Prime e Valquíria-H) regeneram +6 HP/s de sangue sintético pressurizado; e tropas abaixo de 75% HP entram em frenesi (+20% velocidade e recarga acelerada).';
+
+  final prjStdCyborg = byId['prj_std_cyborg']!;
+  prjStdCyborg['name'] = 'Pulso Termo-Cinético Cromo';
+  prjStdCyborg['roleSummary'] =
+      'Disparo termo-cinético de alta pressão disparado por Valéria Kross e pela Legião Cromo-Valquíria.';
+
+  final prjUltCyborg = byId['prj_ult_cyborg']!;
+  prjUltCyborg['name'] =
+      'Disparo Supremo — Alabarda Termo-Cinética "Ragnarok-Prime"';
+  prjUltCyborg['roleSummary'] =
+      'Feixe e crescente duplo termo-cinético incandescente rubro-solar com ponto de ignição vulcânico da Alabarda "Ragnarok-Prime".';
+
+  // Canonical Character 4 — Zha'Kael (`astralAlien`) & Conclave Astral de Veyr definitions
+  final heroAlien = byId['hero_alien']!;
+  heroAlien['roleSummary'] =
+      'Hierarca Estelar de Veyr e Tecelão de Pináculos (viajante da constelação de Áuriga). Escudos dimensionais espessos, levitação psíquica, comunhão aérea com a Arraia Celeste Nebulosa-X e forjador do Cetro de Quasar "Estrela de Veyr".';
+  heroAlien['battleCryPtBr'] =
+      'As estrelas reclamam este mundo — marchemos pelo cosmos!';
+  heroAlien['abilityName'] = 'Tempestade Astral de Áuriga';
+  heroAlien['abilitySummary'] =
+      'Abre fendas orbitais num raio de 5.5 cél. que restauram escudos/HP aliados concluídos, precipitam fragmentos de quasar e aplicam Compressão Gravitacional nas armas de inimigos operacionais — escalonando até 4 Cristais Astrais plugados e em sobrecarga estelar com o Cetro de Quasar "Estrela de Veyr".';
+  heroAlien['passiveName'] = 'Véu Dimensional';
+  heroAlien['passiveSummary'] =
+      'Ancoragem de Nova Veyr canaliza +1 Mana/s extra por Cristal Astral enquanto Zha\'Kael vive; toda a facção regenera escudos com o dobro da taxa basal (7/s), e aliados concluídos a até 6.5 cél. de Zha\'Kael ou de Cristais Astrais recebem +4 Escudo/s adicionais (11/s totais).';
+
+  final prjStdAlien = byId['prj_std_alien']!;
+  prjStdAlien['name'] = 'Pulso de Antimatéria Astral';
+  prjStdAlien['roleSummary'] =
+      'Pulso violeta-ciano de antimatéria com núcleo de estrela de nêutrons disparado por Zha\'Kael e pelo Conclave Astral de Veyr.';
+
+  final prjUltAlien = byId['prj_ult_alien']!;
+  prjUltAlien['name'] = 'Disparo Supremo Quasar "Estrela de Veyr"';
+  prjUltAlien['roleSummary'] =
+      'Feixes duplos contínuos de quasar violeta-magenta com colapso gravitacional ciano-branco em área do Cetro de Quasar "Estrela de Veyr".';
 
   // Canonical Character 5 — Krag'Mora (`gaiaMonster`) & Prole Senciente Gaia-Feral definitions
   final heroGaia = byId['hero_gaia']!;
@@ -380,8 +473,9 @@ void main() {
     final macName = byId['mac_$s']!['name'] as String;
     final facName = factions
         .firstWhere((f) => f['id'] == up.factionId)['name'] as String;
-    base['roleSummary'] =
-        'Base Soberana 3D de $facName. Gera fluxo basal de Mana (+6/s), provê suprimento (+16) e cria $bldName, $monName, $macName e ${up.aircraftName}.';
+    base['roleSummary'] = s == 'cyborg'
+        ? 'Cidadela-Forja Soberana 3D de $facName com chaminés industriais gêmeas, câmara arterial rubra e fornalha incandescente. Gera +6 Mana/s, provê +16 de suprimento, irradia aura da Forja Viva (+6 HP/s) e cria $bldName, $monName, $macName e ${up.aircraftName}.'
+        : 'Base Soberana 3D de $facName. Gera fluxo basal de Mana (+6/s), provê suprimento (+16) e cria $bldName, $monName, $macName e ${up.aircraftName}.';
 
     final bld = byId['bld_$s']!;
     bld['producesIds'] = _ensureOrderedList(
@@ -506,6 +600,7 @@ void main() {
     ..writeln('## 🔗 Navegação')
     ..writeln('- [Portal Principal (`README.md`)](../README.md)')
     ..writeln('- [Bíblia da Terra 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md)')
+    ..writeln('- [Dossiê Canônico do Vale da Singularidade Viva (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md)')
     ..writeln('- [Regras de Negócio (`BUSINESS_RULES.md`)](./BUSINESS_RULES.md)');
 
   File('docs/GAME_OBJECTS_CATALOG.md').writeAsStringSync(md.toString());

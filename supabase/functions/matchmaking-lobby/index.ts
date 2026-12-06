@@ -136,9 +136,23 @@ Deno.serve(async (req: Request) => {
   }
 
   if (body.action === "create") {
-    const mapId = VALID_MAPS.has(body.map_id ?? "")
-      ? body.map_id!
-      : "terra_3021_nexus";
+    const rawMapId = (body.map_id ?? "").trim();
+    if (rawMapId !== "" && !VALID_MAPS.has(rawMapId)) {
+      await adminClient.from("security_audit_logs").insert({
+        user_id: user.id,
+        event_type: "rejected_lobby_map",
+        severity: "warning",
+        metadata: { map_id: rawMapId },
+      });
+      return new Response(
+        JSON.stringify({ error: "Mapa invalido ou nao autorizado." }),
+        {
+          status: 422,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
+    }
+    const mapId = rawMapId !== "" ? rawMapId : "terra_3021_nexus";
     const seedBytes = new Uint32Array(1);
     crypto.getRandomValues(seedBytes);
     const rngSeed = (seedBytes[0] & 0x7fffffff) || 44201;

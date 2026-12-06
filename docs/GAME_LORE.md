@@ -1,6 +1,6 @@
-# 🌌 História Oficial e Campanha — TERRAVEIN: SOVEREIGNS OF 3021
+# 🌌 História Oficial e Campanha — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.6.0+18`)
 
-> Para a enciclopédia histórica completa da Terra no ano **3021**, das **Veias de Tecnologia** e dos propósitos filosóficos detalhados das **6 Potências**, consulte a **[Bíblia Histórica Oficial (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md)**.
+> Para a enciclopédia histórica completa da Terra no ano **3021**, das **Veias de Tecnologia** e dos propósitos filosóficos detalhados das **6 Potências**, consulte a **[Bíblia Histórica Oficial (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md)** e o **[Dossiê Canônico do Vale da Singularidade Viva (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md)**.
 
 ---
 
@@ -21,15 +21,16 @@
 
 ## 2. Crônicas Jogáveis na Terra 3021
 
-Todas as operações táticas atuais concentram-se no mapa-prima **Vale da Singularidade Viva (`terra_3021_nexus`)**, permitindo vivenciar a guerra sob a perspectiva de qualquer uma das **6 Classes de Soberano**:
+Todas as operações táticas atuais concentram-se no mapa-prima **[Vale da Singularidade Viva (`terra_3021_nexus`)](./SINGULARITY_VALLEY_NEXUS.md)** (`64×42`, 13 Santuários de Cristal coroados pelo `Cor-Nexus` em `(32, 21)`), permitindo vivenciar a guerra sob a perspectiva de qualquer uma das **6 Classes de Soberano**:
 
-1. **Crônica I — Alvorada Noosférica:** Comande **Aurélio Vance** (Humano-IA) contra a investida viral de **Nyx-Phage**.
-2. **Crônica II — Protocolo Singularidade:** Comande **AXIOM-0** (Máquina-IA) contra a fúria biomecânica de **Valéria Kross**.
-3. **Crônica III — Trono das Estrelas e da Selva:** Comande **Zha'Kael** (Alienígena) ou **Krag'Mora** (Monstro Inteligente) pelo controle total dos Santuários Centrais.
+1. **Crônica I — Alvorada nas Veias Solares (`seed 302101`):** Comande **Aurélio Vance** (Humano-IA) contra a investida viral de **Nyx-Phage**.
+2. **Crônica II — A Forja Contra a Singularidade (`seed 302102`):** Comande **Valéria Kross** (Ciborgue-IA) contra a muralha sintética de **AXIOM-0**.
+3. **Crônica III — O Rugido de Gaia Contra as Estrelas (`seed 302103`):** Comande **Krag'Mora** (Monstro Inteligente) contra a frota dimensional de **Zha'Kael** pelo controle total dos Santuários Centrais.
 
 ---
 
 ## 🔗 Navegação Rápida
+- [Dossiê Canônico do Vale da Singularidade Viva (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md)
 - [Bíblia Completa da Terra 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md)
 - [Catálogo Técnico das 6 Classes e Entidades (`GAME_OBJECTS_CATALOG.md`)](./GAME_OBJECTS_CATALOG.md)
 - [Portal Principal (`README.md`)](../README.md)

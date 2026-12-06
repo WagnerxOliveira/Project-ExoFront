@@ -1,4 +1,4 @@
-# Constituição Técnica e Governança Permanente — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.5.0+17`)
+# Constituição Técnica e Governança Permanente — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.6.0+18`)
 
 > Este documento e o arquivo raiz [`AGENTS.md`](../AGENTS.md) registram de forma permanente a **Constituição Técnica, de Arte 3D, Game Design, Segurança Zero-Trust e Entrega Contínua** aplicada **do começo ao fim do projeto em todas as atualizações**.
 
@@ -7,7 +7,8 @@
 ## 1. Conselho Multidisciplinar Sênior Permanente
 
 Toda evolução do projeto atua simultaneamente nos pilares:
-- **Game Design RTS & Narrativa 3021:** 6 Soberanos assimétricos, economia de Mana por Cristais (`0`, `1+`, `2+`, `3+`), construção recursiva, vozes em `pt-BR` e coesão total com [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md).
+- **Game Design RTS & Narrativa 3021:** 6 Soberanos assimétricos, economia de Mana por Cristais (`0`, `1+`, `2+`, `3+`), construção recursiva, vozes em `pt-BR` e coesão total com [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md) e [`SINGULARITY_VALLEY_NEXUS.md`](./SINGULARITY_VALLEY_NEXUS.md).
+- **Pacto Permanente do Teatro Principal (`terra_3021_nexus`):** Toda evolução narrativa, psicológica, tática (`64×42`), volumétrica 3D (`render3d`), algorítmica (`O(1)`) ou de validação backend sobre o **Vale da Singularidade Viva (`terra_3021_nexus`)** preserva de modo inegociável sua arquitetura de apego humano (*Protocolo Véspera* e os 6 Domos Residenciais), os **13 Santuários de Cristal** incluindo o **13º Alvéolo Central `Cor-Nexus` em `(32, 21)`**, o determinismo `Fix32` (`Q16.16`, `stateHashHex`) e a identidade artística 3D Zero-GC, conforme instituído em [`SINGULARITY_VALLEY_NEXUS.md`](./SINGULARITY_VALLEY_NEXUS.md).
 - **Modelagem Isométrica Volumétrica 3D (`render3d`):** Inspirada nas referências clássicas pré-renderizadas de *Outlive* / *Outlive 25*, com extrusão `Z` real, iluminação Lambertiana em 3 tons, sombras por altitude, retratos 3D no HUD/Códice, escudos esféricos 3D e estados visuais de fumaça/chamas.
 - **Arquitetura Determinística & Complexidade Algorítmica Ótima (`packages/exofront_core` & `render3d`):** Dart puro, ECS *Struct-of-Arrays*, `Fix32` (`Q16.16`), `FlowFieldGrid`, Grade Espacial Uniforme `O(1)` (`Int32List` duplamente encadeada), *high-water mark* denso `O(E)`, ordenação de profundidade por *buckets* `O(V)`, chaveamento `O(1)` de teatros ao vivo dos 6 Soberanos, *Fog of War* e `MatchReplay` bit-exato entre Android ARM64, iOS e WebAssembly — sempre no melhor caso de complexidade de algoritmos e Zero-GC por tick/frame em todas as atualizações do projeto.
 - **Segurança Cibernética & Supabase PostgreSQL 17:** Mentalidade *Assume Breach*, `ENABLE` + `FORCE ROW LEVEL SECURITY` em 100% das tabelas, privilégios mínimos por coluna, funções isoladas em `private` com `SET search_path = ''`, Edge Functions autoritativas e validação `SHA-256` em atualizações OTA.
@@ -30,6 +31,7 @@ Nenhuma atualização é considerada concluída sem cumprir integralmente:
 
 - [Constituição do Agente (`AGENTS.md`)](../AGENTS.md)
 - [Portal Principal (`README.md`)](../README.md)
+- [Dossiê Canônico do Vale da Singularidade Viva (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md)
 - [História do Projeto (`PROJECT_HISTORY.md`)](./PROJECT_HISTORY.md)
 - [Regras de Negócio (`BUSINESS_RULES.md`)](./BUSINESS_RULES.md)
 - [Arquitetura 3D & ECS (`ARCHITECTURE.md`)](./ARCHITECTURE.md)

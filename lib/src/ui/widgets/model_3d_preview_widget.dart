@@ -107,6 +107,9 @@ class _Model3DPreviewPainter extends CustomPainter {
                 spec.faction == FactionId.astralAlien ||
                 spec.faction == FactionId.phageVirus));
     final levitatesLow = spec.isUltimateWeapon ||
+        (spec.isHarvester &&
+            (spec.faction == FactionId.axiomMachine ||
+                spec.faction == FactionId.astralAlien)) ||
         (spec.isMonster &&
             (spec.faction == FactionId.solarHuman ||
                 spec.faction == FactionId.astralAlien));

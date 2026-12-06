@@ -11,12 +11,20 @@ import 'iso_volumetric_primitives.dart';
 /// Strictly Zero-GC per frame via `Iso3D` pre-allocated paints, paths & cached shaders.
 class Structures3DModels {
   static const double _iso45 = math.pi * 0.25;
+  static const Color _veyrObsidian = Color(0xFF1E1B4B);
+  static const Color _veyrIndigo = Color(0xFF312E81);
+  static const Color _veyrChromeShade = Color(0xFFCBD5E1);
+  static const Color _veyrChrome = Color(0xFFE2E8F0);
+  static const Color _veyrQuasarViolet = Color(0xFFA855F7);
+  static const Color _veyrMagenta = Color(0xFFD946EF);
+  static const Color _veyrWarpCyan = Color(0xFF22D3EE);
+  static const Color _veyrNeutronWhite = Color(0xFFF8FAFC);
+  static const Color _veyrQuasarCore = Color(0xFFFEF08A);
   static const Color _gaiaEmerald = Color(0xFF10B981);
   static const Color _gaiaLime = Color(0xFF84CC16);
   static const Color _gaiaCarapaceDark = Color(0xFF064E3B);
   static const Color _gaiaCarapaceMid = Color(0xFF065F46);
   static const Color _gaiaIvory = Color(0xFFECFDF5);
-  static const Color _gaiaBoneTan = Color(0xFFD6CEBA);
   static const Color _gaiaAmber = Color(0xFFFACC15);
   static const Color _gaiaSynapseCyan = Color(0xFF00E5FF);
 
@@ -842,137 +850,472 @@ class Structures3DModels {
         );
 
       case FactionId.axiomMachine:
-        // X-shaped 4-claw dark-titanium dock (`ol4.jpg`) + rotating Tesseract cube
-        for (var k = 0; k < 4; k++) {
+        // `str_crystal_axiom` — Cristal Quântico Tesseract: 3 radial conduits coupled to the
+        // Blue-Cyan, Emerald-Green & Solar-Gold TerraVeins + 4 dark-titanium `X` mechanical claws (`ol4.jpg`)
+        // + gyroscopic collector ring + levitating 4D Tesseract Hypercube (outer cube + counter-rotating inner octahedron + voltaic arcs)!
+        const veinCols = <Color>[
+          Color(0xFF00E5FF),
+          Color(0xFF10B981),
+          Color(0xFFFACC15),
+        ];
+        for (var k = 0; k < 3; k++) {
+          final va = -math.pi * 0.5 + k * (2.0 * math.pi / 3.0);
+          final vx = cx + math.cos(va) * r * 1.28;
+          final vy = cy + math.sin(va) * r * 1.28 * Iso3D.tiltY;
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(cx, cy),
+            Offset(vx, vy),
+            const Color(0xFF1E293B),
+            3.4,
+          );
+          Iso3D.drawLineButt(
+            canvas,
+            Offset(cx, cy),
+            Offset(vx, vy),
+            Iso3D.withAlpha(veinCols[k], 0.88),
+            1.6,
+          );
+          Iso3D.fillCircle(canvas, Offset(vx, vy), 3.1, const Color(0xFFCBD5E1));
+          Iso3D.fillCircle(canvas, Offset(vx, vy), 1.5, veinCols[k]);
+        }
+
+        // Octagonal abyssal-titanium sub-crustal socket collar
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 8,
+          radiusBottom: r * 0.74,
+          radiusTop: r * 0.56,
+          zBottom: 0,
+          zTop: r * 0.24,
+          yaw: _iso45 * 0.5,
+          wallColor: const Color(0xFF0F172A),
+          roofColor: const Color(0xFF1E293B),
+          rimColor: primary,
+        );
+
+        // 4 X-shaped dark-titanium mechanical claws (`ol4.jpg`) sorted North -> South (`k = 2, 3, 1, 0`)
+        for (final k in const <int>[2, 3, 1, 0]) {
           final a = _iso45 + k * (math.pi * 0.5);
           Iso3D.drawBox3D(
             canvas,
             cx: cx,
             cy: cy,
             yaw: a,
-            bx: r * 0.62,
+            bx: r * 0.64,
             by: 0,
             zBottom: 0,
-            zTop: r * 0.28,
+            zTop: r * 0.30,
             halfLenX: r * 0.42,
-            halfWidY: r * 0.18,
+            halfWidY: r * 0.17,
+            topTaper: 0.82,
             baseColor: const Color(0xFF1E293B),
             topColor: const Color(0xFF475569),
             rimColor: primary,
           );
+          final clawHip = Offset(
+            cx + math.cos(a) * r * 0.86,
+            cy + math.sin(a) * r * 0.86 * Iso3D.tiltY - r * 0.28 * Iso3D.zScale,
+          );
+          final clawTip = Offset(
+            cx + math.cos(a) * r * 0.50,
+            cy +
+                math.sin(a) * r * 0.50 * Iso3D.tiltY -
+                (r * 0.74 + hoverZ * 0.4) * Iso3D.zScale,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            clawHip,
+            clawTip,
+            const Color(0xFFCBD5E1),
+            2.2,
+          );
+          Iso3D.fillCircle(canvas, clawTip, 1.8, const Color(0xFF67E8F9));
         }
+
+        // Gyroscopic collector ring
+        final ringCenter = Offset(
+          cx,
+          cy - (r * 0.78 + hoverZ * 0.65) * Iso3D.zScale,
+        );
+        canvas.save();
+        canvas.translate(ringCenter.dx, ringCenter.dy);
+        canvas.rotate(math.sin(visualTime * 0.5) * 0.24);
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: r * 1.38,
+            height: r * 1.38 * Iso3D.tiltY * 0.72,
+          ),
+          Iso3D.withAlpha(primary, 0.88),
+          1.6,
+        );
+        canvas.restore();
+
+        // Levitating 4D Tesseract Hypercube: outer metallic-cyan cube + counter-rotating inner quantum octahedron + voltaic arcs!
+        final zCubeBot = r * 0.56 + hoverZ;
+        final zCubeTop = r * 1.34 + hoverZ;
+        final zCubeMid = (zCubeBot + zCubeTop) * 0.5;
         Iso3D.drawBox3D(
           canvas,
           cx: cx,
           cy: cy,
           yaw: visualTime * 0.5,
-          zBottom: r * 0.55 + hoverZ,
-          zTop: r * 1.32 + hoverZ,
-          halfLenX: r * 0.42,
-          halfWidY: r * 0.42,
-          baseColor: primary,
-          topColor: Colors.white,
+          zBottom: zCubeBot,
+          zTop: zCubeTop,
+          halfLenX: r * 0.44,
+          halfWidY: r * 0.44,
+          baseColor: Iso3D.withAlpha(primary, 0.52),
+          topColor: Iso3D.withAlpha(Colors.white, 0.68),
           rimColor: accent,
         );
+        Iso3D.drawCrystalOctahedron3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          zCenter: zCubeMid,
+          radius: r * 0.28,
+          halfHeight: r * 0.34,
+          spinAngle: -visualTime * 1.0,
+          primary: const Color(0xFF67E8F9),
+          accent: Colors.white,
+        );
+        // Cyan-white voltaic hypercube arcs
+        final tesseractCenter = Offset(cx, cy - zCubeMid * Iso3D.zScale);
+        for (var v = 0; v < 3; v++) {
+          final va = visualTime * 1.5 + v * (2.0 * math.pi / 3.0);
+          final arcEnd = Offset(
+            tesseractCenter.dx + math.cos(va) * r * 0.64,
+            tesseractCenter.dy + math.sin(va) * r * 0.64 * Iso3D.tiltY,
+          );
+          final arcMid = Offset(
+            (tesseractCenter.dx + arcEnd.dx) * 0.5 + math.sin(va * 2.0) * 2.4,
+            (tesseractCenter.dy + arcEnd.dy) * 0.5 - 2.6,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            tesseractCenter,
+            arcMid,
+            const Color(0xFF67E8F9),
+            1.3,
+          );
+          Iso3D.drawLineRound(canvas, arcMid, arcEnd, Colors.white, 1.0);
+        }
 
       case FactionId.chromeCyborg:
-        // Heavy thermal turbine base + hydraulic pistons + blazing crimson prism
+        // `str_crystal_cyborg` — Cristal Termo-Cromo Rubro: 3 armored conduits coupled to the
+        // Blue-Cyan, Emerald-Green & Solar-Gold TerraVeins, octagonal dark-titanium turbine base,
+        // 4 Y-sorted articulated hydraulic claws/pistons, crimson-amber inductor ring & levitating crystal!
+        const veinCols = <Color>[
+          Color(0xFF00E5FF),
+          Color(0xFF10B981),
+          Color(0xFFFACC15),
+        ];
+        for (var k = 0; k < 3; k++) {
+          final va = -math.pi * 0.5 + k * (2.0 * math.pi / 3.0);
+          final vx = cx + math.cos(va) * r * 1.26;
+          final vy = cy + math.sin(va) * r * 1.26 * Iso3D.tiltY;
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(cx, cy),
+            Offset(vx, vy),
+            const Color(0xFF3F3F46),
+            3.4,
+          );
+          Iso3D.drawLineButt(
+            canvas,
+            Offset(cx, cy),
+            Offset(vx, vy),
+            Iso3D.withAlpha(veinCols[k], 0.85),
+            1.5,
+          );
+          Iso3D.fillCircle(canvas, Offset(vx, vy), 3.0, const Color(0xFFCBD5E1));
+          Iso3D.fillCircle(canvas, Offset(vx, vy), 1.5, veinCols[k]);
+        }
+
+        void drawHydraulicClaw(double clawAng) {
+          Iso3D.drawArticulatedLeg3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: clawAng,
+            hipLx: r * 0.36,
+            hipLy: 0,
+            hipLz: r * 0.44,
+            footLx: r * 1.08,
+            footLy: 0,
+            kneeLiftZ: r * 0.22,
+            femurColor: const Color(0xFFCBD5E1),
+            tibiaColor: const Color(0xFF27272A),
+            jointGlow: accent,
+            thickness: 2.8,
+          );
+        }
+
+        // 1. Northern hydraulic pistons (`sin(a) < 0`, behind turbine base)
+        for (var k = 0; k < 4; k++) {
+          final a = _iso45 + k * (math.pi * 0.5);
+          if (math.sin(a) < 0.0) drawHydraulicClaw(a);
+        }
+
+        // 2. Heavy octagonal dark-titanium & brushed-chrome thermal turbine base
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 8,
           radiusBottom: r * 0.88,
-          radiusTop: r * 0.72,
+          radiusTop: r * 0.68,
           zBottom: 0,
-          zTop: r * 0.40,
+          zTop: r * 0.42,
+          yaw: _iso45 * 0.5,
           wallColor: const Color(0xFF27272A),
           roofColor: const Color(0xFF3F3F46),
-          rimColor: accent,
+          rimColor: const Color(0xFFCBD5E1),
         );
-        Iso3D.drawCrystalOctahedron3D(
+        Iso3D.fillOval(
           canvas,
-          cx: cx,
-          cy: cy,
-          zCenter: r * 1.02 + hoverZ,
-          radius: r * 0.58,
-          halfHeight: r * 0.76,
-          spinAngle: -visualTime * 0.5,
-          primary: primary,
-          accent: accent,
+          Rect.fromCenter(
+            center: Offset(cx, cy - r * 0.42 * Iso3D.zScale),
+            width: r * 0.76,
+            height: r * 0.76 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(accent, 0.78),
         );
 
-      case FactionId.astralAlien:
-        // Tripod dark-chrome plasma extractor with magenta pods & spinning rotor (`outlive2.jpg`)
+        // 3. Southern hydraulic pistons (`sin(a) >= 0`, in front of turbine base)
+        for (var k = 0; k < 4; k++) {
+          final a = _iso45 + k * (math.pi * 0.5);
+          if (math.sin(a) >= 0.0) drawHydraulicClaw(a);
+        }
+
+        // 4. Crimson-amber thermal inductor ring + voltaic arcs + Multifaceted Thermo-Chrome Crystal
+        final ringZ = r * 0.68 + hoverZ * 0.45;
+        final ringY = cy - ringZ * Iso3D.zScale;
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(cx, ringY),
+            width: r * 1.46,
+            height: r * 1.46 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(accent, 0.88),
+          1.8,
+        );
+        final crystalZ = r * 1.06 + hoverZ;
+        final crystalCenter = Offset(cx, cy - crystalZ * Iso3D.zScale);
         for (var k = 0; k < 3; k++) {
-          final a = 0.4 + k * (2 * math.pi / 3);
-          Iso3D.drawArticulatedLeg3D(
+          final ra = -visualTime + k * (2.0 * math.pi / 3.0);
+          final rx = cx + math.cos(ra) * r * 0.73;
+          final ry = ringY + math.sin(ra) * r * 0.73 * Iso3D.tiltY;
+          final nodePt = Offset(rx, ry);
+          Iso3D.drawLineRound(
             canvas,
-            cx: cx,
-            cy: cy,
-            yaw: a,
-            hipLx: r * 0.25,
-            hipLy: 0,
-            hipLz: r * 0.55,
-            footLx: r * 1.08,
-            footLy: 0,
-            kneeLiftZ: r * 0.15,
-            femurColor: const Color(0xFF334155),
-            tibiaColor: const Color(0xFF1E293B),
-            jointGlow: primary,
-            thickness: 2.6,
+            nodePt,
+            crystalCenter,
+            Iso3D.withAlpha(
+              k.isEven ? primary : const Color(0xFFFEF08A),
+              0.78,
+            ),
+            1.2,
+          );
+          Iso3D.fillCircle(
+            canvas,
+            nodePt,
+            2.2,
+            k.isEven ? const Color(0xFFE2E8F0) : accent,
           );
         }
         Iso3D.drawCrystalOctahedron3D(
           canvas,
           cx: cx,
           cy: cy,
-          zCenter: r * 1.05 + hoverZ,
-          radius: r * 0.54,
+          zCenter: crystalZ,
+          radius: r * 0.58,
+          halfHeight: r * 0.78,
+          spinAngle: -visualTime * 0.5,
+          primary: primary,
+          accent: accent,
+        );
+
+      case FactionId.astralAlien:
+        // `str_crystal_alien` — Cristal Astral de Quasar: 3 TerraVein transmutation conduits,
+        // `Y`-sorted Nova Veyr tripod anchoring claws (`outlive2.jpg`), obsidian-chrome collar,
+        // levitating multifaceted violet-cyan Quasar bipyramid, orbiting shards & voltaic warp arcs!
+        const veinCols = <Color>[
+          Color(0xFF00E5FF),
+          Color(0xFF10B981),
+          Color(0xFFFACC15),
+        ];
+        for (var k = 0; k < 3; k++) {
+          final va = -math.pi * 0.5 + k * (2.0 * math.pi / 3.0);
+          final vx = cx + math.cos(va) * r * 1.24;
+          final vy = cy + math.sin(va) * r * 1.24 * Iso3D.tiltY;
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(cx, cy),
+            Offset(vx, vy),
+            _veyrIndigo,
+            3.0,
+          );
+          Iso3D.drawLineButt(
+            canvas,
+            Offset(cx, cy),
+            Offset(vx, vy),
+            Iso3D.withAlpha(veinCols[k], 0.80),
+            1.4,
+          );
+          Iso3D.fillCircle(canvas, Offset(vx, vy), 2.8, _veyrMagenta);
+          Iso3D.fillCircle(canvas, Offset(vx, vy), 1.3, veinCols[k]);
+        }
+
+        void drawAnchorClaw(double clawAng) {
+          Iso3D.drawArticulatedLeg3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: clawAng,
+            hipLx: r * 0.30,
+            hipLy: 0,
+            hipLz: r * 0.52,
+            footLx: r * 1.12,
+            footLy: 0,
+            kneeLiftZ: r * 0.20,
+            femurColor: _veyrChrome,
+            tibiaColor: _veyrIndigo,
+            jointGlow: _veyrMagenta,
+            thickness: 2.8,
+          );
+        }
+
+        // 1. North / rear tripod anchoring claws (`sin(a) < 0`)
+        for (var k = 0; k < 3; k++) {
+          final a = 0.42 + k * (2.0 * math.pi / 3.0);
+          if (math.sin(a) < 0.0) drawAnchorClaw(a);
+        }
+
+        // 2. Hexagonal astral obsidian-chrome containment socket collar
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 6,
+          radiusBottom: r * 0.72,
+          radiusTop: r * 0.52,
+          zBottom: 0,
+          zTop: r * 0.36,
+          yaw: 0.42,
+          wallColor: _veyrObsidian,
+          roofColor: _veyrIndigo,
+          rimColor: _veyrWarpCyan,
+        );
+
+        // 3. South / front tripod anchoring claws (`sin(a) >= 0`)
+        for (var k = 0; k < 3; k++) {
+          final a = 0.42 + k * (2.0 * math.pi / 3.0);
+          if (math.sin(a) >= 0.0) drawAnchorClaw(a);
+        }
+
+        final crystalZ = r * 1.06 + hoverZ;
+        final crystalScreen = Offset(cx, cy - crystalZ * Iso3D.zScale);
+        final warpRingY = cy - (r * 0.66 + hoverZ * 0.45) * Iso3D.zScale;
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(cx, warpRingY),
+            width: r * 1.48,
+            height: r * 1.48 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(_veyrWarpCyan, 0.82),
+          1.6,
+        );
+
+        void drawOrbitingShard(int idx) {
+          final sa = visualTime + idx * (2.0 * math.pi / 3.0);
+          final sx = cx + math.cos(sa) * r * 0.76;
+          final sy = crystalScreen.dy +
+              math.sin(sa) * r * 0.76 * Iso3D.tiltY +
+              math.cos(sa * 2.0) * 1.8;
+          final shardPt = Offset(sx, sy);
+          Iso3D.drawLineRound(
+            canvas,
+            shardPt,
+            crystalScreen,
+            Iso3D.withAlpha(idx.isEven ? _veyrWarpCyan : _veyrMagenta, 0.72),
+            1.2,
+          );
+          Iso3D.drawCrystalOctahedron3D(
+            canvas,
+            cx: sx,
+            cy: sy,
+            zCenter: 0,
+            radius: r * 0.14,
+            halfHeight: r * 0.20,
+            spinAngle: -sa,
+            primary: idx.isEven ? _veyrWarpCyan : _veyrMagenta,
+            accent: _veyrNeutronWhite,
+          );
+        }
+
+        // Far satellite shards (`sin(sa) < 0`, behind Quasar Crystal)
+        for (var k = 0; k < 3; k++) {
+          if (math.sin(visualTime + k * (2.0 * math.pi / 3.0)) < 0.0) {
+            drawOrbitingShard(k);
+          }
+        }
+        Iso3D.drawCrystalOctahedron3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          zCenter: crystalZ,
+          radius: r * 0.56,
           halfHeight: r * 0.78,
           spinAngle: visualTime * 0.5,
           primary: primary,
           accent: accent,
         );
+        // Near satellite shards (`sin(sa) >= 0`, in front of Quasar Crystal)
+        for (var k = 0; k < 3; k++) {
+          if (math.sin(visualTime + k * (2.0 * math.pi / 3.0)) >= 0.0) {
+            drawOrbitingShard(k);
+          }
+        }
 
       case FactionId.gaiaMonster:
         // `str_crystal_gaia` — Cristal Bio-Esmeralda Vivo: 3 radial living roots siphoning
-        // Blue-Cyan, Emerald-Green & Solar-Yellow TerraVeins (depth-sorted back/front),
-        // chitinous petal calyx, orbiting voltaic spores & levitating multifaceted emerald-lime crystal!
+        // Blue-Cyan, Emerald-Green & Solar-Yellow TerraVeins, chitinous petal calyx,
+        // orbiting voltaic spores & levitating multifaceted emerald-lime crystal!
         const veinColors = <Color>[
           _gaiaSynapseCyan,
           _gaiaEmerald,
           _gaiaAmber,
         ];
-        void drawLivingRoots(bool frontPass) {
-          for (var k = 0; k < 3; k++) {
-            final a = -math.pi * 0.5 + k * (2.0 * math.pi / 3.0);
-            final isFront = math.sin(a) >= 0.0;
-            if (isFront != frontPass) continue;
-            final rx0 = cx + math.cos(a) * r * 1.18;
-            final ry0 = cy + math.sin(a) * r * 1.18 * Iso3D.tiltY;
-            final rx1 = cx + math.cos(a) * r * 0.54;
-            final ry1 = cy +
-                math.sin(a) * r * 0.54 * Iso3D.tiltY -
-                r * 0.30 * Iso3D.zScale;
-            Iso3D.drawLineRound(
-              canvas,
-              Offset(rx0, ry0),
-              Offset(rx1, ry1),
-              _gaiaBoneTan,
-              3.8,
-            );
-            Iso3D.drawLineRound(
-              canvas,
-              Offset(rx0, ry0),
-              Offset(rx1, ry1),
-              veinColors[k],
-              1.5,
-            );
-          }
+        for (var k = 0; k < 3; k++) {
+          final a = -math.pi * 0.5 + k * (2.0 * math.pi / 3.0);
+          final rx0 = cx + math.cos(a) * r * 1.18;
+          final ry0 = cy + math.sin(a) * r * 1.18 * Iso3D.tiltY;
+          final rx1 = cx + math.cos(a) * r * 0.56;
+          final ry1 = cy +
+              math.sin(a) * r * 0.56 * Iso3D.tiltY -
+              r * 0.28 * Iso3D.zScale;
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(rx0, ry0),
+            Offset(rx1, ry1),
+            _gaiaCarapaceDark,
+            3.6,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(rx0, ry0),
+            Offset(rx1, ry1),
+            veinColors[k],
+            1.5,
+          );
         }
-
-        drawLivingRoots(false);
 
         // Chitinous root-cradle pedestal
         Iso3D.drawPrism3D(
@@ -989,8 +1332,6 @@ class Structures3DModels {
           roofColor: _gaiaCarapaceMid,
           rimColor: _gaiaEmerald,
         );
-
-        drawLivingRoots(true);
 
         void drawCalyxPetals(bool frontPass) {
           for (var k = 0; k < 6; k++) {
@@ -1009,8 +1350,8 @@ class Structures3DModels {
                   math.sin(pa) * r * 0.78 * Iso3D.tiltY -
                   r * 0.74 * Iso3D.zScale,
             );
-            Iso3D.drawLineRound(canvas, pBase, pTip, _gaiaBoneTan, 2.8);
-            Iso3D.drawLineRound(canvas, pBase, pTip, _gaiaIvory, 1.2);
+            Iso3D.drawLineRound(canvas, pBase, pTip, _gaiaCarapaceMid, 2.8);
+            Iso3D.drawLineRound(canvas, pBase, pTip, _gaiaIvory, 1.1);
           }
         }
 
@@ -1051,7 +1392,7 @@ class Structures3DModels {
           primary: primary,
           accent: accent,
         );
-        // Bioelectric discharge arc from crystal center to active petal
+        // Bioelectric discharge arc from crystal apex
         final arcIdx = ((visualTime * 3.0).floor()) % 6;
         final aa = 0.26 + arcIdx * (math.pi / 3.0);
         final arcTip = Offset(
@@ -1371,35 +1712,97 @@ class Structures3DModels {
         canvas.restore();
 
       case FactionId.axiomMachine:
-        // Iconic dark-titanium Triangular Manta Citadel (`gameon_nota-outlive25`)!
-        for (final side in const <double>[-0.82, 0.82]) {
+        // `bas_axiom` — Forja Matricial Omni-Core (`gameon_nota-outlive25`):
+        // Stepped hexagonal dark-titanium foundation + twin lateral mirrored-chrome reactor spheres with cyan conduits
+        // + monumental Triangular Manta Citadel with cyan wing runes + twin front hazard ramps (`drawHazardRamp3D`)
+        // + central Matrioshka dome with orthogonal gyroscopic rings & levitating Tesseract cube at apex!
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 6,
+          radiusBottom: r * 1.38,
+          radiusTop: r * 1.22,
+          zBottom: 0,
+          zTop: r * 0.20,
+          yaw: math.pi / 6,
+          wallColor: const Color(0xFF0F172A),
+          roofColor: const Color(0xFF1E293B),
+          rimColor: primary,
+        );
+        // Twin lateral mirrored-chrome reactor spheres + glowing cyan energy conduits
+        for (final side in const <double>[-0.90, 0.90]) {
+          final sx = cx + side * r;
+          final sy = cy - r * 0.18;
+          final condStart = Offset(sx, sy - r * 0.34 * Iso3D.zScale);
+          final condEnd = Offset(
+            cx + side * r * 0.36,
+            cy - r * 0.08 - r * 0.48 * Iso3D.zScale,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            condStart,
+            condEnd,
+            const Color(0xFF334155),
+            3.6,
+          );
+          Iso3D.drawLineButt(
+            canvas,
+            condStart,
+            condEnd,
+            const Color(0xFF67E8F9),
+            1.6,
+          );
           Iso3D.drawDome3D(
             canvas,
-            cx: cx + side * r,
-            cy: cy - r * 0.12,
-            zBase: r * 0.15,
+            cx: sx,
+            cy: sy,
+            zBase: r * 0.20,
             radius: r * 0.30,
             fullSphere: true,
-            domeColor: const Color(0xFF94A3B8),
+            domeColor: const Color(0xFFCBD5E1),
             collarColor: primary,
           );
         }
+
+        // Monumental Triangular Manta Citadel (`gameon_nota-outlive25`)
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 3,
-          radiusBottom: r * 1.32,
-          radiusTop: r * 0.88,
-          zBottom: 0,
-          zTop: r * 0.62,
+          radiusBottom: r * 1.34,
+          radiusTop: r * 0.92,
+          zBottom: r * 0.18,
+          zTop: r * 0.66,
           yaw: math.pi * 0.5, // Apex pointing forward-south like Outlive 25!
-          stretchX: 1.12,
+          stretchX: 1.14,
           wallColor: const Color(0xFF1E293B),
           roofColor: const Color(0xFF334155),
           rimColor: primary,
-          rimWidth: 1.6,
+          rimWidth: 1.7,
         );
+        // Glowing cyan geometric Matrioshka runes along the triangular Manta roof wings
+        final roofZ = cy - r * 0.66 * Iso3D.zScale;
+        for (final side in const <double>[-1.0, 1.0]) {
+          final rWing = Offset(
+            cx + side * r * 0.72,
+            roofZ - r * 0.24 * Iso3D.tiltY,
+          );
+          final rCenter = Offset(
+            cx + side * r * 0.18,
+            roofZ + r * 0.38 * Iso3D.tiltY,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            rWing,
+            rCenter,
+            const Color(0xFF67E8F9),
+            1.5,
+          );
+          Iso3D.fillCircle(canvas, rWing, 1.8, Colors.white);
+        }
+
         // Twin front yellow/black hazard ramps (`gameon_nota-outlive25`)
         for (final ry in const <double>[-0.34, 0.34]) {
           Iso3D.drawHazardRamp3D(
@@ -1408,148 +1811,389 @@ class Structures3DModels {
             cy: cy,
             yaw: math.pi * 0.5,
             startX: r * 0.52,
-            endX: r * 1.18,
+            endX: r * 1.20,
             offsetY: ry * r,
             halfWidth: r * 0.18,
-            zHigh: r * 0.45,
+            zHigh: r * 0.48,
           );
         }
-        // Central dark-violet/cyan quantum dome
+
+        // Central Matrioshka quantum dome + orthogonal gyroscopic rings + levitating Tesseract cube at apex!
+        final domeY = cy - r * 0.08;
         Iso3D.drawDome3D(
           canvas,
           cx: cx,
-          cy: cy - r * 0.08,
-          zBase: r * 0.62,
+          cy: domeY,
+          zBase: r * 0.66,
           radius: r * 0.46,
           domeColor: const Color(0xFF38BDF8),
           collarColor: accent,
         );
-
-      case FactionId.chromeCyborg:
-        // Ribbed heavy steel Foundry (`gameon_nota-outlive25` + `images (1).jpg`):
-        // Twin tall smokestacks + molten orange furnace core + pressurized sphere!
-        for (final sxOff in const <double>[-0.58, -0.18]) {
-          Iso3D.drawCoolingTowerOrCylinder3D(
+        final apexCenter = Offset(cx, domeY - r * 1.28 * Iso3D.zScale);
+        for (var ringIdx = 0; ringIdx < 2; ringIdx++) {
+          final tilt = (ringIdx == 0 ? 0.46 : -0.46) +
+              math.sin(visualTime * 0.5 + ringIdx * 1.4) * 0.22;
+          canvas.save();
+          canvas.translate(apexCenter.dx, apexCenter.dy);
+          canvas.rotate(tilt);
+          Iso3D.strokeOval(
             canvas,
-            cx: cx + sxOff * r,
-            cy: cy - r * 0.42,
-            radiusBottom: r * 0.18,
-            radiusTop: r * 0.14,
-            zBottom: r * 0.35,
-            zTop: r * 1.38,
-            bodyColor: const Color(0xFF71717A),
-            bandColor: primary,
-            innerCoreColor: accent,
+            Rect.fromCenter(
+              center: Offset.zero,
+              width: r * 1.06,
+              height: r * 1.06 * Iso3D.tiltY * 0.62,
+            ),
+            Iso3D.withAlpha(
+              ringIdx == 0 ? accent : const Color(0xFF67E8F9),
+              0.88,
+            ),
+            1.5,
           );
-          // Rising industrial furnace exhaust puffs from twin smokestacks (`images (1).jpg`)
-          final puffPhase =
-              ((visualTime / (2.0 * math.pi)) + (sxOff < -0.3 ? 0.0 : 0.5)) %
-                  1.0;
-          final puffY = (cy - r * 0.42) -
-              (r * 1.38 + puffPhase * r * 0.55) * Iso3D.zScale;
-          final pAlpha = ((1.0 - puffPhase) * 0.42 * 255.0).round().clamp(0, 255);
-          Iso3D.fillCircle(
-            canvas,
-            Offset(cx + sxOff * r + puffPhase * 3.0, puffY),
-            2.2 + puffPhase * 3.2,
-            Color.fromARGB(pAlpha, 148, 163, 184),
-          );
+          canvas.restore();
         }
         Iso3D.drawBox3D(
           canvas,
           cx: cx,
+          cy: domeY,
+          yaw: visualTime,
+          zBottom: r * 1.16,
+          zTop: r * 1.44,
+          halfLenX: r * 0.20,
+          halfWidY: r * 0.20,
+          baseColor: primary,
+          topColor: Colors.white,
+          rimColor: accent,
+        );
+
+      case FactionId.chromeCyborg:
+        // `bas_cyborg` — Bastião Biomecânico Valhala-Prime: multi-level Forge-Citadel
+        // (`gameon_nota-outlive25` + `images (1).jpg`) strictly Y-sorted North -> South:
+        // 1) Twin northern thermo-industrial smokestacks with crimson rings & smoke/ember plumes;
+        // 2) Beveled dark-titanium & brushed-chrome ribbed bastion + crimson Ascension Core;
+        // 3) Pressurized synthetic blood sphere with arterial conduits;
+        // 4) Incandescent frontal furnace maw + industrial hazard dispatch ramp!
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
           cy: cy,
-          yaw: _iso45,
+          sides: 8,
+          radiusBottom: r * 1.18,
+          radiusTop: r * 1.04,
           zBottom: 0,
-          zTop: r * 0.68,
-          halfLenX: r * 0.92,
-          halfWidY: r * 0.86,
+          zTop: r * 0.28,
+          yaw: _iso45 * 0.5,
+          wallColor: const Color(0xFF27272A),
+          roofColor: const Color(0xFF3F3F46),
+          rimColor: const Color(0xFFCBD5E1),
+        );
+
+        // 1. North-sector twin tall thermo-industrial smokestacks (`cy - 0.46r` -> `cy - 0.36r`)
+        for (final stack in const <(double, double, int)>[
+          (-0.24, -0.46, 0),
+          (-0.62, -0.36, 1),
+        ]) {
+          final sx = cx + stack.$1 * r;
+          final sy = cy + stack.$2 * r;
+          Iso3D.drawCoolingTowerOrCylinder3D(
+            canvas,
+            cx: sx,
+            cy: sy,
+            radiusBottom: r * 0.19,
+            radiusTop: r * 0.14,
+            zBottom: r * 0.26,
+            zTop: r * 1.42,
+            waistScale: 0.90,
+            bodyColor: const Color(0xFF52525B),
+            bandColor: primary,
+            innerCoreColor: accent,
+          );
+          for (var p = 0; p < 2; p++) {
+            final puffPhase =
+                ((visualTime / (2.0 * math.pi)) + stack.$3 * 0.45 + p * 0.5) %
+                    1.0;
+            final puffY =
+                sy - (r * 1.44 + puffPhase * r * 0.62) * Iso3D.zScale;
+            final puffX = sx + puffPhase * 3.4 + math.sin(visualTime + p) * 1.2;
+            final pAlpha =
+                ((1.0 - puffPhase) * 0.46 * 255.0).round().clamp(0, 255);
+            Iso3D.fillCircle(
+              canvas,
+              Offset(puffX, puffY),
+              2.4 + puffPhase * 3.6,
+              Color.fromARGB(pAlpha, 148, 163, 184),
+            );
+            if (p == 0) {
+              Iso3D.fillCircle(
+                canvas,
+                Offset(sx, sy - (r * 1.42 + puffPhase * r * 0.28) * Iso3D.zScale),
+                1.5,
+                Iso3D.withAlpha(const Color(0xFFFEF08A), 1.0 - puffPhase),
+              );
+            }
+          }
+        }
+
+        // 2. Main beveled ribbed bastion hall (`cy - 0.04r`) + brushed-chrome armor ribs + Ascension Core
+        final hallCy = cy - r * 0.04;
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx - r * 0.06,
+          cy: hallCy,
+          yaw: _iso45,
+          zBottom: r * 0.24,
+          zTop: r * 0.78,
+          halfLenX: r * 0.84,
+          halfWidY: r * 0.78,
           topTaper: 0.86,
           baseColor: const Color(0xFF27272A),
           topColor: const Color(0xFF3F3F46),
-          rimColor: primary,
+          rimColor: const Color(0xFFE2E8F0),
         );
-        // Incandescent molten orange furnace maw on front wall
-        final mawCenter = Offset(
-          cx + r * 0.22,
-          cy + r * 0.28 - r * 0.22 * Iso3D.zScale,
-        );
-        Iso3D.fillOval(
-          canvas,
-          Rect.fromCenter(center: mawCenter, width: r * 0.55, height: r * 0.34),
-          const Color(0xFFFB923C),
-        );
-        Iso3D.fillOval(
-          canvas,
-          Rect.fromCenter(center: mawCenter, width: r * 0.32, height: r * 0.18),
-          const Color(0xFFFEF08A),
-        );
+        for (final ribOff in const <double>[-0.36, 0.0, 0.36]) {
+          final ribL = Offset(
+            cx - r * 0.52 + ribOff * r * 0.42,
+            hallCy + ribOff * r * 0.32 - r * 0.78 * Iso3D.zScale,
+          );
+          final ribR = Offset(
+            cx + r * 0.34 + ribOff * r * 0.42,
+            hallCy + ribOff * r * 0.32 - r * 0.78 * Iso3D.zScale,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            ribL,
+            ribR,
+            const Color(0xFFCBD5E1),
+            2.0,
+          );
+        }
         Iso3D.drawDome3D(
           canvas,
-          cx: cx + r * 0.62,
-          cy: cy + r * 0.12,
-          zBase: r * 0.20,
-          radius: r * 0.32,
+          cx: cx - r * 0.08,
+          cy: hallCy,
+          zBase: r * 0.78,
+          radius: r * 0.36,
+          domeColor: primary,
+          collarColor: const Color(0xFFE2E8F0),
+        );
+
+        // 3. East-flank pressurized synthetic blood sphere (`cy + 0.12r`) + arterial conduits
+        final sphereX = cx + r * 0.68;
+        final sphereY = cy + r * 0.12;
+        final ductStart = Offset(
+          cx + r * 0.26,
+          hallCy - r * 0.48 * Iso3D.zScale,
+        );
+        final ductEnd = Offset(
+          sphereX - r * 0.14,
+          sphereY - r * 0.42 * Iso3D.zScale,
+        );
+        Iso3D.drawLineRound(
+          canvas,
+          ductStart,
+          ductEnd,
+          const Color(0xFFCBD5E1),
+          3.6,
+        );
+        Iso3D.drawLineRound(canvas, ductStart, ductEnd, primary, 1.8);
+        Iso3D.drawDome3D(
+          canvas,
+          cx: sphereX,
+          cy: sphereY,
+          zBase: r * 0.26,
+          radius: r * 0.34,
           fullSphere: true,
-          domeColor: const Color(0xFFD4D4D8),
-          collarColor: accent,
+          domeColor: primary,
+          collarColor: const Color(0xFFE2E8F0),
+        );
+
+        // 4. South-front incandescent furnace maw (`cy + 0.24r`) + caution dispatch ramp (`drawHazardRamp3D`)
+        final mawCenter = Offset(
+          cx + r * 0.16,
+          cy + r * 0.24 - r * 0.30 * Iso3D.zScale,
+        );
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(center: mawCenter, width: r * 0.62, height: r * 0.38),
+          primary,
+        );
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(center: mawCenter, width: r * 0.46, height: r * 0.26),
+          accent,
+        );
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(center: mawCenter, width: r * 0.26, height: r * 0.15),
+          const Color(0xFFFEF08A),
+        );
+        Iso3D.drawHazardRamp3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: _iso45,
+          startX: r * 0.64,
+          endX: r * 1.28,
+          offsetY: 0,
+          halfWidth: r * 0.28,
+          zHigh: r * 0.28,
+          stripeColor: accent,
         );
 
       case FactionId.astralAlien:
-        // Dark-chrome Pinnacle + glowing violet/magenta plasma cylinders (`outlive2.jpg`)
-        for (final pxOff in const <double>[-0.68, 0.68]) {
-          Iso3D.drawCoolingTowerOrCylinder3D(
+        // `bas_alien` — Pináculo Dimensional Zênite-Veyr: stepped obsidian-indigo star terrace
+        // with chrome-cyan bevels, 4 curved crescent buttresses (`Y`-sorted back-to-front!),
+        // central Auriga portal, slender dimensional pinnacle, suspended warp rings & transmutation ramp!
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 8,
+          radiusBottom: r * 1.20,
+          radiusTop: r * 1.04,
+          zBottom: 0,
+          zTop: r * 0.30,
+          yaw: _iso45 * 0.5,
+          wallColor: _veyrObsidian,
+          roofColor: _veyrIndigo,
+          rimColor: _veyrWarpCyan,
+        );
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          sides: 8,
+          radiusBottom: r * 0.90,
+          radiusTop: r * 0.76,
+          zBottom: r * 0.30,
+          zTop: r * 0.56,
+          yaw: _iso45 * 0.5,
+          wallColor: _veyrIndigo,
+          roofColor: _veyrChromeShade,
+          rimColor: _veyrChrome,
+        );
+
+        void drawCrescentButtress(double ang) {
+          final ca = math.cos(ang);
+          final sa = math.sin(ang);
+          Iso3D.drawBox3D(
             canvas,
-            cx: cx + pxOff * r,
-            cy: cy - r * 0.15,
-            radiusBottom: r * 0.22,
-            radiusTop: r * 0.20,
-            zBottom: 0,
-            zTop: r * 0.92,
-            bodyColor: primary,
-            bandColor: accent,
-            innerCoreColor: Colors.white,
+            cx: cx,
+            cy: cy,
+            yaw: ang,
+            bx: r * 0.88,
+            by: 0,
+            zBottom: r * 0.08,
+            zTop: r * 0.48,
+            halfLenX: r * 0.26,
+            halfWidY: r * 0.15,
+            topTaper: 0.74,
+            baseColor: _veyrIndigo,
+            topColor: _veyrChrome,
+            rimColor: _veyrWarpCyan,
           );
+          final outerPt = Offset(
+            cx + ca * r * 1.02,
+            cy + sa * r * 1.02 * Iso3D.tiltY - r * 0.44 * Iso3D.zScale,
+          );
+          final midCtrl = Offset(
+            cx + ca * r * 0.82,
+            cy + sa * r * 0.82 * Iso3D.tiltY - r * 0.96 * Iso3D.zScale,
+          );
+          final crownPt = Offset(
+            cx + ca * r * 0.34,
+            cy + sa * r * 0.34 * Iso3D.tiltY - r * 1.04 * Iso3D.zScale,
+          );
+          Iso3D.scratchPath
+            ..reset()
+            ..moveTo(outerPt.dx, outerPt.dy)
+            ..quadraticBezierTo(midCtrl.dx, midCtrl.dy, crownPt.dx, crownPt.dy);
+          Iso3D.strokePath(canvas, Iso3D.scratchPath, _veyrChrome, 3.2, round: true);
+          Iso3D.strokePath(canvas, Iso3D.scratchPath, _veyrMagenta, 1.3, round: true);
+          Iso3D.fillCircle(canvas, outerPt, 2.2, _veyrWarpCyan);
         }
+
+        // 1. North crescent buttresses (`sin(ang) < 0`: rear-left & rear-right)
+        for (final ang in const <double>[math.pi * 1.25, math.pi * 1.75]) {
+          drawCrescentButtress(ang);
+        }
+
+        // 2. Central dimensional portal + slender Zênite-Veyr pinnacle + suspended warp rings + Auriga singularity
+        final portalY = cy - r * 0.56 * Iso3D.zScale;
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(cx, portalY),
+            width: r * 0.96,
+            height: r * 0.96 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(_veyrWarpCyan, 0.44),
+        );
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 6,
-          radiusBottom: r * 1.12,
-          radiusTop: r * 0.52,
-          zBottom: 0,
-          zTop: r * 1.05,
-          yaw: 0.3,
-          wallColor: const Color(0xFF1E1B4B),
-          roofColor: const Color(0xFF312E81),
-          rimColor: accent,
+          radiusBottom: r * 0.58,
+          radiusTop: r * 0.28,
+          zBottom: r * 0.54,
+          zTop: r * 1.18,
+          yaw: 0.35,
+          wallColor: _veyrObsidian,
+          roofColor: _veyrChrome,
+          rimColor: _veyrQuasarViolet,
         );
-        // Spinning orbital warp ring
-        canvas.save();
-        canvas.translate(cx, cy - r * 0.72 * Iso3D.zScale);
-        canvas.rotate(math.sin(visualTime * 1.0) * 0.18);
-        Iso3D.strokeOval(
-          canvas,
-          Rect.fromCenter(
-            center: Offset.zero,
-            width: r * 1.85,
-            height: r * 1.85 * Iso3D.tiltY * 0.65,
-          ),
-          Iso3D.withAlpha(accent, 0.82),
-          2.2,
-        );
-        canvas.restore();
+        for (var ringIdx = 0; ringIdx < 2; ringIdx++) {
+          final ringZ = r * (0.82 + ringIdx * 0.26);
+          final tilt = (ringIdx == 0 ? 0.20 : -0.22) * math.sin(visualTime + ringIdx);
+          final w = r * (1.72 - ringIdx * 0.36);
+          canvas.save();
+          canvas.translate(cx, cy - ringZ * Iso3D.zScale);
+          canvas.rotate(tilt);
+          Iso3D.strokeOval(
+            canvas,
+            Rect.fromCenter(
+              center: Offset.zero,
+              width: w,
+              height: w * Iso3D.tiltY * 0.66,
+            ),
+            Iso3D.withAlpha(ringIdx == 0 ? _veyrWarpCyan : _veyrMagenta, 0.86),
+            ringIdx == 0 ? 2.1 : 1.6,
+          );
+          canvas.restore();
+        }
         Iso3D.drawCrystalOctahedron3D(
           canvas,
           cx: cx,
           cy: cy,
-          zCenter: r * 1.32,
-          radius: r * 0.34,
-          halfHeight: r * 0.44,
+          zCenter: r * 1.38 + math.sin(visualTime) * 1.1,
+          radius: r * 0.30,
+          halfHeight: r * 0.38,
           spinAngle: visualTime * 0.5,
           primary: primary,
           accent: accent,
+        );
+        Iso3D.fillCircle(
+          canvas,
+          Offset(cx, cy - (r * 1.38 + math.sin(visualTime) * 1.1) * Iso3D.zScale),
+          2.2,
+          _veyrNeutronWhite,
+        );
+
+        // 3. South crescent buttresses (`sin(ang) >= 0`: front-right & front-left) + luminous transmutation ramp
+        for (final ang in const <double>[math.pi * 0.25, math.pi * 0.75]) {
+          drawCrescentButtress(ang);
+        }
+        Iso3D.drawHazardRamp3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: math.pi * 0.5,
+          startX: r * 0.68,
+          endX: r * 1.22,
+          offsetY: 0,
+          halfWidth: r * 0.25,
+          zHigh: r * 0.30,
+          stripeColor: _veyrWarpCyan,
         );
 
       case FactionId.gaiaMonster:
@@ -1645,7 +2289,7 @@ class Structures3DModels {
           );
         }
 
-        // Glowing cyan-emerald bio-genesis lagoon in the heart of the nest
+        // Glowing emerald-amber bio-genesis lagoon in the heart of the nest
         final poolY = cy - r * 0.56 * Iso3D.zScale;
         Iso3D.fillOval(
           canvas,
@@ -1663,7 +2307,7 @@ class Structures3DModels {
             width: r * 0.78,
             height: r * 0.48,
           ),
-          Iso3D.withAlpha(_gaiaSynapseCyan, 0.88),
+          Iso3D.withAlpha(_gaiaLime, 0.88),
         );
         Iso3D.fillOval(
           canvas,
@@ -1672,7 +2316,7 @@ class Structures3DModels {
             width: r * 0.36,
             height: r * 0.22,
           ),
-          Iso3D.withAlpha(Colors.white, 0.90),
+          Iso3D.withAlpha(_gaiaAmber, 0.92),
         );
 
         // 6 overarching chitinous cathedral ribs sorted back-to-front around pulsing spore-beacon
@@ -1707,8 +2351,8 @@ class Structures3DModels {
             Iso3D.strokePath(
               canvas,
               Iso3D.scratchPath,
-              _gaiaSynapseCyan,
-              1.2,
+              _gaiaIvory,
+              1.3,
               round: true,
             );
           }
@@ -1722,8 +2366,8 @@ class Structures3DModels {
           zBase: 0,
           radius: r * 0.24,
           fullSphere: true,
-          domeColor: _gaiaSynapseCyan,
-          collarColor: _gaiaLime,
+          domeColor: _gaiaLime,
+          collarColor: _gaiaSynapseCyan,
         );
         drawCathedralRibs(true);
 
@@ -2018,145 +2662,369 @@ class Structures3DModels {
         );
 
       case FactionId.axiomMachine:
-        // Twin Chrome Reactor Spheres (`gameon_nota-outlive25`) + X-Docking Pad (`images (1).jpg`)
-        Iso3D.drawPrism3D(
+        // `rea_axiom` — Reator Quântico de Esferas Duplas (`gameon_nota-outlive25` + `images (1).jpg`),
+        // strictly Y-sorted North -> South:
+        // 1) Rear rotating matrix radar antenna mast;
+        // 2) Beveled octagonal industrial dark-titanium base;
+        // 3) Twin Mirrored Quantum Spheres interconnected by glowing cyan plasma bridge;
+        // 4) Front aerospace landing pad with tactical `X` marking in cyan/amber!
+        final radarX = cx;
+        final radarY = cy - r * 0.54;
+        Iso3D.drawCoolingTowerOrCylinder3D(
           canvas,
-          cx: cx,
-          cy: cy,
-          sides: 4,
-          radiusBottom: r * 1.12,
-          radiusTop: r * 0.98,
-          zBottom: 0,
-          zTop: r * 0.34,
-          yaw: _iso45,
-          wallColor: const Color(0xFF1E293B),
-          roofColor: const Color(0xFF334155),
-          rimColor: primary,
+          cx: radarX,
+          cy: radarY,
+          radiusBottom: r * 0.14,
+          radiusTop: r * 0.09,
+          zBottom: r * 0.28,
+          zTop: r * 1.02,
+          bodyColor: const Color(0xFF1E293B),
+          bandColor: primary,
+          innerCoreColor: accent,
         );
-        for (final sxOff in const <double>[-0.38, 0.38]) {
-          Iso3D.drawDome3D(
-            canvas,
-            cx: cx + sxOff * r,
-            cy: cy - sxOff * r * 0.18,
-            zBase: r * 0.34,
-            radius: r * 0.42,
-            fullSphere: true,
-            domeColor: const Color(0xFFCBD5E1),
-            collarColor: primary,
-          );
-        }
+        final radarTop = Offset(radarX, radarY - r * 1.08 * Iso3D.zScale);
+        final rDx = math.cos(visualTime) * r * 0.32;
+        final rDy = math.sin(visualTime) * r * 0.32 * Iso3D.tiltY;
+        Iso3D.drawLineRound(
+          canvas,
+          radarTop - Offset(rDx, rDy),
+          radarTop + Offset(rDx, rDy),
+          const Color(0xFFE2E8F0),
+          2.6,
+        );
+        Iso3D.fillCircle(canvas, radarTop, 2.0, const Color(0xFF67E8F9));
 
-      case FactionId.chromeCyborg:
-        // Armored Elevated Helipad with yellow `H` marking (`outlive-25-4`) + rotating ATC radar!
+        // Beveled octagonal industrial foundation
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
           cy: cy,
           sides: 8,
-          radiusBottom: r * 1.08,
-          radiusTop: r * 0.96,
+          radiusBottom: r * 1.18,
+          radiusTop: r * 1.02,
           zBottom: 0,
-          zTop: r * 0.45,
+          zTop: r * 0.34,
           yaw: _iso45 * 0.5,
-          wallColor: const Color(0xFF27272A),
-          roofColor: const Color(0xFF3F3F46),
-          rimColor: accent,
+          wallColor: const Color(0xFF0F172A),
+          roofColor: const Color(0xFF1E293B),
+          rimColor: primary,
         );
-        final deckY = cy - r * 0.45 * Iso3D.zScale;
+
+        // Twin Mirrored Quantum Spheres + interconnecting cyan plasma bridge!
+        final sphereY = cy - r * 0.16;
+        final leftBridge = Offset(
+          cx - r * 0.46,
+          sphereY - r * 0.66 * Iso3D.zScale,
+        );
+        final rightBridge = Offset(
+          cx + r * 0.46,
+          sphereY - r * 0.66 * Iso3D.zScale,
+        );
+        Iso3D.drawDome3D(
+          canvas,
+          cx: cx - r * 0.46,
+          cy: sphereY,
+          zBase: r * 0.34,
+          radius: r * 0.38,
+          fullSphere: true,
+          domeColor: const Color(0xFFE2E8F0),
+          collarColor: primary,
+        );
+        // Luminous cyan plasma bridge linking the twin spheres
+        Iso3D.drawLineRound(
+          canvas,
+          leftBridge,
+          rightBridge,
+          const Color(0xFF38BDF8),
+          4.2,
+        );
+        Iso3D.drawLineRound(canvas, leftBridge, rightBridge, Colors.white, 1.8);
+        Iso3D.fillCircle(
+          canvas,
+          Offset(
+            (leftBridge.dx + rightBridge.dx) * 0.5,
+            (leftBridge.dy + rightBridge.dy) * 0.5,
+          ),
+          3.2 + 0.8 * math.sin(visualTime * 2.0).abs(),
+          const Color(0xFF67E8F9),
+        );
+        Iso3D.drawDome3D(
+          canvas,
+          cx: cx + r * 0.46,
+          cy: sphereY,
+          zBase: r * 0.34,
+          radius: r * 0.38,
+          fullSphere: true,
+          domeColor: const Color(0xFFE2E8F0),
+          collarColor: primary,
+        );
+
+        // Front landing pad with tactical `X` marking in cyan & amber (`images (1).jpg`)!
+        final padCenter = Offset(
+          cx,
+          cy + r * 0.34 * Iso3D.tiltY - r * 0.35 * Iso3D.zScale,
+        );
         Iso3D.strokeOval(
           canvas,
           Rect.fromCenter(
-            center: Offset(cx, deckY),
-            width: r * 1.25,
-            height: r * 1.25 * Iso3D.tiltY,
+            center: padCenter,
+            width: r * 0.82,
+            height: r * 0.82 * Iso3D.tiltY,
           ),
           const Color(0xFFFACC15),
-          1.6,
+          1.5,
         );
-        // Iconic `H` marking on flight deck
-        Iso3D.squareStrokePaint
-          ..color = const Color(0xFFFACC15)
-          ..strokeWidth = 2.2;
-        canvas.drawLine(
-          Offset(cx - r * 0.22, deckY - r * 0.18),
-          Offset(cx - r * 0.22, deckY + r * 0.18),
-          Iso3D.squareStrokePaint,
+        final xHalfW = r * 0.24;
+        final xHalfH = r * 0.24 * Iso3D.tiltY;
+        Iso3D.drawLineRound(
+          canvas,
+          padCenter + Offset(-xHalfW, -xHalfH),
+          padCenter + Offset(xHalfW, xHalfH),
+          const Color(0xFF67E8F9),
+          2.1,
         );
-        canvas.drawLine(
-          Offset(cx + r * 0.22, deckY - r * 0.18),
-          Offset(cx + r * 0.22, deckY + r * 0.18),
-          Iso3D.squareStrokePaint,
+        Iso3D.drawLineRound(
+          canvas,
+          padCenter + Offset(-xHalfW, xHalfH),
+          padCenter + Offset(xHalfW, -xHalfH),
+          const Color(0xFF67E8F9),
+          2.1,
         );
-        canvas.drawLine(
-          Offset(cx - r * 0.22, deckY),
-          Offset(cx + r * 0.22, deckY),
-          Iso3D.squareStrokePaint,
-        );
-        // Rotating 3D ATC Radar Mast on rear-left corner (`images.jpg` & `outlive-25-4`)
-        final mastX = cx - r * 0.64;
-        final mastY = cy - r * 0.26;
+
+      case FactionId.chromeCyborg:
+        // `rea_cyborg` — Heliporto Termo-Nuclear Valquíria-H (`outlive-25-4` + `images.jpg`),
+        // strictly Y-sorted North -> South:
+        // 1) North-sector rotating 3D ATC Radar Mast;
+        // 2) Lateral pressurized thermo-nuclear spherical tanks;
+        // 3) Elevated octagonal armored flight deck with perimeter strobes, tactical ring & crisp `H`!
+        final mastX = cx - r * 0.56;
+        final mastY = cy - r * 0.34;
         Iso3D.drawCoolingTowerOrCylinder3D(
           canvas,
           cx: mastX,
           cy: mastY,
-          radiusBottom: r * 0.14,
+          radiusBottom: r * 0.15,
           radiusTop: r * 0.10,
-          zBottom: r * 0.45,
-          zTop: r * 0.96,
+          zBottom: r * 0.28,
+          zTop: r * 1.06,
           bodyColor: const Color(0xFF52525B),
           bandColor: primary,
+          innerCoreColor: accent,
         );
-        final dishCenter = Offset(mastX, mastY - r * 1.02 * Iso3D.zScale);
-        final dishAng = visualTime * 0.5;
-        final dishDx = math.cos(dishAng) * r * 0.28;
-        final dishDy = math.sin(dishAng) * r * 0.28 * Iso3D.tiltY;
+        final dishCenter = Offset(mastX, mastY - r * 1.12 * Iso3D.zScale);
+        final dishAng = visualTime;
+        final dishDx = math.cos(dishAng) * r * 0.32;
+        final dishDy = math.sin(dishAng) * r * 0.32 * Iso3D.tiltY;
         Iso3D.drawLineRound(
           canvas,
           dishCenter - Offset(dishDx, dishDy),
           dishCenter + Offset(dishDx, dishDy),
           const Color(0xFFE2E8F0),
-          2.6,
+          2.8,
         );
-        Iso3D.fillCircle(canvas, dishCenter, 2.0, primary);
+        Iso3D.fillCircle(canvas, dishCenter, 2.2, primary);
 
-      case FactionId.astralAlien:
-        // Concentric Ring Matrix (`ol4.jpg`) + Violet Plasma Core (`outlive2.jpg`)
+        // North-east pressurized thermo-nuclear sphere (`cy - 0.22r`, behind main deck)
+        Iso3D.drawDome3D(
+          canvas,
+          cx: cx + r * 0.68,
+          cy: cy - r * 0.22,
+          zBase: r * 0.18,
+          radius: r * 0.28,
+          fullSphere: true,
+          domeColor: const Color(0xFFCBD5E1),
+          collarColor: accent,
+        );
+
+        // Main armored octagonal elevated flight deck (`cy + 0.06r`)
+        final deckCy = cy + r * 0.06;
         Iso3D.drawPrism3D(
           canvas,
           cx: cx,
-          cy: cy,
-          sides: 10,
-          radiusBottom: r * 1.06,
-          radiusTop: r * 0.92,
+          cy: deckCy,
+          sides: 8,
+          radiusBottom: r * 1.08,
+          radiusTop: r * 0.96,
           zBottom: 0,
-          zTop: r * 0.36,
-          wallColor: const Color(0xFF1E1B4B),
-          roofColor: const Color(0xFF312E81),
-          rimColor: accent,
+          zTop: r * 0.46,
+          yaw: _iso45 * 0.5,
+          wallColor: const Color(0xFF27272A),
+          roofColor: const Color(0xFF3F3F46),
+          rimColor: const Color(0xFFCBD5E1),
         );
-        Iso3D.drawDome3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          zBase: r * 0.36,
-          radius: r * 0.52,
-          domeColor: primary,
-          collarColor: accent,
-        );
-        final ringY = cy - r * 0.85 * Iso3D.zScale;
+        final deckY = deckCy - r * 0.46 * Iso3D.zScale;
         Iso3D.strokeOval(
           canvas,
           Rect.fromCenter(
-            center: Offset(cx, ringY),
-            width: r * 1.65,
-            height: r * 1.65 * Iso3D.tiltY,
+            center: Offset(cx, deckY),
+            width: r * 1.30,
+            height: r * 1.30 * Iso3D.tiltY,
           ),
           accent,
-          2.0,
+          1.8,
+        );
+        // 8 perimeter ATC strobe lights around octagonal flight deck
+        for (var k = 0; k < 8; k++) {
+          final sa = _iso45 * 0.5 + k * (math.pi * 0.25);
+          final sx = cx + math.cos(sa) * r * 0.84;
+          final sy = deckY + math.sin(sa) * r * 0.84 * Iso3D.tiltY;
+          final activeStrobe =
+              (((visualTime / (2.0 * math.pi)) * 8.0 + k).floor() & 1) == 0;
+          Iso3D.fillCircle(
+            canvas,
+            Offset(sx, sy),
+            activeStrobe ? 2.1 : 1.4,
+            k.isEven ? primary : const Color(0xFFFEF08A),
+          );
+        }
+        // Crisp industrial `H` marking on flight deck
+        Iso3D.squareStrokePaint
+          ..color = const Color(0xFFFEF08A)
+          ..strokeWidth = 2.4;
+        canvas.drawLine(
+          Offset(cx - r * 0.23, deckY - r * 0.18),
+          Offset(cx - r * 0.23, deckY + r * 0.18),
+          Iso3D.squareStrokePaint,
+        );
+        canvas.drawLine(
+          Offset(cx + r * 0.23, deckY - r * 0.18),
+          Offset(cx + r * 0.23, deckY + r * 0.18),
+          Iso3D.squareStrokePaint,
+        );
+        canvas.drawLine(
+          Offset(cx - r * 0.23, deckY),
+          Offset(cx + r * 0.23, deckY),
+          Iso3D.squareStrokePaint,
         );
 
+        // South-west pressurized thermo-nuclear sphere (`cy + 0.24r`, in front of deck edge)
+        Iso3D.drawDome3D(
+          canvas,
+          cx: cx - r * 0.72,
+          cy: cy + r * 0.24,
+          zBase: r * 0.16,
+          radius: r * 0.26,
+          fullSphere: true,
+          domeColor: primary,
+          collarColor: const Color(0xFFE2E8F0),
+        );
+
+      case FactionId.astralAlien:
+        // `rea_alien` — Matriz Anelar de Plasma-Veyr: beveled decagonal dark-chrome foundation,
+        // `Y`-sorted rear violet plasma cylinders (`outlive2.jpg`), central antimatter containment dome,
+        // double inclined concentric warp rings (`ol4.jpg`) & front-right aerospace warp dispatch pad!
+        Iso3D.drawPrism3D(
+          canvas,
+          cx: cx,
+          cy: cy + r * 0.08,
+          sides: 10,
+          radiusBottom: r * 1.08,
+          radiusTop: r * 0.94,
+          zBottom: 0,
+          zTop: r * 0.36,
+          wallColor: _veyrObsidian,
+          roofColor: _veyrIndigo,
+          rimColor: _veyrChrome,
+        );
+
+        // 1. Rear-north translucent vertical violet/magenta plasma cylinders (`outlive2.jpg`, `Y`-sorted!)
+        for (final cyl in const <(double, double, double)>[
+          (-0.22, -0.32, 1.02),
+          (-0.56, -0.18, 0.94),
+        ]) {
+          Iso3D.drawCoolingTowerOrCylinder3D(
+            canvas,
+            cx: cx + cyl.$1 * r,
+            cy: cy + cyl.$2 * r,
+            radiusBottom: r * 0.20,
+            radiusTop: r * 0.18,
+            zBottom: r * 0.24,
+            zTop: r * cyl.$3,
+            waistScale: 0.94,
+            bodyColor: _veyrMagenta,
+            bandColor: _veyrChrome,
+            innerCoreColor: _veyrWarpCyan,
+          );
+        }
+
+        // 2. Central antimatter containment dome + elevated warp core
+        Iso3D.drawDome3D(
+          canvas,
+          cx: cx - r * 0.04,
+          cy: cy + r * 0.04,
+          zBase: r * 0.36,
+          radius: r * 0.50,
+          domeColor: _veyrQuasarViolet,
+          collarColor: _veyrWarpCyan,
+        );
+        final coreZ = r * 0.92;
+        final coreScreen = Offset(cx - r * 0.04, cy + r * 0.04 - coreZ * Iso3D.zScale);
+        Iso3D.fillCircle(canvas, coreScreen, r * 0.18, _veyrMagenta);
+        Iso3D.fillCircle(canvas, coreScreen, r * 0.09, _veyrNeutronWhite);
+
+        // 3. Double inclined concentric spatial warp rings (`ol4.jpg`) with cyan-violet energy nodes
+        for (var ringIdx = 0; ringIdx < 2; ringIdx++) {
+          final ringTilt = (ringIdx == 0 ? 0.32 : -0.34) +
+              0.14 * math.sin(visualTime + ringIdx * 1.6);
+          final rw = r * (1.72 - ringIdx * 0.34);
+          final rh = rw * Iso3D.tiltY * 0.68;
+          canvas.save();
+          canvas.translate(coreScreen.dx, coreScreen.dy);
+          canvas.rotate(ringTilt);
+          Iso3D.strokeOval(
+            canvas,
+            Rect.fromCenter(center: Offset.zero, width: rw, height: rh),
+            Iso3D.withAlpha(ringIdx == 0 ? _veyrWarpCyan : _veyrChrome, 0.88),
+            ringIdx == 0 ? 2.1 : 1.6,
+          );
+          for (var n = 0; n < 3; n++) {
+            final na = (ringIdx == 0 ? visualTime : -visualTime) +
+                n * (2.0 * math.pi / 3.0);
+            final nx = math.cos(na) * rw * 0.5;
+            final ny = math.sin(na) * rh * 0.5;
+            Iso3D.fillCircle(
+              canvas,
+              Offset(nx, ny),
+              2.1,
+              n.isEven ? _veyrWarpCyan : _veyrMagenta,
+            );
+          }
+          canvas.restore();
+        }
+
+        // 4. Front-right lateral warp dispatch platform (`cy + 0.28r`, closest south!)
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx + r * 0.46,
+          cy: cy + r * 0.28,
+          yaw: _iso45,
+          zBottom: r * 0.10,
+          zTop: r * 0.44,
+          halfLenX: r * 0.40,
+          halfWidY: r * 0.34,
+          topTaper: 0.90,
+          baseColor: _veyrIndigo,
+          topColor: _veyrChrome,
+          rimColor: _veyrWarpCyan,
+        );
+        final warpPadPt = Offset(
+          cx + r * 0.46,
+          cy + r * 0.28 - r * 0.44 * Iso3D.zScale,
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: warpPadPt,
+            width: r * 0.46,
+            height: r * 0.46 * Iso3D.tiltY,
+          ),
+          _veyrWarpCyan,
+          1.5,
+        );
+        Iso3D.fillCircle(canvas, warpPadPt, 1.9, _veyrMagenta);
+
       case FactionId.gaiaMonster:
-        // `rea_gaia` — Abóbada Incubadora Trovão-Vivo: basal bone-rimmed platform,
+        // `rea_gaia` — Abóbada Incubadora Trovão-Vivo: basal root platform,
         // twin ribbed chitinous vaults Y-sorted north->south, translucent incubation pods,
         // thunder-green bioelectric arcs & organic Wyvern launch deck!
         Iso3D.drawPrism3D(
@@ -2169,9 +3037,9 @@ class Structures3DModels {
           zBottom: 0,
           zTop: r * 0.22,
           yaw: _iso45 * 0.5,
-          wallColor: _gaiaBoneTan,
+          wallColor: _gaiaCarapaceDark,
           roofColor: _gaiaCarapaceMid,
-          rimColor: _gaiaIvory,
+          rimColor: _gaiaEmerald,
         );
 
         // Elevated organic Wyvern takeoff deck on the eastern terrace
@@ -2195,8 +3063,8 @@ class Structures3DModels {
             width: r * 0.60,
             height: r * 0.60 * Iso3D.tiltY,
           ),
-          _gaiaBoneTan,
-          1.8,
+          _gaiaSynapseCyan,
+          1.5,
         );
 
         void drawRibbedVault(double vx, double vy) {
@@ -2216,7 +3084,7 @@ class Structures3DModels {
             topColor: _gaiaEmerald,
             rimColor: _gaiaLime,
           );
-          // Fossil-ivory rib arches + translucent incubation chamber dome
+          // Chitinous rib arches + translucent incubation chamber dome
           for (final ry in const <double>[-0.32, 0.0, 0.32]) {
             final ribL = Offset(
               vCx - r * 0.30,
@@ -2230,8 +3098,8 @@ class Structures3DModels {
               vCx + r * 0.30,
               vCy + ry * r * Iso3D.tiltY - r * 0.32 * Iso3D.zScale,
             );
-            Iso3D.drawLineRound(canvas, ribL, ribTop, _gaiaIvory, 1.8);
-            Iso3D.drawLineRound(canvas, ribTop, ribR, _gaiaIvory, 1.8);
+            Iso3D.drawLineRound(canvas, ribL, ribTop, _gaiaIvory, 1.6);
+            Iso3D.drawLineRound(canvas, ribTop, ribR, _gaiaIvory, 1.6);
           }
           Iso3D.drawDome3D(
             canvas,
@@ -2674,35 +3542,378 @@ class Structures3DModels {
       return;
     }
 
-    if (faction == FactionId.gaiaMonster) {
-      // `wep_gaia` — Espinho Cuspidor Neuro-Ácido: armored root pedestal anchored by 4 fossil-ivory
-      // root-talons, pressurized lateral lime acid sacs + 360° rotating chitinous head (`turretYaw`)!
-      void drawRootTalons(bool frontPass) {
-        for (var k = 0; k < 4; k++) {
-          final ra = _iso45 + k * (math.pi * 0.5);
-          final isFront = math.sin(ra) >= 0.0;
-          if (isFront != frontPass) continue;
-          final rBase = Offset(
-            cx + math.cos(ra) * r * 0.62,
-            cy +
-                math.sin(ra) * r * 0.62 * Iso3D.tiltY -
-                r * 0.14 * Iso3D.zScale,
-          );
-          final rClaw = Offset(
-            cx + math.cos(ra) * r * 1.06,
-            cy + math.sin(ra) * r * 1.06 * Iso3D.tiltY,
-          );
-          Iso3D.drawLineRound(canvas, rBase, rClaw, _gaiaBoneTan, 3.2);
+    if (faction == FactionId.axiomMachine) {
+      // `wep_axiom` — Torre Gauss Tesselada MK-XII: 2-tier tessellated octagonal heavy-titanium
+      // pedestal + 360° rotating cradle (`turretYaw`, `s < 0` / `s >= 0` ordered), twin Gauss Railgun
+      // barrels pierced by 3 incandescent cyan annular coils & upper optical sensor dome!
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 8,
+        radiusBottom: r * 0.94,
+        radiusTop: r * 0.74,
+        zBottom: 0,
+        zTop: r * 0.30,
+        yaw: _iso45 * 0.5,
+        wallColor: const Color(0xFF0F172A),
+        roofColor: const Color(0xFF1E293B),
+        rimColor: primary,
+      );
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 8,
+        radiusBottom: r * 0.68,
+        radiusTop: r * 0.54,
+        zBottom: r * 0.30,
+        zTop: r * 0.54,
+        yaw: _iso45 * 0.5,
+        wallColor: const Color(0xFF1E293B),
+        roofColor: const Color(0xFF334155),
+        rimColor: accent,
+      );
+
+      final c = math.cos(turretYaw);
+      final s = math.sin(turretYaw);
+      final headZ = r * 0.78;
+      final farSide = c >= 0.0 ? -0.22 : 0.22;
+
+      void drawTwinGaussBarrels() {
+        for (var pass = 0; pass < 2; pass++) {
+          final side = pass == 0 ? farSide : -farSide;
+          final bStart =
+              Iso3D.project(cx, cy, r * 0.26, side * r, headZ, c, s);
+          final bEnd =
+              Iso3D.project(cx, cy, r * 1.38, side * r, headZ, c, s);
           Iso3D.drawLineRound(
             canvas,
-            Offset.lerp(rBase, rClaw, 0.45)!,
-            rClaw,
-            _gaiaIvory,
-            2.0,
+            bStart,
+            bEnd,
+            const Color(0xFF0F172A),
+            3.8,
           );
+          Iso3D.drawLineRound(
+            canvas,
+            bStart,
+            bEnd,
+            const Color(0xFFCBD5E1),
+            1.9,
+          );
+          Iso3D.fillCircle(canvas, bEnd, 2.1, const Color(0xFF67E8F9));
+        }
+        // 3 incandescent cyan annular Gauss coils piercing both twin railgun barrels!
+        for (final distScale in const <double>[0.58, 0.88, 1.18]) {
+          final coilCenter =
+              Iso3D.project(cx, cy, r * distScale, 0, headZ, c, s);
+          Iso3D.strokeOval(
+            canvas,
+            Rect.fromCenter(
+              center: coilCenter,
+              width: r * 0.56,
+              height: r * 0.32,
+            ),
+            const Color(0xFF38BDF8),
+            1.7,
+          );
+          Iso3D.fillCircle(canvas, coilCenter, 1.4, Colors.white);
         }
       }
 
+      if (s < 0.0) drawTwinGaussBarrels();
+
+      // 360° rotating tessellated octagonal Gauss cradle + top optical sensor dome
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 8,
+        radiusBottom: r * 0.54,
+        radiusTop: r * 0.42,
+        zBottom: r * 0.54,
+        zTop: r * 0.96,
+        yaw: turretYaw + _iso45 * 0.5,
+        stretchX: 1.16,
+        wallColor: const Color(0xFF1E293B),
+        roofColor: const Color(0xFFCBD5E1),
+        rimColor: primary,
+      );
+      final opticDome = Iso3D.project(cx, cy, r * 0.08, 0, r * 0.96, c, s);
+      Iso3D.drawDome3D(
+        canvas,
+        cx: opticDome.dx,
+        cy: opticDome.dy,
+        zBase: 0,
+        radius: r * 0.22,
+        domeColor: const Color(0xFF38BDF8),
+        collarColor: accent,
+      );
+
+      if (s >= 0.0) drawTwinGaussBarrels();
+      return;
+    }
+
+    if (faction == FactionId.chromeCyborg) {
+      // `wep_cyborg` — Bateria Rotativa Vulcão-Cromo: armored octagonal dark-titanium bunker
+      // pedestal + 360° rotating turret head (`turretYaw`) sorted by `tc`/`ts` with twin
+      // multi-barrel Gatling rotary cannons, lateral SAM anti-air pod & incandescent thermal drum!
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 8,
+        radiusBottom: r * 0.94,
+        radiusTop: r * 0.72,
+        zBottom: 0,
+        zTop: r * 0.34,
+        yaw: _iso45 * 0.5,
+        wallColor: const Color(0xFF27272A),
+        roofColor: const Color(0xFF3F3F46),
+        rimColor: const Color(0xFFCBD5E1),
+      );
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 8,
+        radiusBottom: r * 0.66,
+        radiusTop: r * 0.54,
+        zBottom: r * 0.34,
+        zTop: r * 0.54,
+        yaw: _iso45 * 0.5,
+        wallColor: const Color(0xFF3F3F46),
+        roofColor: const Color(0xFF52525B),
+        rimColor: accent,
+      );
+
+      final tc = math.cos(turretYaw);
+      final ts = math.sin(turretYaw);
+      final farSide = tc >= 0.0 ? -1.0 : 1.0;
+      final nearSide = -farSide;
+      final headZ = r * 0.76;
+
+      void drawThermalDrum() {
+        final drumPt = Iso3D.project(cx, cy, -r * 0.46, 0, r * 0.72, tc, ts);
+        Iso3D.drawDome3D(
+          canvas,
+          cx: drumPt.dx,
+          cy: drumPt.dy,
+          zBase: 0,
+          radius: r * 0.26,
+          fullSphere: true,
+          domeColor: accent,
+          collarColor: primary,
+        );
+      }
+
+      void drawSamMissilePod() {
+        // Mounted on right cheek (`+Y` local -> `side = +1.0`)
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: turretYaw,
+          bx: -r * 0.04,
+          by: r * 0.54,
+          zBottom: r * 0.62,
+          zTop: r * 0.98,
+          halfLenX: r * 0.30,
+          halfWidY: r * 0.18,
+          topTaper: 0.90,
+          baseColor: const Color(0xFF3F3F46),
+          topColor: const Color(0xFFCBD5E1),
+          rimColor: primary,
+        );
+        if (ts >= -0.15) {
+          for (final oz in const <double>[0.72, 0.88]) {
+            final warhead =
+                Iso3D.project(cx, cy, r * 0.28, r * 0.54, r * oz, tc, ts);
+            Iso3D.fillCircle(canvas, warhead, 1.5, primary);
+          }
+        }
+      }
+
+      void drawTwinVulcanGatlings() {
+        for (final side in <double>[farSide * 0.24, nearSide * 0.24]) {
+          final bRoot = Iso3D.project(cx, cy, r * 0.32, side * r, headZ, tc, ts);
+          final bClamp = Iso3D.project(cx, cy, r * 0.88, side * r, headZ, tc, ts);
+          final bTip = Iso3D.project(cx, cy, r * 1.34, side * r, headZ, tc, ts);
+          // Multi-barrel Gatling cluster
+          Iso3D.drawLineRound(
+            canvas,
+            bRoot,
+            bTip,
+            const Color(0xFF27272A),
+            4.2,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            bRoot,
+            bTip,
+            const Color(0xFFE2E8F0),
+            2.2,
+          );
+          Iso3D.fillCircle(canvas, bClamp, 2.3, primary);
+          Iso3D.fillCircle(canvas, bTip, 2.3, accent);
+          Iso3D.fillCircle(canvas, bTip, 1.1, const Color(0xFFFEF08A));
+        }
+      }
+
+      if (ts >= 0.0) drawThermalDrum();
+      if (ts < 0.0) drawTwinVulcanGatlings();
+      if (farSide > 0.0) drawSamMissilePod();
+
+      // Rotating armored turret cupola + crimson optical rangefinder
+      Iso3D.drawBox3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        yaw: turretYaw,
+        zBottom: r * 0.54,
+        zTop: r * 0.98,
+        halfLenX: r * 0.48,
+        halfWidY: r * 0.42,
+        topTaper: 0.82,
+        baseColor: const Color(0xFF27272A),
+        topColor: const Color(0xFFCBD5E1),
+        rimColor: primary,
+      );
+      if (ts >= -0.10) {
+        final optic = Iso3D.project(cx, cy, r * 0.44, 0, r * 0.88, tc, ts);
+        Iso3D.fillCircle(canvas, optic, 2.0, primary);
+        Iso3D.fillCircle(canvas, optic, 1.0, const Color(0xFFFEF08A));
+      }
+
+      if (nearSide > 0.0) drawSamMissilePod();
+      if (ts >= 0.0) drawTwinVulcanGatlings();
+      if (ts < 0.0) drawThermalDrum();
+      return;
+    }
+
+    if (faction == FactionId.astralAlien) {
+      // `wep_alien` — Pilar de Dobra Prisma-Vazio: stepped hexagonal obsidian-chrome pedestal,
+      // conductive spire with floating warp rings & 360° rotating prismatic tuning-fork head (`turretYaw`)
+      // holding a Void Crystal between twin prongs (`ts = sin(turretYaw)` sorted)!
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 6,
+        radiusBottom: r * 0.92,
+        radiusTop: r * 0.72,
+        zBottom: 0,
+        zTop: r * 0.30,
+        yaw: 0.35,
+        wallColor: _veyrObsidian,
+        roofColor: _veyrIndigo,
+        rimColor: _veyrWarpCyan,
+      );
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 6,
+        radiusBottom: r * 0.64,
+        radiusTop: r * 0.46,
+        zBottom: r * 0.30,
+        zTop: r * 0.56,
+        yaw: 0.35,
+        wallColor: _veyrIndigo,
+        roofColor: _veyrChromeShade,
+        rimColor: _veyrChrome,
+      );
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 6,
+        radiusBottom: r * 0.36,
+        radiusTop: r * 0.24,
+        zBottom: r * 0.56,
+        zTop: r * 1.04,
+        yaw: 0.35,
+        wallColor: _veyrObsidian,
+        roofColor: _veyrChrome,
+        rimColor: _veyrQuasarViolet,
+      );
+      for (final rz in const <double>[0.70, 0.90]) {
+        final ry = cy - r * rz * Iso3D.zScale;
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(cx, ry),
+            width: r * 0.88,
+            height: r * 0.88 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(rz < 0.8 ? _veyrWarpCyan : _veyrMagenta, 0.84),
+          1.4,
+        );
+      }
+
+      final tc = math.cos(turretYaw);
+      final ts = math.sin(turretYaw);
+      final forkZ = r * 1.18;
+      final farSide = tc >= 0.0 ? -0.26 : 0.26;
+
+      void drawTuningForkProngs() {
+        for (var pass = 0; pass < 2; pass++) {
+          final side = pass == 0 ? farSide : -farSide;
+          final pRoot = Iso3D.project(cx, cy, -r * 0.14, side * r * 0.65, forkZ - r * 0.06, tc, ts);
+          final pElbow = Iso3D.project(cx, cy, r * 0.36, side * r * 1.12, forkZ + r * 0.02, tc, ts);
+          final pTip = Iso3D.project(cx, cy, r * 1.24, side * r * 0.78, forkZ + r * 0.04, tc, ts);
+          Iso3D.drawLineRound(canvas, pRoot, pElbow, _veyrChrome, 3.0);
+          Iso3D.drawLineRound(canvas, pElbow, pTip, _veyrChrome, 2.6);
+          Iso3D.drawLineRound(canvas, pElbow, pTip, _veyrQuasarViolet, 1.2);
+          Iso3D.fillCircle(canvas, pTip, 2.3, _veyrWarpCyan);
+          Iso3D.fillCircle(canvas, pTip, 1.1, _veyrNeutronWhite);
+        }
+        final beamFocus = Iso3D.project(cx, cy, r * 0.88, 0, forkZ + r * 0.04, tc, ts);
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(center: beamFocus, width: r * 0.38, height: r * 0.26),
+          _veyrWarpCyan,
+          1.4,
+        );
+        Iso3D.fillCircle(canvas, beamFocus, 1.8, _veyrQuasarCore);
+      }
+
+      if (ts < 0.0) drawTuningForkProngs();
+      // Rotating prismatic cradle + suspended Void Crystal
+      Iso3D.drawPrism3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        sides: 6,
+        radiusBottom: r * 0.42,
+        radiusTop: r * 0.34,
+        zBottom: r * 1.02,
+        zTop: r * 1.20,
+        yaw: turretYaw,
+        stretchX: 1.18,
+        wallColor: _veyrIndigo,
+        roofColor: _veyrChrome,
+        rimColor: _veyrWarpCyan,
+      );
+      final voidCrystalPt = Iso3D.project(cx, cy, r * 0.34, 0, forkZ + r * 0.08, tc, ts);
+      Iso3D.drawCrystalOctahedron3D(
+        canvas,
+        cx: voidCrystalPt.dx,
+        cy: voidCrystalPt.dy,
+        zCenter: 0,
+        radius: r * 0.30,
+        halfHeight: r * 0.40,
+        spinAngle: turretYaw + visualTime * 0.5,
+        primary: primary,
+        accent: accent,
+      );
+      if (ts >= 0.0) drawTuningForkProngs();
+      return;
+    }
+
+    if (faction == FactionId.gaiaMonster) {
+      // `wep_gaia` — Espinho Cuspidor Neuro-Ácido: armored root pedestal with pressurized
+      // lateral acid sacs + 360° rotating chitinous head (`turretYaw`) with triple mandibles & twin stingers!
       void drawAcidSacs(bool frontPass) {
         for (var k = 0; k < 3; k++) {
           final sa = 0.5 + k * (2.0 * math.pi / 3.0);
@@ -2715,7 +3926,7 @@ class Structures3DModels {
             cx: sx,
             cy: sy,
             zBase: r * 0.14,
-            radius: r * 0.25,
+            radius: r * 0.24,
             fullSphere: true,
             domeColor: _gaiaLime,
             collarColor: _gaiaEmerald,
@@ -2723,7 +3934,6 @@ class Structures3DModels {
         }
       }
 
-      drawRootTalons(false);
       drawAcidSacs(false);
       Iso3D.drawPrism3D(
         canvas,
@@ -2736,11 +3946,10 @@ class Structures3DModels {
         zTop: r * 0.48,
         yaw: _iso45 * 0.5,
         wallColor: _gaiaCarapaceDark,
-        roofColor: _gaiaBoneTan,
+        roofColor: _gaiaCarapaceMid,
         rimColor: _gaiaEmerald,
       );
       drawAcidSacs(true);
-      drawRootTalons(true);
 
       final c = math.cos(turretYaw);
       final s = math.sin(turretYaw);
@@ -2779,7 +3988,8 @@ class Structures3DModels {
 
         // Twin neuro-acid stinger barrels (far -> near)
         for (final side in <double>[farSide * 0.16, nearSide * 0.16]) {
-          final st0 = Iso3D.project(cx, cy, r * 0.32, side * r, headZ, c, s);
+          final st0 =
+              Iso3D.project(cx, cy, r * 0.32, side * r, headZ, c, s);
           final st1 =
               Iso3D.project(cx, cy, r * 1.24, side * r, headZ + r * 0.04, c, s);
           Iso3D.drawLineRound(canvas, st0, st1, _gaiaCarapaceDark, 3.0);
@@ -2805,7 +4015,8 @@ class Structures3DModels {
         roofColor: _gaiaEmerald,
         rimColor: _gaiaLime,
       );
-      final eyeNode = Iso3D.project(cx, cy, r * 0.18, 0, r * 0.98, c, s);
+      final eyeNode =
+          Iso3D.project(cx, cy, r * 0.18, 0, r * 0.98, c, s);
       Iso3D.fillCircle(canvas, eyeNode, 2.0, _gaiaSynapseCyan);
       if (s >= 0.0) drawMandiblesAndTwinStingers();
       return;

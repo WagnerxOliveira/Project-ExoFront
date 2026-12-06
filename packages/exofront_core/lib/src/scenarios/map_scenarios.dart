@@ -56,10 +56,11 @@ enum AiDifficulty {
   });
 
   static AiDifficulty fromId(String id) {
-    return AiDifficulty.values.firstWhere(
-      (d) => d.id == id,
-      orElse: () => AiDifficulty.veteran,
-    );
+    return switch (id) {
+      'recruit' => AiDifficulty.recruit,
+      'archon' => AiDifficulty.archon,
+      _ => AiDifficulty.veteran,
+    };
   }
 }
 
@@ -110,7 +111,8 @@ class TheaterMapSpec {
 /// Centralizes sockets, technological veins, lakes, photon bridges, trees, and 3021 domes
 /// so deterministic simulation and 120 FPS Flame rendering align down to the sub-cell.
 class Earth3021MapLayout {
-  /// 12 Sacred TerraVein Crystal Sockets where builders plug Energy Crystals for Mana & Unlocks.
+  /// 13 Sacred TerraVein Crystal Sockets (including the central Cor-Nexus at `(32, 21)`)
+  /// where builders plug Energy Crystals for Mana & Unlocks.
   static const List<(int, int)> crystalSockets = <(int, int)>[
     // West Cradle sockets (Team 0 natural expansions)
     (6, 13),
@@ -281,11 +283,16 @@ class TheaterMaps {
     terra3021Nexus,
   ];
 
+  /// Direct `O(1)` Zero-GC resolution for canonical and legacy theater map IDs.
   static TheaterMapSpec byId(String id) {
-    return all.firstWhere(
-      (m) => m.id == id,
-      orElse: () => terra3021Nexus,
-    );
+    return switch (id) {
+      'terra_3021_nexus' ||
+      'sector_cinza_01' ||
+      'fissura_nove_02' ||
+      'cratera_helion_03' =>
+        terra3021Nexus,
+      _ => terra3021Nexus,
+    };
   }
 }
 

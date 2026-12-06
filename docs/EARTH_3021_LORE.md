@@ -1,8 +1,8 @@
 # 🌍 TERRAVEIN: SOVEREIGNS OF 3021 — A Bíblia Histórica da Terra Pós-Singularidade
 
-> **Documento Oficial de Lore & Worldbuilding (`v4.5.0`)**  
+> **Documento Oficial de Lore & Worldbuilding (`v4.6.0+18`)**  
 > **Cenário:** Planeta Terra • Ano **3021** (*Era da Tecno-Gênese*)  
-> **Teatro Principal:** *Vale da Singularidade Viva (`terra_3021_nexus`)*
+> **Teatro Principal:** *[Vale da Singularidade Viva (`terra_3021_nexus`)](./SINGULARITY_VALLEY_NEXUS.md)*
 
 ---
 
@@ -143,14 +143,19 @@ Em 3021, seis formas distintas de inteligência superior coexistem e colidem sob
 
 ## 🗺️ 4. O Teatro Decisivo: Vale da Singularidade Viva (`terra_3021_nexus`)
 
-Localizado no coração equatorial da antiga América do Sul reconfigurada, o **Vale da Singularidade Viva** é o ponto geodésico onde as maiores **Veias de Tecnologia** azuis, verdes e amarelas do planeta se cruzam à flor da terra.
+Localizado no coração equatorial da antiga América do Sul reconfigurada (`64 × 42` células determinísticas em `Fix32`), o **Vale da Singularidade Viva (`terra_3021_nexus`)** é o ponto geodésico onde as **6 maiores artérias das Veias de Tecnologia** — azuis (`cyanNoosphere`), verdes (`emeraldBiogenesis`) e amarelas (`solarMatter`) — afloram à flor da terra.
 
-Cercado por bosques esmeralda bioluminescentes, espelhos d'água cristalinos transpostos por pontes fotônicas, habitats solares intactos do ano 3021 e doze **Santuários de Cristal** de altíssima pureza, este vale é a chave mestra do planeta: **quem controlar os Cristais do Vale da Singularidade Viva ditará o destino da Terra pelo próximo milênio.**
+Não se trata de uma ruína esquecida, mas de um **paraíso habitado que ainda está morno**: apenas 72 horas antes do choque dos seis exércitos (*Protocolo Véspera*), seus moradores civis evacuaram em silêncio os **6 Domos Residenciais Perolados (`obs_habitat_dome_3021`)**, deixando os colares solares das claraboias acesos entre **16 Árvores Tecno-Botânicas Bioluminescentes**, **4 Arcos-Relíquia de Ressonância Quântica** e **2 Bacias de Água Hiper-Cristalina** (`9` células líquidas sobrevoadas por naves e montarias aladas).
+
+Durante quase dois séculos, os mapas antigos registraram apenas *doze Santuários de Cristal* distribuídos entre os Berços Ocidental e Oriental e os contrafortes norte/sul. Contudo, na aurora sísmico-quântica de **3021**, exatamente sob as **14 pranchas blindadas de aço e fótons da Ponte da Singularidade**, abriu-se o **13º Santuário de Cristal (`Cor-Nexus` em `(32, 21)`)** — completando os **13 Santuários (`res_terravein_node`)** do motor e estabelecendo a lei acústica suprema do Vale: **quem sintoniza `3+💎` no Vale não apenas forja sua Arma Suprema, mas escuta na própria mente a memória viva do planeta — e ditará o destino da Terra pelo próximo milênio.**
+
+👉 **Consulte o tratado completo, psicológico, cartográfico e arquitetural em: [`docs/SINGULARITY_VALLEY_NEXUS.md`](./SINGULARITY_VALLEY_NEXUS.md).**
 
 ---
 
 ## 🔗 Documentos Relacionados
 - [Portal Principal (`README.md`)](../README.md)
+- [Dossiê Canônico do Vale da Singularidade Viva (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md)
 - [Resumo Narrativo & Crônicas (`GAME_LORE.md`)](./GAME_LORE.md)
 - [Catálogo Técnico de Todos os Objetos (`GAME_OBJECTS_CATALOG.md`)](./GAME_OBJECTS_CATALOG.md)
 - [Regras de Negócio (`BUSINESS_RULES.md`)](./BUSINESS_RULES.md)

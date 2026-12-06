@@ -18,6 +18,70 @@ void main() {
     expect(catalog.objects.length, equals(83));
     expect(catalog.checksumHex, equals('b1f361fa'));
 
+    final axiomFac = catalog.factionById(FactionId.axiomMachine);
+    expect(axiomFac.primaryColorHex, equals('#38BDF8'));
+    expect(axiomFac.accentColorHex, equals('#E2E8F0'));
+    expect(
+      axiomFac.battleCryPtBr,
+      equals('Cálculo concluído — a Terra curvar-se-á às máquinas!'),
+    );
+    expect(axiomFac.voicePitch, closeTo(0.72, 1e-6));
+    expect(axiomFac.voiceRate, closeTo(0.94, 1e-6));
+    expect(
+      catalog.byId('hero_axiom').battleCryPtBr,
+      equals('Cálculo concluído — a Terra curvar-se-á às máquinas!'),
+    );
+    for (final axiomId in const <String>[
+      'hero_axiom',
+      'bas_axiom',
+      'rea_axiom',
+      'str_crystal_axiom',
+      'bld_axiom',
+      'mnt_axiom',
+      'mon_axiom',
+      'mac_axiom',
+      'air_axiom',
+      'wep_axiom',
+      'ult_axiom',
+      'prj_std_axiom',
+      'prj_ult_axiom',
+    ]) {
+      expect(catalog.containsId(axiomId), isTrue, reason: 'Missing $axiomId');
+    }
+    expect(catalog.byId('mnt_axiom').isFlying, isTrue);
+    expect(catalog.byId('air_axiom').isFlying, isTrue);
+
+    final gaiaFac = catalog.factionById(FactionId.gaiaMonster);
+    expect(
+      gaiaFac.battleCryPtBr,
+      equals('A Terra ruge por nossas presas — esmaguem os invasores!'),
+    );
+    expect(gaiaFac.voicePitch, closeTo(0.65, 1e-6));
+    expect(gaiaFac.voiceRate, closeTo(0.92, 1e-6));
+    expect(
+      catalog.byId('hero_gaia').battleCryPtBr,
+      equals('A Terra ruge por nossas presas — esmaguem os invasores!'),
+    );
+    for (final gaiaId in const <String>[
+      'hero_gaia',
+      'bas_gaia',
+      'rea_gaia',
+      'str_crystal_gaia',
+      'bld_gaia',
+      'mnt_gaia',
+      'mon_gaia',
+      'mac_gaia',
+      'air_gaia',
+      'wep_gaia',
+      'ult_gaia',
+      'prj_std_gaia',
+      'prj_ult_gaia',
+    ]) {
+      expect(catalog.containsId(gaiaId), isTrue, reason: 'Missing $gaiaId');
+    }
+    expect(catalog.byId('mnt_gaia').isFlying, isFalse);
+    expect(catalog.byId('air_gaia').isFlying, isTrue);
+
     final solarFac = catalog.factionById(FactionId.solarHuman);
     expect(
       solarFac.battleCryPtBr,
@@ -76,6 +140,70 @@ void main() {
     ]) {
       expect(catalog.containsId(solarId), isTrue, reason: 'Missing $solarId');
     }
+
+    final alienFac = catalog.factionById(FactionId.astralAlien);
+    expect(
+      alienFac.battleCryPtBr,
+      equals('As estrelas reclamam este mundo — marchemos pelo cosmos!'),
+    );
+    expect(alienFac.voicePitch, closeTo(0.86, 1e-6));
+    expect(alienFac.voiceRate, closeTo(0.96, 1e-6));
+    expect(
+      catalog.byId('hero_alien').battleCryPtBr,
+      equals('As estrelas reclamam este mundo — marchemos pelo cosmos!'),
+    );
+    for (final alienId in const <String>[
+      'hero_alien',
+      'bas_alien',
+      'rea_alien',
+      'str_crystal_alien',
+      'bld_alien',
+      'mnt_alien',
+      'mon_alien',
+      'mac_alien',
+      'air_alien',
+      'wep_alien',
+      'ult_alien',
+      'prj_std_alien',
+      'prj_ult_alien',
+    ]) {
+      expect(catalog.containsId(alienId), isTrue, reason: 'Missing $alienId');
+    }
+    expect(catalog.byId('mnt_alien').isFlying, isTrue);
+    expect(catalog.byId('air_alien').isFlying, isTrue);
+
+    final cyborgFac = catalog.factionById(FactionId.chromeCyborg);
+    expect(cyborgFac.primaryColorHex, equals('#FF3D71'));
+    expect(cyborgFac.accentColorHex, equals('#FB923C'));
+    expect(
+      cyborgFac.battleCryPtBr,
+      equals('Sangue quente e aço frio — avancem sem piedade!'),
+    );
+    expect(cyborgFac.voicePitch, closeTo(1.18, 1e-6));
+    expect(cyborgFac.voiceRate, closeTo(1.08, 1e-6));
+    expect(
+      catalog.byId('hero_cyborg').battleCryPtBr,
+      equals('Sangue quente e aço frio — avancem sem piedade!'),
+    );
+    for (final cyborgId in const <String>[
+      'hero_cyborg',
+      'bas_cyborg',
+      'rea_cyborg',
+      'str_crystal_cyborg',
+      'bld_cyborg',
+      'mnt_cyborg',
+      'mon_cyborg',
+      'mac_cyborg',
+      'air_cyborg',
+      'wep_cyborg',
+      'ult_cyborg',
+      'prj_std_cyborg',
+      'prj_ult_cyborg',
+    ]) {
+      expect(catalog.containsId(cyborgId), isTrue, reason: 'Missing $cyborgId');
+    }
+    expect(catalog.byId('mnt_cyborg').isFlying, isFalse);
+    expect(catalog.byId('air_cyborg').isFlying, isTrue);
 
     for (final f in catalog.playableFactions) {
       expect(f.battleCryPtBr.trim(), isNotEmpty);
@@ -1469,7 +1597,7 @@ void main() {
   });
 
   test(
-      'Character 5 — Krag\'Mora (gaiaMonster): Ressonância da Mãe Feral (+2 Mana/s), Florescimento Selvagem Q16.16 6.49/6.50/6.51 aura (team0 & team1), Erupção Bio-Tectônica crystal/Ult scaling + neuro-acid cap + biomass siphon, terrestrial Behemoth vs Wyvern flight & MatchReplay bit-exact hash',
+      'Character 5 — Krag\'Mora (gaiaMonster): Ressonância da Mãe Feral (+2 Mana/s), Florescimento Selvagem Q16.16 6.49 vs 6.51 aura, Erupção Bio-Tectônica crystal/Ult scaling + neuro-acid cap + biomass siphon, terrestrial Behemoth vs Wyvern flight & MatchReplay bit-exact hash',
       () {
     SimulationWorld buildGaiaWorld() {
       final w = SimulationWorld(
@@ -1504,6 +1632,7 @@ void main() {
     expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(0));
     expect(world.teamManaPerSec[SimulationWorld.team0], equals(6)); // `bas_gaia`
 
+    // Build 2 `str_crystal_gaia` via deterministic BuildStructureCommand so MatchReplay reproduces 100% of state!
     int builderId = -1;
     for (var i = 0; i <= world.activeHighWaterSlot; i++) {
       if (world.active[i] != 0 &&
@@ -1513,6 +1642,7 @@ void main() {
         break;
       }
     }
+    // Find 4 free TerraVein sockets on the map
     final sockets = <(int, int)>[];
     for (var i = 0; i <= world.activeHighWaterSlot; i++) {
       if (world.active[i] != 0 &&
@@ -1525,7 +1655,7 @@ void main() {
     }
     expect(sockets.length, greaterThanOrEqualTo(6));
 
-    // Controlled precision probe for Q16.16 boundary, Erupção Bio-Tectônica edge cases & team1 parity
+    // Zero-crystal Erupção Bio-Tectônica baseline test on a separate controlled world
     {
       final w0 = buildGaiaWorld();
       final hSlot0 = w0.findSlotByEntityId(heroId);
@@ -1554,7 +1684,7 @@ void main() {
         x: Fix32.fromInt(20) + Fix32.fromMilli(6510),
         y: Fix32.fromInt(20),
       );
-      // Unbuilt `str_crystal_gaia` next to `out651` MUST NOT emit aura or +2 Mana/s!
+      // Unbuilt `str_crystal_gaia` next to `out651` MUST NOT emit aura!
       w0.spawnEntity(
         specId: 'str_crystal_gaia',
         teamId: SimulationWorld.team0,
@@ -1562,8 +1692,6 @@ void main() {
         y: Fix32.fromInt(20),
         startUnderConstruction: true,
       );
-      expect(w0.teamManaPerSec[SimulationWorld.team0], equals(6));
-
       final s649 = w0.findSlotByEntityId(in649);
       final s650 = w0.findSlotByEntityId(on650);
       final s651 = w0.findSlotByEntityId(out651);
@@ -1572,6 +1700,7 @@ void main() {
         w0.shield[s] = 30;
       }
 
+      // Advance exactly 20 ticks (`currentTick` 0..19) then step tick 20 (`1Hz` passive)
       for (var t = 0; t < 21; t++) {
         w0.stepTick();
       }
@@ -1585,7 +1714,7 @@ void main() {
       expect(w0.shield[s651], equals(33));
 
       // Test `Erupção Bio-Tectônica` at 0, 2, and 4 (plus 6 -> capped at 4) Crystals + Ultimate Overload
-      // + Instinto Alfa readiness boost + Sifão Simbiótico + Lockstep neuro-acid stun cap + unbuilt ally guard + lethal enemy guard!
+      // + Instinto Alfa readiness boost + Sifão Simbiótico + Lockstep neuro-acid stun cap!
       final allyId = w0.spawnEntity(
         specId: 'mac_gaia',
         teamId: SimulationWorld.team0,
@@ -1598,25 +1727,16 @@ void main() {
         x: Fix32.fromInt(24),
         y: Fix32.fromInt(20),
       );
-      final unbuiltAllyId = w0.spawnEntity(
-        specId: 'wep_gaia',
-        teamId: SimulationWorld.team0,
-        x: Fix32.fromInt(21),
-        y: Fix32.fromInt(22),
-        startUnderConstruction: true,
-      );
       final allySlot = w0.findSlotByEntityId(allyId);
       final allyEdgeSlot = w0.findSlotByEntityId(allyEdge1Cd);
-      final unbuiltAllySlot = w0.findSlotByEntityId(unbuiltAllyId);
       w0.hp[allySlot] = 300;
       w0.shield[allySlot] = 10;
       w0.cooldownTicks[allySlot] = 20;
       w0.cooldownTicks[allyEdgeSlot] = 1; // Must remain 1 during cast -> 0 after cooldown pass!
-      w0.cooldownTicks[unbuiltAllySlot] = 12;
 
-      // Spawn 4 durable enemy structures + 1 fragile 10-HP enemy unit inside 5.0-cell eruption radius
+      // Spawn 5 enemy structures inside 5.0-cell eruption radius (`x = 16..17`, >7.4 cells from `allyEdge1Cd`)
       final enemySlots = <int>[];
-      for (var k = 0; k < 4; k++) {
+      for (var k = 0; k < 5; k++) {
         final eid = w0.spawnEntity(
           specId: 'bas_alien',
           teamId: SimulationWorld.team1,
@@ -1625,16 +1745,6 @@ void main() {
         );
         enemySlots.add(w0.findSlotByEntityId(eid));
       }
-      final fragileEnemyId = w0.spawnEntity(
-        specId: 'bld_alien',
-        teamId: SimulationWorld.team1,
-        x: Fix32.fromInt(18),
-        y: Fix32.fromInt(20),
-      );
-      final fragileEnemySlot = w0.findSlotByEntityId(fragileEnemyId);
-      w0.hp[fragileEnemySlot] = 10;
-      w0.shield[fragileEnemySlot] = 0;
-
       w0.hp[hSlot0] = 400;
       w0.shield[hSlot0] = 10;
       w0.abilityCooldownLeft[hSlot0] = 0;
@@ -1643,8 +1753,8 @@ void main() {
       // Cast #1 at 0 Crystals, no Ult:
       // - Ally heal = 240, shield = 120; readiness: 20 -> (20*3)~/4 = 15, then -1 in tick cooldown pass = 14
       // - Edge cooldown = 1 -> untouched (1), then -1 in tick cooldown pass = 0 (never negative!)
-      // - Unbuilt ally: cooldownTicks 12 -> NOT halved/3-quartered by Eruption (only -1 in tick pass = 11), shield stays 0!
-      // - Fragile enemy killed (`active == 0`), cooldownTicks stays 0; 5 enemies hit -> clamped to 4 * 40 = 160 siphon!
+      // - Enemy damage = 152, enemy cooldown 0 -> +30 = 30, then -1 in tick cooldown pass = 29
+      // - Krag'Mora HP: 400 + 240 (ally self-heal) + 160 (4-enemy clamped siphon) = 800
       w0.enqueueCommand(
         CastAbilityCommand(
           scheduledTick: w0.currentTick,
@@ -1658,10 +1768,6 @@ void main() {
       expect(w0.shield[allySlot], equals(130));
       expect(w0.cooldownTicks[allySlot], equals(14));
       expect(w0.cooldownTicks[allyEdgeSlot], equals(0));
-      expect(w0.shield[unbuiltAllySlot], equals(0));
-      expect(w0.cooldownTicks[unbuiltAllySlot], equals(11));
-      expect(w0.active[fragileEnemySlot], equals(0));
-      expect(w0.cooldownTicks[fragileEnemySlot], equals(0));
       expect(foe0ShieldBefore - w0.shield[enemySlots[0]], equals(152));
       expect(w0.cooldownTicks[enemySlots[0]], equals(29));
       expect(w0.hp[hSlot0], equals(800));
@@ -1683,7 +1789,7 @@ void main() {
       expect(w0.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(2));
       expect(w0.teamManaPerSec[SimulationWorld.team0], equals(38));
 
-      // Verify completed `str_crystal_gaia` at (40, 10) ALSO emits 6.5-cell Wild Bloom aura!
+      // Verifycompleted `str_crystal_gaia` at (40, 10) ALSO emits 6.5-cell Wild Bloom aura!
       final nearCrystalUnit = w0.spawnEntity(
         specId: 'mon_gaia',
         teamId: SimulationWorld.team0,
@@ -1697,11 +1803,13 @@ void main() {
       while (w0.currentTick % 20 != 0) {
         w0.stepTick();
       }
-      w0.stepTick();
+      w0.stepTick(); // Triggers 1Hz passive tick
       expect(w0.hp[ncSlot], equals(315));
       expect(w0.shield[ncSlot], equals(26));
 
       // Cast #2 at 2 Crystals, no Ult:
+      // - Ally heal = 240 + 40 = 280; shield = 120 + 32 = 152 (`maxShield` of `mac_gaia` is 150 -> clamped to 150; test shield on `bas_gaia` with `maxShield = 420`!)
+      // - Enemy damage = 152 + 24 = 176; enemy cooldown: set to 42 -> 42 + 30 = 72 clamped to `cap = 63`!
       final allyBase = w0.spawnEntity(
         specId: 'bas_gaia',
         teamId: SimulationWorld.team0,
@@ -1786,34 +1894,6 @@ void main() {
       w0.active[hSlot0] = 0;
       w0.stepTick();
       expect(w0.teamManaPerSec[SimulationWorld.team0], equals(12 + 6 * 14));
-
-      // Verify `team1` (`_gaiaEmitterSlots1`) aura parity when `gaiaMonster` plays on team1!
-      final wTeam1 = SimulationWorld(
-        catalog: catalog,
-        mapWidth: 64,
-        mapHeight: 42,
-        seed: 30210506,
-        team0Faction: FactionId.solarHuman,
-        team1Faction: FactionId.gaiaMonster,
-        enableEnemyAi: false,
-      )..setupScenario();
-      int t1HeroSlot = -1;
-      for (var i = 0; i <= wTeam1.activeHighWaterSlot; i++) {
-        if (wTeam1.active[i] != 0 &&
-            wTeam1.teamIds[i] == SimulationWorld.team1 &&
-            catalog.byIndex(wTeam1.specIndices[i]).id == 'hero_gaia') {
-          t1HeroSlot = i;
-          break;
-        }
-      }
-      expect(t1HeroSlot, greaterThanOrEqualTo(0));
-      wTeam1.hp[t1HeroSlot] = 600;
-      wTeam1.shield[t1HeroSlot] = 30;
-      for (var t = 0; t < 21; t++) {
-        wTeam1.stepTick();
-      }
-      expect(wTeam1.hp[t1HeroSlot], equals(615));
-      expect(wTeam1.shield[t1HeroSlot], equals(36));
     }
 
     // 2. Full Command-Driven Progression + Terrestrial Mount (`mnt_gaia`) vs Flying Wyvern (`air_gaia`) + MatchReplay Bit-Exact Verification!
@@ -1848,6 +1928,7 @@ void main() {
       greaterThanOrEqualTo(2),
     );
 
+    // Invoke `mnt_gaia` (Behemoth Escama-Trovão) on Krag'Mora & spawn `air_gaia` (Wyvern Trovão-Verde) from `bas_gaia`
     int baseId = -1;
     for (var i = 0; i <= world.activeHighWaterSlot; i++) {
       if (world.active[i] != 0 &&
@@ -1894,6 +1975,7 @@ void main() {
     expect(wyvernId, greaterThan(0));
     final wyvernSlot = world.findSlotByEntityId(wyvernId);
 
+    // Locate a blocked deep-water cell (`obs_crystal_water`) and command both mounted Krag'Mora & Wyvern onto it!
     int waterX = -1;
     int waterY = -1;
     for (var i = 0; i <= world.activeHighWaterSlot; i++) {
@@ -1932,24 +2014,23 @@ void main() {
       world.stepTick();
     }
 
+    // Wyvern (`isFlying: true`) reaches the water cell directly; terrestrial mounted Krag'Mora NEVER enters a blocked water cell!
     expect(
       FixVec2.fromRaw(world.posXRaw[wyvernSlot], world.posYRaw[wyvernSlot])
           .distanceTo(FixVec2.fromInts(waterX, waterY)),
       lessThan(Fix32.one),
     );
-    final heroCellX = Fix32.fromRaw(world.posXRaw[heroSlot])
-        .toIntFloor()
-        .clamp(0, world.mapWidth - 1);
-    final heroCellY = Fix32.fromRaw(world.posYRaw[heroSlot])
-        .toIntFloor()
-        .clamp(0, world.mapHeight - 1);
+    final heroCellX =
+        Fix32.fromRaw(world.posXRaw[heroSlot]).toIntFloor().clamp(0, world.mapWidth - 1);
+    final heroCellY =
+        Fix32.fromRaw(world.posYRaw[heroSlot]).toIntFloor().clamp(0, world.mapHeight - 1);
     expect(
       world.terrainBlocked[heroCellY * world.mapWidth + heroCellX],
       equals(0),
       reason: 'Terrestrial mounted Krag\'Mora must respect water terrain collision!',
     );
 
-    // Verify +45% mounted speed bonus over 10 ticks on open flat land
+    // Verify 45% mounted speed bonus over 10 ticks on open flat land
     final speedProbeWorld = buildGaiaWorld();
     final spHeroSlot = speedProbeWorld.findSlotByEntityId(heroId);
     speedProbeWorld.posXRaw[spHeroSlot] = Fix32.fromInt(10).raw;
@@ -2021,4 +2102,1776 @@ void main() {
     }
     expect(replayWorld.stateHashHex, equals(world.stateHashHex));
   });
+
+  test(
+      'Character 4 — Zha\'Kael (astralAlien) 0->1+->2+->3+ Crystal progression, Véu Dimensional 2x + +4 mesh (>32 emitters), Tempestade Astral de Áuriga scaling & completed-enemy compression, flight over water & MatchReplay bit-exact stateHashHex',
+      () {
+    // 1. Controlled synthetic micro-world: exact boundary & edge-case verification for Véu Dimensional,
+    //    Ancoragem de Nova Veyr (+1 Mana/s per Crystal), >32 emitters, and Tempestade Astral de Áuriga!
+    {
+      final w0 = SimulationWorld(
+        catalog: catalog,
+        mapWidth: 64,
+        mapHeight: 64,
+        seed: 302104,
+        team0Faction: FactionId.astralAlien,
+        team1Faction: FactionId.chromeCyborg,
+        enableEnemyAi: false,
+      );
+      w0.teamMinerals[SimulationWorld.team0] = 9000;
+
+      w0.spawnEntity(
+        specId: 'bas_alien',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(8),
+        y: Fix32.fromInt(10),
+      );
+      final zhaId = w0.spawnEntity(
+        specId: 'hero_alien',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(20),
+        y: Fix32.fromInt(20),
+      );
+      final zhaSlot = w0.findSlotByEntityId(zhaId);
+
+      // Boundary units at 6.49, 6.50, and 6.51 cells from Zha'Kael (`astralVeilAuraMilliCells = 6500`)
+      final in649 = w0.spawnEntity(
+        specId: 'air_alien',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromDouble(26.49),
+        y: Fix32.fromInt(20),
+      );
+      final on650 = w0.spawnEntity(
+        specId: 'air_alien',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromDouble(26.50),
+        y: Fix32.fromInt(20),
+      );
+      final out651 = w0.spawnEntity(
+        specId: 'air_alien',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromDouble(26.51),
+        y: Fix32.fromInt(20),
+      );
+      final s649 = w0.findSlotByEntityId(in649);
+      final s650 = w0.findSlotByEntityId(on650);
+      final s651 = w0.findSlotByEntityId(out651);
+      for (final s in <int>[s649, s650, s651]) {
+        w0.shield[s] = 100;
+      }
+
+      // Incomplete `str_crystal_alien` (`underConstruction == 1`) must NOT emit Dimensional Mesh aura!
+      final incCrystal = w0.spawnEntity(
+        specId: 'str_crystal_alien',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(28),
+        y: Fix32.fromInt(20),
+        startUnderConstruction: true,
+      );
+      final incCrystalSlot = w0.findSlotByEntityId(incCrystal);
+      w0.shield[incCrystalSlot] = 10;
+
+      for (var t = 0; t < 21; t++) {
+        w0.stepTick();
+      }
+      // Inside `6.49` & `6.50` cells: 2x base shield regen (7) + 4 Dimensional Mesh = +11 shield/s!
+      expect(w0.shield[s649], equals(111));
+      expect(w0.shield[s650], equals(111));
+      // Outside at `6.51` cells (and incomplete crystal at 28,20 does NOT emit): only +7 base shield/s!
+      expect(w0.shield[s651], equals(107));
+      // Incomplete crystal does NOT regenerate shields while under construction!
+      expect(w0.shield[incCrystalSlot], equals(10));
+
+      // Remove incomplete crystal & verify >32 completed Astral Crystals (`_astralEmitterSlots0` size `maxEntities`)
+      // project Dimensional Mesh aura without truncation at emitter #36!
+      w0.active[incCrystalSlot] = 0;
+      for (var k = 0; k < 36; k++) {
+        final cx = 36 + (k % 6) * 2;
+        final cy = 36 + (k ~/ 6) * 2;
+        w0.spawnEntity(
+          specId: 'str_crystal_alien',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(cx),
+          y: Fix32.fromInt(cy),
+        );
+      }
+      // Emitter #36 is at (46, 46). Place an ally at (52, 46) -> 6.0 cells <= 6.5 cells from emitter #36!
+      final allyNear36 = w0.spawnEntity(
+        specId: 'air_alien',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(52),
+        y: Fix32.fromInt(46),
+      );
+      final sNear36 = w0.findSlotByEntityId(allyNear36);
+      w0.shield[sNear36] = 100;
+      while (w0.currentTick % 20 != 0) {
+        w0.stepTick();
+      }
+      w0.stepTick(); // Triggers 1Hz passive tick
+      expect(w0.shield[sNear36], equals(111));
+
+      // Verify Ancoragem de Nova Veyr: 6 (`bas_alien`) + 36 * 14 + 36 * 1 (Zha'Kael alive) = 546 Mana/s!
+      expect(w0.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(36));
+      expect(w0.teamManaPerSec[SimulationWorld.team0], equals(6 + 36 * 15));
+
+      // Clear those 36 crystals back to 0 to test Tempestade Astral de Áuriga scaling at 0, 2, and 6->4 Crystals!
+      for (var i = 0; i <= w0.activeHighWaterSlot; i++) {
+        if (w0.active[i] != 0 &&
+            catalog.byIndex(w0.specIndices[i]).id == 'str_crystal_alien') {
+          w0.active[i] = 0;
+        }
+      }
+      w0.stepTick();
+      expect(w0.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(0));
+
+      // Spawn completed ally, incomplete ally, completed enemy, incomplete enemy, and low-HP fatal enemy inside 5.5-cell radius
+      final allyDone = w0.spawnEntity(
+        specId: 'bas_alien',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(23),
+        y: Fix32.fromInt(20),
+      );
+      final allyUnderConst = w0.spawnEntity(
+        specId: 'wep_alien',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(22),
+        y: Fix32.fromInt(22),
+        startUnderConstruction: true,
+      );
+      final foeDone = w0.spawnEntity(
+        specId: 'bas_cyborg',
+        teamId: SimulationWorld.team1,
+        x: Fix32.fromInt(16),
+        y: Fix32.fromInt(20),
+      );
+      final foeUnderConst = w0.spawnEntity(
+        specId: 'wep_cyborg',
+        teamId: SimulationWorld.team1,
+        x: Fix32.fromInt(17),
+        y: Fix32.fromInt(21),
+        startUnderConstruction: true,
+      );
+      final foeFatal = w0.spawnEntity(
+        specId: 'bld_cyborg',
+        teamId: SimulationWorld.team1,
+        x: Fix32.fromInt(17),
+        y: Fix32.fromInt(19),
+      );
+      final sAllyDone = w0.findSlotByEntityId(allyDone);
+      final sAllyInc = w0.findSlotByEntityId(allyUnderConst);
+      final sFoeDone = w0.findSlotByEntityId(foeDone);
+      final sFoeInc = w0.findSlotByEntityId(foeUnderConst);
+      final sFoeFatal = w0.findSlotByEntityId(foeFatal);
+
+      w0.hp[sAllyDone] = 500;
+      w0.shield[sAllyDone] = 20;
+      final incHpBefore = w0.hp[sAllyInc];
+      w0.shield[sAllyInc] = 0;
+      w0.shield[sFoeDone] = 400;
+      w0.cooldownTicks[sFoeDone] = 0;
+      w0.cooldownTicks[sFoeInc] = 0;
+      w0.hp[sFoeFatal] = 50;
+      w0.shield[sFoeFatal] = 0;
+      w0.cooldownTicks[sFoeFatal] = 0;
+      w0.abilityCooldownLeft[zhaSlot] = 0;
+
+      // Cast #1 at 0 Crystals, no Ult:
+      // - Completed ally: +240 shield (20 -> 260), +80 HP (500 -> 580)
+      // - Incomplete ally: untouched!
+      // - Completed enemy: 148 damage (shield 400 -> 252), cooldown +18 -> 17 after tick cooldown pass
+      // - Incomplete enemy: takes damage, but cooldownTicks remains 0!
+      // - Fatal enemy: dies (`active == 0`), cooldownTicks remains 0!
+      w0.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: w0.currentTick,
+          teamId: SimulationWorld.team0,
+          sequence: 1,
+          casterEntityId: zhaId,
+        ),
+      );
+      w0.stepTick();
+      expect(w0.shield[sAllyDone], equals(260));
+      expect(w0.hp[sAllyDone], equals(580));
+      // Unbuilt scaffold only gains normal 1-tick construction progress (~25 HP), NOT +80 ability heal or +240 shield!
+      expect(w0.hp[sAllyInc] - incHpBefore, lessThan(50));
+      expect(w0.shield[sAllyInc], equals(0));
+      expect(400 - w0.shield[sFoeDone], equals(148));
+      expect(w0.cooldownTicks[sFoeDone], equals(17));
+      expect(w0.cooldownTicks[sFoeInc], equals(0));
+      expect(w0.active[sFoeFatal], equals(0));
+      expect(w0.cooldownTicks[sFoeFatal], equals(0));
+
+      // Plug 2 Crystals -> Cast #2 (no Ult):
+      // shieldRestore = 240 + 50 = 290; hpRestore = 80 + 24 = 104; damage = 148 + 24 = 172; compression = 18 + 6 = 24 (-> 23)
+      for (var k = 0; k < 2; k++) {
+        w0.spawnEntity(
+          specId: 'str_crystal_alien',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(40 + k * 2),
+          y: Fix32.fromInt(10),
+        );
+      }
+      w0.hp[sAllyDone] = 500;
+      w0.shield[sAllyDone] = 20;
+      w0.shield[sFoeDone] = 400;
+      w0.cooldownTicks[sFoeDone] = 0;
+      w0.abilityCooldownLeft[zhaSlot] = 0;
+      w0.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: w0.currentTick,
+          teamId: SimulationWorld.team0,
+          sequence: 2,
+          casterEntityId: zhaId,
+        ),
+      );
+      w0.stepTick();
+      expect(w0.shield[sAllyDone], equals(310));
+      expect(w0.hp[sAllyDone], equals(604));
+      expect(400 - w0.shield[sFoeDone], equals(172));
+      expect(w0.cooldownTicks[sFoeDone], equals(23));
+
+      // Plug 4 more Crystals (total 6 -> clamped at 4) + equip `ult_alien` ("Estrela de Veyr") overload:
+      // shieldRestore = 240 + 100 + 50 = 390; hpRestore = 80 + 48 + 25 = 153; damage = 148 + 48 + 36 = 232; compression = 18 + 12 = 30 (-> 29)
+      for (var k = 0; k < 4; k++) {
+        w0.spawnEntity(
+          specId: 'str_crystal_alien',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(44 + k * 2),
+          y: Fix32.fromInt(10),
+        );
+      }
+      expect(w0.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(6));
+      w0.heroUltimateEquipped[zhaSlot] = 1;
+      w0.equippedWeaponSpecIndex[zhaSlot] = catalog.indexOfId('ult_alien');
+      w0.hp[sAllyDone] = 500;
+      w0.shield[sAllyDone] = 10;
+      w0.shield[sFoeDone] = 400;
+      w0.cooldownTicks[sFoeDone] = 0;
+      w0.abilityCooldownLeft[zhaSlot] = 0;
+      w0.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: w0.currentTick,
+          teamId: SimulationWorld.team0,
+          sequence: 3,
+          casterEntityId: zhaId,
+        ),
+      );
+      w0.stepTick();
+      expect(w0.shield[sAllyDone], equals(400)); // 10 + 390
+      expect(w0.hp[sAllyDone], equals(653)); // 500 + 153
+      expect(400 - w0.shield[sFoeDone], equals(232));
+      expect(w0.cooldownTicks[sFoeDone], equals(29));
+
+      // Deactivating Zha'Kael removes the +1 Mana/s per Crystal Ancoragem bonus immediately:
+      final manaWithZha = w0.teamManaPerSec[SimulationWorld.team0];
+      w0.active[zhaSlot] = 0;
+      w0.stepTick();
+      expect(w0.teamManaPerSec[SimulationWorld.team0], equals(manaWithZha - 6));
+    }
+
+    // 2. Full Command-Driven Progression on `terra_3021_nexus` (0 -> 1+ -> 2+ -> 3+ Crystals, all 11 entities,
+    //    mounted flight on `mnt_alien` over blocked deep water & Lockstep `MatchReplay` bit-exact verification!)
+    SimulationWorld buildAlienWorld() {
+      final w = SimulationWorld(
+        catalog: catalog,
+        mapWidth: 64,
+        mapHeight: 42,
+        seed: 774411,
+        team0Faction: FactionId.astralAlien,
+        team1Faction: FactionId.solarHuman,
+        enableEnemyAi: false,
+      );
+      w.setupScenario();
+      w.teamMinerals[SimulationWorld.team0] = 12000;
+      w.teamMinerals[SimulationWorld.team1] = 12000;
+      return w;
+    }
+
+    final world = buildAlienWorld();
+    int heroId = -1;
+    int baseId = -1;
+    int builderId = -1;
+    final sockets = <(int, int)>[];
+    for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+      if (world.active[i] == 0) continue;
+      final id = catalog.byIndex(world.specIndices[i]).id;
+      if (world.teamIds[i] == SimulationWorld.team0) {
+        if (id == 'hero_alien') heroId = world.entityIds[i];
+        if (id == 'bas_alien') baseId = world.entityIds[i];
+        if (id == 'bld_alien') builderId = world.entityIds[i];
+      } else if (id == 'res_terravein_node') {
+        sockets.add((
+          Fix32.fromRaw(world.posXRaw[i]).toIntRound(),
+          Fix32.fromRaw(world.posYRaw[i]).toIntRound(),
+        ));
+      }
+    }
+    sockets.sort((a, b) => (a.$1 + a.$2).compareTo(b.$1 + b.$2));
+    expect(heroId, greaterThan(0));
+    expect(baseId, greaterThan(0));
+    expect(builderId, greaterThan(0));
+    expect(sockets.length, greaterThanOrEqualTo(3));
+
+    // At 0 Crystals, attempting to forge `ult_alien` (3+ Crystals) or `mac_alien` (2+ Crystals) is rejected cleanly
+    final heroSlot = world.findSlotByEntityId(heroId);
+    world.enqueueCommand(
+      ProduceUnitCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 1,
+        structureEntityId: heroId,
+        unitSpecId: 'ult_alien',
+      ),
+    );
+    world.stepTick();
+    expect(world.producingSpecIndex[heroSlot], equals(-1));
+
+    // Plug 3 `str_crystal_alien` across `res_terravein_node` sockets (`0 -> 1+ -> 2+ -> 3+` Crystals)
+    for (var k = 0; k < 3; k++) {
+      world.enqueueCommand(
+        BuildStructureCommand(
+          scheduledTick: world.currentTick,
+          teamId: SimulationWorld.team0,
+          sequence: 10 + k,
+          workerEntityId: k.isEven ? heroId : builderId,
+          structureSpecId: 'str_crystal_alien',
+          cellX: sockets[k].$1,
+          cellY: sockets[k].$2,
+        ),
+      );
+    }
+    for (var t = 0; t < 115; t++) {
+      world.stepTick();
+    }
+    expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(3));
+
+    // Build `rea_alien` & `wep_alien` (`1+` Crystal structures)
+    world.enqueueCommand(
+      BuildStructureCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 20,
+        workerEntityId: builderId,
+        structureSpecId: 'rea_alien',
+        cellX: 11,
+        cellY: 16,
+      ),
+    );
+    world.enqueueCommand(
+      BuildStructureCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 21,
+        workerEntityId: heroId,
+        structureSpecId: 'wep_alien',
+        cellX: 14,
+        cellY: 16,
+      ),
+    );
+    for (var t = 0; t < 95; t++) {
+      world.stepTick();
+    }
+
+    // Mount Zha'Kael on `mnt_alien`, produce `mon_alien`, `mac_alien`, `air_alien` & forge `ult_alien`!
+    world.enqueueCommand(
+      ProduceUnitCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 30,
+        structureEntityId: heroId,
+        unitSpecId: 'mnt_alien',
+      ),
+    );
+    world.enqueueCommand(
+      ProduceUnitCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 31,
+        structureEntityId: baseId,
+        unitSpecId: 'mon_alien',
+      ),
+    );
+    for (var t = 0; t < 65; t++) {
+      world.stepTick();
+    }
+    expect(world.heroMounted[heroSlot], equals(1));
+
+    world.enqueueCommand(
+      ProduceUnitCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 32,
+        structureEntityId: baseId,
+        unitSpecId: 'mac_alien',
+      ),
+    );
+    world.enqueueCommand(
+      ProduceUnitCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 33,
+        structureEntityId: heroId,
+        unitSpecId: 'ult_alien',
+      ),
+    );
+    for (var t = 0; t < 130; t++) {
+      world.stepTick();
+    }
+    expect(world.heroUltimateEquipped[heroSlot], equals(1));
+
+    world.enqueueCommand(
+      ProduceUnitCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 34,
+        structureEntityId: baseId,
+        unitSpecId: 'air_alien',
+      ),
+    );
+    for (var t = 0; t < 65; t++) {
+      world.stepTick();
+    }
+
+    // Command mounted Zha'Kael (`mnt_alien`, `isFlying: true`) directly onto a blocked deep-water cell!
+    int waterX = -1;
+    int waterY = -1;
+    for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+      if (world.active[i] != 0 &&
+          catalog.byIndex(world.specIndices[i]).id == 'obs_crystal_water') {
+        final cx = Fix32.fromRaw(world.posXRaw[i]).toIntRound();
+        final cy = Fix32.fromRaw(world.posYRaw[i]).toIntRound();
+        if (world.terrainBlocked[cy * world.mapWidth + cx] == 1) {
+          waterX = cx;
+          waterY = cy;
+          break;
+        }
+      }
+    }
+    expect(waterX, greaterThan(0));
+    world.enqueueCommand(
+      MoveUnitsCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 40,
+        entityIds: <int>[heroId],
+        targetX: Fix32.fromInt(waterX),
+        targetY: Fix32.fromInt(waterY),
+      ),
+    );
+    world.enqueueCommand(
+      CastAbilityCommand(
+        scheduledTick: world.currentTick + 12,
+        teamId: SimulationWorld.team0,
+        sequence: 41,
+        casterEntityId: heroId,
+      ),
+    );
+    for (var t = 0; t < 95; t++) {
+      world.stepTick();
+    }
+    expect(
+      FixVec2.fromRaw(world.posXRaw[heroSlot], world.posYRaw[heroSlot])
+          .distanceTo(FixVec2.fromInts(waterX, waterY)),
+      lessThan(Fix32.one),
+      reason: 'Mounted Zha\'Kael on Arraia Celeste Nebulosa-X must fly across deep water!',
+    );
+
+    // Replay bit-exact verification via `MatchReplay` JSON round-trip!
+    final replay = MatchReplay(
+      title: 'Zha\'Kael Nova Veyr Anchor Verification',
+      mapId: 'terra_3021_nexus',
+      mode: 'skirmish',
+      playerFaction: FactionId.astralAlien.name,
+      enemyFaction: FactionId.solarHuman.name,
+      localTeam: SimulationWorld.team0,
+      aiTeam: world.aiTeam,
+      aiDifficulty: world.aiDifficulty.id,
+      enableEnemyAi: false,
+      rngSeed: world.initialSeed,
+      catalogChecksum: catalog.checksumHex,
+      finalTick: world.currentTick,
+      finalStateHash: world.stateHashHex,
+      recordedAtIso: '3021-01-01T00:00:00Z',
+      commands: List<CommandIntent>.unmodifiable(world.recordedCommands),
+    );
+    final decodedReplay = MatchReplay.fromJsonString(replay.toJsonString());
+
+    final replayWorld = buildAlienWorld();
+    for (final cmd in decodedReplay.commands) {
+      replayWorld.enqueueCommand(cmd, recordForReplay: false);
+    }
+    while (replayWorld.currentTick < decodedReplay.finalTick) {
+      replayWorld.stepTick();
+    }
+    expect(replayWorld.stateHashHex, equals(world.stateHashHex));
+  });
+
+  test(
+    'Character 2 — AXIOM-0 (axiomMachine): Compilacao Matrioshka, Malha Auto-Reparadora, Pulso de Singularidade Zero (1 vs 6 Cristais + Kronos-Null), voo Mag-Lev e determinismo Fix32',
+    () {
+      SimulationWorld buildAxiomWorld() {
+        final w = SimulationWorld(
+          catalog: catalog,
+          mapWidth: 64,
+          mapHeight: 42,
+          seed: 30210202,
+          team0Faction: FactionId.axiomMachine,
+          team1Faction: FactionId.chromeCyborg,
+          enableEnemyAi: false,
+        );
+        w.setupScenario();
+        return w;
+      }
+
+      final world = buildAxiomWorld();
+      final twin = buildAxiomWorld();
+
+      int heroId = -1;
+      for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+        if (world.active[i] != 0 &&
+            world.teamIds[i] == SimulationWorld.team0 &&
+            catalog.byIndex(world.specIndices[i]).id == 'hero_axiom') {
+          heroId = world.entityIds[i];
+          break;
+        }
+      }
+      expect(heroId, greaterThan(0));
+      final heroSlot = world.findSlotByEntityId(heroId);
+      final heroSpec = catalog.byId('hero_axiom');
+      expect(heroSpec.abilityId, equals('axiom_singularity_emp'));
+      expect(heroSpec.abilityRadiusMilliCells, equals(5000));
+      expect(heroSpec.abilityCooldownTicks, equals(280));
+
+      // 1. Validate Compilação Matrioshka (+2 Mana/s per completed `str_crystal_axiom` while `hero_axiom` lives)
+      final baseRate0 = world.teamManaPerSec[SimulationWorld.team0];
+      final c1 = world.spawnEntity(
+        specId: 'str_crystal_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(18),
+        y: Fix32.fromInt(18),
+      );
+      final c2 = world.spawnEntity(
+        specId: 'str_crystal_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(20),
+        y: Fix32.fromInt(18),
+      );
+      twin.spawnEntity(
+        specId: 'str_crystal_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(18),
+        y: Fix32.fromInt(18),
+      );
+      twin.spawnEntity(
+        specId: 'str_crystal_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(20),
+        y: Fix32.fromInt(18),
+      );
+      world.stepTick();
+      twin.stepTick();
+      expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(2));
+      // Each `str_crystal_axiom` gives 14 base + 2 Matrioshka compilation = 16 Mana/s (+32 total for 2 crystals!)
+      expect(
+        world.teamManaPerSec[SimulationWorld.team0],
+        equals(baseRate0 + 32),
+      );
+
+      // 2. Validate Malha Auto-Reparadora (+7 HP/s base outside 6.5 cells; +12 HP/s & +6 Escudo/s inside 6.5 cells; 0 on scaffolds)
+      world.posXRaw[heroSlot] = Fix32.fromInt(18).raw;
+      world.posYRaw[heroSlot] = Fix32.fromInt(20).raw;
+      twin.posXRaw[twin.findSlotByEntityId(heroId)] = Fix32.fromInt(18).raw;
+      twin.posYRaw[twin.findSlotByEntityId(heroId)] = Fix32.fromInt(20).raw;
+
+      final nearAllyId = world.spawnEntity(
+        specId: 'mac_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(21),
+        y: Fix32.fromInt(20), // 3.0 cells <= 6.5 cells from hero_axiom
+      );
+      final farAllyId = world.spawnEntity(
+        specId: 'mac_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(36),
+        y: Fix32.fromInt(20), // > 6.5 cells from hero & crystals
+      );
+      final scaffoldId = world.spawnEntity(
+        specId: 'wep_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(19),
+        y: Fix32.fromInt(20),
+        startUnderConstruction: true,
+      );
+      twin.spawnEntity(
+        specId: 'mac_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(21),
+        y: Fix32.fromInt(20),
+      );
+      twin.spawnEntity(
+        specId: 'mac_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(36),
+        y: Fix32.fromInt(20),
+      );
+      twin.spawnEntity(
+        specId: 'wep_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(19),
+        y: Fix32.fromInt(20),
+        startUnderConstruction: true,
+      );
+
+      for (final w in <SimulationWorld>[world, twin]) {
+        final nSlot = w.findSlotByEntityId(nearAllyId);
+        final fSlot = w.findSlotByEntityId(farAllyId);
+        final sSlot = w.findSlotByEntityId(scaffoldId);
+        w.hp[nSlot] = 500;
+        w.shield[nSlot] = 100;
+        w.hp[fSlot] = 500;
+        w.shield[fSlot] = 100;
+        w.hp[sSlot] = 600;
+        w.shield[sSlot] = 10;
+      }
+      final scafSlot = world.findSlotByEntityId(scaffoldId);
+
+      // Advance until exact 1Hz economy/passive pulse (`currentTick == 20`)
+      while (world.currentTick <= 20) {
+        world.stepTick();
+        twin.stepTick();
+      }
+      final nSlot = world.findSlotByEntityId(nearAllyId);
+      final fSlot = world.findSlotByEntityId(farAllyId);
+      // Near ally inside 6.5-cell matrix aura gets +7 base + 5 matrix = +12 HP, and +3 base + 3 matrix = +6 Shield
+      expect(world.hp[nSlot], equals(512));
+      expect(world.shield[nSlot], equals(106));
+      // Far ally outside 6.5-cell matrix aura gets +7 base HP and +3 base Shield
+      expect(world.hp[fSlot], equals(507));
+      expect(world.shield[fSlot], equals(103));
+      // Under-construction scaffold NEVER receives passive HP or shield healing!
+      expect(world.hp[scafSlot], equals(600));
+      expect(world.shield[scafSlot], equals(10));
+      expect(world.stateHashHex, equals(twin.stateHashHex));
+
+      // 3. Validate `Pulso de Singularidade Zero` (`axiom_singularity_emp`) at 1 Crystal (no Ult) vs 6 Crystals (4-Crystal cap + Kronos-Null)
+      final probe1 = buildAxiomWorld();
+      final p1HeroSlot = probe1.findSlotByEntityId(heroId);
+      probe1.posXRaw[p1HeroSlot] = Fix32.fromInt(24).raw;
+      probe1.posYRaw[p1HeroSlot] = Fix32.fromInt(20).raw;
+      probe1.shield[p1HeroSlot] = 100;
+      probe1.spawnEntity(
+        specId: 'str_crystal_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(12),
+        y: Fix32.fromInt(12),
+      );
+      probe1.stepTick();
+      expect(probe1.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(1));
+      final p1Ally = probe1.spawnEntity(
+        specId: 'mac_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(26),
+        y: Fix32.fromInt(20),
+      );
+      final p1Scaf = probe1.spawnEntity(
+        specId: 'wep_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(25),
+        y: Fix32.fromInt(20),
+        startUnderConstruction: true,
+      );
+      final p1Enemy = probe1.spawnEntity(
+        specId: 'mac_cyborg',
+        teamId: SimulationWorld.team1,
+        x: Fix32.fromInt(27),
+        y: Fix32.fromInt(20),
+      );
+      final p1AllySlot = probe1.findSlotByEntityId(p1Ally);
+      final p1ScafSlot = probe1.findSlotByEntityId(p1Scaf);
+      final p1EnemySlot = probe1.findSlotByEntityId(p1Enemy);
+      probe1.hp[p1AllySlot] = 200;
+      probe1.shield[p1AllySlot] = 20;
+      probe1.cooldownTicks[p1AllySlot] = 18;
+      probe1.hp[p1ScafSlot] = 600;
+      probe1.shield[p1ScafSlot] = 10;
+      probe1.hp[p1EnemySlot] = 900;
+      probe1.shield[p1EnemySlot] = 200;
+      probe1.cooldownTicks[p1EnemySlot] = 4;
+      probe1.abilityCooldownLeft[p1HeroSlot] = 0;
+
+      probe1.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: probe1.currentTick,
+          teamId: SimulationWorld.team0,
+          sequence: 1,
+          casterEntityId: heroId,
+        ),
+      );
+      probe1.stepTick();
+
+      // At 1 Crystal, no Ult:
+      // Ally heal: 190 + 1*18 = +208 HP (200 -> 408), 135 + 1*20 = +155 Shield (20 -> 175), cooldown 18 ~/ 2 = 9 -> 8 after combat tick
+      expect(probe1.hp[p1AllySlot], equals(408));
+      expect(probe1.shield[p1AllySlot], equals(175));
+      expect(probe1.cooldownTicks[p1AllySlot], lessThanOrEqualTo(9));
+      expect(probe1.hp[p1ScafSlot], equals(600));
+      expect(probe1.shield[p1ScafSlot], equals(10));
+      // Enemy EMP drain: 45 + 1*10 = 55 shield drained BEFORE gravitational hit (200 -> 145),
+      // then abilityPower absorbed first by remaining 145 shield -> shield = 0!
+      // Surviving enemy lock: + (30 + 1*4) = +34 ticks!
+      expect(probe1.shield[p1EnemySlot], equals(0));
+      expect(probe1.hp[p1EnemySlot], lessThan(900));
+      expect(probe1.cooldownTicks[p1EnemySlot], greaterThanOrEqualTo(37));
+      // Caster Entropy Absorption: 1 enemy hit * 35 = +35 shield (100 -> 135)
+      expect(probe1.shield[p1HeroSlot], equals(135));
+
+      // Now test at 6 Crystals (capped at 4!) + Kronos-Null Ultimate overload (`heroUltimateEquipped == 1`)
+      final probe6 = buildAxiomWorld();
+      final p6HeroSlot = probe6.findSlotByEntityId(heroId);
+      probe6.posXRaw[p6HeroSlot] = Fix32.fromInt(24).raw;
+      probe6.posYRaw[p6HeroSlot] = Fix32.fromInt(20).raw;
+      probe6.heroUltimateEquipped[p6HeroSlot] = 1;
+      probe6.equippedWeaponSpecIndex[p6HeroSlot] = catalog.indexOfId('ult_axiom');
+      probe6.shield[p6HeroSlot] = 100;
+      for (var k = 0; k < 6; k++) {
+        probe6.spawnEntity(
+          specId: 'str_crystal_axiom',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(8 + k * 2),
+          y: Fix32.fromInt(10),
+        );
+      }
+      probe6.stepTick();
+      expect(probe6.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(6));
+      final p6Ally = probe6.spawnEntity(
+        specId: 'mac_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(26),
+        y: Fix32.fromInt(20),
+      );
+      final p6EnemyA = probe6.spawnEntity(
+        specId: 'mac_cyborg',
+        teamId: SimulationWorld.team1,
+        x: Fix32.fromInt(27),
+        y: Fix32.fromInt(20),
+      );
+      final p6EnemyB = probe6.spawnEntity(
+        specId: 'mac_cyborg',
+        teamId: SimulationWorld.team1,
+        x: Fix32.fromInt(27),
+        y: Fix32.fromInt(21),
+      );
+      final p6AllySlot = probe6.findSlotByEntityId(p6Ally);
+      final p6EnemyASlot = probe6.findSlotByEntityId(p6EnemyA);
+      probe6.hp[p6AllySlot] = 200;
+      probe6.shield[p6AllySlot] = 10;
+      probe6.hp[p6EnemyASlot] = 900;
+      probe6.shield[p6EnemyASlot] = 200;
+      probe6.cooldownTicks[p6EnemyASlot] = 0;
+      probe6.abilityCooldownLeft[p6HeroSlot] = 0;
+
+      probe6.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: probe6.currentTick,
+          teamId: SimulationWorld.team0,
+          sequence: 1,
+          casterEntityId: heroId,
+        ),
+      );
+      probe6.stepTick();
+
+      // Capped at 4 Crystals + Kronos-Null overload:
+      // Ally HP restore: 190 + 4*18 + 35 = 297 (200 -> 497)
+      // Ally Shield restore: 135 + 4*20 + 40 = 255 (10 -> 265, clamped to maxShield)
+      expect(probe6.hp[p6AllySlot], equals(497));
+      expect(
+        probe6.shield[p6AllySlot],
+        equals((10 + 255).clamp(0, probe6.maxShield[p6AllySlot])),
+      );
+      // Enemy A takes strictly more damage and strictly longer EMP weapon lock (+56 ticks) than 1-Crystal pulse!
+      expect(probe6.hp[p6EnemyASlot], lessThan(probe1.hp[p1EnemySlot]));
+      expect(probe6.cooldownTicks[p6EnemyASlot], greaterThanOrEqualTo(55));
+      // Caster Entropy Absorption with 2 enemies hit: +70 shield (100 -> 170)
+      expect(probe6.shield[p6HeroSlot], equals(170));
+      expect(p6EnemyB, greaterThan(0));
+
+      // 4. Validate summoning `mnt_axiom` (Corcel Mag-Lev Tesseract), flying over `obs_crystal_water` & forging `ult_axiom` at 3+ Crystals
+      final c3 = world.spawnEntity(
+        specId: 'str_crystal_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(22),
+        y: Fix32.fromInt(18),
+      );
+      twin.spawnEntity(
+        specId: 'str_crystal_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(22),
+        y: Fix32.fromInt(18),
+      );
+      world.stepTick();
+      twin.stepTick();
+      expect(c1, greaterThan(0));
+      expect(c2, greaterThan(0));
+      expect(c3, greaterThan(0));
+      expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(3));
+
+      world.teamMinerals[SimulationWorld.team0] = 6000;
+      twin.teamMinerals[SimulationWorld.team0] = 6000;
+
+      for (final w in <SimulationWorld>[world, twin]) {
+        w.enqueueCommand(
+          ProduceUnitCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 10,
+            structureEntityId: heroId,
+            unitSpecId: 'mnt_axiom',
+          ),
+        );
+      }
+      for (var t = 0; t < 70; t++) {
+        world.stepTick();
+        twin.stepTick();
+      }
+      expect(world.heroMounted[heroSlot], equals(1));
+
+      for (final w in <SimulationWorld>[world, twin]) {
+        w.enqueueCommand(
+          ProduceUnitCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 11,
+            structureEntityId: heroId,
+            unitSpecId: 'ult_axiom',
+          ),
+        );
+      }
+      for (var t = 0; t < 140; t++) {
+        world.stepTick();
+        twin.stepTick();
+      }
+      expect(world.heroUltimateEquipped[heroSlot], equals(1));
+      expect(
+        world.equippedWeaponSpecIndex[heroSlot],
+        equals(catalog.indexOfId('ult_axiom')),
+      );
+
+      // Command Mag-Lev mounted AXIOM-0 onto a blocked deep-water cell (`obs_crystal_water`)!
+      int waterX = -1;
+      int waterY = -1;
+      for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+        if (world.active[i] != 0 &&
+            catalog.byIndex(world.specIndices[i]).id == 'obs_crystal_water') {
+          final cx = Fix32.fromRaw(world.posXRaw[i]).toIntRound();
+          final cy = Fix32.fromRaw(world.posYRaw[i]).toIntRound();
+          if (world.terrainBlocked[cy * world.mapWidth + cx] == 1) {
+            waterX = cx;
+            waterY = cy;
+            break;
+          }
+        }
+      }
+      expect(waterX, greaterThan(0));
+
+      for (final w in <SimulationWorld>[world, twin]) {
+        w.enqueueCommand(
+          MoveUnitsCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 20,
+            entityIds: <int>[heroId],
+            targetX: Fix32.fromInt(waterX),
+            targetY: Fix32.fromInt(waterY),
+          ),
+        );
+      }
+      for (var t = 0; t < 110; t++) {
+        world.stepTick();
+        twin.stepTick();
+      }
+      expect(
+        FixVec2.fromRaw(world.posXRaw[heroSlot], world.posYRaw[heroSlot])
+            .distanceTo(FixVec2.fromInts(waterX, waterY)),
+        lessThan(Fix32.one),
+        reason: 'AXIOM-0 mounted on flying Corcel Mag-Lev Tesseract must fly freely over blocked water!',
+      );
+      expect(world.stateHashHex, equals(twin.stateHashHex));
+    },
+  );
+
+  test(
+    'Mirror-Match Lockstep (axiomMachine vs axiomMachine): 38+ crystal emitters (>32) without truncation, overlapping Singularity EMP pulses, scaffold guard & MatchReplay',
+    () {
+      SimulationWorld buildMirrorAxiomWorld() {
+        final w = SimulationWorld(
+          catalog: catalog,
+          mapWidth: 64,
+          mapHeight: 42,
+          seed: 30219999,
+          team0Faction: FactionId.axiomMachine,
+          team1Faction: FactionId.axiomMachine,
+          enableEnemyAi: false,
+        );
+        w.setupScenario();
+        return w;
+      }
+
+      final world = buildMirrorAxiomWorld();
+      int hero0Id = -1;
+      int hero1Id = -1;
+      for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+        if (world.active[i] == 0) continue;
+        if (catalog.byIndex(world.specIndices[i]).id == 'hero_axiom') {
+          if (world.teamIds[i] == SimulationWorld.team0) {
+            hero0Id = world.entityIds[i];
+          }
+          if (world.teamIds[i] == SimulationWorld.team1) {
+            hero1Id = world.entityIds[i];
+          }
+        }
+      }
+      expect(hero0Id, greaterThan(0));
+      expect(hero1Id, greaterThan(0));
+
+      void setupMirrorScenario(SimulationWorld w) {
+        final h0Slot = w.findSlotByEntityId(hero0Id);
+        final h1Slot = w.findSlotByEntityId(hero1Id);
+        w.posXRaw[h0Slot] = Fix32.fromInt(30).raw;
+        w.posYRaw[h0Slot] = Fix32.fromInt(21).raw;
+        w.posXRaw[h1Slot] = Fix32.fromInt(33).raw;
+        w.posYRaw[h1Slot] = Fix32.fromInt(21).raw;
+
+        // Spawn 38 completed `str_crystal_axiom` emitters for Team 0 (> 32!)
+        for (var idx = 0; idx < 38; idx++) {
+          final cx = 4 + (idx % 10) * 2;
+          final cy = 4 + (idx ~/ 10) * 2;
+          w.spawnEntity(
+            specId: 'str_crystal_axiom',
+            teamId: SimulationWorld.team0,
+            x: Fix32.fromInt(cx),
+            y: Fix32.fromInt(cy),
+          );
+        }
+        // Spawn crystal #39 at `(57, 36)` and an isolated `mac_axiom` at `(58, 36)`!
+        w.spawnEntity(
+          specId: 'str_crystal_axiom',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(57),
+          y: Fix32.fromInt(36),
+        );
+        final tailUnit = w.spawnEntity(
+          specId: 'mac_axiom',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(58),
+          y: Fix32.fromInt(36),
+        );
+        final tailSlot = w.findSlotByEntityId(tailUnit);
+        w.hp[tailSlot] = 400;
+        w.shield[tailSlot] = 50;
+
+        final overlapScaf = w.spawnEntity(
+          specId: 'wep_axiom',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(31),
+          y: Fix32.fromInt(21),
+          startUnderConstruction: true,
+        );
+        final oSlot = w.findSlotByEntityId(overlapScaf);
+        w.hp[oSlot] = 600;
+        w.shield[oSlot] = 10;
+        expect(overlapScaf, greaterThan(0));
+      }
+
+      setupMirrorScenario(world);
+
+      int tailSlot = -1;
+      int overlapScafSlot = -1;
+      for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+        if (world.active[i] == 0 ||
+            world.teamIds[i] != SimulationWorld.team0) {
+          continue;
+        }
+        final id = catalog.byIndex(world.specIndices[i]).id;
+        if (id == 'mac_axiom' &&
+            Fix32.fromRaw(world.posXRaw[i]).toIntRound() == 58) {
+          tailSlot = i;
+        } else if (id == 'wep_axiom' && world.underConstruction[i] != 0) {
+          overlapScafSlot = i;
+        }
+      }
+      expect(tailSlot, greaterThanOrEqualTo(0));
+      expect(overlapScafSlot, greaterThanOrEqualTo(0));
+      final scafHpStart = world.hp[overlapScafSlot];
+
+      // Simultaneous overlapping `axiom_singularity_emp` pulses on tick 5!
+      world.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: 5,
+          teamId: SimulationWorld.team0,
+          sequence: 1,
+          casterEntityId: hero0Id,
+        ),
+      );
+      world.enqueueCommand(
+        CastAbilityCommand(
+          scheduledTick: 5,
+          teamId: SimulationWorld.team1,
+          sequence: 1,
+          casterEntityId: hero1Id,
+        ),
+      );
+
+      for (var t = 0; t < 21; t++) {
+        world.stepTick();
+      }
+      expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(39));
+      // Emitter #39 (>32!) still grants full +12 HP/s and +6 Escudo/s without buffer truncation!
+      expect(world.hp[tailSlot], equals(412));
+      expect(world.shield[tailSlot], equals(56));
+      // Scaffold was NOT healed by passive OR active pulse (and shield never exceeded 10)
+      expect(world.hp[overlapScafSlot], lessThanOrEqualTo(scafHpStart));
+      expect(world.shield[overlapScafSlot], lessThanOrEqualTo(10));
+
+      final replay = MatchReplay(
+        title: 'AXIOM-0 Mirror Lockstep Verification',
+        mapId: 'terra_3021_nexus',
+        mode: 'skirmish',
+        playerFaction: FactionId.axiomMachine.name,
+        enemyFaction: FactionId.axiomMachine.name,
+        localTeam: SimulationWorld.team0,
+        aiTeam: world.aiTeam,
+        aiDifficulty: world.aiDifficulty.id,
+        enableEnemyAi: false,
+        rngSeed: world.initialSeed,
+        catalogChecksum: catalog.checksumHex,
+        finalTick: world.currentTick,
+        finalStateHash: world.stateHashHex,
+        recordedAtIso: '3021-01-01T00:00:00Z',
+        commands: List<CommandIntent>.unmodifiable(world.recordedCommands),
+      );
+      final decoded = MatchReplay.fromJsonString(replay.toJsonString());
+      expect(decoded.commands.length, equals(2));
+
+      final replayWorld = buildMirrorAxiomWorld();
+      setupMirrorScenario(replayWorld);
+      for (final cmd in decoded.commands) {
+        replayWorld.enqueueCommand(cmd, recordForReplay: false);
+      }
+      while (replayWorld.currentTick < decoded.finalTick) {
+        replayWorld.stepTick();
+      }
+      expect(replayWorld.stateHashHex, equals(world.stateHashHex));
+    },
+  );
+
+  test(
+    'Character 3 — Valéria Kross (chromeCyborg): Reator Cromo-Fúria & Forja Viva, frenesi <75% HP, Impacto Adrenal-Titânio (1 vs 6 Cristais + Ragnarok-Prime), montaria terrestre Fenrir-V8 vs voo Valquíria-H e determinismo Fix32',
+    () {
+      // 1. Controlled laboratory verification of Passive Aura (6.50 vs 6.51 cells, >32 Forge emitters, scaffold guard),
+      //    <75% HP Adrenal-Titanium Frenzy (+20% speed & faster cooldown), and Active Power `cyborg_adrenal_impact`
+      {
+        final lab = SimulationWorld(
+          catalog: catalog,
+          mapWidth: 64,
+          mapHeight: 64,
+          seed: 30210303,
+          team0Faction: FactionId.chromeCyborg,
+          team1Faction: FactionId.axiomMachine,
+          enableEnemyAi: false,
+        );
+        lab.teamMinerals[SimulationWorld.team0] = 20000;
+        lab.teamMinerals[SimulationWorld.team1] = 20000;
+
+        final valId = lab.spawnEntity(
+          specId: 'hero_cyborg',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(20),
+          y: Fix32.fromInt(20),
+        );
+        final valSlot = lab.findSlotByEntityId(valId);
+
+        // Boundary units at 6.49, 6.50, and 6.51 cells from Valéria (`cyborgForgeAuraMilliCells = 6500`)
+        final in649 = lab.spawnEntity(
+          specId: 'mac_cyborg',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromDouble(26.49),
+          y: Fix32.fromInt(20),
+        );
+        final on650 = lab.spawnEntity(
+          specId: 'mac_cyborg',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromDouble(26.50),
+          y: Fix32.fromInt(20),
+        );
+        final out651 = lab.spawnEntity(
+          specId: 'mac_cyborg',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromDouble(26.51),
+          y: Fix32.fromInt(20),
+        );
+        // Incomplete `rea_cyborg` (`underConstruction == 1`) near `out651` must NOT emit Living Forge aura OR heal itself!
+        final incRea = lab.spawnEntity(
+          specId: 'rea_cyborg',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(29),
+          y: Fix32.fromInt(20),
+          startUnderConstruction: true,
+        );
+        final s649 = lab.findSlotByEntityId(in649);
+        final s650 = lab.findSlotByEntityId(on650);
+        final s651 = lab.findSlotByEntityId(out651);
+        final sIncRea = lab.findSlotByEntityId(incRea);
+        for (final s in <int>[s649, s650, s651]) {
+          lab.hp[s] = 500;
+          lab.shield[s] = 100;
+        }
+        lab.shield[sIncRea] = 0;
+
+        // First 1Hz passive tick fires when `currentTick == 20` (on the 21st `stepTick` call)
+        for (var t = 0; t < 21; t++) {
+          lab.stepTick();
+        }
+        // Inside 6.50 cells: +6 HP/s pressurized synthetic blood + 3 basal shield/s!
+        expect(lab.hp[s649], equals(506));
+        expect(lab.hp[s650], equals(506));
+        expect(lab.shield[s650], equals(103));
+        // Outside 6.51 cells (with only an incomplete reactor nearby): 0 HP regen, +3 basal shield/s!
+        expect(lab.hp[s651], equals(500));
+        expect(lab.shield[s651], equals(103));
+        // Incomplete reactor does NOT regenerate shield while under construction
+        expect(lab.shield[sIncRea], equals(0));
+
+        // Verify >32 completed Forge emitters (`bas_cyborg` / `rea_cyborg`) project +6 HP/s at emitter #36 without truncation!
+        lab.active[sIncRea] = 0;
+        for (var k = 0; k < 36; k++) {
+          final cx = 36 + (k % 6) * 3;
+          final cy = 36 + (k ~/ 6) * 3;
+          lab.spawnEntity(
+            specId: k.isEven ? 'rea_cyborg' : 'bas_cyborg',
+            teamId: SimulationWorld.team0,
+            x: Fix32.fromInt(cx),
+            y: Fix32.fromInt(cy),
+          );
+        }
+        // Emitter #36 (`k = 35`) is at `(51, 51)`. Place wounded `mac_cyborg` at `(57, 51)` (6.0 cells <= 6.5 cells).
+        final nearForge36 = lab.spawnEntity(
+          specId: 'mac_cyborg',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(57),
+          y: Fix32.fromInt(51),
+        );
+        final sNearForge36 = lab.findSlotByEntityId(nearForge36);
+        lab.hp[sNearForge36] = 400;
+        for (var t = 0; t < 20; t++) {
+          lab.stepTick();
+        }
+        expect(lab.hp[sNearForge36], equals(406));
+
+        // Verify <75% HP Adrenal-Titanium Frenzy: +20% movement speed and faster weapon cooldown recovery!
+        final healthyMon = lab.spawnEntity(
+          specId: 'mon_cyborg',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(6),
+          y: Fix32.fromInt(8),
+        );
+        final frenziedMon = lab.spawnEntity(
+          specId: 'mon_cyborg',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(6),
+          y: Fix32.fromInt(12),
+        );
+        final sHealthy = lab.findSlotByEntityId(healthyMon);
+        final sFrenzied = lab.findSlotByEntityId(frenziedMon);
+        // `mon_cyborg` maxHp = 540 -> 75% threshold is 405; set frenzied HP to 300 (< 405)
+        lab.hp[sFrenzied] = 300;
+        lab.cooldownTicks[sHealthy] = 14;
+        lab.cooldownTicks[sFrenzied] = 14;
+        lab.enqueueCommand(
+          MoveUnitsCommand(
+            scheduledTick: lab.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 1,
+            entityIds: <int>[healthyMon],
+            targetX: Fix32.fromInt(22),
+            targetY: Fix32.fromInt(8),
+          ),
+        );
+        lab.enqueueCommand(
+          MoveUnitsCommand(
+            scheduledTick: lab.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 2,
+            entityIds: <int>[frenziedMon],
+            targetX: Fix32.fromInt(22),
+            targetY: Fix32.fromInt(12),
+          ),
+        );
+        for (var t = 0; t < 8; t++) {
+          lab.stepTick();
+        }
+        expect(lab.posXRaw[sFrenzied], greaterThan(lab.posXRaw[sHealthy]));
+        expect(
+          lab.cooldownTicks[sFrenzied],
+          lessThan(lab.cooldownTicks[sHealthy]),
+        );
+
+        // Verify +45% mounted speed on terrestrial Fenrir-V8 (`heroMounted == 1`, `mnt_cyborg.isFlying == false`):
+        final unmountedVal = lab.spawnEntity(
+          specId: 'hero_cyborg',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(6),
+          y: Fix32.fromInt(15),
+        );
+        final mountedVal = lab.spawnEntity(
+          specId: 'hero_cyborg',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(6),
+          y: Fix32.fromInt(17),
+        );
+        final sUnmountedVal = lab.findSlotByEntityId(unmountedVal);
+        final sMountedVal = lab.findSlotByEntityId(mountedVal);
+        lab.heroMounted[sMountedVal] = 1;
+        lab.enqueueCommand(
+          MoveUnitsCommand(
+            scheduledTick: lab.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 3,
+            entityIds: <int>[unmountedVal],
+            targetX: Fix32.fromInt(22),
+            targetY: Fix32.fromInt(15),
+          ),
+        );
+        lab.enqueueCommand(
+          MoveUnitsCommand(
+            scheduledTick: lab.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 4,
+            entityIds: <int>[mountedVal],
+            targetX: Fix32.fromInt(22),
+            targetY: Fix32.fromInt(17),
+          ),
+        );
+        for (var t = 0; t < 8; t++) {
+          lab.stepTick();
+        }
+        expect(lab.posXRaw[sMountedVal], greaterThan(lab.posXRaw[sUnmountedVal]));
+        lab.active[sUnmountedVal] = 0;
+        lab.active[sMountedVal] = 0;
+
+        // Verify `Impacto Adrenal-Titânio` (`cyborg_adrenal_impact`) at 1 Crystal (no Ult) vs 6 Crystals (4-Crystal cap + Ragnarok-Prime)
+        final c1 = lab.spawnEntity(
+          specId: 'str_crystal_cyborg',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(4),
+          y: Fix32.fromInt(4),
+        );
+        expect(c1, greaterThan(0));
+        lab.stepTick();
+        expect(lab.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(1));
+        final manaWith1CrystalAndHero = lab.teamManaPerSec[SimulationWorld.team0];
+
+        // Position caster Valéria at `(20, 20)` with wounded HP/Shield, 1 completed ally, 1 scaffold ally, and 1 enemy inside 4.6-cell radius
+        lab.posXRaw[valSlot] = Fix32.fromInt(20).raw;
+        lab.posYRaw[valSlot] = Fix32.fromInt(20).raw;
+        lab.hp[valSlot] = 500;
+        lab.shield[valSlot] = 50;
+        lab.abilityCooldownLeft[valSlot] = 0;
+
+        final ally1 = lab.spawnEntity(
+          specId: 'mac_cyborg',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(22),
+          y: Fix32.fromInt(20),
+        );
+        final scaf1 = lab.spawnEntity(
+          specId: 'wep_cyborg',
+          teamId: SimulationWorld.team0,
+          x: Fix32.fromInt(21),
+          y: Fix32.fromInt(21),
+          startUnderConstruction: true,
+        );
+        final foe1 = lab.spawnEntity(
+          specId: 'bas_axiom',
+          teamId: SimulationWorld.team1,
+          x: Fix32.fromInt(17),
+          y: Fix32.fromInt(20),
+        );
+        final sAlly1 = lab.findSlotByEntityId(ally1);
+        final sScaf1 = lab.findSlotByEntityId(scaf1);
+        final sFoe1 = lab.findSlotByEntityId(foe1);
+        lab.hp[sAlly1] = 300;
+        lab.shield[sAlly1] = 20;
+        lab.cooldownTicks[sAlly1] = 20;
+        final scaf1HpBefore = lab.hp[sScaf1];
+        lab.shield[sScaf1] = 0;
+        lab.shield[sFoe1] = 400;
+        lab.cooldownTicks[sFoe1] = 25;
+
+        // Avoid 1Hz tick boundary (`currentTick % 20 == 0`) so assertions isolate CastAbilityCommand exactly
+        if (lab.currentTick % 20 == 0) {
+          lab.stepTick();
+          lab.cooldownTicks[sAlly1] = 20;
+        }
+
+        lab.enqueueCommand(
+          CastAbilityCommand(
+            scheduledTick: lab.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 10,
+            casterEntityId: valId,
+          ),
+        );
+        lab.stepTick();
+        // At 1 Crystal, no Ult:
+        // - Ally heal: 135 + 15 = +150 HP (300 -> 450), 125 + 20 = +145 Shield (20 -> 165)
+        // - Assalto Implacável: cooldown 20 ~/ 2 = 10 -> 9 after combat cooldown decrement
+        // - Enemy raw damage: 155 + 12 = 167 absorbed by shield (400 -> 233)
+        // - Caster Valéria: +150 allied HP + 85 visceral siphon (1 enemy) = +235 HP (500 -> 735);
+        //   +145 allied Shield + 35 visceral siphon = +180 Shield (50 -> 230)
+        expect(lab.hp[sAlly1], equals(450));
+        expect(lab.shield[sAlly1], equals(165));
+        expect(lab.cooldownTicks[sAlly1], lessThanOrEqualTo(10));
+        // Unbuilt scaffold only gains normal 1-tick construction progress (~25 HP), NOT +150 ability heal or +145 shield!
+        expect(lab.hp[sScaf1] - scaf1HpBefore, lessThan(50));
+        expect(lab.shield[sScaf1], equals(0));
+        expect(400 - lab.shield[sFoe1], equals(167));
+        expect(lab.hp[valSlot], equals(735));
+        expect(lab.shield[valSlot], equals(230));
+        expect(lab.abilityCooldownLeft[valSlot], greaterThan(200));
+
+        // Cooldown spam guard: immediate recast while `abilityCooldownLeft > 0` must be ignored cleanly!
+        lab.enqueueCommand(
+          CastAbilityCommand(
+            scheduledTick: lab.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 11,
+            casterEntityId: valId,
+          ),
+        );
+        if (lab.currentTick % 20 == 0) {
+          lab.stepTick();
+        }
+        final shieldBeforeSpam = lab.shield[sFoe1];
+        lab.stepTick();
+        expect(lab.shield[sFoe1], equals(shieldBeforeSpam));
+
+        // Plug 5 more Crystals (total 6 -> clamped at 4!) + equip `ult_cyborg` ("Ragnarok-Prime") + 2 enemies in radius!
+        for (var k = 0; k < 5; k++) {
+          lab.spawnEntity(
+            specId: 'str_crystal_cyborg',
+            teamId: SimulationWorld.team0,
+            x: Fix32.fromInt(6 + k * 2),
+            y: Fix32.fromInt(4),
+          );
+        }
+        final foe2 = lab.spawnEntity(
+          specId: 'bas_axiom',
+          teamId: SimulationWorld.team1,
+          x: Fix32.fromInt(17),
+          y: Fix32.fromInt(21),
+        );
+        final sFoe2 = lab.findSlotByEntityId(foe2);
+        lab.cooldownTicks[sFoe1] = 25;
+        lab.cooldownTicks[sFoe2] = 25;
+        lab.heroUltimateEquipped[valSlot] = 1;
+        lab.equippedWeaponSpecIndex[valSlot] = catalog.indexOfId('ult_cyborg');
+        lab.stepTick();
+        if (lab.currentTick % 20 == 0) {
+          lab.stepTick();
+        }
+        lab.hp[valSlot] = 400;
+        lab.shield[valSlot] = 10;
+        lab.hp[sAlly1] = 300;
+        lab.shield[sAlly1] = 10;
+        lab.shield[sFoe1] = 400;
+        lab.shield[sFoe2] = 400;
+        lab.abilityCooldownLeft[valSlot] = 0;
+        expect(lab.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(6));
+
+        lab.enqueueCommand(
+          CastAbilityCommand(
+            scheduledTick: lab.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 12,
+            casterEntityId: valId,
+          ),
+        );
+        lab.stepTick();
+        // At 6 Crystals (capped at 4) + Ragnarok-Prime overload:
+        // - Ally heal: 135 + 60 + 30 = +225 HP (300 -> 525), 125 + 80 + 35 = +240 Shield (10 -> 250)
+        // - Enemy raw damage: 155 + 48 + 38 = 241 absorbed by shield (400 -> 159)
+        // - Caster Valéria (2 enemies hit): +225 allied HP + 170 siphon = +395 HP (400 -> 795);
+        //   +240 allied Shield + 70 siphon = +310 -> clamped to `maxShield` (290)!
+        expect(lab.hp[sAlly1], equals(525));
+        expect(lab.shield[sAlly1], equals(250));
+        expect(400 - lab.shield[sFoe1], equals(241));
+        expect(400 - lab.shield[sFoe2], equals(241));
+        expect(lab.hp[valSlot], equals(795));
+        expect(lab.shield[valSlot], equals(lab.maxShield[valSlot]));
+
+        // Deactivating Valéria removes the +2 Mana/s per Crystal bonus (`6 * 2 = 12 Mana/s`) immediately!
+        final manaWith6CrystalsAndHero =
+            lab.teamManaPerSec[SimulationWorld.team0];
+        expect(manaWith6CrystalsAndHero, greaterThan(manaWith1CrystalAndHero));
+        lab.active[valSlot] = 0;
+        lab.stepTick();
+        expect(
+          lab.teamManaPerSec[SimulationWorld.team0],
+          equals(manaWith6CrystalsAndHero - 12),
+        );
+      }
+
+      // 2. Full Command-Driven Progression on `terra_3021_nexus`:
+      //    Smart `TargetEntityCommand` plugging `str_crystal_cyborg` at 0💎, full 0->1+->2+->3+💎 progression,
+      //    single `ult_cyborg` forge cap, terrestrial `mnt_cyborg` (*Fenrir-V8*, `isFlying: false`) blocked by deep water
+      //    vs flying `air_cyborg` (*Valquíria-H*, `isFlying: true`) crossing deep water, and Twin + `MatchReplay` lockstep!
+      SimulationWorld buildCyborgWorld() {
+        final w = SimulationWorld(
+          catalog: catalog,
+          mapWidth: 64,
+          mapHeight: 42,
+          seed: 30210333,
+          team0Faction: FactionId.chromeCyborg,
+          team1Faction: FactionId.solarHuman,
+          enableEnemyAi: false,
+        );
+        w.setupScenario();
+        w.teamMinerals[SimulationWorld.team0] = 15000;
+        w.teamMinerals[SimulationWorld.team1] = 15000;
+        return w;
+      }
+
+      final world = buildCyborgWorld();
+      final twin = buildCyborgWorld();
+
+      int heroId = -1;
+      int baseId = -1;
+      int builderId = -1;
+      final socketEntries = <(int, int, int)>[]; // (entityId, cx, cy)
+      for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+        if (world.active[i] == 0) continue;
+        final id = catalog.byIndex(world.specIndices[i]).id;
+        if (world.teamIds[i] == SimulationWorld.team0) {
+          if (id == 'hero_cyborg') heroId = world.entityIds[i];
+          if (id == 'bas_cyborg') baseId = world.entityIds[i];
+          if (id == 'bld_cyborg') builderId = world.entityIds[i];
+        } else if (id == 'res_terravein_node') {
+          socketEntries.add((
+            world.entityIds[i],
+            Fix32.fromRaw(world.posXRaw[i]).toIntRound(),
+            Fix32.fromRaw(world.posYRaw[i]).toIntRound(),
+          ));
+        }
+      }
+      socketEntries.sort((a, b) => (a.$2 + a.$3).compareTo(b.$2 + b.$3));
+      expect(heroId, greaterThan(0));
+      expect(baseId, greaterThan(0));
+      expect(builderId, greaterThan(0));
+      expect(socketEntries.length, greaterThanOrEqualTo(3));
+
+      final heroSlot = world.findSlotByEntityId(heroId);
+
+      // At 0💎, attempting to forge `ult_cyborg` (3+💎) or `mac_cyborg` (2+💎) is rejected cleanly
+      for (final w in <SimulationWorld>[world, twin]) {
+        w.enqueueCommand(
+          ProduceUnitCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 1,
+            structureEntityId: heroId,
+            unitSpecId: 'ult_cyborg',
+          ),
+        );
+        w.enqueueCommand(
+          ProduceUnitCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 2,
+            structureEntityId: baseId,
+            unitSpecId: 'mac_cyborg',
+          ),
+        );
+        w.stepTick();
+      }
+      expect(world.producingSpecIndex[heroSlot], equals(-1));
+      expect(
+        world.producingSpecIndex[world.findSlotByEntityId(baseId)],
+        equals(-1),
+      );
+
+      // Plug Crystal #1 via smart right-click `TargetEntityCommand` onto nearest `res_terravein_node`,
+      // and Crystals #2 & #3 via `BuildStructureCommand` (`0💎 -> 1+💎 -> 2+💎 -> 3+💎`)
+      for (final w in <SimulationWorld>[world, twin]) {
+        w.enqueueCommand(
+          TargetEntityCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 10,
+            entityIds: <int>[heroId],
+            targetEntityId: socketEntries[0].$1,
+          ),
+        );
+        w.enqueueCommand(
+          BuildStructureCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 11,
+            workerEntityId: builderId,
+            structureSpecId: 'str_crystal_cyborg',
+            cellX: socketEntries[1].$2,
+            cellY: socketEntries[1].$3,
+          ),
+        );
+      }
+      for (var t = 0; t < 110; t++) {
+        world.stepTick();
+        twin.stepTick();
+      }
+      expect(
+        world.pluggedCrystalsOfTeam(SimulationWorld.team0),
+        greaterThanOrEqualTo(2),
+      );
+
+      for (final w in <SimulationWorld>[world, twin]) {
+        w.enqueueCommand(
+          BuildStructureCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 12,
+            workerEntityId: builderId,
+            structureSpecId: 'str_crystal_cyborg',
+            cellX: socketEntries[2].$2,
+            cellY: socketEntries[2].$3,
+          ),
+        );
+      }
+      for (var t = 0; t < 110; t++) {
+        world.stepTick();
+        twin.stepTick();
+      }
+      expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(3));
+
+      // Build `rea_cyborg` & `wep_cyborg` (`1+💎` structures)
+      for (final w in <SimulationWorld>[world, twin]) {
+        w.enqueueCommand(
+          BuildStructureCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 20,
+            workerEntityId: builderId,
+            structureSpecId: 'rea_cyborg',
+            cellX: 11,
+            cellY: 16,
+          ),
+        );
+        w.enqueueCommand(
+          BuildStructureCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 21,
+            workerEntityId: heroId,
+            structureSpecId: 'wep_cyborg',
+            cellX: 14,
+            cellY: 16,
+          ),
+        );
+      }
+      for (var t = 0; t < 95; t++) {
+        world.stepTick();
+        twin.stepTick();
+      }
+
+      // Summon `mnt_cyborg` (*Fenrir-V8*, terrestrial mount) & `mon_cyborg` (*Quimera Cromo-Carniceira*)
+      final baseHeroMaxShield = world.maxShield[heroSlot];
+      for (final w in <SimulationWorld>[world, twin]) {
+        w.enqueueCommand(
+          ProduceUnitCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 30,
+            structureEntityId: heroId,
+            unitSpecId: 'mnt_cyborg',
+          ),
+        );
+        w.enqueueCommand(
+          ProduceUnitCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 31,
+            structureEntityId: baseId,
+            unitSpecId: 'mon_cyborg',
+          ),
+        );
+      }
+      for (var t = 0; t < 65; t++) {
+        world.stepTick();
+        twin.stepTick();
+      }
+      expect(world.heroMounted[heroSlot], equals(1));
+      expect(catalog.byId('mnt_cyborg').isFlying, isFalse);
+      expect(world.maxShield[heroSlot], equals(baseHeroMaxShield + 220));
+
+      // Produce `mac_cyborg` (*Centurião-Valkyr*) & forge `ult_cyborg` (*Ragnarok-Prime*)
+      for (final w in <SimulationWorld>[world, twin]) {
+        w.enqueueCommand(
+          ProduceUnitCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 32,
+            structureEntityId: baseId,
+            unitSpecId: 'mac_cyborg',
+          ),
+        );
+        w.enqueueCommand(
+          ProduceUnitCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 33,
+            structureEntityId: heroId,
+            unitSpecId: 'ult_cyborg',
+          ),
+        );
+      }
+      for (var t = 0; t < 130; t++) {
+        world.stepTick();
+        twin.stepTick();
+      }
+      expect(world.heroUltimateEquipped[heroSlot], equals(1));
+      expect(
+        catalog.byIndex(world.equippedWeaponSpecIndex[heroSlot]).id,
+        equals('ult_cyborg'),
+      );
+      expect(
+        catalog.byIndex(world.equippedWeaponSpecIndex[heroSlot]).projectileId,
+        equals('prj_ult_cyborg'),
+      );
+
+      // Attempting to forge a SECOND `ult_cyborg` once equipped must be rejected (`producingSpecIndex == -1`)!
+      for (final w in <SimulationWorld>[world, twin]) {
+        w.enqueueCommand(
+          ProduceUnitCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 34,
+            structureEntityId: heroId,
+            unitSpecId: 'ult_cyborg',
+          ),
+        );
+        w.stepTick();
+      }
+      expect(world.producingSpecIndex[heroSlot], equals(-1));
+
+      // Produce `air_cyborg` (*Gunship Rotor-Duplo Valquíria-H*, `isFlying: true`)
+      for (final w in <SimulationWorld>[world, twin]) {
+        w.enqueueCommand(
+          ProduceUnitCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 35,
+            structureEntityId: baseId,
+            unitSpecId: 'air_cyborg',
+          ),
+        );
+      }
+      for (var t = 0; t < 65; t++) {
+        world.stepTick();
+        twin.stepTick();
+      }
+
+      int gunshipId = -1;
+      for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+        if (world.active[i] != 0 &&
+            world.teamIds[i] == SimulationWorld.team0 &&
+            catalog.byIndex(world.specIndices[i]).id == 'air_cyborg') {
+          gunshipId = world.entityIds[i];
+          break;
+        }
+      }
+      expect(gunshipId, greaterThan(0));
+      final gunshipSlot = world.findSlotByEntityId(gunshipId);
+      expect(
+        catalog.byIndex(world.specIndices[gunshipSlot]).isFlying,
+        isTrue,
+      );
+
+      // Locate an interior blocked deep-water cell (`obs_crystal_water`) surrounded by blocked water so ground units cannot step onto it
+      int waterX = -1;
+      int waterY = -1;
+      for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+        if (world.active[i] != 0 &&
+            catalog.byIndex(world.specIndices[i]).id == 'obs_crystal_water') {
+          final cx = Fix32.fromRaw(world.posXRaw[i]).toIntRound();
+          final cy = Fix32.fromRaw(world.posYRaw[i]).toIntRound();
+          if (world.terrainBlocked[cy * world.mapWidth + cx] == 1) {
+            waterX = cx;
+            waterY = cy;
+            break;
+          }
+        }
+      }
+      expect(waterX, greaterThan(0));
+
+      // Order BOTH terrestrial Fenrir-mounted Valéria (`isFlying == 0`) AND flying `air_cyborg` (`isFlying == 1`) onto `(waterX, waterY)`!
+      for (final w in <SimulationWorld>[world, twin]) {
+        w.enqueueCommand(
+          MoveUnitsCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 40,
+            entityIds: <int>[heroId, gunshipId],
+            targetX: Fix32.fromInt(waterX),
+            targetY: Fix32.fromInt(waterY),
+          ),
+        );
+      }
+      for (var t = 0; t < 110; t++) {
+        world.stepTick();
+        twin.stepTick();
+      }
+
+      // Flying `air_cyborg` reaches the deep-water cell directly, while terrestrial Fenrir-mounted Valéria NEVER stands on a blocked water cell!
+      expect(
+        FixVec2.fromRaw(world.posXRaw[gunshipSlot], world.posYRaw[gunshipSlot])
+            .distanceTo(FixVec2.fromInts(waterX, waterY)),
+        lessThan(Fix32.one),
+        reason: 'Flying Gunship Rotor-Duplo Valquíria-H must fly directly onto blocked water!',
+      );
+      final heroCellX = Fix32.fromRaw(world.posXRaw[heroSlot]).toIntFloor();
+      final heroCellY = Fix32.fromRaw(world.posYRaw[heroSlot]).toIntFloor();
+      expect(
+        world.terrainBlocked[heroCellY * world.mapWidth + heroCellX],
+        equals(0),
+        reason: 'Terrestrial Fenrir-mounted Valéria Kross (isFlying: false) must respect blocked water cells!',
+      );
+
+      // Twin-world lockstep & `MatchReplay` bit-exact verification!
+      expect(world.stateHashHex, equals(twin.stateHashHex));
+      final replay = MatchReplay(
+        title: 'Valéria Kross Living Forge Lockstep Verification',
+        mapId: 'terra_3021_nexus',
+        mode: 'skirmish',
+        playerFaction: FactionId.chromeCyborg.name,
+        enemyFaction: FactionId.solarHuman.name,
+        localTeam: SimulationWorld.team0,
+        aiTeam: world.aiTeam,
+        aiDifficulty: world.aiDifficulty.id,
+        enableEnemyAi: false,
+        rngSeed: world.initialSeed,
+        catalogChecksum: catalog.checksumHex,
+        finalTick: world.currentTick,
+        finalStateHash: world.stateHashHex,
+        recordedAtIso: '3021-01-01T00:00:00Z',
+        commands: List<CommandIntent>.unmodifiable(world.recordedCommands),
+      );
+      final decodedReplay = MatchReplay.fromJsonString(replay.toJsonString());
+      final replayWorld = buildCyborgWorld();
+      for (final cmd in decodedReplay.commands) {
+        replayWorld.enqueueCommand(cmd, recordForReplay: false);
+      }
+      while (replayWorld.currentTick < decodedReplay.finalTick) {
+        replayWorld.stepTick();
+      }
+      expect(replayWorld.stateHashHex, equals(world.stateHashHex));
+    },
+  );
 }

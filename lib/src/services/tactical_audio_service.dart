@@ -173,20 +173,26 @@ class TacticalAudioService {
     );
     _heroSignatureCache[FactionId.axiomMachine] = _buildMultiSegmentWav(
       segments: const <(double, double, int, double)>[
-        (146.83, 220.0, 110, 0.08),
-        (293.66, 220.0, 120, 0.05),
+        (73.42, 110.0, 95, 0.04),
+        (146.83, 220.0, 95, 0.03),
+        (293.66, 440.0, 105, 0.02),
+        (440.0, 220.0, 145, 0.04),
       ],
     );
     _heroSignatureCache[FactionId.chromeCyborg] = _buildMultiSegmentWav(
       segments: const <(double, double, int, double)>[
-        (220.0, 329.63, 85, 0.14),
-        (329.63, 440.0, 130, 0.12),
+        (110.0, 164.81, 65, 0.16),
+        (220.0, 329.63, 75, 0.12),
+        (329.63, 493.88, 85, 0.08),
+        (493.88, 659.25, 125, 0.10),
       ],
     );
     _heroSignatureCache[FactionId.astralAlien] = _buildMultiSegmentWav(
       segments: const <(double, double, int, double)>[
-        (440.0, 659.25, 110, 0.02),
-        (659.25, 987.77, 145, 0.02),
+        (293.66, 440.0, 80, 0.02),
+        (440.0, 659.25, 85, 0.02),
+        (659.25, 987.77, 95, 0.03),
+        (987.77, 1318.51, 135, 0.02),
       ],
     );
     _heroSignatureCache[FactionId.gaiaMonster] = _buildMultiSegmentWav(

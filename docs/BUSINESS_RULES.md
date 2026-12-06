@@ -1,8 +1,8 @@
-# Regras de Negócio e Regras Operacionais — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.5.0+17`)
+# Regras de Negócio e Regras Operacionais — TERRAVEIN: SOVEREIGNS OF 3021 (`v4.6.0+18`)
 
 > Este documento define de forma clara, objetiva e numerada **todas as regras de negócio, mecânicas táticas 3D, regras de segurança, distribuição Web/Mobile e governança** de **TERRAVEIN: SOVEREIGNS OF 3021**.
 
-**Navegação rápida:** [Voltar ao README](../README.md) • [Catálogo 3D (83 Entidades)](./GAME_OBJECTS_CATALOG.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [Bíblia da Terra 3021](./EARTH_3021_LORE.md)
+**Navegação rápida:** [Voltar ao README](../README.md) • [Dossiê do Vale (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md) • [Catálogo 3D (83 Entidades)](./GAME_OBJECTS_CATALOG.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [Bíblia da Terra 3021](./EARTH_3021_LORE.md)
 
 ---
 
@@ -14,7 +14,7 @@
 
 ### `RN-002` — Economia de Mana Primordial & Desbloqueio por Cristais (`0`, `1+`, `2+`, `3+`)
 - Cada facção inicia no *Vale da Singularidade Viva* com **480 Mana**, sua **Base Soberana 3D (`+6 Mana/s`)**, seu **Soberano Construtor**, um **Construtor Especializado** e uma tropa inicial.
-- **Cristais de Energia (`str_crystal_*`)** só podem ser plugados em **Santuários das Veias (`res_terravein_node`)**, gerando **`+14 Mana/s`**, **`+6 Suprimento`** e elevando o Tier da facção:
+- **Cristais de Energia (`str_crystal_*`)** só podem ser plugados em **Santuários das Veias (`res_terravein_node` — 13 alvéolos no Vale, incluindo o `Cor-Nexus` central em `(32, 21)`)**, gerando **`+14 Mana/s`**, **`+6 Suprimento`** e elevando o Tier da facção:
   - **`0💎`:** Base Soberana e Cristais de Energia.
   - **`1+💎`:** Usina-Hangar 3D (`+9 Mana/s`, `+10 Suprimento`), Arma Tática de Defesa, Construtor Secundário, Montaria Única e Monstro/Vírus Único.
   - **`2+💎`:** Tank Pesado / Mecha de Cerco (`mac_*`) e Nave de Supremacia Aérea (`air_*`).
@@ -45,7 +45,7 @@
 ## 2. Soberanos, Contas, Multiplayer Lockstep e Anti-Cheat
 
 ### `RN-008` — 6 Classes Jogáveis, Poderes Volumétricos e Vozes em `pt-BR`
-- Cada Soberano é único (máximo 1 ativo/em fila por equipe), possui poder ativo volumétrico (Domo Helioprisma, Anel PEM, Impacto Termobárico, Tempestade de Quasar, *Erupção Bio-Tectônica* ou *Surto Nano-Viral Ômega*), passiva de facção e grito de guerra falado em português (`pt-BR`).
+- Cada Soberano é único (máximo 1 ativo/em fila por equipe), possui poder ativo volumétrico (Domo Helioprisma, Anel PEM, Impacto Termobárico, Tempestade de Quasar, Erupção Bio-Ácida ou Nuvem Pandêmica Ômega), passiva de facção e grito de guerra falado em português (`pt-BR`).
 
 ### `RN-009` — Ranking ELO Autoritativo e Catálogo Verificado (`b1f361fa`)
 - Clientes jamais editam `elo_rating`, `matches_played` ou `matches_won` diretamente.
@@ -62,7 +62,7 @@
 
 ## 3. Distribuição Web (Vercel), Mobile OTA em 1 Toque e Ergonomia
 
-### `RN-013` a `RN-015` — Link Web na Vercel & Atualização Mobile `SHA-256` (`v4.5.0+17`)
+### `RN-013` a `RN-015` — Link Web na Vercel & Atualização Mobile `SHA-256` (`v4.6.0+18`)
 - O jogo está disponível instantaneamente na Web em **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)** (em destaque no `README.md`).
 - No celular, o botão discreto no canto superior direito do Menu Principal consulta `public.app_releases` e GitHub Releases, baixa o APK assinado e aplica validação criptográfica *fail-closed* **`SHA-256`** de 64 caracteres antes de abrir o instalador nativo do Android.
 

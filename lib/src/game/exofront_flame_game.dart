@@ -166,8 +166,14 @@ class ExoFrontFlameGame extends FlameGame {
   final List<OrderPing> _pings = <OrderPing>[];
   final List<VolumetricVfxInstance> _volumetricVfxs = <VolumetricVfxInstance>[];
   final List<CombatLightningAlert> combatAlerts = <CombatLightningAlert>[];
+  static const int _yBuckets = 64;
   final Int32List _sortedSlots = Int32List(SimulationWorld.maxEntities);
   final Int32List _airSlots = Int32List(SimulationWorld.maxEntities);
+  final Int32List _groundBucketHead = Int32List(_yBuckets);
+  final Int32List _groundBucketTail = Int32List(_yBuckets);
+  final Int32List _airBucketHead = Int32List(_yBuckets);
+  final Int32List _airBucketTail = Int32List(_yBuckets);
+  final Int32List _bucketNext = Int32List(SimulationWorld.maxEntities);
 
   static const double _refBackdropCellSize = 28.0;
   ui.Picture? _staticGroundPicture;
@@ -807,7 +813,8 @@ class ExoFrontFlameGame extends FlameGame {
 
     if (targetProducerId == null) {
       int bestQueueLen = 999;
-      for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+      final maxSlot = simWorld.activeHighWaterSlot;
+      for (var i = 0; i <= maxSlot; i++) {
         if (simWorld.active[i] == 0 ||
             simWorld.teamIds[i] != localTeam ||
             simWorld.underConstruction[i] != 0) {
@@ -856,7 +863,8 @@ class ExoFrontFlameGame extends FlameGame {
   void triggerCommanderAbility() {
     if (isReplayMode) return;
     int? heroId;
-    for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) continue;
       final spec = catalog.byIndex(simWorld.specIndices[i]);
       if (spec.hasActiveAbility && simWorld.abilityCooldownLeft[i] == 0) {
@@ -876,7 +884,8 @@ class ExoFrontFlameGame extends FlameGame {
   }
 
   void selectSovereignHero({bool centerCamera = true}) {
-    for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) continue;
       final spec = catalog.byIndex(simWorld.specIndices[i]);
       if (spec.isCommander) {
@@ -937,7 +946,8 @@ class ExoFrontFlameGame extends FlameGame {
 
   void selectAllCombatUnits() {
     selectedEntityIds.clear();
-    for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) {
         continue;
       }
@@ -951,7 +961,8 @@ class ExoFrontFlameGame extends FlameGame {
 
   void selectIdleOrAnyWorker() {
     int? chosen;
-    for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) continue;
       final spec = catalog.byIndex(simWorld.specIndices[i]);
       if (!spec.isBuilder) continue;
@@ -1370,7 +1381,8 @@ class ExoFrontFlameGame extends FlameGame {
     bool hasUlt = false;
     String? ultName;
 
-    for (var i = 0; i < SimulationWorld.maxEntities; i++) {
+    final maxHudSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxHudSlot; i++) {
       if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) continue;
       final spec = catalog.byIndex(simWorld.specIndices[i]);
       if (spec.isCommander) {
@@ -1457,9 +1469,12 @@ class ExoFrontFlameGame extends FlameGame {
     // 2. Discreet Animated Veins of Technology (Blue, Green & Yellow Electric Currents)
     _renderTerraVeins(canvas, mapW, mapH, cullLeft, cullRight, cullTop, cullBottom);
 
-    // 3. Single-pass Visible & Frustum-Culled Partition (`0..activeHighWaterSlot` = `O(E)`)
-    var groundCount = 0;
-    var airCount = 0;
+    // 3. `O(V)` 64-Bucket Painter's Algorithm Depth Partition (`0..activeHighWaterSlot` = `O(E)`)
+    _groundBucketHead.fillRange(0, _yBuckets, -1);
+    _airBucketHead.fillRange(0, _yBuckets, -1);
+    final bucketYMin = canCull ? cullTop : 0.0;
+    final bucketYMax = canCull ? cullBottom : math.max(1.0, mapH);
+    final invYSpan = 1.0 / math.max(1.0, bucketYMax - bucketYMin);
     final maxSlot = simWorld.activeHighWaterSlot;
     for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0) continue;
@@ -1471,12 +1486,61 @@ class ExoFrontFlameGame extends FlameGame {
       if (px < cullLeft || px > cullRight || py < cullTop || py > cullBottom) {
         continue;
       }
+      final b = (((py - bucketYMin) * invYSpan) * (_yBuckets - 1))
+          .toInt()
+          .clamp(0, _yBuckets - 1);
+      _bucketNext[i] = -1;
       final spec = catalog.byIndex(simWorld.specIndices[i]);
       if (_isSlotAirborne(i, spec)) {
-        _airSlots[airCount++] = i;
+        if (_airBucketHead[b] < 0) {
+          _airBucketHead[b] = i;
+          _airBucketTail[b] = i;
+        } else {
+          _bucketNext[_airBucketTail[b]] = i;
+          _airBucketTail[b] = i;
+        }
       } else {
-        _sortedSlots[groundCount++] = i;
+        if (_groundBucketHead[b] < 0) {
+          _groundBucketHead[b] = i;
+          _groundBucketTail[b] = i;
+        } else {
+          _bucketNext[_groundBucketTail[b]] = i;
+          _groundBucketTail[b] = i;
+        }
       }
+    }
+
+    var groundCount = 0;
+    var airCount = 0;
+    for (var b = 0; b < _yBuckets; b++) {
+      for (var s = _groundBucketHead[b]; s >= 0; s = _bucketNext[s]) {
+        _sortedSlots[groundCount++] = s;
+      }
+      for (var s = _airBucketHead[b]; s >= 0; s = _bucketNext[s]) {
+        _airSlots[airCount++] = s;
+      }
+    }
+
+    // Exact sub-bucket Y refinement (`O(V)` linear pass over pre-bucketed sequence)
+    for (var a = 1; a < groundCount; a++) {
+      final keySlot = _sortedSlots[a];
+      final keyY = simWorld.posYRaw[keySlot];
+      var b = a - 1;
+      while (b >= 0 && simWorld.posYRaw[_sortedSlots[b]] > keyY) {
+        _sortedSlots[b + 1] = _sortedSlots[b];
+        b--;
+      }
+      _sortedSlots[b + 1] = keySlot;
+    }
+    for (var a = 1; a < airCount; a++) {
+      final keySlot = _airSlots[a];
+      final keyY = simWorld.posYRaw[keySlot];
+      var b = a - 1;
+      while (b >= 0 && simWorld.posYRaw[_airSlots[b]] > keyY) {
+        _airSlots[b + 1] = _airSlots[b];
+        b--;
+      }
+      _airSlots[b + 1] = keySlot;
     }
 
     // 3.1. Dedicated `Z = 0` Ground Shadow Pass for Airborne Entities (prevents air
@@ -1502,16 +1566,6 @@ class ExoFrontFlameGame extends FlameGame {
     }
 
     // 3.2. Painter's Algorithm Depth-Sorted Ground 3D Entities (`posYRaw`)
-    for (var a = 1; a < groundCount; a++) {
-      final keySlot = _sortedSlots[a];
-      final keyY = simWorld.posYRaw[keySlot];
-      var b = a - 1;
-      while (b >= 0 && simWorld.posYRaw[_sortedSlots[b]] > keyY) {
-        _sortedSlots[b + 1] = _sortedSlots[b];
-        b--;
-      }
-      _sortedSlots[b + 1] = keySlot;
-    }
     for (var k = 0; k < groundCount; k++) {
       final slot = _sortedSlots[k];
       final spec = catalog.byIndex(simWorld.specIndices[slot]);
@@ -1519,16 +1573,6 @@ class ExoFrontFlameGame extends FlameGame {
     }
 
     // 3.3. Painter's Algorithm Depth-Sorted Air 3D Entities (`posYRaw`)
-    for (var a = 1; a < airCount; a++) {
-      final keySlot = _airSlots[a];
-      final keyY = simWorld.posYRaw[keySlot];
-      var b = a - 1;
-      while (b >= 0 && simWorld.posYRaw[_airSlots[b]] > keyY) {
-        _airSlots[b + 1] = _airSlots[b];
-        b--;
-      }
-      _airSlots[b + 1] = keySlot;
-    }
     for (var k = 0; k < airCount; k++) {
       final slot = _airSlots[k];
       final spec = catalog.byIndex(simWorld.specIndices[slot]);
@@ -1941,18 +1985,18 @@ class ExoFrontFlameGame extends FlameGame {
     final placingCrystal =
         catalog.containsId(specId) && catalog.byId(specId).isEnergyCrystal;
 
-    // Highlight all free Crystal Sockets with pulsing golden-emerald beacons!
+    // Highlight all free Crystal Sockets in strict O(1) (`13` sockets) with pulsing golden-emerald beacons!
     if (placingCrystal) {
       final pulse = 0.55 + 0.45 * math.sin(_visualTime * 6.0);
       final beaconCol =
           Iso3D.withAlpha(const Color(0xFFFACC15), 0.35 + pulse * 0.4);
       final beaconR = cellSize * (1.25 + pulse * 0.25);
-      for (var i = 0; i < SimulationWorld.maxEntities; i++) {
-        if (simWorld.active[i] == 0) continue;
-        final s = catalog.byIndex(simWorld.specIndices[i]);
-        if (!s.isResource) continue;
-        final sx = Fix32.fromRaw(simWorld.posXRaw[i]).toIntRound();
-        final sy = Fix32.fromRaw(simWorld.posYRaw[i]).toIntRound();
+      for (final sock in Earth3021MapLayout.crystalSockets) {
+        final sx = sock.$1;
+        final sy = sock.$2;
+        if (sx >= simWorld.mapWidth - 1 || sy >= simWorld.mapHeight - 1) {
+          continue;
+        }
         if (simWorld.findSnapCrystalSocket(sx, sy, maxDistMilli: 500) == null) {
           continue;
         }

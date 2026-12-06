@@ -20,9 +20,9 @@
 ## 🎙️ Gritos de Guerra em Português (`pt-BR`)
 
 - **Aurélio Vance** (*Ordem Noosférica Helioprisma*): *"Pela mente humana eterna — avante às veias solares!"*
-- **AXIOM-0** (*Domínio Soberano Axiom-Zero*): *"Cálculo concluído, a Terra curvar-se-á às máquinas!"*
-- **Valéria Kross** (*Legião Cromo-Valquíria*): *"Sangue quente e aço frio, avancem sem piedade!"*
-- **Zha'Kael** (*Conclave Astral de Veyr*): *"As estrelas reclamam este mundo, marchemos pelo cosmos!"*
+- **AXIOM-0** (*Domínio Soberano Axiom-Zero*): *"Cálculo concluído — a Terra curvar-se-á às máquinas!"*
+- **Valéria Kross** (*Legião Cromo-Valquíria*): *"Sangue quente e aço frio — avancem sem piedade!"*
+- **Zha'Kael** (*Conclave Astral de Veyr*): *"As estrelas reclamam este mundo — marchemos pelo cosmos!"*
 - **Krag'Mora** (*Prole Senciente Gaia-Feral*): *"A Terra ruge por nossas presas — esmaguem os invasores!"*
 - **Nyx-Phage** (*Enxame Consciente Phage-Omega*): *"Nós somos o código vivo — espalhem a infecção perfeita!"*
 
@@ -34,12 +34,12 @@
 | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
 | `prj_std_solar` | **Pulso Energético Solar** | `solarHuman` | `projectile` | 0 | 0 | 1 / 0 | 0 |
 | `prj_ult_solar` | **Disparo Supremo Orbital "Alvorada-Ω"** | `solarHuman` | `projectile` | 0 | 0 | 1 / 0 | 0 |
-| `prj_std_axiom` | **Pulso Energético (AXIOM-0)** | `axiomMachine` | `projectile` | 0 | 0 | 1 / 0 | 0 |
-| `prj_ult_axiom` | **Disparo Supremo — Canhão de Horizonte "Kronos-Null"** | `axiomMachine` | `projectile` | 0 | 0 | 1 / 0 | 0 |
-| `prj_std_cyborg` | **Pulso Energético (Valéria Kross)** | `chromeCyborg` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_std_axiom` | **Pulso Gauss-Quântico Axiom** | `axiomMachine` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_ult_axiom` | **Disparo Supremo Orbital/Horizonte "Kronos-Null"** | `axiomMachine` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_std_cyborg` | **Pulso Termo-Cinético Cromo** | `chromeCyborg` | `projectile` | 0 | 0 | 1 / 0 | 0 |
 | `prj_ult_cyborg` | **Disparo Supremo — Alabarda Termo-Cinética "Ragnarok-Prime"** | `chromeCyborg` | `projectile` | 0 | 0 | 1 / 0 | 0 |
-| `prj_std_alien` | **Pulso Energético (Zha'Kael)** | `astralAlien` | `projectile` | 0 | 0 | 1 / 0 | 0 |
-| `prj_ult_alien` | **Disparo Supremo — Cetro de Quasar "Estrela de Veyr"** | `astralAlien` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_std_alien` | **Pulso de Antimatéria Astral** | `astralAlien` | `projectile` | 0 | 0 | 1 / 0 | 0 |
+| `prj_ult_alien` | **Disparo Supremo Quasar "Estrela de Veyr"** | `astralAlien` | `projectile` | 0 | 0 | 1 / 0 | 0 |
 | `prj_std_gaia` | **Espinho Bio-Elétrico Neuro-Ácido** | `gaiaMonster` | `projectile` | 0 | 0 | 1 / 0 | 0 |
 | `prj_ult_gaia` | **Meteoro Bio-Vulcânico "Coração de Gaia"** | `gaiaMonster` | `projectile` | 0 | 0 | 1 / 0 | 0 |
 | `prj_std_virus` | **Esporo Quântico Nanoviral** | `phageVirus` | `projectile` | 0 | 0 | 1 / 0 | 0 |
@@ -121,4 +121,5 @@
 ## 🔗 Navegação
 - [Portal Principal (`README.md`)](../README.md)
 - [Bíblia da Terra 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md)
+- [Dossiê Canônico do Vale da Singularidade Viva (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md)
 - [Regras de Negócio (`BUSINESS_RULES.md`)](./BUSINESS_RULES.md)

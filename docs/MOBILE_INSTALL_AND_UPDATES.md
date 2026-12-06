@@ -1,24 +1,24 @@
-# Tutorial Completo: Como Baixar, Instalar e Atualizar TERRAVEIN: SOVEREIGNS OF 3021 no Celular (`v4.5.0+17`)
+# Tutorial Completo: Como Baixar, Instalar e Atualizar TERRAVEIN: SOVEREIGNS OF 3021 no Celular (`v4.6.0+18`)
 
 > Guia passo a passo para jogar na Web ou instalar **TERRAVEIN: SOVEREIGNS OF 3021** no seu celular (Android ou iPhone/iOS) e atualizar em **1 único toque** sempre que sair uma nova versão.
 
-**Navegação rápida:** [Voltar ao README](../README.md) • [Jogar Agora na Web (Vercel)](https://project-exofront.vercel.app) • [Baixar Última Versão nas Releases do GitHub](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+**Navegação rápida:** [Voltar ao README](../README.md) • [Dossiê do Vale (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md) • [Jogar Agora na Web (Vercel)](https://project-exofront.vercel.app) • [Baixar Última Versão nas Releases do GitHub](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
 ---
 
 ## 1. Onde Baixar o Jogo Oficial para Celular (ou Jogar no Navegador)
 
 - **Jogar Instantaneamente no Navegador (PC ou Celular):** [https://project-exofront.vercel.app](https://project-exofront.vercel.app)
-- **Download Direto do Aplicativo Mobile (`v4.5.0+17`):** [https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+- **Download Direto do Aplicativo Mobile (`v4.6.0+18`):** [https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
 ---
 
 ## 2. Passo a Passo para Celulares Android
 
 ### Passo 1 — Baixe o APK recomendado
-Na seção **Assets** da versão mais recente (`v4.5.0+17`), escolha:
-1. **`terravein-v4.5.0-17-arm64-v8a.apk` (RECOMENDADO):** Mais leve, rápido e otimizado para 99% dos celulares Android modernos.
-2. **`terravein-v4.5.0-17-universal.apk`:** Compatível com qualquer aparelho ou emulador Android.
+Na seção **Assets** da versão mais recente (`v4.6.0+18`), escolha:
+1. **`terravein-v4.6.0-18-arm64-v8a.apk` (RECOMENDADO):** Mais leve, rápido e otimizado para 99% dos celulares Android modernos.
+2. **`terravein-v4.6.0-18-universal.apk`:** Compatível com qualquer aparelho ou emulador Android.
 
 ### Passo 2 — Autorize a instalação (apenas na primeira vez)
 1. Toque em **Abrir** ao concluir o download do `.apk`.
@@ -45,6 +45,6 @@ O aplicativo **TERRAVEIN 3021** gira automaticamente para o **Modo Paisagem (tel
 
 Se você já tinha uma versão anterior instalada no celular (`v1.0.0` até `v4.4.0+16`), **não precisa desinstalar nada**:
 1. Abra o aplicativo no celular.
-2. No **canto superior direito do Menu Principal**, o botão discreto brilhará exibindo **`Atualizar v4.5.0`**.
+2. No **canto superior direito do Menu Principal**, o botão discreto brilhará exibindo **`Atualizar v4.6.0`**.
 3. Toque nele e depois em **"Baixar e Atualizar no Celular"**.
-4. O aplicativo baixa o novo APK assinado oficial (`v4.5.0+17`), **verifica automaticamente o hash criptográfico `SHA-256`** (*fail-closed*) e abre o instalador do Android para atualizar por cima, preservando sua conta, replays, progresso e Callsign!
+4. O aplicativo baixa o novo APK assinado oficial (`v4.6.0+18`), **verifica automaticamente o hash criptográfico `SHA-256`** (*fail-closed*) e abre o instalador do Android para atualizar por cima, preservando sua conta, replays, progresso e Callsign!
