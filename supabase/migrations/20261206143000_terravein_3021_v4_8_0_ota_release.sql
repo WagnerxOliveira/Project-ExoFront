@@ -41,7 +41,7 @@ VALUES (
   24927090,
   'https://github.com/WagnerxOliveira/Project-ExoFront/releases/download/v4.8.0%2B23/terravein-v4.8.0-23-ios-unsigned.ipa',
   'https://project-exofront.vercel.app',
-  'Atualizacao v4.8.0+23: Esqueleto 3D articulado e cinematica em Programacao Dinamica O(1) Zero-GC para Krag''Mora & Prole Gaia-Feral (GaiaFeralSkeletonRig + 15 isolados) e todos os 6 Soberanos (Aurelio Vance, AXIOM-0, Valeria Kross, Zha''Kael, Krag''Mora e Nyx-Phage), canion hidrico bioluminescente, colisao SAT O(1), ventos DP, crateras 3D persistentes e dossies enciclopedicos oficiais.',
+  'Atualizacao v4.8.0+23: Modelagem 3D 1:1 fiel as pranchas oficiais, esqueletos articulados em Programacao Dinamica O(1) Zero-GC e interpolacao sub-tick 20Hz->60-144FPS para Aurelio Vance & Ordem Helioprisma (SolarSkeletalRig + 13 isolados) e todos os 6 Soberanos (Aurelio Vance, AXIOM-0, Valeria Kross, Zha''Kael, Krag''Mora e Nyx-Phage), canion hidrico bioluminescente, colisao SAT O(1), ventos DP, crateras 3D persistentes e dossies enciclopedicos oficiais.',
   1,
   false
 )
