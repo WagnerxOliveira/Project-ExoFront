@@ -49,6 +49,33 @@ class CombatLightningAlert {
   });
 }
 
+/// Compact `O(1)` snapshot of a single unit/structure card in the Right-Wing 6-slot Squad Grid.
+class HudSquadCardItem {
+  final int entityId;
+  final String specId;
+  final double hpRatio;
+  final double shieldRatio;
+  final bool isFocused;
+  final bool isSelected;
+  final bool heroMounted;
+  final bool heroHasUltimate;
+  final bool fireBuffActive;
+  final bool speedBuffActive;
+
+  const HudSquadCardItem({
+    required this.entityId,
+    required this.specId,
+    required this.hpRatio,
+    required this.shieldRatio,
+    this.isFocused = false,
+    this.isSelected = true,
+    this.heroMounted = false,
+    this.heroHasUltimate = false,
+    this.fireBuffActive = false,
+    this.speedBuffActive = false,
+  });
+}
+
 class HudTelemetry {
   final int tick;
   final int localTeam;
@@ -70,13 +97,63 @@ class HudTelemetry {
   final List<String> producibleUnitIds;
   final List<String> buildableStructureIds;
   final int selectedProdQueueCount;
+
+  // --- Permanent Left-Wing Sovereign Telemetry (`O(1)`) ---
   final int? commanderEntityId;
+  final String? commanderSpecId;
   final String? commanderName;
+  final int commanderHp;
+  final int commanderMaxHp;
+  final int commanderHpRegenPerSec;
+  final int commanderShield;
+  final int commanderMaxShield;
+  final int commanderShieldRegenPerSec;
+  final int commanderAttackDamage;
+  final int commanderDps;
+  final int commanderArmor;
+  final double commanderRangeCells;
   final String? commanderAbilityName;
   final int commanderCooldownTicks;
+  final int commanderMaxCooldownTicks;
+  final String commanderPassiveName;
+  final String commanderPassiveSummary;
+  final double commanderDamageFlash;
   final bool heroMounted;
   final bool heroHasUltimateWeapon;
   final String? ultimateWeaponName;
+
+  // --- Live Right-Wing Focused Troop / Structure & 6-Card Squad Telemetry (`O(1)`) ---
+  final int? rightPanelEntityId;
+  final String? rightPanelSpecId;
+  final String? rightPanelName;
+  final int rightPanelCount;
+  final int rightPanelSubgroupCount;
+  final bool rightPanelIsEscortPreview;
+  final int rightPanelHp;
+  final int rightPanelMaxHp;
+  final int rightPanelShield;
+  final int rightPanelMaxShield;
+  final int rightPanelAttackDamage;
+  final int rightPanelDps;
+  final double rightPanelSplashCells;
+  final int rightPanelArmor;
+  final double rightPanelRangeCells;
+  final bool rightPanelUnderConstruction;
+  final int rightPanelConstructionPct;
+  final int rightPanelManaPerSec;
+  final int rightPanelSupplyProvided;
+  final int rightPanelProdQueueCount;
+  final int rightAbilityCd0;
+  final int rightAbilityMaxCd0;
+  final int rightAbilityCd1;
+  final int rightAbilityMaxCd1;
+  final int rightAbilityCd2;
+  final int rightAbilityMaxCd2;
+  final bool rightFireBuffActive;
+  final bool rightSpeedBuffActive;
+  final List<HudSquadCardItem> squadCards;
+  final int squadOverflowCount;
+
   final Map<int, int> controlGroupCounts;
   final String? pendingBuildSpecId;
   final String stateHashHex;
@@ -112,12 +189,57 @@ class HudTelemetry {
     this.buildableStructureIds = const <String>[],
     this.selectedProdQueueCount = 0,
     this.commanderEntityId,
+    this.commanderSpecId,
     this.commanderName,
+    this.commanderHp = 0,
+    this.commanderMaxHp = 1,
+    this.commanderHpRegenPerSec = 0,
+    this.commanderShield = 0,
+    this.commanderMaxShield = 0,
+    this.commanderShieldRegenPerSec = 0,
+    this.commanderAttackDamage = 0,
+    this.commanderDps = 0,
+    this.commanderArmor = 0,
+    this.commanderRangeCells = 0.0,
     this.commanderAbilityName,
     this.commanderCooldownTicks = 0,
+    this.commanderMaxCooldownTicks = 260,
+    this.commanderPassiveName = '',
+    this.commanderPassiveSummary = '',
+    this.commanderDamageFlash = 0.0,
     this.heroMounted = false,
     this.heroHasUltimateWeapon = false,
     this.ultimateWeaponName,
+    this.rightPanelEntityId,
+    this.rightPanelSpecId,
+    this.rightPanelName,
+    this.rightPanelCount = 0,
+    this.rightPanelSubgroupCount = 0,
+    this.rightPanelIsEscortPreview = false,
+    this.rightPanelHp = 0,
+    this.rightPanelMaxHp = 1,
+    this.rightPanelShield = 0,
+    this.rightPanelMaxShield = 0,
+    this.rightPanelAttackDamage = 0,
+    this.rightPanelDps = 0,
+    this.rightPanelSplashCells = 0.0,
+    this.rightPanelArmor = 0,
+    this.rightPanelRangeCells = 0.0,
+    this.rightPanelUnderConstruction = false,
+    this.rightPanelConstructionPct = 100,
+    this.rightPanelManaPerSec = 0,
+    this.rightPanelSupplyProvided = 0,
+    this.rightPanelProdQueueCount = 0,
+    this.rightAbilityCd0 = 0,
+    this.rightAbilityMaxCd0 = 0,
+    this.rightAbilityCd1 = 0,
+    this.rightAbilityMaxCd1 = 0,
+    this.rightAbilityCd2 = 0,
+    this.rightAbilityMaxCd2 = 0,
+    this.rightFireBuffActive = false,
+    this.rightSpeedBuffActive = false,
+    this.squadCards = const <HudSquadCardItem>[],
+    this.squadOverflowCount = 0,
     this.controlGroupCounts = const <int, int>{1: 0, 2: 0, 3: 0, 4: 0},
     this.pendingBuildSpecId,
     this.stateHashHex = '00000000',
@@ -171,6 +293,16 @@ class ExoFrontFlameGame extends FlameGame {
   /// Dedicated zero-allocation `O(1)` notifier incremented immediately on every camera pan,
   /// zoom, edge-scroll, or minimap jump so `TacticalMinimap` redraws on the exact same vsync frame!
   final ValueNotifier<int> cameraNotifier = ValueNotifier<int>(0);
+
+  /// Dedicated `60–144 FPS` Zero-GC phase clock driving `LiveSovereignPortraitWidget`,
+  /// `LiveTroopHoloPortraitWidget`, and the 6-card Squad Mini-Portraits exclusively via
+  /// `CustomPainter(repaint: portraitPhaseNotifier)` with zero widget `setState` rebuilds!
+  final ValueNotifier<double> portraitPhaseNotifier = ValueNotifier<double>(0.0);
+
+  int _focusedSubgroupIndex = 0;
+  int _squadPageOffset = 0;
+  double _commanderLastDamageTime = -99.0;
+  int _lastCommanderVitality = -1;
 
   /// Cached `1 Hz` stateHash string so HUD telemetry never recomputes full-world FNV-1a at 10Hz.
   String _lastPublishedHashHex = '00000000';
@@ -1082,6 +1214,8 @@ class ExoFrontFlameGame extends FlameGame {
         selectedEntityIds
           ..clear()
           ..add(simWorld.entityIds[i]);
+        _focusedSubgroupIndex = 0;
+        _squadPageOffset = 0;
         if (centerCamera) {
           centerCameraOnWorldCell(
             Fix32.fromRaw(simWorld.posXRaw[i]).toDouble(),
@@ -1092,6 +1226,152 @@ class ExoFrontFlameGame extends FlameGame {
         return;
       }
     }
+  }
+
+  /// Cycles the focused troop/structure subgroup in the Right Wing (`Tab` key or `[TAB]` click).
+  /// When only 0 or 1 subgroup is selected, cycles/selects living allied escort troop types in the field.
+  void cycleSelectedSubgroup() {
+    final subgroups = _orderedSelectionSubgroupSpecIds();
+    if (subgroups.length >= 2) {
+      _focusedSubgroupIndex = (_focusedSubgroupIndex + 1) % subgroups.length;
+      _publishHudTelemetry();
+      return;
+    }
+    // If only Sovereign (or single unit/empty) is selected, cycle across allied field troop types
+    final fieldSpecs = <String>[];
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
+      if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) continue;
+      final spec = catalog.byIndex(simWorld.specIndices[i]);
+      if (spec.isCommander || spec.isObstacle || spec.isResource) continue;
+      if (!fieldSpecs.contains(spec.id)) {
+        fieldSpecs.add(spec.id);
+      }
+    }
+    if (fieldSpecs.isNotEmpty) {
+      _focusedSubgroupIndex = (_focusedSubgroupIndex + 1) % fieldSpecs.length;
+      _publishHudTelemetry();
+    }
+  }
+
+  void cycleSquadPage() {
+    _squadPageOffset += 6;
+    _publishHudTelemetry();
+  }
+
+  /// Focuses or selects a unit from the 6-card Squad Grid (`Shift+Click` removes it from selection).
+  void focusOrSelectSquadUnit(
+    int entityId, {
+    required bool removeFromSelection,
+    bool centerCamera = false,
+  }) {
+    final slot = simWorld.findSlotByEntityId(entityId);
+    if (slot < 0 || simWorld.teamIds[slot] != localTeam) return;
+    if (removeFromSelection && selectedEntityIds.contains(entityId)) {
+      selectedEntityIds.remove(entityId);
+      _publishHudTelemetry();
+      return;
+    }
+    final spec = catalog.byIndex(simWorld.specIndices[slot]);
+    if (selectedEntityIds.contains(entityId) && selectedEntityIds.length > 1) {
+      final subgroups = _orderedSelectionSubgroupSpecIds();
+      final idx = subgroups.indexOf(spec.id);
+      if (idx >= 0) {
+        _focusedSubgroupIndex = idx;
+      }
+    } else {
+      selectedEntityIds
+        ..clear()
+        ..add(entityId);
+      _focusedSubgroupIndex = 0;
+      _squadPageOffset = 0;
+    }
+    if (centerCamera) {
+      centerCameraOnWorldCell(
+        Fix32.fromRaw(simWorld.posXRaw[slot]).toDouble(),
+        Fix32.fromRaw(simWorld.posYRaw[slot]).toDouble(),
+      );
+    }
+    _publishHudTelemetry();
+  }
+
+  /// Triggers Troop/Structure Tactical Keyboard Ability `[E]` (`0`), `[R]` (`1`), or `[T]` (`2`)
+  /// across all ready selected allied entities of the focused subgroup (falling back to any ready
+  /// compatible selected entities if the focused subgroup is on cooldown).
+  bool triggerSelectedTroopAbility(int abilitySlot) {
+    if (isReplayMode || abilitySlot < 0 || abilitySlot > 2) return false;
+    final focusedSpecId = hudNotifier.value.rightPanelSpecId;
+    final focusedReadyIds = <int>[];
+    final allReadyIds = <int>[];
+
+    for (final id in selectedEntityIds) {
+      final s = simWorld.findSlotByEntityId(id);
+      if (s < 0 || simWorld.teamIds[s] != localTeam) continue;
+      if (simWorld.underConstruction[s] != 0) continue;
+      final spec = catalog.byIndex(simWorld.specIndices[s]);
+      if (TroopTacticalAbilitySpec.resolveForSpec(spec, abilitySlot) == null) {
+        continue;
+      }
+      if (simWorld.troopAbilityCooldownAt(s, abilitySlot) > 0) continue;
+      allReadyIds.add(id);
+      if (focusedSpecId != null && spec.id == focusedSpecId) {
+        focusedReadyIds.add(id);
+      }
+    }
+
+    // Also allow triggering directly on the Escort Preview troop if player has ONLY the Sovereign
+    // selected and clicks the Right Wing's `[E]`/`[R]`/`[T]` button or presses E/R/T!
+    if (allReadyIds.isEmpty) {
+      final escortId = hudNotifier.value.rightPanelEntityId;
+      if (escortId != null && hudNotifier.value.rightPanelIsEscortPreview) {
+        final s = simWorld.findSlotByEntityId(escortId);
+        if (s >= 0 &&
+            simWorld.teamIds[s] == localTeam &&
+            simWorld.underConstruction[s] == 0) {
+          final spec = catalog.byIndex(simWorld.specIndices[s]);
+          if (TroopTacticalAbilitySpec.resolveForSpec(spec, abilitySlot) !=
+                  null &&
+              simWorld.troopAbilityCooldownAt(s, abilitySlot) == 0) {
+            allReadyIds.add(escortId);
+          }
+        }
+      }
+    }
+
+    final castIds = focusedReadyIds.isNotEmpty ? focusedReadyIds : allReadyIds;
+    if (castIds.isEmpty) return false;
+
+    _dispatchLocalCommand(
+      CastTroopAbilityCommand(
+        scheduledTick: simWorld.currentTick + commandDelayTicks,
+        teamId: localTeam,
+        sequence: _commandSequence++,
+        entityIds: castIds,
+        abilitySlot: abilitySlot,
+      ),
+    );
+    return true;
+  }
+
+  List<String> _orderedSelectionSubgroupSpecIds() {
+    if (selectedEntityIds.isEmpty) return const <String>[];
+    final nonCommanderSpecs = <String>[];
+    final commanderSpecs = <String>[];
+    for (final id in selectedEntityIds) {
+      final s = simWorld.findSlotByEntityId(id);
+      if (s < 0 || simWorld.teamIds[s] != localTeam) continue;
+      final spec = catalog.byIndex(simWorld.specIndices[s]);
+      if (spec.isCommander) {
+        if (!commanderSpecs.contains(spec.id)) commanderSpecs.add(spec.id);
+      } else {
+        if (!nonCommanderSpecs.contains(spec.id)) {
+          nonCommanderSpecs.add(spec.id);
+        }
+      }
+    }
+    if (nonCommanderSpecs.isEmpty) return commanderSpecs;
+    if (commanderSpecs.isEmpty) return nonCommanderSpecs;
+    return <String>[...nonCommanderSpecs, ...commanderSpecs];
   }
 
   void assignControlGroup(int group) {
@@ -1375,6 +1655,7 @@ class ExoFrontFlameGame extends FlameGame {
     super.update(dt);
     final clampedDt = dt.clamp(0.0, 0.1);
     _visualTime += clampedDt;
+    portraitPhaseNotifier.value = _visualTime;
     windField.stepFrame(clampedDt, _visualTime);
     groundCraters.stepThermalCoolingDP(clampedDt);
 
@@ -1456,9 +1737,7 @@ class ExoFrontFlameGame extends FlameGame {
       for (final bucket in controlGroups.values) {
         bucket.removeWhere((id) => simWorld.findSlotByEntityId(id) < 0);
       }
-      if (simWorld.currentTick % 2 == 0) {
-        _publishHudTelemetry();
-      }
+      _publishHudTelemetry();
     }
 
     _updateVisualOrientationSmoothing(dt.clamp(0.0, 0.1));
@@ -1560,6 +1839,9 @@ class ExoFrontFlameGame extends FlameGame {
             );
           }
           if (ev.teamId == localTeam) {
+            if (ev.specId.startsWith('hero_')) {
+              _commanderLastDamageTime = _visualTime;
+            }
             audio.play(TacticalSfx.unitUnderAttack);
           }
 
@@ -1659,6 +1941,18 @@ class ExoFrontFlameGame extends FlameGame {
               radiusCells: aRad,
               primary: pCol,
               accent: aCol,
+            ),
+          );
+
+        case SimEventType.troopTacticalAbility:
+          if (!isVisible) break;
+          audio.play(TacticalSfx.tacticalAbility);
+          if (_volumetricVfxs.length >= 24) _volumetricVfxs.removeAt(0);
+          _volumetricVfxs.add(
+            Vfx3DModels.fromTroopAbilityTag(
+              vfxTag: ev.specId,
+              worldCell: Offset(ev.x.toDouble(), ev.y.toDouble()),
+              radiusCells: ev.radius.toDouble(),
             ),
           );
 
@@ -1763,7 +2057,42 @@ class ExoFrontFlameGame extends FlameGame {
     }
   }
 
+  static (int hpRegen, int shieldRegen) _sovereignAuraRegenPerSec(
+    FactionId faction,
+  ) {
+    return switch (faction) {
+      FactionId.solarHuman => (
+          0,
+          3 + SimulationWorld.solarSynapseExtraShieldRegen,
+        ),
+      FactionId.axiomMachine => (
+          SimulationWorld.axiomBaseHpRegen +
+              SimulationWorld.axiomMatrixExtraHpRegen,
+          3 + SimulationWorld.axiomMatrixExtraShieldRegen,
+        ),
+      FactionId.chromeCyborg => (
+          SimulationWorld.cyborgPressurizedBloodRegen,
+          3,
+        ),
+      FactionId.astralAlien => (
+          0,
+          7 + SimulationWorld.astralVeilExtraShieldRegen,
+        ),
+      FactionId.gaiaMonster => (
+          9 + SimulationWorld.gaiaBioExtraHpRegen,
+          3 + SimulationWorld.gaiaBioExtraShieldRegen,
+        ),
+      FactionId.phageVirus => (
+          SimulationWorld.phageHomeostasisHpRegen,
+          3 + SimulationWorld.phageHomeostasisExtraShieldRegen,
+        ),
+      FactionId.neutral => (0, 0),
+    };
+  }
+
   void _publishHudTelemetry() {
+    final localFac = simWorld.factionOfTeam(localTeam);
+    final enemyFac = simWorld.factionOfTeam(1 - localTeam);
     String? title;
     String? primarySpecId;
     int? structId;
@@ -1814,10 +2143,24 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
 
+    // 1. Permanent Left-Wing Sovereign Telemetry (`O(1)` scan up to high-water mark)
     int? heroId;
+    int heroSlot = -1;
+    String? heroSpecId;
     String? heroName;
     String? abilityName;
+    int heroHp = 0;
+    int heroMaxHp = 1;
+    int heroShield = 0;
+    int heroMaxShield = 0;
+    int heroAtk = 0;
+    int heroDps = 0;
+    int heroArmor = 0;
+    double heroRange = 0.0;
     int heroCd = 0;
+    int heroMaxCd = 260;
+    String passiveName = '';
+    String passiveSummary = '';
     bool mounted = false;
     bool hasUlt = false;
     String? ultName;
@@ -1827,16 +2170,276 @@ class ExoFrontFlameGame extends FlameGame {
       if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) continue;
       final spec = catalog.byIndex(simWorld.specIndices[i]);
       if (spec.isCommander) {
+        heroSlot = i;
         heroId = simWorld.entityIds[i];
+        heroSpecId = spec.id;
         heroName = spec.name;
         abilityName = spec.abilityName;
+        heroHp = simWorld.hp[i];
+        heroMaxHp = math.max(1, simWorld.maxHp[i]);
+        heroShield = simWorld.shield[i];
+        heroMaxShield = simWorld.maxShield[i];
         heroCd = simWorld.abilityCooldownLeft[i];
+        heroMaxCd = math.max(1, spec.abilityCooldownTicks);
+        passiveName = spec.passiveName ?? '';
+        passiveSummary = spec.passiveSummary ?? '';
         mounted = simWorld.heroMounted[i] != 0;
         hasUlt = simWorld.heroUltimateEquipped[i] != 0;
+
+        GameObjectSpec weaponSpec = spec;
         if (hasUlt && simWorld.equippedWeaponSpecIndex[i] >= 0) {
-          ultName = catalog.byIndex(simWorld.equippedWeaponSpecIndex[i]).name;
+          weaponSpec = catalog.byIndex(simWorld.equippedWeaponSpecIndex[i]);
+          ultName = weaponSpec.name;
         }
+        heroAtk = weaponSpec.attackDamage;
+        heroArmor = spec.armor + (hasUlt ? weaponSpec.armor : 0);
+        heroRange = weaponSpec.attackRangeMilliCells / 1000.0;
+        var effCdTicks = math.max(1, weaponSpec.attackCooldownTicks).toDouble();
+        if (localFac == FactionId.chromeCyborg &&
+            heroHp * 4 < heroMaxHp * 3) {
+          effCdTicks /= 1.5;
+        }
+        heroDps =
+            ((heroAtk * SimulationWorld.ticksPerSecond) / effCdTicks).round();
+
+        final curVitality = heroHp + heroShield;
+        if (_lastCommanderVitality >= 0 &&
+            curVitality < _lastCommanderVitality) {
+          _commanderLastDamageTime = _visualTime;
+        }
+        _lastCommanderVitality = curVitality;
         break;
+      }
+    }
+
+    final (heroHpRegen, heroShieldRegen) = _sovereignAuraRegenPerSec(localFac);
+    final damageAge = _visualTime - _commanderLastDamageTime;
+    final commanderFlash =
+        (damageAge >= 0.0 && damageAge <= 0.85) ? (1.0 - damageAge / 0.85) : 0.0;
+
+    // 2. Live Right-Wing Focused Troop / Structure & 6-Card Squad Telemetry
+    final subgroups = _orderedSelectionSubgroupSpecIds();
+    final nonHeroSubgroups = subgroups
+        .where((sid) => !catalog.byId(sid).isCommander)
+        .toList(growable: false);
+
+    int? rightEntityId;
+    int rightSlot = -1;
+    String? rightSpecId;
+    int rightCount = 0;
+    int rightSubgroupCount = subgroups.length;
+    bool rightIsEscort = false;
+
+    if (nonHeroSubgroups.isNotEmpty) {
+      final targetSpecId =
+          subgroups[_focusedSubgroupIndex % subgroups.length];
+      rightSpecId = targetSpecId;
+      for (final id in selectedEntityIds) {
+        final s = simWorld.findSlotByEntityId(id);
+        if (s < 0 || simWorld.teamIds[s] != localTeam) continue;
+        final spec = catalog.byIndex(simWorld.specIndices[s]);
+        if (spec.id == targetSpecId) {
+          rightCount++;
+          // Prefer a slot whose `[E]` ability is ready (or highest HP) as representative
+          if (rightSlot < 0 ||
+              (simWorld.troopAbilityCd0[rightSlot] > 0 &&
+                  simWorld.troopAbilityCd0[s] == 0)) {
+            rightSlot = s;
+            rightEntityId = id;
+          }
+        }
+      }
+    } else {
+      // Only Sovereign (or nothing) is selected -> display nearest allied Escort Troop
+      // (or field structure / faction Tank blueprint if no field troops exist)!
+      rightIsEscort = true;
+      final fieldTroopSlots = <int>[];
+      final fieldSpecIds = <String>[];
+      for (var i = 0; i <= maxHudSlot; i++) {
+        if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) {
+          continue;
+        }
+        final spec = catalog.byIndex(simWorld.specIndices[i]);
+        if (spec.isCommander || spec.isObstacle || spec.isResource) continue;
+        if (spec.isMobile) {
+          fieldTroopSlots.add(i);
+          if (!fieldSpecIds.contains(spec.id)) fieldSpecIds.add(spec.id);
+        }
+      }
+      if (fieldSpecIds.isNotEmpty) {
+        rightSubgroupCount = fieldSpecIds.length;
+        // Sort combat troops ahead of harvesters on default index 0
+        fieldSpecIds.sort((a, b) {
+          final sa = catalog.byId(a);
+          final sb = catalog.byId(b);
+          final pa = sa.isHarvester ? 1 : 0;
+          final pb = sb.isHarvester ? 1 : 0;
+          return pa.compareTo(pb);
+        });
+        final chosenSpecId =
+            fieldSpecIds[_focusedSubgroupIndex % fieldSpecIds.length];
+        rightSpecId = chosenSpecId;
+        final hx = heroSlot >= 0 ? simWorld.posXRaw[heroSlot] : 0;
+        final hy = heroSlot >= 0 ? simWorld.posYRaw[heroSlot] : 0;
+        var bestDist = 0x7FFFFFFF;
+        for (final s in fieldTroopSlots) {
+          if (catalog.byIndex(simWorld.specIndices[s]).id != chosenSpecId) {
+            continue;
+          }
+          rightCount++;
+          final d = heroSlot >= 0
+              ? FixVec2.distanceRaw(
+                  hx,
+                  hy,
+                  simWorld.posXRaw[s],
+                  simWorld.posYRaw[s],
+                )
+              : s;
+          if (d < bestDist) {
+            bestDist = d;
+            rightSlot = s;
+            rightEntityId = simWorld.entityIds[s];
+          }
+        }
+      } else if (localFac.isPlayable) {
+        final fSpec = catalog.factionById(localFac);
+        rightSpecId = fSpec.machineSpecId;
+        rightCount = 0;
+      }
+    }
+
+    String? rightName;
+    int rightHp = 0;
+    int rightMaxHp = 1;
+    int rightShield = 0;
+    int rightMaxShield = 0;
+    int rightAtk = 0;
+    int rightDps = 0;
+    double rightSplash = 0.0;
+    int rightArmor = 0;
+    double rightRange = 0.0;
+    bool rightUnderConstr = false;
+    int rightConstrPct = 100;
+    int rightManaRate = 0;
+    int rightSupplyProv = 0;
+    int rightQueueCount = 0;
+    int rightCd0 = 0;
+    int rightMaxCd0 = 0;
+    int rightCd1 = 0;
+    int rightMaxCd1 = 0;
+    int rightCd2 = 0;
+    int rightMaxCd2 = 0;
+    bool rightFireBuff = false;
+    bool rightSpeedBuff = false;
+
+    if (rightSpecId != null && catalog.containsId(rightSpecId)) {
+      final rSpec = catalog.byId(rightSpecId);
+      rightName = rSpec.name;
+      final ab0 = TroopTacticalAbilitySpec.resolveForSpec(rSpec, 0);
+      final ab1 = TroopTacticalAbilitySpec.resolveForSpec(rSpec, 1);
+      final ab2 = TroopTacticalAbilitySpec.resolveForSpec(rSpec, 2);
+      rightMaxCd0 = ab0?.cooldownTicks ?? 0;
+      rightMaxCd1 = ab1?.cooldownTicks ?? 0;
+      rightMaxCd2 = ab2?.cooldownTicks ?? 0;
+      rightArmor = rSpec.armor;
+      rightAtk = rSpec.attackDamage;
+      rightSplash = rSpec.splashRadiusMilliCells / 1000.0;
+      rightRange = rSpec.attackRangeMilliCells / 1000.0;
+      rightManaRate = rSpec.manaPerSec;
+      rightSupplyProv = rSpec.supplyProvided;
+
+      if (rightSlot >= 0) {
+        rightHp = simWorld.hp[rightSlot];
+        rightMaxHp = math.max(1, simWorld.maxHp[rightSlot]);
+        rightShield = simWorld.shield[rightSlot];
+        rightMaxShield = simWorld.maxShield[rightSlot];
+        rightUnderConstr = simWorld.underConstruction[rightSlot] != 0;
+        if (rightUnderConstr) {
+          final tot = math.max(1, simWorld.constructionTotalTicks[rightSlot]);
+          final done =
+              (tot - simWorld.constructionTicksLeft[rightSlot]).clamp(0, tot);
+          rightConstrPct = ((done * 100) ~/ tot).clamp(0, 99);
+        }
+        rightQueueCount =
+            (simWorld.producingSpecIndex[rightSlot] >= 0 ? 1 : 0) +
+                simWorld.prodQueueCount[rightSlot];
+        rightCd0 = simWorld.troopAbilityCd0[rightSlot];
+        rightCd1 = simWorld.troopAbilityCd1[rightSlot];
+        rightCd2 = simWorld.troopAbilityCd2[rightSlot];
+        rightFireBuff = simWorld.troopFireBuffTicks[rightSlot] > 0;
+        rightSpeedBuff = simWorld.troopSpeedBuffTicks[rightSlot] > 0;
+        final effCd = simWorld.effectiveAttackCooldownTicksAt(rightSlot);
+        if (effCd > 0 && rightAtk > 0) {
+          rightDps =
+              ((rightAtk * SimulationWorld.ticksPerSecond) / effCd).round();
+        }
+      } else {
+        rightHp = rSpec.maxHp;
+        rightMaxHp = math.max(1, rSpec.maxHp);
+        rightShield = rSpec.maxShield;
+        rightMaxShield = rSpec.maxShield;
+        if (rSpec.attackCooldownTicks > 0 && rightAtk > 0) {
+          rightDps = ((rightAtk * SimulationWorld.ticksPerSecond) /
+                  rSpec.attackCooldownTicks)
+              .round();
+        }
+      }
+    }
+
+    // 3. Build 6-Slot Squad Mini-Portrait Cards (active selection, or field garrison when solo/empty)
+    final allSquadSlots = <int>[];
+    var cardsAreSelected = true;
+    if (selectedEntityIds.length > 1 ||
+        (selectedEntityIds.length == 1 && !rightIsEscort)) {
+      for (final id in selectedEntityIds) {
+        final s = simWorld.findSlotByEntityId(id);
+        if (s >= 0 && simWorld.teamIds[s] == localTeam) {
+          allSquadSlots.add(s);
+        }
+      }
+    } else {
+      cardsAreSelected = false;
+      for (var i = 0; i <= maxHudSlot; i++) {
+        if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) {
+          continue;
+        }
+        final spec = catalog.byIndex(simWorld.specIndices[i]);
+        if (spec.isMobile) {
+          allSquadSlots.add(i);
+        }
+      }
+    }
+
+    int squadOverflow = 0;
+    final squadCards = <HudSquadCardItem>[];
+    if (allSquadSlots.isNotEmpty) {
+      if (_squadPageOffset >= allSquadSlots.length) {
+        _squadPageOffset = 0;
+      }
+      squadOverflow = math.max(0, allSquadSlots.length - 6);
+      final end = math.min(allSquadSlots.length, _squadPageOffset + 6);
+      for (var idx = _squadPageOffset; idx < end; idx++) {
+        final s = allSquadSlots[idx];
+        final sp = catalog.byIndex(simWorld.specIndices[s]);
+        final eid = simWorld.entityIds[s];
+        final mHp = math.max(1, simWorld.maxHp[s]);
+        final mSh = simWorld.maxShield[s];
+        squadCards.add(
+          HudSquadCardItem(
+            entityId: eid,
+            specId: sp.id,
+            hpRatio: (simWorld.hp[s] / mHp).clamp(0.0, 1.0),
+            shieldRatio:
+                mSh > 0 ? (simWorld.shield[s] / mSh).clamp(0.0, 1.0) : 0.0,
+            isFocused: eid == rightEntityId || sp.id == rightSpecId,
+            isSelected: cardsAreSelected || selectedEntityIds.contains(eid),
+            heroMounted: sp.isCommander && simWorld.heroMounted[s] != 0,
+            heroHasUltimate:
+                sp.isCommander && simWorld.heroUltimateEquipped[s] != 0,
+            fireBuffActive: simWorld.troopFireBuffTicks[s] > 0,
+            speedBuffActive: simWorld.troopSpeedBuffTicks[s] > 0,
+          ),
+        );
       }
     }
 
@@ -1851,8 +2454,8 @@ class ExoFrontFlameGame extends FlameGame {
     hudNotifier.value = HudTelemetry(
       tick: simWorld.currentTick,
       localTeam: localTeam,
-      localFaction: simWorld.factionOfTeam(localTeam),
-      enemyFaction: simWorld.factionOfTeam(1 - localTeam),
+      localFaction: localFac,
+      enemyFaction: enemyFac,
       mana: simWorld.teamMinerals[localTeam],
       manaPerSec: simWorld.teamManaPerSec[localTeam],
       pluggedCrystals: simWorld.teamPluggedCrystals[localTeam],
@@ -1870,12 +2473,57 @@ class ExoFrontFlameGame extends FlameGame {
       buildableStructureIds: buildable,
       selectedProdQueueCount: qCount,
       commanderEntityId: heroId,
+      commanderSpecId: heroSpecId,
       commanderName: heroName,
+      commanderHp: heroHp,
+      commanderMaxHp: heroMaxHp,
+      commanderHpRegenPerSec: heroHpRegen,
+      commanderShield: heroShield,
+      commanderMaxShield: heroMaxShield,
+      commanderShieldRegenPerSec: heroShieldRegen,
+      commanderAttackDamage: heroAtk,
+      commanderDps: heroDps,
+      commanderArmor: heroArmor,
+      commanderRangeCells: heroRange,
       commanderAbilityName: abilityName,
       commanderCooldownTicks: heroCd,
+      commanderMaxCooldownTicks: heroMaxCd,
+      commanderPassiveName: passiveName,
+      commanderPassiveSummary: passiveSummary,
+      commanderDamageFlash: commanderFlash,
       heroMounted: mounted,
       heroHasUltimateWeapon: hasUlt,
       ultimateWeaponName: ultName,
+      rightPanelEntityId: rightEntityId,
+      rightPanelSpecId: rightSpecId,
+      rightPanelName: rightName,
+      rightPanelCount: rightCount,
+      rightPanelSubgroupCount: rightSubgroupCount,
+      rightPanelIsEscortPreview: rightIsEscort,
+      rightPanelHp: rightHp,
+      rightPanelMaxHp: rightMaxHp,
+      rightPanelShield: rightShield,
+      rightPanelMaxShield: rightMaxShield,
+      rightPanelAttackDamage: rightAtk,
+      rightPanelDps: rightDps,
+      rightPanelSplashCells: rightSplash,
+      rightPanelArmor: rightArmor,
+      rightPanelRangeCells: rightRange,
+      rightPanelUnderConstruction: rightUnderConstr,
+      rightPanelConstructionPct: rightConstrPct,
+      rightPanelManaPerSec: rightManaRate,
+      rightPanelSupplyProvided: rightSupplyProv,
+      rightPanelProdQueueCount: rightQueueCount,
+      rightAbilityCd0: rightCd0,
+      rightAbilityMaxCd0: rightMaxCd0,
+      rightAbilityCd1: rightCd1,
+      rightAbilityMaxCd1: rightMaxCd1,
+      rightAbilityCd2: rightCd2,
+      rightAbilityMaxCd2: rightMaxCd2,
+      rightFireBuffActive: rightFireBuff,
+      rightSpeedBuffActive: rightSpeedBuff,
+      squadCards: squadCards,
+      squadOverflowCount: squadOverflow,
       controlGroupCounts: <int, int>{
         1: controlGroups[1]!.length,
         2: controlGroups[2]!.length,

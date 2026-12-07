@@ -14,6 +14,7 @@ enum TacticalSfx {
   weaponShot,
   explosion,
   abilityNova,
+  tacticalAbility,
   structureComplete,
   crystalPlugged,
   ultimateForged,
@@ -119,6 +120,12 @@ class TacticalAudioService {
       segments: const <(double, double, int, double)>[
         (320, 740, 110, 0.08),
         (740, 1280, 150, 0.12),
+      ],
+    );
+    _wavCache[TacticalSfx.tacticalAbility] = _buildMultiSegmentWav(
+      segments: const <(double, double, int, double)>[
+        (587.33, 880.0, 65, 0.02),
+        (880.0, 1174.66, 85, 0.03),
       ],
     );
     _wavCache[TacticalSfx.structureComplete] = _buildMultiSegmentWav(

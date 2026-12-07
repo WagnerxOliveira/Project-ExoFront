@@ -527,6 +527,15 @@ class SovereignShowcaseSession {
               totalTtl: 0.85,
             ),
           );
+        case SimEventType.troopTacticalAbility:
+          if (volumetricVfxs.length >= 20) volumetricVfxs.removeAt(0);
+          volumetricVfxs.add(
+            Vfx3DModels.fromTroopAbilityTag(
+              vfxTag: ev.specId,
+              worldCell: pos,
+              radiusCells: ev.radius.toDouble(),
+            ),
+          );
         case SimEventType.weaponShot:
         case SimEventType.unitTrained:
           break;

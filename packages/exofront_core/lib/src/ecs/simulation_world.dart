@@ -33,6 +33,7 @@ enum SimEventType {
   weaponShot,
   explosion,
   abilityPulse,
+  troopTacticalAbility,
   structureCompleted,
   unitTrained,
   ultimateForged,
@@ -145,6 +146,16 @@ sealed class CommandIntent {
           teamId: team,
           sequence: seq,
           casterEntityId: (json['cid'] as num).toInt(),
+        );
+      case 'cast_troop_ability':
+        return CastTroopAbilityCommand(
+          scheduledTick: tick,
+          teamId: team,
+          sequence: seq,
+          entityIds: ((json['ids'] as List<dynamic>?) ?? const <dynamic>[])
+              .map((e) => (e as num).toInt())
+              .toList(growable: false),
+          abilitySlot: ((json['slot'] as num?)?.toInt() ?? 0).clamp(0, 2),
         );
       case 'stop':
         return StopUnitsCommand(
@@ -351,6 +362,327 @@ class StopUnitsCommand extends CommandIntent {
       };
 }
 
+/// Deterministic keyboard-triggered tactical ability command for troops & structures
+/// (`abilitySlot`: `0` = `[E]`, `1` = `[R]`, `2` = `[T]`).
+class CastTroopAbilityCommand extends CommandIntent {
+  final List<int> entityIds;
+  final int abilitySlot;
+
+  const CastTroopAbilityCommand({
+    required super.scheduledTick,
+    required super.teamId,
+    required super.sequence,
+    required this.entityIds,
+    required this.abilitySlot,
+  });
+
+  @override
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        't': 'cast_troop_ability',
+        'tick': scheduledTick,
+        'team': teamId,
+        'seq': sequence,
+        'ids': entityIds,
+        'slot': abilitySlot,
+      };
+}
+
+/// Immutable `O(1)` descriptor for a Troop/Structure Tactical Keyboard Ability (`[E]`, `[R]`, `[T]`).
+class TroopTacticalAbilitySpec {
+  final int slot;
+  final String keyLabel;
+  final String shortNamePtBr;
+  final String fullTitlePtBr;
+  final String summaryPtBr;
+  final int cooldownTicks;
+  final int fireBuffTicks;
+  final int speedBuffTicks;
+  final bool instantResetFireCd;
+  final int hpRestore;
+  final int shieldRestore;
+  final int constructionPulseTicks;
+  final String vfxTag;
+
+  const TroopTacticalAbilitySpec({
+    required this.slot,
+    required this.keyLabel,
+    required this.shortNamePtBr,
+    required this.fullTitlePtBr,
+    required this.summaryPtBr,
+    required this.cooldownTicks,
+    this.fireBuffTicks = 0,
+    this.speedBuffTicks = 0,
+    this.instantResetFireCd = false,
+    this.hpRestore = 0,
+    this.shieldRestore = 0,
+    this.constructionPulseTicks = 0,
+    required this.vfxTag,
+  });
+
+  /// Direct `O(1)` table lookup for any [GameObjectSpec] and keyboard slot `0..2`.
+  static TroopTacticalAbilitySpec? resolveForSpec(
+    GameObjectSpec spec,
+    int abilitySlot,
+  ) {
+    if (abilitySlot < 0 || abilitySlot > 2) return null;
+    switch (spec.category) {
+      case ObjectCategory.machine:
+        return _machineSlots[abilitySlot];
+      case ObjectCategory.monster:
+        return _monsterSlots[abilitySlot];
+      case ObjectCategory.aircraft:
+        return _aircraftSlots[abilitySlot];
+      case ObjectCategory.mount:
+        return _mountSlots[abilitySlot];
+      case ObjectCategory.harvester:
+        return _harvesterSlots[abilitySlot];
+      case ObjectCategory.structure:
+        if (abilitySlot == 0 && spec.id.startsWith('wep_')) {
+          return _turretOverloadSlot0;
+        }
+        return _structureSlots[abilitySlot];
+      default:
+        return null;
+    }
+  }
+
+  static bool supportsCategory(ObjectCategory category) {
+    return category == ObjectCategory.machine ||
+        category == ObjectCategory.monster ||
+        category == ObjectCategory.aircraft ||
+        category == ObjectCategory.mount ||
+        category == ObjectCategory.harvester ||
+        category == ObjectCategory.structure;
+  }
+
+  static const List<TroopTacticalAbilitySpec> _machineSlots =
+      <TroopTacticalAbilitySpec>[
+    TroopTacticalAbilitySpec(
+      slot: 0,
+      keyLabel: 'E',
+      shortNamePtBr: 'Rajada',
+      fullTitlePtBr: 'Rajada Concentrada',
+      summaryPtBr: 'Disparo imediato e -35% intervalo de tiro por 5.0s (CD 16s).',
+      cooldownTicks: 320,
+      fireBuffTicks: 100,
+      instantResetFireCd: true,
+      vfxTag: 'troop_burst',
+    ),
+    TroopTacticalAbilitySpec(
+      slot: 1,
+      keyLabel: 'R',
+      shortNamePtBr: 'Sobrecarga',
+      fullTitlePtBr: 'Sobrecarga Motora',
+      summaryPtBr: '+35% velocidade por 5.0s e +140 Escudo imediato (CD 18s).',
+      cooldownTicks: 360,
+      speedBuffTicks: 100,
+      shieldRestore: 140,
+      vfxTag: 'troop_overdrive',
+    ),
+    TroopTacticalAbilitySpec(
+      slot: 2,
+      keyLabel: 'T',
+      shortNamePtBr: 'Reparo',
+      fullTitlePtBr: 'Nano-Reparo',
+      summaryPtBr: 'Restaura +240 Vida e +120 Escudo imediatamente (CD 21s).',
+      cooldownTicks: 420,
+      hpRestore: 240,
+      shieldRestore: 120,
+      vfxTag: 'troop_repair',
+    ),
+  ];
+
+  static const List<TroopTacticalAbilitySpec> _monsterSlots =
+      <TroopTacticalAbilitySpec>[
+    TroopTacticalAbilitySpec(
+      slot: 0,
+      keyLabel: 'E',
+      shortNamePtBr: 'Surto',
+      fullTitlePtBr: 'Surto de Assalto',
+      summaryPtBr: '+35% cadência de ataque e +30% velocidade por 4.5s (CD 14s).',
+      cooldownTicks: 280,
+      fireBuffTicks: 90,
+      speedBuffTicks: 90,
+      vfxTag: 'troop_burst',
+    ),
+    TroopTacticalAbilitySpec(
+      slot: 1,
+      keyLabel: 'R',
+      shortNamePtBr: 'Égide',
+      fullTitlePtBr: 'Égide Reativa',
+      summaryPtBr: 'Projeta e restaura +180 Escudo imediato (CD 16s).',
+      cooldownTicks: 320,
+      shieldRestore: 180,
+      vfxTag: 'troop_overdrive',
+    ),
+    TroopTacticalAbilitySpec(
+      slot: 2,
+      keyLabel: 'T',
+      shortNamePtBr: 'Regenerar',
+      fullTitlePtBr: 'Regeneração Vital',
+      summaryPtBr: 'Restaura +200 Vida imediatamente (CD 19s).',
+      cooldownTicks: 380,
+      hpRestore: 200,
+      vfxTag: 'troop_repair',
+    ),
+  ];
+
+  static const List<TroopTacticalAbilitySpec> _aircraftSlots =
+      <TroopTacticalAbilitySpec>[
+    TroopTacticalAbilitySpec(
+      slot: 0,
+      keyLabel: 'E',
+      shortNamePtBr: 'Salva',
+      fullTitlePtBr: 'Salva de Precisão',
+      summaryPtBr: 'Disparo imediato e -35% recarga de ataque por 4.0s (CD 15s).',
+      cooldownTicks: 300,
+      fireBuffTicks: 80,
+      instantResetFireCd: true,
+      vfxTag: 'troop_burst',
+    ),
+    TroopTacticalAbilitySpec(
+      slot: 1,
+      keyLabel: 'R',
+      shortNamePtBr: 'Pós-Comb.',
+      fullTitlePtBr: 'Pós-Combustor',
+      summaryPtBr: '+45% velocidade aérea por 4.5s e +130 Escudo (CD 17s).',
+      cooldownTicks: 340,
+      speedBuffTicks: 90,
+      shieldRestore: 130,
+      vfxTag: 'troop_overdrive',
+    ),
+    TroopTacticalAbilitySpec(
+      slot: 2,
+      keyLabel: 'T',
+      shortNamePtBr: 'Contramed.',
+      fullTitlePtBr: 'Contramedidas',
+      summaryPtBr: 'Restaura +180 Escudo e +120 Vida imediatamente (CD 19s).',
+      cooldownTicks: 380,
+      hpRestore: 120,
+      shieldRestore: 180,
+      vfxTag: 'troop_repair',
+    ),
+  ];
+
+  static const List<TroopTacticalAbilitySpec> _mountSlots =
+      <TroopTacticalAbilitySpec>[
+    TroopTacticalAbilitySpec(
+      slot: 0,
+      keyLabel: 'E',
+      shortNamePtBr: 'Arrancada',
+      fullTitlePtBr: 'Arrancada de Vanguarda',
+      summaryPtBr: '+45% velocidade e -25% recarga de ataque por 4.5s (CD 15s).',
+      cooldownTicks: 300,
+      fireBuffTicks: 90,
+      speedBuffTicks: 90,
+      vfxTag: 'troop_overdrive',
+    ),
+    TroopTacticalAbilitySpec(
+      slot: 1,
+      keyLabel: 'R',
+      shortNamePtBr: 'Defletor',
+      fullTitlePtBr: 'Pulso Defletor',
+      summaryPtBr: 'Restaura +200 Escudo imediatamente (CD 16s).',
+      cooldownTicks: 320,
+      shieldRestore: 200,
+      vfxTag: 'troop_overdrive',
+    ),
+    TroopTacticalAbilitySpec(
+      slot: 2,
+      keyLabel: 'T',
+      shortNamePtBr: 'Revitalizar',
+      fullTitlePtBr: 'Revitalizar',
+      summaryPtBr: 'Restaura +180 Vida imediatamente (CD 18s).',
+      cooldownTicks: 360,
+      hpRestore: 180,
+      vfxTag: 'troop_repair',
+    ),
+  ];
+
+  static const List<TroopTacticalAbilitySpec> _harvesterSlots =
+      <TroopTacticalAbilitySpec>[
+    TroopTacticalAbilitySpec(
+      slot: 0,
+      keyLabel: 'E',
+      shortNamePtBr: 'Solda Turbo',
+      fullTitlePtBr: 'Solda Turbo',
+      summaryPtBr: '+45% velocidade por 5.0s e +12 ticks de obra adjacente (CD 16s).',
+      cooldownTicks: 320,
+      speedBuffTicks: 100,
+      constructionPulseTicks: 12,
+      vfxTag: 'troop_overdrive',
+    ),
+    TroopTacticalAbilitySpec(
+      slot: 1,
+      keyLabel: 'R',
+      shortNamePtBr: 'Campo Prot.',
+      fullTitlePtBr: 'Campo Protetor',
+      summaryPtBr: 'Restaura +160 Escudo imediatamente (CD 16s).',
+      cooldownTicks: 320,
+      shieldRestore: 160,
+      vfxTag: 'troop_overdrive',
+    ),
+    TroopTacticalAbilitySpec(
+      slot: 2,
+      keyLabel: 'T',
+      shortNamePtBr: 'Manutenção',
+      fullTitlePtBr: 'Auto-Manutenção',
+      summaryPtBr: 'Restaura +160 Vida imediatamente (CD 18s).',
+      cooldownTicks: 360,
+      hpRestore: 160,
+      vfxTag: 'troop_repair',
+    ),
+  ];
+
+  static const TroopTacticalAbilitySpec _turretOverloadSlot0 =
+      TroopTacticalAbilitySpec(
+    slot: 0,
+    keyLabel: 'E',
+    shortNamePtBr: 'Sobrecarga',
+    fullTitlePtBr: 'Sobrecarga Defensiva',
+    summaryPtBr: 'Zera recarga de tiro e -35% recarga por 6.0s (CD 18s).',
+    cooldownTicks: 360,
+    fireBuffTicks: 120,
+    instantResetFireCd: true,
+    vfxTag: 'troop_burst',
+  );
+
+  static const List<TroopTacticalAbilitySpec> _structureSlots =
+      <TroopTacticalAbilitySpec>[
+    TroopTacticalAbilitySpec(
+      slot: 0,
+      keyLabel: 'E',
+      shortNamePtBr: 'Sobrecarga',
+      fullTitlePtBr: 'Sobrecarga Defensiva',
+      summaryPtBr: 'Projeta +260 Escudo imediato na estrutura (CD 18s).',
+      cooldownTicks: 360,
+      shieldRestore: 260,
+      vfxTag: 'troop_overdrive',
+    ),
+    TroopTacticalAbilitySpec(
+      slot: 1,
+      keyLabel: 'R',
+      shortNamePtBr: 'Barreira',
+      fullTitlePtBr: 'Barreira Harmônica',
+      summaryPtBr: 'Restaura +220 Escudo na estrutura concluída (CD 17s).',
+      cooldownTicks: 340,
+      shieldRestore: 220,
+      vfxTag: 'troop_overdrive',
+    ),
+    TroopTacticalAbilitySpec(
+      slot: 2,
+      keyLabel: 'T',
+      shortNamePtBr: 'Fortificar',
+      fullTitlePtBr: 'Protocolo de Fortificação',
+      summaryPtBr: 'Restaura +280 Vida e +140 Escudo na estrutura concluída (CD 22s).',
+      cooldownTicks: 440,
+      hpRestore: 280,
+      shieldRestore: 140,
+      vfxTag: 'troop_repair',
+    ),
+  ];
+}
+
 /// Data-Oriented Entity Component System (Struct-of-Arrays) running at fixed 20Hz ticks.
 /// Powers TERRAVEIN: SOVEREIGNS OF 3021 across all 6 Sovereign Classes, Mana/Crystal resonance,
 /// Hero Mounts, Ultimate Weapons, recursive construction, and bit-exact Lockstep/Replays.
@@ -469,6 +801,11 @@ class SimulationWorld {
   final Int32List maxShield = Int32List(maxEntities);
   final Int32List cooldownTicks = Int32List(maxEntities);
   final Int32List abilityCooldownLeft = Int32List(maxEntities);
+  final Int32List troopAbilityCd0 = Int32List(maxEntities);
+  final Int32List troopAbilityCd1 = Int32List(maxEntities);
+  final Int32List troopAbilityCd2 = Int32List(maxEntities);
+  final Int32List troopFireBuffTicks = Int32List(maxEntities);
+  final Int32List troopSpeedBuffTicks = Int32List(maxEntities);
   final Uint8List orders = Uint8List(maxEntities);
   final Int32List targetEntityIds = Int32List(maxEntities);
   final Int32List targetXRaw = Int32List(maxEntities);
@@ -1489,6 +1826,11 @@ class SimulationWorld {
     shield[slot] = startUnderConstruction ? 0 : spec.maxShield;
     cooldownTicks[slot] = 0;
     abilityCooldownLeft[slot] = 0;
+    troopAbilityCd0[slot] = 0;
+    troopAbilityCd1[slot] = 0;
+    troopAbilityCd2[slot] = 0;
+    troopFireBuffTicks[slot] = 0;
+    troopSpeedBuffTicks[slot] = 0;
     orders[slot] = EntityOrder.idle.index;
     targetEntityIds[slot] = -1;
     targetXRaw[slot] = clampedX.raw;
@@ -2590,6 +2932,204 @@ class SimulationWorld {
           targetEntityIds[slot] = -1;
           flowSlots[slot] = -1;
         }
+
+      case CastTroopAbilityCommand():
+        final aSlot = cmd.abilitySlot;
+        if (aSlot < 0 || aSlot > 2) return;
+        var vfxEmitted = 0;
+        for (final id in cmd.entityIds) {
+          final slot = findSlotByEntityId(id);
+          if (slot < 0 || teamIds[slot] != cmd.teamId) continue;
+          if (underConstruction[slot] != 0) continue;
+          final spec = catalog.byIndex(specIndices[slot]);
+          final ability = TroopTacticalAbilitySpec.resolveForSpec(spec, aSlot);
+          if (ability == null) continue;
+          if (troopAbilityCooldownAt(slot, aSlot) > 0) continue;
+
+          _setTroopAbilityCooldownAt(slot, aSlot, ability.cooldownTicks);
+
+          if (ability.instantResetFireCd) {
+            cooldownTicks[slot] = 0;
+          }
+          if (ability.fireBuffTicks > 0) {
+            if (ability.fireBuffTicks > troopFireBuffTicks[slot]) {
+              troopFireBuffTicks[slot] = ability.fireBuffTicks;
+            }
+            if (!ability.instantResetFireCd && cooldownTicks[slot] > 0) {
+              final weaponSpec = _effectiveWeaponSpec(slot, spec);
+              final mult = spec.isMount ? 75 : 65;
+              final cappedCd = ((weaponSpec.attackCooldownTicks * mult) ~/ 100)
+                  .clamp(1, 9999);
+              if (cooldownTicks[slot] > cappedCd) {
+                cooldownTicks[slot] = cappedCd;
+              }
+            }
+          }
+          if (ability.speedBuffTicks > 0 &&
+              ability.speedBuffTicks > troopSpeedBuffTicks[slot]) {
+            troopSpeedBuffTicks[slot] = ability.speedBuffTicks;
+          }
+          if (ability.hpRestore > 0 && hp[slot] < maxHp[slot]) {
+            final nextHp = hp[slot] + ability.hpRestore;
+            hp[slot] = nextHp > maxHp[slot] ? maxHp[slot] : nextHp;
+          }
+          if (ability.shieldRestore > 0 && maxShield[slot] > 0) {
+            final nextShield = shield[slot] + ability.shieldRestore;
+            shield[slot] =
+                nextShield > maxShield[slot] ? maxShield[slot] : nextShield;
+          }
+          if (ability.constructionPulseTicks > 0 && spec.isBuilder) {
+            _applyAdjacentConstructionPulse(
+              slot,
+              spec,
+              ability.constructionPulseTicks,
+            );
+          }
+
+          if (vfxEmitted < 4) {
+            vfxEmitted++;
+            recentEvents.add(
+              SimVfxEvent(
+                type: SimEventType.troopTacticalAbility,
+                tick: currentTick,
+                teamId: cmd.teamId,
+                x: Fix32.fromRaw(posXRaw[slot]),
+                y: Fix32.fromRaw(posYRaw[slot]),
+                radius: Fix32.fromMilli(1650),
+                specId: ability.vfxTag,
+              ),
+            );
+          }
+        }
+    }
+  }
+
+  /// Direct `O(1)` read of remaining cooldown ticks for troop keyboard slot `0` (`[E]`), `1` (`[R]`), or `2` (`[T]`).
+  int troopAbilityCooldownAt(int slot, int abilitySlot) {
+    if (slot < 0 || slot >= maxEntities) return 0;
+    return switch (abilitySlot) {
+      0 => troopAbilityCd0[slot],
+      1 => troopAbilityCd1[slot],
+      2 => troopAbilityCd2[slot],
+      _ => 0,
+    };
+  }
+
+  void _setTroopAbilityCooldownAt(int slot, int abilitySlot, int ticks) {
+    switch (abilitySlot) {
+      case 0:
+        troopAbilityCd0[slot] = ticks;
+      case 1:
+        troopAbilityCd1[slot] = ticks;
+      case 2:
+        troopAbilityCd2[slot] = ticks;
+    }
+  }
+
+  void _applyAdjacentConstructionPulse(
+    int workerSlot,
+    GameObjectSpec workerSpec,
+    int extraTicks,
+  ) {
+    final workerTeam = teamIds[workerSlot];
+    final workerPos = FixVec2.fromRaw(posXRaw[workerSlot], posYRaw[workerSlot]);
+    int bestStructSlot = -1;
+    Fix32 bestDist = Fix32.fromInt(9999);
+
+    if (orders[workerSlot] == EntityOrder.constructStructure.index) {
+      final tSlot = findSlotByEntityId(targetEntityIds[workerSlot]);
+      if (tSlot >= 0 &&
+          teamIds[tSlot] == workerTeam &&
+          underConstruction[tSlot] != 0) {
+        final sSpec = catalog.byIndex(specIndices[tSlot]);
+        final reach = Fix32.fromMilli(
+          sSpec.collisionRadiusMilliCells +
+              workerSpec.collisionRadiusMilliCells +
+              1450,
+        );
+        final d =
+            workerPos.distanceTo(FixVec2.fromRaw(posXRaw[tSlot], posYRaw[tSlot]));
+        if (d <= reach) {
+          bestStructSlot = tSlot;
+          bestDist = d;
+        }
+      }
+    }
+
+    if (bestStructSlot < 0) {
+      final wcx = workerPos.x.toIntFloor().clamp(0, mapWidth - 1);
+      final wcy = workerPos.y.toIntFloor().clamp(0, mapHeight - 1);
+      final minY = (wcy - 4).clamp(0, mapHeight - 1);
+      final maxY = (wcy + 4).clamp(0, mapHeight - 1);
+      final minX = (wcx - 4).clamp(0, mapWidth - 1);
+      final maxX = (wcx + 4).clamp(0, mapWidth - 1);
+      for (var gy = minY; gy <= maxY; gy++) {
+        final rowOff = gy * mapWidth;
+        for (var gx = minX; gx <= maxX; gx++) {
+          for (var s = _cellHead[rowOff + gx]; s >= 0; s = _cellNext[s]) {
+            if (teamIds[s] != workerTeam || underConstruction[s] == 0) continue;
+            final sSpec = catalog.byIndex(specIndices[s]);
+            final reach = Fix32.fromMilli(
+              sSpec.collisionRadiusMilliCells +
+                  workerSpec.collisionRadiusMilliCells +
+                  1450,
+            );
+            final d =
+                workerPos.distanceTo(FixVec2.fromRaw(posXRaw[s], posYRaw[s]));
+            if (d <= reach &&
+                (bestStructSlot < 0 ||
+                    d < bestDist ||
+                    (d == bestDist && s < bestStructSlot))) {
+              bestStructSlot = s;
+              bestDist = d;
+            }
+          }
+        }
+      }
+    }
+
+    if (bestStructSlot >= 0) {
+      _advanceStructureConstructionByTicks(bestStructSlot, extraTicks);
+    }
+  }
+
+  void _advanceStructureConstructionByTicks(int structSlot, int progressStep) {
+    if (progressStep <= 0 || underConstruction[structSlot] == 0) return;
+    final selfSpec = catalog.byIndex(specIndices[structSlot]);
+    constructionTicksLeft[structSlot] -= progressStep;
+    final total = constructionTotalTicks[structSlot] > 0
+        ? constructionTotalTicks[structSlot]
+        : 1;
+    final doneTicks =
+        (total - constructionTicksLeft[structSlot]).clamp(0, total);
+    final baseHp = (maxHp[structSlot] * 15) ~/ 100;
+    final targetHp =
+        baseHp + ((maxHp[structSlot] - baseHp) * doneTicks) ~/ total;
+    if (targetHp > hp[structSlot]) {
+      hp[structSlot] = targetHp.clamp(1, maxHp[structSlot]);
+    }
+
+    if (constructionTicksLeft[structSlot] <= 0) {
+      underConstruction[structSlot] = 0;
+      constructionTicksLeft[structSlot] = 0;
+      hp[structSlot] = maxHp[structSlot];
+      shield[structSlot] = maxShield[structSlot];
+      if (teamIds[structSlot] < 3) {
+        teamSupplyCap[teamIds[structSlot]] += selfSpec.supplyProvided;
+        teamStructuresBuilt[teamIds[structSlot]]++;
+      }
+      _recomputeEconomyTelemetry();
+      recentEvents.add(
+        SimVfxEvent(
+          type: SimEventType.structureCompleted,
+          tick: currentTick,
+          teamId: teamIds[structSlot],
+          x: Fix32.fromRaw(posXRaw[structSlot]),
+          y: Fix32.fromRaw(posYRaw[structSlot]),
+          radius: Fix32.two,
+          specId: selfSpec.id,
+        ),
+      );
     }
   }
 
@@ -3182,6 +3722,11 @@ class SimulationWorld {
         }
       }
       if (abilityCooldownLeft[i] > 0) abilityCooldownLeft[i]--;
+      if (troopAbilityCd0[i] > 0) troopAbilityCd0[i]--;
+      if (troopAbilityCd1[i] > 0) troopAbilityCd1[i]--;
+      if (troopAbilityCd2[i] > 0) troopAbilityCd2[i]--;
+      if (troopFireBuffTicks[i] > 0) troopFireBuffTicks[i]--;
+      if (troopSpeedBuffTicks[i] > 0) troopSpeedBuffTicks[i]--;
 
       // Handle structures & crystals currently being built:
       // STRICT RTS RULE: ZERO auto-construction! Progress advances ONLY while at least one
@@ -3234,38 +3779,7 @@ class SimulationWorld {
         }
 
         final progressStep = buildersWorking.clamp(1, 2);
-        constructionTicksLeft[i] -= progressStep;
-        final total =
-            constructionTotalTicks[i] > 0 ? constructionTotalTicks[i] : 1;
-        final doneTicks = (total - constructionTicksLeft[i]).clamp(0, total);
-        final baseHp = (maxHp[i] * 15) ~/ 100;
-        final targetHp = baseHp + ((maxHp[i] - baseHp) * doneTicks) ~/ total;
-        if (targetHp > hp[i]) {
-          hp[i] = targetHp.clamp(1, maxHp[i]);
-        }
-
-        if (constructionTicksLeft[i] <= 0) {
-          underConstruction[i] = 0;
-          constructionTicksLeft[i] = 0;
-          hp[i] = maxHp[i];
-          shield[i] = maxShield[i];
-          if (teamIds[i] < 3) {
-            teamSupplyCap[teamIds[i]] += selfSpec.supplyProvided;
-            teamStructuresBuilt[teamIds[i]]++;
-          }
-          _recomputeEconomyTelemetry();
-          recentEvents.add(
-            SimVfxEvent(
-              type: SimEventType.structureCompleted,
-              tick: currentTick,
-              teamId: teamIds[i],
-              x: structPos.x,
-              y: structPos.y,
-              radius: Fix32.two,
-              specId: selfSpec.id,
-            ),
-          );
-        }
+        _advanceStructureConstructionByTicks(i, progressStep);
         continue;
       }
 
@@ -3506,11 +4020,38 @@ class SimulationWorld {
     return false;
   }
 
+  /// Effective movement speed (`milli-cells / sec`) of entity [slot] including Mount,
+  /// Sovereign passives, and active `[E]`/`[R]` Tactical Speed Buff (`O(1)` integer exact).
+  int effectiveMoveSpeedMilliAt(int slot) {
+    if (slot < 0 || slot >= maxEntities || active[slot] == 0) return 0;
+    return _effectiveSpeedMilli(slot, catalog.byIndex(specIndices[slot]));
+  }
+
+  /// Effective weapon reload interval (`ticks`) of entity [slot] including active
+  /// `[E]` Tactical Fire-Rate Buff (`O(1)` integer exact).
+  int effectiveAttackCooldownTicksAt(int slot) {
+    if (slot < 0 || slot >= maxEntities || active[slot] == 0) return 0;
+    final spec = catalog.byIndex(specIndices[slot]);
+    final weaponSpec = _effectiveWeaponSpec(slot, spec);
+    var cd = weaponSpec.attackCooldownTicks;
+    if (cd <= 0) return 0;
+    if (troopFireBuffTicks[slot] > 0) {
+      final mult = spec.isMount ? 75 : 65;
+      cd = (cd * mult) ~/ 100;
+      if (cd < 1) cd = 1;
+    }
+    return cd;
+  }
+
   int _effectiveSpeedMilli(int slot, GameObjectSpec spec) {
     var spd = spec.moveSpeedMilliCellsPerSec;
     if (spd <= 0) return 0;
     if (heroMounted[slot] != 0) {
       spd = (spd * 145) ~/ 100; // +45% speed when riding Unique Mount!
+    }
+    if (troopSpeedBuffTicks[slot] > 0) {
+      final mult = spec.isMachine ? 135 : (spec.isMonster ? 130 : 145);
+      spd = (spd * mult) ~/ 100;
     }
     final t = teamIds[slot];
     final fId = factionOfTeam(t);
@@ -3578,7 +4119,13 @@ class SimulationWorld {
             }
             if (cooldownTicks[i] == 0) {
               _fireWeapon(i, enemySlot, weaponSpec);
-              cooldownTicks[i] = weaponSpec.attackCooldownTicks;
+              var nextCd = weaponSpec.attackCooldownTicks;
+              if (troopFireBuffTicks[i] > 0) {
+                final mult = spec.isMount ? 75 : 65;
+                nextCd = (nextCd * mult) ~/ 100;
+                if (nextCd < 1) nextCd = 1;
+              }
+              cooldownTicks[i] = nextCd;
             }
             continue;
           } else if (spec.isMobile &&
@@ -4409,6 +4956,11 @@ class SimulationWorld {
       mix(constructionTicksLeft[i]);
       mix(cooldownTicks[i]);
       mix(abilityCooldownLeft[i]);
+      mix(troopAbilityCd0[i]);
+      mix(troopAbilityCd1[i]);
+      mix(troopAbilityCd2[i]);
+      mix(troopFireBuffTicks[i]);
+      mix(troopSpeedBuffTicks[i]);
       mix(producingSpecIndex[i]);
       mix(productionTicksLeft[i]);
       mix(prodQueueCount[i]);

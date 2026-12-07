@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag (ex: v5.3.1+30)'
+        description: 'Release tag (ex: v5.4.0+31)'
         required: true
-        default: 'v5.3.1+30'
+        default: 'v5.4.0+31'
 
 permissions:
   contents: write
@@ -175,6 +175,10 @@ jobs:
           body: |
             ## 🌍 TERRAVEIN: SOVEREIGNS OF 3021 — Download Oficial Mobile & Web (${{ github.ref_name }})
             - **🌐 Jogue Agora no Navegador (WebAssembly 60–144 FPS):** [https://project-exofront.vercel.app](https://project-exofront.vercel.app)
+            - **🎛️ v5.4.0+31 — CONSOLE HOLOGRÁFICO RETANGULAR COMPACTO (`maxWidth: 980px`), MINIMAPA NO CENTRO INFERIOR (`Alignment.bottomCenter`), RETRATOS VIVOS EM MOVIMENTO (`60–144 FPS` ZERO-GC) & PODERES TÁTICOS DE TECLADO (`[Q]` + `[E]`, `[R]`, `[T]` EM `Fix32`):**
+              - **🧭 Minimapa Reposicionado para o Centro Inferior Exato (`X = 50%`):** Quadrante superior esquerdo 100% liberado! O `TacticalMinimap` + pílulas `G1..G4` agora formam o Núcleo Central simétrico do novo Console Retangular Chanfrado Compacto (`TacticalCommandDeckHud`, `maxWidth: 980px`), liberando também os cantos inferiores esquerdo e direito do campo de batalha 3D.
+              - **🎬 Dois Retratos Vivos "Em Movimento" a `60–144 FPS` (`Zero-GC` / `Zero-setState`):** Ala Esquerda permanente do Soberano (`LiveSovereignPortraitWidget` com respiração esquelética DP `O(1)`, Halo/Tesseract 4D/Anéis Giroscópicos orbitais, partículas da facção, cintilação de escudo, pulso vermelho de Regicídio, barras vivas de Vida/Escudo com `+regen/s`, Dano/DPS/Blindagem/Alcance, barra dourada `[Q]` com anel radial e teclas `[F][X] Construir (B) | [1..6]`) + Ala Direita viva das Tropas/Estruturas (`LiveTroopHoloPortraitWidget` *Holo-Lit 3D* com torreta varrendo, plataforma giratória, scanlines, subgrupos `[TAB]` e grade inferior de 6 mini-retratos vivos do esquadrão).
+              - **⌨️ Poderes & Habilidades Táticas Reais das Tropas pelo Teclado (`[E]`, `[R]`, `[T]`) em `Fix32` Determinístico:** `CastTroopAbilityCommand` (`'cast_troop_ability'`) + 5 arrays SoA pré-alocados (`troopAbilityCd0..2`, `troopFireBuffTicks`, `troopSpeedBuffTicks`) integrados ao `computeStateHash()` e `MatchReplay` para todas as 6 facções e todas as 6 categorias (`machine`, `monster`, `aircraft`, `mount`, `harvester`, `structure`: *Rajada Concentrada*, *Sobrecarga Motora*, *Nano-Reparo*, *Surto de Assalto*, *Pós-Combustor*, *Solda Turbo +12 ticks*, *Sobrecarga Defensiva* e *Protocolo de Fortificação*) + auras 3D cacheadas em `Vfx3DModels`.
             - **🌌 v5.3.1+30 — MEGA-CONTINENTE `512×336` (`172.032` CÉLULAS), SHADERS GLSL GPU `highp` (TERRA 3021 + ÁGUA REALISTA), TERRENO PBR HD, GRAMA `drawAtlas` + BITMASK `O(1)`, ÁRVORES BOTÂNICAS 2.5D, TELA CHEIA NATIVA SAFARI/WEB & 10 CURSORES TÁTICOS `O(1)` (`<flutter-view>`):**
               - **🗺️ Mega-Continente Simétrico `512×336` (`172.032` células = `64×`) & Cache LRU `O(1)` (`<= 28` de `176` chunks):** Simetria pontual exata `(x, y) <-> (512-x, 336-y)` em torno do `Cor-Nexus (256, 168)`, **5 Pontes Simétricas** (*Ártica, Boreal, Cor-Nexus, Austral, Antártica*), **37 Santuários de Cristal**, **84 Árvores HD**, **24 Domos**, **12 Arcos Quânticos**, **46 Bacias Hídricas + 4 Lagoas Laterais**, zoom `12..68px`, corredor progressivo de Dial (`< 2.5ms`) e teto de RAM/VRAM `O(1)` constante via lista duplamente encadeada `Int32List`.
               - **🌍 Abertura Cinematográfica AAA com Shader GLSL na GPU (`shaders/earth_3021_intro.frag`) + Texturas HD:** Planeta Terra 3021 em *ray-sphere intersection* real com terminador dia/noite, especular nos oceanos, cidades e *TerraVeins* noturnas pulsantes, nuvens em paralaxe, dispersão atmosférica de Rayleigh, nebulosa espacial HD e Cristal Primordial HD em 3 Atos (`6.35s`).

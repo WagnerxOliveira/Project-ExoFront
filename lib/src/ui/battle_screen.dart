@@ -13,7 +13,7 @@ import '../services/screen_orientation_service.dart';
 import '../services/tactical_audio_service.dart';
 import '../services/tactical_cursor_service.dart';
 import 'codex_dialog.dart';
-import 'widgets/model_3d_preview_widget.dart';
+import 'widgets/tactical_command_deck_hud.dart';
 import 'widgets/tactical_fullscreen_button.dart';
 import 'widgets/tactical_minimap.dart';
 import 'widgets/terravein_icons.dart';
@@ -294,9 +294,49 @@ class _BattleScreenState extends State<BattleScreen>
         setState(() => _showBuildMenu = !_showBuildMenu);
       } else if (event.logicalKey == LogicalKeyboardKey.keyQ) {
         _game.triggerCommanderAbility();
-      } else if (event.logicalKey == LogicalKeyboardKey.tab ||
-          event.logicalKey == LogicalKeyboardKey.keyE) {
-        _game.selectIdleOrAnyWorker();
+      } else if (event.logicalKey == LogicalKeyboardKey.keyE) {
+        _game.triggerSelectedTroopAbility(0);
+      } else if (event.logicalKey == LogicalKeyboardKey.keyR) {
+        _game.triggerSelectedTroopAbility(1);
+      } else if (event.logicalKey == LogicalKeyboardKey.keyT) {
+        _game.triggerSelectedTroopAbility(2);
+      } else if (event.logicalKey == LogicalKeyboardKey.tab) {
+        if (shiftHeld) {
+          _game.selectIdleOrAnyWorker();
+        } else {
+          _game.cycleSelectedSubgroup();
+        }
+      } else if (_showBuildMenu &&
+          (event.logicalKey == LogicalKeyboardKey.keyZ ||
+              event.logicalKey == LogicalKeyboardKey.keyC ||
+              event.logicalKey == LogicalKeyboardKey.keyV ||
+              event.logicalKey == LogicalKeyboardKey.keyG)) {
+        final bIdx = switch (event.logicalKey) {
+          LogicalKeyboardKey.keyZ => 0,
+          LogicalKeyboardKey.keyC => 1,
+          LogicalKeyboardKey.keyV => 2,
+          LogicalKeyboardKey.keyG => 3,
+          _ => -1,
+        };
+        final structs = _factionBuildStructures;
+        if (bIdx >= 0 && bIdx < structs.length) {
+          final sId = structs[bIdx];
+          final sSpec = widget.catalog.byId(sId);
+          final unlocked = _game.simWorld.isSpecUnlockedForTeam(
+            _game.localTeam,
+            sSpec,
+          );
+          final canAfford =
+              _game.simWorld.teamMinerals[_game.localTeam] >= sSpec.manaCost;
+          if (unlocked && canAfford) {
+            setState(() {
+              _game.startBuildingPlacement(sId);
+              _touchMode = TacticalTouchMode.buildPlace;
+              _showBuildMenu = false;
+            });
+            _syncContextualCursor();
+          }
+        }
       } else if (event.logicalKey == LogicalKeyboardKey.keyM) {
         setState(() => _game.audio.muted = !_game.audio.muted);
       } else if (event.logicalKey == LogicalKeyboardKey.keyP &&
@@ -954,459 +994,60 @@ class _BattleScreenState extends State<BattleScreen>
               ),
             ),
 
-            // 3. Left Tactical Minimap (with Flashing Combat Lightning) + Control Groups
+            // 3. Compact Chamfered Bottom-Center Tactical Command Deck + Centered Minimap Core
             SafeArea(
-              bottom: false,
+              top: false,
+              left: false,
+              right: false,
               child: Align(
-                alignment: Alignment.topLeft,
+                alignment: Alignment.bottomCenter,
                 child: Padding(
                   padding: EdgeInsets.only(
-                    left: 10,
-                    top: isCompactLandscape ? 42 : 54,
+                    bottom: isCompactLandscape ? 3.0 : 6.0,
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      TacticalMinimap(
-                        game: _game,
-                        width: isCompactLandscape ? 120 : 168,
-                        height: isCompactLandscape ? 80 : 112,
-                      ),
-                      if (!_game.isReplayMode) ...[
-                        const SizedBox(height: 5),
-                        ValueListenableBuilder<HudTelemetry>(
+                  child: _game.isReplayMode
+                      ? TacticalMinimap(
+                          game: _game,
+                          width: isCompactLandscape ? 120 : 164,
+                          height: isCompactLandscape ? 80 : 108,
+                        )
+                      : ValueListenableBuilder<HudTelemetry>(
                           valueListenable: _game.hudNotifier,
                           builder: (context, hud, _) {
-                            return Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                for (final g in const [1, 2, 3, 4])
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 4),
-                                    child: GestureDetector(
-                                      onTap: () {
-                                        if ((hud.controlGroupCounts[g] ?? 0) >
-                                            0) {
-                                          _game.selectControlGroup(g);
-                                        } else {
-                                          _game.assignControlGroup(g);
-                                        }
-                                      },
-                                      onLongPress: () =>
-                                          _game.assignControlGroup(g),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppConfig.bgPanel
-                                              .withValues(alpha: 0.88),
-                                          borderRadius:
-                                              BorderRadius.circular(7),
-                                          border: Border.all(
-                                            color: (hud.controlGroupCounts[g] ??
-                                                        0) >
-                                                    0
-                                                ? AppConfig.cyanTactical
-                                                : Colors.white12,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          'G$g:${hud.controlGroupCounts[g] ?? 0}',
-                                          style: AppConfig.monoStyle(
-                                            fontSize: 10.2,
-                                            fontWeight: FontWeight.w700,
-                                            color: AppConfig.textPrimary,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
+                            return TacticalCommandDeckHud(
+                              game: _game,
+                              catalog: widget.catalog,
+                              hud: hud,
+                              touchMode: _touchMode,
+                              showBuildMenu: _showBuildMenu,
+                              factionBuildStructures: _factionBuildStructures,
+                              factionCraftAndTrainIds: _factionCraftAndTrainIds,
+                              onToggleAttackMove: () {
+                                setState(() {
+                                  _touchMode =
+                                      _touchMode == TacticalTouchMode.attackMove
+                                          ? TacticalTouchMode.select
+                                          : TacticalTouchMode.attackMove;
+                                });
+                                _syncContextualCursor();
+                              },
+                              onToggleBuildMenu: () {
+                                setState(() => _showBuildMenu = !_showBuildMenu);
+                              },
+                              onSelectBuildStructure: (sId) {
+                                setState(() {
+                                  _game.startBuildingPlacement(sId);
+                                  _touchMode = TacticalTouchMode.buildPlace;
+                                  _showBuildMenu = false;
+                                });
+                                _syncContextualCursor();
+                              },
                             );
                           },
                         ),
-                      ],
-                    ],
-                  ),
                 ),
               ),
             ),
-
-            // 4. Bottom Sovereign Command, Crystal Construction & Ultimate Weapon Forge Bar
-            if (!_game.isReplayMode)
-              SafeArea(
-                top: false,
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      10,
-                      0,
-                      10,
-                      isCompactLandscape ? 4 : 8,
-                    ),
-                    child: ValueListenableBuilder<HudTelemetry>(
-                      valueListenable: _game.hudNotifier,
-                      builder: (context, hud, _) {
-                        return Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (_showBuildMenu)
-                              Container(
-                                margin: const EdgeInsets.only(bottom: 5),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color:
-                                      AppConfig.bgPanel.withValues(alpha: 0.95),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: AppConfig.emeraldOk
-                                        .withValues(alpha: 0.5),
-                                  ),
-                                ),
-                                child: SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      for (final sId
-                                          in _factionBuildStructures) ...[
-                                        Builder(
-                                          builder: (_) {
-                                            final sSpec =
-                                                widget.catalog.byId(sId);
-                                            final unlocked = _game.simWorld
-                                                .isSpecUnlockedForTeam(
-                                              _game.localTeam,
-                                              sSpec,
-                                            );
-                                            final canAfford =
-                                                hud.mana >= sSpec.manaCost;
-                                            final reqTag = sSpec
-                                                        .requiredCrystals >
-                                                    0
-                                                ? ' [${sSpec.requiredCrystals}💎]'
-                                                : '';
-                                            return Padding(
-                                              padding: const EdgeInsets.only(
-                                                right: 6,
-                                              ),
-                                              child: _ActionSmallButton(
-                                                vectorIcon: sSpec
-                                                        .isEnergyCrystal
-                                                    ? TerraVeinIconKind
-                                                        .energyCrystal
-                                                    : TerraVeinIconKind
-                                                        .citadelReactor,
-                                                label: unlocked
-                                                    ? '${sSpec.name} (${sSpec.manaCost} Mana)'
-                                                    : '🔒 ${sSpec.name}$reqTag',
-                                                enabled: unlocked && canAfford,
-                                                borderColor:
-                                                    sSpec.isEnergyCrystal
-                                                        ? AppConfig.amberCore
-                                                        : AppConfig.emeraldOk,
-                                                compact: isCompactLandscape,
-                                                onTap: () {
-                                                  setState(() {
-                                                    _game.startBuildingPlacement(
-                                                      sId,
-                                                    );
-                                                    _touchMode =
-                                                        TacticalTouchMode
-                                                            .buildPlace;
-                                                  });
-                                                },
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-
-                            Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: isCompactLandscape ? 6 : 9,
-                              ),
-                              decoration: BoxDecoration(
-                                color:
-                                    AppConfig.bgPanel.withValues(alpha: 0.94),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: AppConfig.cyanTactical
-                                      .withValues(alpha: 0.35),
-                                ),
-                              ),
-                              child: SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (hud.selectedPrimarySpecId != null &&
-                                        widget.catalog.containsId(
-                                          hud.selectedPrimarySpecId!,
-                                        )) ...[
-                                      Builder(
-                                        builder: (_) {
-                                          final selSpec = widget.catalog
-                                              .byId(hud.selectedPrimarySpecId!);
-                                          return Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Model3DPreviewWidget(
-                                                spec: selSpec,
-                                                size:
-                                                    isCompactLandscape ? 32 : 38,
-                                                phase: hud.visualTime,
-                                                heroMounted:
-                                                    selSpec.isCommander &&
-                                                        hud.heroMounted,
-                                                heroHasUltimate:
-                                                    selSpec.isCommander &&
-                                                        hud.heroHasUltimateWeapon,
-                                                hpRatio: (hud.selectedHp /
-                                                        hud.selectedMaxHp)
-                                                    .clamp(0.0, 1.0),
-                                                shieldRatio:
-                                                    hud.selectedMaxShield > 0
-                                                        ? (hud.selectedShield /
-                                                                hud.selectedMaxShield)
-                                                            .clamp(0.0, 1.0)
-                                                        : 0.0,
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Column(
-                                                mainAxisSize: MainAxisSize.min,
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    hud.selectedCount > 1
-                                                        ? '${selSpec.name.split(" ").first} (+${hud.selectedCount - 1})'
-                                                        : selSpec.name
-                                                            .split(' ')
-                                                            .take(2)
-                                                            .join(' '),
-                                                    style: AppConfig.uiStyle(
-                                                      fontSize:
-                                                          isCompactLandscape
-                                                              ? 11.2
-                                                              : 12.2,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      color: AppConfig
-                                                          .textPrimary,
-                                                    ),
-                                                  ),
-                                                  Text(
-                                                    '${hud.selectedHp}/${hud.selectedMaxHp} HP',
-                                                    style: AppConfig.monoStyle(
-                                                      fontSize: 9.8,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      color:
-                                                          AppConfig.emeraldOk,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Container(
-                                                width: 1,
-                                                height: 24,
-                                                color: Colors.white12,
-                                              ),
-                                              const SizedBox(width: 8),
-                                            ],
-                                          );
-                                        },
-                                      ),
-                                    ],
-                                    _ModeButton(
-                                      icon: Icons.ads_click,
-                                      fallbackIcon: Icons.select_all_rounded,
-                                      label: 'Selecionar',
-                                      compact: isCompactLandscape,
-                                      active: _touchMode ==
-                                          TacticalTouchMode.select,
-                                      onTap: () => setState(() {
-                                        _game.cancelBuildingPlacement();
-                                        _touchMode = TacticalTouchMode.select;
-                                      }),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    _ModeButton(
-                                      icon: null,
-                                      fallbackIcon: Icons.open_with_rounded,
-                                      label: 'Mover',
-                                      compact: isCompactLandscape,
-                                      active:
-                                          _touchMode == TacticalTouchMode.move,
-                                      onTap: () => setState(() =>
-                                          _touchMode = TacticalTouchMode.move),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    _ModeButton(
-                                      icon: null,
-                                      fallbackIcon: Icons.gps_fixed_rounded,
-                                      label: 'Atacar (F)',
-                                      compact: isCompactLandscape,
-                                      active: _touchMode ==
-                                          TacticalTouchMode.attackMove,
-                                      activeColor: AppConfig.synapseCrimson,
-                                      onTap: () => setState(() => _touchMode =
-                                          TacticalTouchMode.attackMove),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    _ModeButton(
-                                      icon: null,
-                                      fallbackIcon: Icons.construction_rounded,
-                                      label: 'Construir (B)',
-                                      compact: isCompactLandscape,
-                                      active: _showBuildMenu,
-                                      activeColor: AppConfig.emeraldOk,
-                                      onTap: () => setState(
-                                        () => _showBuildMenu = !_showBuildMenu,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    if (hud.commanderName != null) ...[
-                                      _ActionSmallButton(
-                                        leadingWidget: SovereignCrestWidget(
-                                          faction: hud.localFaction,
-                                          size: isCompactLandscape ? 14 : 16,
-                                          highlighted: true,
-                                        ),
-                                        label:
-                                            '${hud.commanderName}${hud.heroMounted ? " • Montado" : ""}${hud.heroHasUltimateWeapon ? " • Ω" : ""}',
-                                        borderColor: AppConfig.amberCore,
-                                        compact: isCompactLandscape,
-                                        onTap: _game.selectSovereignHero,
-                                      ),
-                                      const SizedBox(width: 6),
-                                    ],
-                                    _ActionSmallButton(
-                                      vectorIcon: TerraVeinIconKind.troopSupply,
-                                      label: 'Exército',
-                                      compact: isCompactLandscape,
-                                      onTap: _game.selectAllCombatUnits,
-                                    ),
-                                    if (hud.commanderEntityId != null &&
-                                        hud.commanderAbilityName != null) ...[
-                                      const SizedBox(width: 6),
-                                      _ActionSmallButton(
-                                        vectorIcon:
-                                            TerraVeinIconKind.uniquePower,
-                                        label: hud.commanderCooldownTicks == 0
-                                            ? '⚡ ${hud.commanderAbilityName} (Q)'
-                                            : 'Poder ${(hud.commanderCooldownTicks / 20).ceil()}s',
-                                        enabled:
-                                            hud.commanderCooldownTicks == 0,
-                                        borderColor: AppConfig.cyanTactical,
-                                        compact: isCompactLandscape,
-                                        onTap: _game.triggerCommanderAbility,
-                                      ),
-                                    ],
-                                    if (hud.selectedProdQueueCount > 0) ...[
-                                      const SizedBox(width: 6),
-                                      _ActionSmallButton(
-                                        icon: Icons.cancel_outlined,
-                                        label:
-                                            'Fila (${hud.selectedProdQueueCount}) ×',
-                                        borderColor: AppConfig.synapseCrimson,
-                                        compact: isCompactLandscape,
-                                        onTap: _game.cancelSelectedProduction,
-                                      ),
-                                    ],
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      width: 1,
-                                      height: 24,
-                                      color: Colors.white12,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    for (final uId
-                                        in _factionCraftAndTrainIds) ...[
-                                      Builder(
-                                        builder: (_) {
-                                          final uSpec =
-                                              widget.catalog.byId(uId);
-                                          final isUlt = uSpec.isUltimateWeapon;
-                                          final alreadyHasUlt = isUlt &&
-                                              _game.simWorld
-                                                  .teamHasUltimateWeaponOrQueued(
-                                                _game.localTeam,
-                                              );
-                                          final unlocked = _game.simWorld
-                                              .isSpecUnlockedForTeam(
-                                            _game.localTeam,
-                                            uSpec,
-                                          );
-                                          final canAfford =
-                                              hud.mana >= uSpec.manaCost;
-                                          final shortName =
-                                              uSpec.name.split(' ').take(2).join(' ');
-                                          final label = alreadyHasUlt
-                                              ? '✅ $shortName'
-                                              : (unlocked
-                                                  ? '+$shortName (${uSpec.manaCost})'
-                                                  : '🔒 $shortName [${uSpec.requiredCrystals}💎]');
-                                          return Padding(
-                                            padding: const EdgeInsets.only(
-                                              right: 6,
-                                            ),
-                                            child: _ActionSmallButton(
-                                              vectorIcon: isUlt ||
-                                                      uSpec.isAircraft
-                                                  ? TerraVeinIconKind
-                                                      .airSupremacyUltimate
-                                                  : (uSpec.isMachine
-                                                      ? TerraVeinIconKind
-                                                          .heavyTank
-                                                      : (uSpec.isMount
-                                                          ? TerraVeinIconKind
-                                                              .mount3d
-                                                          : (uSpec.isHarvester
-                                                              ? TerraVeinIconKind
-                                                                  .citadelReactor
-                                                              : TerraVeinIconKind
-                                                                  .bioTitanMonster))),
-                                              label: label,
-                                              enabled: unlocked &&
-                                                  canAfford &&
-                                                  !alreadyHasUlt,
-                                              borderColor: isUlt
-                                                  ? AppConfig.amberCore
-                                                  : Colors.white24,
-                                              compact: isCompactLandscape,
-                                              onTap: () => _game
-                                                  .queueUnitProduction(uId),
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ),
 
             // 5. Campaign Narrative Briefing Modal Overlay
             if (_showCampaignBriefing &&
@@ -1788,133 +1429,6 @@ class _ResourceBadge extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _ModeButton extends StatelessWidget {
-  final IconData? icon;
-  final IconData fallbackIcon;
-  final String label;
-  final bool active;
-  final bool compact;
-  final Color activeColor;
-  final VoidCallback onTap;
-
-  const _ModeButton({
-    required this.icon,
-    required this.fallbackIcon,
-    required this.label,
-    required this.active,
-    this.compact = false,
-    this.activeColor = AppConfig.cyanTactical,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: onTap,
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 8 : 10,
-          vertical: compact ? 5 : 7,
-        ),
-        decoration: BoxDecoration(
-          color: active ? activeColor.withValues(alpha: 0.24) : Colors.white10,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: active ? activeColor : Colors.white24,
-            width: active ? 1.5 : 1.0,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon ?? fallbackIcon,
-              size: compact ? 14 : 16,
-              color: active ? activeColor : AppConfig.textPrimary,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: AppConfig.uiStyle(
-                fontSize: compact ? 11.5 : 12.5,
-                fontWeight: FontWeight.w700,
-                color: active ? activeColor : AppConfig.textPrimary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionSmallButton extends StatelessWidget {
-  final IconData? icon;
-  final TerraVeinIconKind? vectorIcon;
-  final Widget? leadingWidget;
-  final String label;
-  final bool enabled;
-  final bool compact;
-  final Color borderColor;
-  final VoidCallback onTap;
-
-  const _ActionSmallButton({
-    this.icon,
-    this.vectorIcon,
-    this.leadingWidget,
-    required this.label,
-    this.enabled = true,
-    this.compact = false,
-    this.borderColor = Colors.white24,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = enabled ? AppConfig.textPrimary : AppConfig.textMuted;
-    final iconDim = compact ? 13.5 : 15.0;
-    return Opacity(
-      opacity: enabled ? 1.0 : 0.45,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: enabled ? onTap : null,
-        child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 8 : 10,
-            vertical: compact ? 5 : 7,
-          ),
-          decoration: BoxDecoration(
-            color: Colors.white10,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: borderColor),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (leadingWidget != null)
-                leadingWidget!
-              else if (vectorIcon != null)
-                TerraVeinIcon(kind: vectorIcon!, size: iconDim, color: fg)
-              else if (icon != null)
-                Icon(icon, size: iconDim, color: fg),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: AppConfig.uiStyle(
-                  fontSize: compact ? 11.4 : 12.2,
-                  fontWeight: FontWeight.w600,
-                  color: fg,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

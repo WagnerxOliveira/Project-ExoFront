@@ -144,6 +144,9 @@ enum VolumetricVfxKind {
   bioTectonicEruption,
   mushroomExplosion,
   quasarBeamStorm,
+  tacticalBurstAura,
+  tacticalOverdriveAura,
+  tacticalRepairSpiral,
 }
 
 class VolumetricVfxInstance {
@@ -239,6 +242,44 @@ class Vfx3DModels {
       accent: accent,
       totalTtl: ttl,
     );
+  }
+
+  /// Instantiates a cached 3D tactical aura ring for keyboard troop/structure abilities (`[E]`, `[R]`, `[T]`).
+  static VolumetricVfxInstance fromTroopAbilityTag({
+    required String vfxTag,
+    required Offset worldCell,
+    double radiusCells = 1.65,
+  }) {
+    switch (vfxTag) {
+      case 'troop_burst':
+        return VolumetricVfxInstance(
+          kind: VolumetricVfxKind.tacticalBurstAura,
+          worldCell: worldCell,
+          maxRadiusCells: radiusCells,
+          primary: const Color(0xFFFACC15),
+          accent: const Color(0xFFFB923C),
+          totalTtl: 0.72,
+        );
+      case 'troop_repair':
+        return VolumetricVfxInstance(
+          kind: VolumetricVfxKind.tacticalRepairSpiral,
+          worldCell: worldCell,
+          maxRadiusCells: radiusCells,
+          primary: const Color(0xFF10B981),
+          accent: const Color(0xFF6EE7B7),
+          totalTtl: 0.85,
+        );
+      case 'troop_overdrive':
+      default:
+        return VolumetricVfxInstance(
+          kind: VolumetricVfxKind.tacticalOverdriveAura,
+          worldCell: worldCell,
+          maxRadiusCells: radiusCells,
+          primary: const Color(0xFF00E5FF),
+          accent: const Color(0xFF38BDF8),
+          totalTtl: 0.76,
+        );
+    }
   }
 
   static void renderVolumetricVfx3D(
@@ -1147,6 +1188,112 @@ class Vfx3DModels {
           Iso3D.shaderPaint.shader = capShader;
           canvas.drawCircle(Offset.zero, 1.0, Iso3D.shaderPaint);
           canvas.restore();
+        }
+
+      case VolumetricVfxKind.tacticalBurstAura:
+        // Amber/Gold Burst Fire Aura (`[E]` Rajada / Surto / Salva / Sobrecarga Defensiva)
+        final rOuter = maxR * (0.38 + 0.62 * progress);
+        final rInner = rOuter * 0.64;
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: const Offset(cx, cy),
+            width: rOuter * 2.0,
+            height: rOuter * 2.0 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(const Color(0xFFFACC15), 0.90 * fade),
+          2.6,
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(cx, cy - 6.0 * Iso3D.zScale),
+            width: rInner * 2.0,
+            height: rInner * 2.0 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(const Color(0xFFFB923C), 0.78 * fade),
+          1.8,
+        );
+        Iso3D.scratchPath.reset();
+        for (var k = 0; k < 8; k++) {
+          final a = progress * 2.2 + k * (math.pi / 4.0);
+          final x0 = cx + math.cos(a) * rInner * 0.72;
+          final y0 = cy + math.sin(a) * rInner * 0.72 * Iso3D.tiltY;
+          final x1 = cx + math.cos(a) * rOuter * 1.08;
+          final y1 = cy + math.sin(a) * rOuter * 1.08 * Iso3D.tiltY;
+          Iso3D.scratchPath
+            ..moveTo(x0, y0)
+            ..lineTo(x1, y1);
+        }
+        Iso3D.strokePath(
+          canvas,
+          Iso3D.scratchPath,
+          Iso3D.withAlpha(const Color(0xFFFEF08A), 0.88 * fade),
+          1.5,
+          round: true,
+        );
+
+      case VolumetricVfxKind.tacticalOverdriveAura:
+        // Cyan Supersonic Trail & Shield Ring (`[R]` Sobrecarga / Pós-Combustor / Égide / Solda Turbo)
+        for (var layer = 0; layer < 2; layer++) {
+          final rRing = maxR * (0.42 + 0.56 * progress - layer * 0.16).clamp(0.18, 1.0);
+          final lift = (layer * 8.0 + progress * 10.0) * Iso3D.zScale;
+          Iso3D.strokeOval(
+            canvas,
+            Rect.fromCenter(
+              center: Offset(cx, cy - lift),
+              width: rRing * 2.0,
+              height: rRing * 2.0 * Iso3D.tiltY,
+            ),
+            Iso3D.withAlpha(
+              layer == 0 ? const Color(0xFF00E5FF) : const Color(0xFF7DD3FC),
+              (0.88 - layer * 0.18) * fade,
+            ),
+            layer == 0 ? 2.4 : 1.6,
+          );
+        }
+        for (var k = 0; k < 6; k++) {
+          final a = progress * 3.1 + k * (math.pi / 3.0);
+          final px = cx + math.cos(a) * maxR * 0.76;
+          final py = cy + math.sin(a) * maxR * 0.76 * Iso3D.tiltY -
+              (4.0 + progress * 14.0) * Iso3D.zScale;
+          Iso3D.fillCircle(
+            canvas,
+            Offset(px, py),
+            2.2 * fade + 0.6,
+            Iso3D.withAlpha(Colors.white, 0.90 * fade),
+          );
+        }
+
+      case VolumetricVfxKind.tacticalRepairSpiral:
+        // Emerald Nano-Repair Ascending Helix (`[T]` Nano-Reparo / Regeneração / Fortificação)
+        final baseR = maxR * 0.68;
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: const Offset(cx, cy),
+            width: baseR * 2.0,
+            height: baseR * 2.0 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(const Color(0xFF10B981), 0.76 * fade),
+          2.0,
+        );
+        for (var s = 0; s < 10; s++) {
+          final frac = s / 10.0;
+          final ang = progress * 4.2 + s * 0.95;
+          final rad = baseR * (0.85 - frac * 0.35);
+          final lift = (4.0 + frac * 28.0 + progress * 14.0) * Iso3D.zScale;
+          final sx = cx + math.cos(ang) * rad;
+          final sy = cy + math.sin(ang) * rad * Iso3D.tiltY - lift;
+          Iso3D.fillCircle(
+            canvas,
+            Offset(sx, sy),
+            2.3 * fade + 0.7,
+            Iso3D.withAlpha(
+              s.isEven ? const Color(0xFF34D399) : const Color(0xFFA7F3D0),
+              0.92 * fade,
+            ),
+          );
         }
     }
   }

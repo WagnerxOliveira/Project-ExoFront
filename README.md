@@ -6,7 +6,7 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.3.1%2B30-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.4.0%2B31-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v5.3.1+30`):**
-  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v5.3.1`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.3.1+30`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v5.4.0+31`):**
+  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v5.4.0`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.4.0+31`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,14 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.3.1+30`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.4.0+31`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **🎛️ Console Holográfico Retangular Compacto (`maxWidth: 980px`), Minimapa no Centro Inferior, Retratos Vivos `60–144 FPS` & Poderes de Teclado das Tropas (`v5.4.0+31`):**
+  - **🧭 Minimapa Simétrico no Centro Inferior (`Alignment.bottomCenter`, `X = 50%`):** Quadrante superior esquerdo e cantos inferiores 100% livres! O `TacticalMinimap` + pílulas `G1..G4` formam o **Núcleo Central** entre duas alas simétricas de mesma largura (`TacticalCommandDeckHud`, `maxWidth: 980px`).
+  - **🎬 Dois Retratos "Em Movimento" a `60–144 FPS` (`Zero-GC` / `Zero-setState`):** **Ala Esquerda permanente do Soberano** (`LiveSovereignPortraitWidget` com respiração esquelética DP `O(1)`, Halo/Tesseract 4D/Anéis Giroscópicos orbitais, partículas da facção, cintilação de escudo, pulso vermelho de Regicídio, barras vivas de Vida/Escudo com `+regen/s`, Dano/DPS/Blindagem/Alcance, barra dourada `[Q]` e teclas `[F][X] Construir (B) | [1..6]`) + **Ala Direita viva das Tropas e Estruturas** (`LiveTroopHoloPortraitWidget` *Holo-Lit 3D* com plataforma giratória, torreta varrendo, subgrupos `[TAB]` e grade inferior de 6 mini-retratos vivos do esquadrão com paginação `+N` e `Shift+Clique`).
+  - **⌨️ Poderes & Habilidades Táticas Reais das Tropas pelo Teclado (`[Q]` + `[E]`, `[R]`, `[T]`) em `Fix32` Determinístico:** `CastTroopAbilityCommand` (`'cast_troop_ability'`) + 5 arrays SoA pré-alocados (`troopAbilityCd0..2`, `troopFireBuffTicks`, `troopSpeedBuffTicks`) integrados ao `computeStateHash()` e `MatchReplay` para todas as 6 facções e todas as 6 categorias (`machine`, `monster`, `aircraft`, `mount`, `harvester`, `structure`: *Rajada Concentrada*, *Sobrecarga Motora*, *Nano-Reparo*, *Surto de Assalto*, *Pós-Combustor*, *Solda Turbo +12 ticks*, *Sobrecarga Defensiva* e *Protocolo de Fortificação*) + auras 3D cacheadas em `Vfx3DModels`.
 
 - **🌌 Era Mega-Continental `512×336`, Shaders GLSL GPU, Bioma PBR HD, Tela Cheia Nativa & 10 Cursores Táticos (`v5.3.1+30`):**
   - **🗺️ Mega-Continente Simétrico `512×336` (`172.032` células = `64×`) + Cache LRU `O(1)` (`<= 28` de `176` chunks):** Simetria pontual exata em torno do **Alvéolo `Cor-Nexus (256, 168)`**, **5 Pontes Simétricas** (*Ártica, Boreal, Cor-Nexus, Austral, Antártica*), **37 Santuários de Cristal**, **84 Árvores Botânicas HD**, **24 Domos**, **12 Arcos Quânticos**, **46 Bacias Hídricas + 4 Lagoas Laterais**, zoom `12..68px`, corredor progressivo de Dial (`< 2.5ms`) e uso constante de RAM/VRAM via lista duplamente encadeada `Int32List`.
