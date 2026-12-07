@@ -840,7 +840,7 @@ class _BattleScreenState extends State<BattleScreen>
                               ),
                             ),
 
-                          // Portuguese Voice Subtitle Banner (visible for ~3s after Hero speaks!)
+                          // Portuguese Voice Subtitle Banner (visible for ~4.6s matching studio voice)
                           ValueListenableBuilder<HeroVoiceTransmission?>(
                             valueListenable: _game.audio.voiceNotifier,
                             builder: (_, tx, _) {
@@ -848,7 +848,7 @@ class _BattleScreenState extends State<BattleScreen>
                               final ageMs =
                                   DateTime.now().millisecondsSinceEpoch -
                                       tx.timestampMs;
-                              if (ageMs > 3400) return const SizedBox.shrink();
+                              if (ageMs > 4600) return const SizedBox.shrink();
                               final col =
                                   AppConfig.factionPrimaryColor(tx.faction);
                               return Container(

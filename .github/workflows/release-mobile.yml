@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag (ex: v5.1.0+27)'
+        description: 'Release tag (ex: v5.2.0+28)'
         required: true
-        default: 'v5.1.0+27'
+        default: 'v5.2.0+28'
 
 permissions:
   contents: write
@@ -175,6 +175,8 @@ jobs:
           body: |
             ## 🌍 TERRAVEIN: SOVEREIGNS OF 3021 — Download Oficial Mobile & Web (${{ github.ref_name }})
             - **🌐 Jogue Agora no Navegador (WebAssembly 60–144 FPS):** [https://project-exofront.vercel.app](https://project-exofront.vercel.app)
+            - **🎙️ v5.2.0+28 — VOZ OFICIAL DE ESTÚDIO "HELIOPRISMA" DE AURÉLIO VANCE (`pt-BR`):**
+              - Atuação vocal neural masterizada (*"Pela mente humana eterna — avante às veias solares!"*) em barítono lírico solar com direção em 3 micro-tempos (*Juramento* → *Cesura Sináptica `300 ms`* → *Ordem de Avanço*), EQ cirúrgico (`HPF 85 Hz` + *Air Shelf* `+2,5 dB > 6,5 kHz`), camada simbiótica da IA ética (`+12 semitons` a `-18 dB` + *LPF 4 kHz* + *Chorus*), *Shimmer Reverb* por convolução (`25 ms / 0,85 s`), acorde neuro-solar `Dadd9` e normalização `-14 LUFS`, reproduzida em `O(1)` no navegador WebAssembly, Android e iOS!
             - **🚀 ERA v5.0.0+25 — FIDELIDADE VISUAL HD 1:1 (`2.5D SKINNED ATLAS + SKELETAL DP O(1)`), IA ESTRATÉGICA EM 3 FASES & VALE CONTINENTAL `16×` (`256×168`):**
               - **🎨 Motor Híbrido `HdIsometricAtlasRenderer` + 7 Atlas HD RGBA Limpos (`assets/atlases/`):** Todas as 82 artes oficiais isoladas dos 6 Soberanos e marcos do Vale processadas em pipeline Python/Pillow com *alpha matting* limpo e *chroma de-spill* (`tool/build_hd_sovereign_atlases.py`), deformadas em tempo real via malha articulada `4×4` Zero-GC (`Canvas.drawVertices` + `Float32List`) guiada pelos 6 esqueletos DP `O(1)`, com espelhamento `360°`, sombras de contato, clarões de cano, escudos 3D e ponte opcional Unity 6 (`tools/unity_turntable_exporter/SovereignTurntableBaker.cs`).
               - **🧠 Redesign da IA & Curva Justa em 4 Níveis (`Construtor`, `Iniciado` [Novo Padrão], `Veterano`, `Demiurgo`):** Fim do rush injusto! Máquina de Estados em 3 Fases (*Protocolo de Fundação* com janela de paz `180s` no modo *Iniciado* e *Provocation Override* estritamente defensivo → *Disputa de Santuários* → *Guerra Soberana* com *Dynamic Pacing Budget*), seletor em 1 toque na Tela Inicial e indicador tático de fase no HUD de Batalha (`800×360` + `TextScaler 2.0x` sem overflow).

@@ -6,7 +6,7 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.1.0%2B27-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.2.0%2B28-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v5.1.0+27`):**
-  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v5.1.0`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.1.0+27`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v5.2.0+28`):**
+  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v5.2.0`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.2.0+28`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,13 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.1.0+27`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.2.0+28`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **🎙️ Voz Oficial de Estúdio "Helioprisma" — Aurélio Vance em `pt-BR` (`v5.2.0+28`):**
+  - **Atuação Vocal Neural Masterizada ([`aurelio_vance_battle_cry.mp3`](./assets/audio/voices/aurelio_vance_battle_cry.mp3)):** *"Pela mente humana eterna — avante às veias solares!"* em barítono lírico solar (`pt-BR` culto), dirigida em 3 micro-tempos (*Juramento* → *Cesura Sináptica `300 ms`* → *Ordem de Avanço*), masterizada com EQ cirúrgico (`HPF 85 Hz` + *Air Shelf* `+2,5 dB > 6,5 kHz`), camada simbiótica da IA ética (`+12 semitons` a `-18 dB` + *LPF 4 kHz* + *Chorus*), *Shimmer Reverb* por convolução (`25 ms / 0,85 s`), acorde neuro-solar `Dadd9` e normalização `-14 LUFS` (`tool/build_aurelio_vance_voice.py`).
+  - **Motor de Voz `O(1)` Multiplataforma:** Reprodução imediata em canal dedicado sem sobreposição no Menu Principal e em Batalha no Navegador WebAssembly, Android e iOS, com banner tático sincronizado (`4,6 s`).
 
 - **🛡️ Física Sólida Estrita, Rotação 3D Real `360°`, Regicídio & Combate Equilibrado (`v5.1.0+27`):**
   - **Zero Atravessamento (`Fix32` Q16.16):** Soberanos e tropas jamais atravessam construções, obstáculos ou outras tropas (resolução Jacobi determinística de 2 passos em `O(1)` sobre a grade espacial + carimbo simétrico `3×3`).

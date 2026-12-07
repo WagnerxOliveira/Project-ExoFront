@@ -9,6 +9,7 @@ bool get _isHeadlessTest => Platform.environment.containsKey('FLUTTER_TEST');
 FlutterTts? _tts;
 bool _ttsInitialized = false;
 AudioPlayer? _bgmPlayer;
+AudioPlayer? _voicePlayer;
 final List<AudioPlayer> _sfxPool = <AudioPlayer>[];
 int _sfxCursor = 0;
 
@@ -60,6 +61,36 @@ void playPlatformTone({
   }
 }
 
+void playPlatformVoiceClip({
+  required String dataUri,
+  required Uint8List audioBytes,
+  double volume = 0.96,
+}) {
+  if (_isHeadlessTest) return;
+  () async {
+    try {
+      await _tts?.stop();
+      final player = _voicePlayer ??= AudioPlayer();
+      await player.stop();
+      await player.setReleaseMode(ReleaseMode.stop);
+      await player.setVolume(volume.clamp(0.0, 1.0));
+      await player.play(BytesSource(audioBytes, mimeType: 'audio/mpeg'));
+    } on Object {
+      // Ignore native audio device errors
+    }
+  }();
+}
+
+void stopPlatformVoiceClip() {
+  if (_isHeadlessTest) return;
+  try {
+    _voicePlayer?.stop();
+    _tts?.stop();
+  } on Object {
+    // Ignore
+  }
+}
+
 void speakPlatformPtBr({
   required String text,
   required double pitch,
@@ -68,6 +99,7 @@ void speakPlatformPtBr({
   if (_isHeadlessTest) return;
   () async {
     try {
+      await _voicePlayer?.stop();
       await _ensureTts();
       final t = _tts;
       if (t == null) return;

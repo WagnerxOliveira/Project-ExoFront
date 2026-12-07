@@ -39,6 +39,10 @@ _JsAudio? _bgmAudio;
 String? _pendingBgmUri;
 bool _bgmShouldBePlaying = false;
 
+/// Pre-allocated `O(1)` studio voice channel cache (avoids DOM reallocation and prevents overlap).
+final Map<String, _JsAudio> _voiceClipCache = <String, _JsAudio>{};
+_JsAudio? _activeVoiceClip;
+
 /// Pre-allocated `O(1)` ring pool (`4` channels per WAV Data URI) to eliminate DOM `new Audio()`
 /// allocation & decode jank during intense RTS firefights in WebAssembly browsers.
 const int _sfxPoolChannels = 4;
@@ -76,12 +80,55 @@ void playPlatformTone({
   }
 }
 
+void playPlatformVoiceClip({
+  required String dataUri,
+  required Uint8List audioBytes,
+  double volume = 0.96,
+}) {
+  try {
+    _speechSynthesis?.cancel();
+    if (_activeVoiceClip != null) {
+      _activeVoiceClip!.pause();
+      _activeVoiceClip!.currentTime = 0.0.toJS;
+    }
+    var audio = _voiceClipCache[dataUri];
+    if (audio == null) {
+      audio = _JsAudio(dataUri.toJS);
+      _voiceClipCache[dataUri] = audio;
+    }
+    _activeVoiceClip = audio;
+    audio.currentTime = 0.0.toJS;
+    audio.volume = volume.clamp(0.0, 1.0).toJS;
+    audio.play();
+  } on Object {
+    // Ignore browser autoplay restrictions before first gesture
+  }
+}
+
+void stopPlatformVoiceClip() {
+  try {
+    _speechSynthesis?.cancel();
+    if (_activeVoiceClip != null) {
+      _activeVoiceClip!.pause();
+      _activeVoiceClip!.currentTime = 0.0.toJS;
+      _activeVoiceClip = null;
+    }
+  } on Object {
+    _activeVoiceClip = null;
+  }
+}
+
 void speakPlatformPtBr({
   required String text,
   required double pitch,
   required double rate,
 }) {
   try {
+    if (_activeVoiceClip != null) {
+      _activeVoiceClip!.pause();
+      _activeVoiceClip!.currentTime = 0.0.toJS;
+      _activeVoiceClip = null;
+    }
     final synth = _speechSynthesis;
     if (synth == null) return;
     synth.cancel();

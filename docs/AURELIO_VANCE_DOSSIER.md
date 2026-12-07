@@ -21,6 +21,10 @@ Em **3021**, diante da abertura do **13º Santuário `Cor-Nexus` em `(32, 21)`**
 - **Título de Classe:** *Arconte Neuro-Solar (Humano com IA)*
 - **Lema Oficial:** *"Pela Mente Humana Eterna nas Veias Solares."*
 - **Grito de Guerra em Combate (`pt-BR`):** *"Pela mente humana eterna — avante às veias solares!"* (`voicePitch: 1.02`, `voiceRate: 1.02`)
+- **Voz Oficial Masterizada em Estúdio ("Helioprisma" — `v5.2.0+28`):** [`assets/audio/voices/aurelio_vance_battle_cry.mp3`](../assets/audio/voices/aurelio_vance_battle_cry.mp3) (`44,1 kHz` Estéreo, `128 kbps`, `4,38 s`, `~71 KB`, gerada pelo pipeline [`tool/build_aurelio_vance_voice.py`](../tool/build_aurelio_vance_voice.py)).
+  - **Direção Vocal em 3 Micro-Tempos:** *O Juramento* (`"Pela mente humana eterna!"`, barítono lírico nobre e aberto) → *Cesura Sináptica* (`300 ms`) → *A Ordem de Avanço* (`"Avante às veias solares!"`, projeção frontal radiante com crase aberta `[ˈaːz]`).
+  - **Cadeia de Masterização Helioprisma:** EQ cirúrgico (`HPF 85 Hz`, calor barítono `190 Hz`, presença `2,9 kHz`, *High-Shelf* solar `+2,5 dB > 6,5 kHz`), Dupla Camada Simbiótica da IA Ética (`-18 dB`, `+12 semitons` com formantes preservados, `LPF 4 kHz`, *Chorus* lento — proporção acústica `92%` humano orgânico / `8%` halo cristalino), *Shimmer Reverb* estéreo por convolução (`Pre-delay 25 ms`, `Decay 0,85 s`, `Mix ~12%`), acorde neuro-solar `Dadd9` + *chime* luminoso final em `"solares!"` e normalização `EBU R128` (`-14 LUFS`, `-1,0 dBTP`).
+  - **Execução `O(1)` Multiplataforma:** Pré-carregada no cache estático de `TacticalAudioService` (`hasStudioVoiceLoaded(FactionId.solarHuman)`), reproduzida em canal dedicado sem sobreposição tanto em WebAssembly (`HTMLAudioElement` em cache `O(1)`) quanto em Android/iOS (`AudioPlayer` nativo).
 - **Doutrina Estratégica RTS:** Escudos fotônicos regenerativos de alta densidade, economia acelerada de Mana por cristal (*Sinapse Iluminada*), superioridade de alcance refrativo e transição letal para mobilidade aérea no *Grifo Fotônico Aether-IX* (`1+💎`) até a forja da *Lança Orbital "Alvorada-Ω"* (`3+💎`).
 
 ---

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:exofront_core/exofront_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import 'tactical_audio_backend.dart';
 
@@ -55,6 +56,7 @@ class TacticalAudioService {
     _muted = value;
     if (_muted) {
       stopPlatformLoopMusic();
+      stopPlatformVoiceClip();
     } else if (_musicActive) {
       _ensureAndStartMusic();
     }
@@ -62,6 +64,16 @@ class TacticalAudioService {
 
   final ValueNotifier<HeroVoiceTransmission?> voiceNotifier =
       ValueNotifier<HeroVoiceTransmission?>(null);
+
+  /// Bundled studio-mastered Portuguese (`pt-BR`) Sovereign voice assets (`O(1)` lookup).
+  static const Map<FactionId, String> studioVoiceAssetPaths =
+      <FactionId, String>{
+    FactionId.solarHuman: 'assets/audio/voices/aurelio_vance_battle_cry.mp3',
+  };
+
+  static final List<_EncodedWav?> _studioVoiceCache =
+      List<_EncodedWav?>.filled(FactionId.values.length, null, growable: false);
+  static Future<void>? _studioVoicesLoadFuture;
 
   static final Map<TacticalSfx, _EncodedWav> _wavCache = <TacticalSfx, _EncodedWav>{};
   static final Map<FactionId, _EncodedWav> _heroSignatureCache =
@@ -73,6 +85,7 @@ class TacticalAudioService {
   static _EncodedWav? _cachedBattleMusic;
 
   TacticalAudioService() {
+    ensureStudioVoicesLoaded();
     if (_staticCachesBuilt) return;
     _staticCachesBuilt = true;
     _wavCache[TacticalSfx.introTelemetry] = _buildMultiSegmentWav(
@@ -242,7 +255,37 @@ class TacticalAudioService {
     );
   }
 
+  /// Returns `true` in `O(1)` when a studio-mastered voice clip is cached for [faction].
+  bool hasStudioVoiceLoaded(FactionId faction) =>
+      _studioVoiceCache[faction.index] != null;
+
+  /// Preloads all bundled studio-mastered Sovereign voice clips into the `O(1)` static cache.
+  /// Idempotent and non-blocking; safe in headless unit tests.
+  Future<void> ensureStudioVoicesLoaded() {
+    return _studioVoicesLoadFuture ??= _loadAllStudioVoices();
+  }
+
+  static Future<void> _loadAllStudioVoices() async {
+    for (final entry in studioVoiceAssetPaths.entries) {
+      final idx = entry.key.index;
+      if (_studioVoiceCache[idx] != null) continue;
+      try {
+        final data = await rootBundle.load(entry.value);
+        final bytes = data.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
+        );
+        if (bytes.isEmpty) continue;
+        final uri = 'data:audio/mpeg;base64,${base64Encode(bytes)}';
+        _studioVoiceCache[idx] = _EncodedWav(bytes, uri);
+      } on Object {
+        // Fallback to platform TTS if bundle is unavailable in isolated unit tests
+      }
+    }
+  }
+
   /// Speaks the unique Portuguese (`pt-BR`) battle cry of one of the 6 Main Playable Characters!
+  /// Uses studio-mastered Helioprisma audio in `O(1)` whenever available, with seamless TTS fallback.
   void speakHeroBattleCry(
     FactionSpec factionSpec, {
     required String heroName,
@@ -264,6 +307,37 @@ class TacticalAudioService {
 
     if (_muted) return;
 
+    final studioVoice = _studioVoiceCache[factionSpec.id.index];
+    if (studioVoice != null) {
+      playPlatformVoiceClip(
+        dataUri: studioVoice.dataUri,
+        audioBytes: studioVoice.bytes,
+        volume: 0.96,
+      );
+      return;
+    }
+
+    if (studioVoiceAssetPaths.containsKey(factionSpec.id)) {
+      ensureStudioVoicesLoaded().then((_) {
+        if (_muted || _lastHeroVoiceMs != now) return;
+        final loaded = _studioVoiceCache[factionSpec.id.index];
+        if (loaded != null) {
+          playPlatformVoiceClip(
+            dataUri: loaded.dataUri,
+            audioBytes: loaded.bytes,
+            volume: 0.96,
+          );
+        } else {
+          _speakFallbackTts(factionSpec);
+        }
+      });
+      return;
+    }
+
+    _speakFallbackTts(factionSpec);
+  }
+
+  void _speakFallbackTts(FactionSpec factionSpec) {
     final sig = _heroSignatureCache[factionSpec.id];
     if (sig != null) {
       playPlatformTone(

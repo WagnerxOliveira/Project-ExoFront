@@ -6,6 +6,14 @@ void playPlatformTone({
   required bool heavy,
 }) {}
 
+void playPlatformVoiceClip({
+  required String dataUri,
+  required Uint8List audioBytes,
+  double volume = 0.96,
+}) {}
+
+void stopPlatformVoiceClip() {}
+
 void speakPlatformPtBr({
   required String text,
   required double pitch,
