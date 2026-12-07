@@ -31,14 +31,14 @@ void main() {
     expect(AiDifficulty.veteran.peaceGraceTicks, equals(2100)); // 105s
     expect(AiDifficulty.archon.peaceGraceTicks, equals(1100)); // 55s
 
-    // Default SimulationWorld uses recruit difficulty and 256x168 continental dimensions
+    // Default SimulationWorld uses recruit difficulty and 512x336 mega-continental dimensions
     final defaultWorld = SimulationWorld.forMap(
       catalog: catalog,
       mapId: 'terra_3021_nexus',
     );
     expect(defaultWorld.aiDifficulty, equals(AiDifficulty.recruit));
-    expect(defaultWorld.mapWidth, equals(256));
-    expect(defaultWorld.mapHeight, equals(168));
+    expect(defaultWorld.mapWidth, equals(512));
+    expect(defaultWorld.mapHeight, equals(336));
     expect(defaultWorld.teamMinerals[SimulationWorld.team0], equals(480));
     expect(defaultWorld.teamMinerals[SimulationWorld.team1], equals(480));
   });
@@ -73,7 +73,7 @@ void main() {
       expect(world.aiWavesSentByTeam(SimulationWorld.team1), equals(0));
       expect(world.isTeamProvoked(SimulationWorld.team1), isFalse);
 
-      // Verify ZERO AI entities crossed the central Hydro-Canyon midline (x < 128) toward player base!
+      // Verify ZERO AI entities crossed the central Hydro-Canyon midline (x < 256) toward player base!
       var aiCombatSupply = 0;
       for (var i = 0; i <= world.activeHighWaterSlot; i++) {
         if (world.active[i] == 0 || world.teamIds[i] != SimulationWorld.team1) {
@@ -82,7 +82,7 @@ void main() {
         final x = Fix32.fromRaw(world.posXRaw[i]).toDouble();
         expect(
           x,
-          greaterThan(128.0),
+          greaterThan(256.0),
           reason:
               '${diff.id} AI entity ${catalog.byIndex(world.specIndices[i]).id} must NOT cross midline during Foundation Pact!',
         );
@@ -135,12 +135,12 @@ void main() {
     expect(sandbox.aiWavesSentByTeam(SimulationWorld.team1), equals(0));
     expect(sandbox.isTeamProvoked(SimulationWorld.team1), isFalse);
 
-    // Player intentionally sends an intruder deep into AI home third (x = 210 > 170) -> triggers Provocation Override!
+    // Player intentionally sends an intruder deep into AI home third (x = 420 > 341) -> triggers Provocation Override!
     final intruderId = sandbox.spawnEntity(
       specId: 'mon_gaia',
       teamId: SimulationWorld.team0,
-      x: Fix32.fromInt(210),
-      y: Fix32.fromInt(84),
+      x: Fix32.fromInt(420),
+      y: Fix32.fromInt(168),
     );
     expect(intruderId, greaterThan(0));
 

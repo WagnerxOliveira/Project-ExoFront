@@ -30,14 +30,14 @@ enum AiDifficulty {
     description:
         'Padrão recomendado: 180s de Pacto de Fundação, zero bônus injusto de Mana e teto adaptativo de tropas.',
     aiDecisionIntervalTicks: 90,
-    waveIntervalTicks: 1500,
+    waveIntervalTicks: 1640,
     minWaveSize: 3,
     startingBonusMinerals: 0,
     startingBonusPlasma: 0,
     peaceGraceTicks: 3600, // 180s at 20Hz
-    totalWarTick: 6600, // 330s at 20Hz
+    totalWarTick: 7000, // 350s at 20Hz (calibrated for 512x336 mega-continent)
     aiCrystalCooldownTicks: 1200, // 60s between plugs
-    maxDesiredCrystals: 3,
+    maxDesiredCrystals: 4,
     supplyFloor: 8,
     supplyAllowanceOverPlayer: 6,
     heroJoinsEarlyWaves: false,
@@ -48,14 +48,14 @@ enum AiDifficulty {
     description:
         'IA tática equilibrada com 105s de preparação, disputa de Santuários centrais e zero bônus inicial de Mana.',
     aiDecisionIntervalTicks: 50,
-    waveIntervalTicks: 1000,
+    waveIntervalTicks: 1120,
     minWaveSize: 5,
     startingBonusMinerals: 0,
     startingBonusPlasma: 0,
     peaceGraceTicks: 2100, // 105s at 20Hz
-    totalWarTick: 4200, // 210s at 20Hz
+    totalWarTick: 4500, // 225s at 20Hz (calibrated for 512x336 mega-continent)
     aiCrystalCooldownTicks: 720, // 36s
-    maxDesiredCrystals: 5,
+    maxDesiredCrystals: 6,
     supplyFloor: 0,
     supplyAllowanceOverPlayer: -1, // uncapped
     heroJoinsEarlyWaves: false,
@@ -66,14 +66,14 @@ enum AiDifficulty {
     description:
         'Desafio avançado para veteranos de RTS: 55s de abertura justa, disputa agressiva de Veias e Arma Suprema.',
     aiDecisionIntervalTicks: 24,
-    waveIntervalTicks: 680,
+    waveIntervalTicks: 740,
     minWaveSize: 6,
     startingBonusMinerals: 120,
     startingBonusPlasma: 0,
     peaceGraceTicks: 1100, // 55s at 20Hz
-    totalWarTick: 2200, // 110s at 20Hz
+    totalWarTick: 2400, // 120s at 20Hz (calibrated for 512x336 mega-continent)
     aiCrystalCooldownTicks: 360, // 18s
-    maxDesiredCrystals: 7,
+    maxDesiredCrystals: 8,
     supplyFloor: 0,
     supplyAllowanceOverPlayer: -1, // uncapped
     heroJoinsEarlyWaves: true,
@@ -174,240 +174,381 @@ class TheaterMapSpec {
   });
 }
 
-/// Canonical Continental Layout of the Earth 3021 masterpiece theater (`terra_3021_nexus`).
-/// Expanded exponentially 16× (`256×168 = 43,008` cells) with exact point-reflection symmetry
-/// `(x, y) <-> (256 - x, 168 - y)` around the Central Cor-Nexus `(128, 84)`, triple crossings
-/// across the Great Bioluminescent Hydro-Canyon (Central Steel-Photon Bridge + Passarela Boreal
-/// `(128, 36)` + Passarela Austral `(128, 132)`), and 25 Sacred Crystal Sanctuaries.
+/// Canonical Mega-Continental Layout of the Earth 3021 masterpiece theater (`terra_3021_nexus`).
+/// Expanded exponentially to `512×336 = 172,032` cells (`4×` area over `256×168` / `64×` original
+/// prototype) with exact point-reflection symmetry `(x, y) <-> (512 - x, 336 - y)` around the
+/// Central Cor-Nexus `(256, 168)`, 5 symmetric crossings across the Great Bioluminescent
+/// Hydro-Canyon (Passarela Ártica `(256, 44)`, Passarela Boreal `(256, 104)`, Ponte Aço-Fotônica
+/// Central Cor-Nexus `(256, 168)`, Passarela Austral `(256, 232)`, Passarela Antártica `(256, 292)`),
+/// 37 Sacred Crystal Sanctuaries, 84 bioluminescent woodland trees, 24 Protocolo Véspera domes,
+/// and 12 Quantum Resonance Arches.
 class Earth3021MapLayout {
-  static const int continentalWidth = 256;
-  static const int continentalHeight = 168;
-  static const int corNexusX = 128;
-  static const int corNexusY = 84;
+  static const int continentalWidth = 512;
+  static const int continentalHeight = 336;
+  static const int corNexusX = 256;
+  static const int corNexusY = 168;
 
-  /// Triple symmetric crossings over the North-South Bioluminescent Hydro-Canyon (`x ≈ 128`).
+  /// 5 symmetric crossings over the North-South Bioluminescent Hydro-Canyon (`x ≈ 256`).
   static const List<(int, int)> hydroBridgeCenters = <(int, int)>[
-    (128, 36), // Passarela Boreal
-    (128, 84), // Ponte Aço-Fotônica Central sobre Cor-Nexus
-    (128, 132), // Passarela Austral
+    (256, 44), // Passarela Ártica
+    (256, 104), // Passarela Boreal
+    (256, 168), // Ponte Aço-Fotônica Central sobre Cor-Nexus
+    (256, 232), // Passarela Austral
+    (256, 292), // Passarela Antártica
   ];
 
-  /// 25 Sacred TerraVein Crystal Sockets (100% point-reflection symmetric around `Cor-Nexus (128, 84)`).
-  /// Organized into Safe Home Cradles, Natural Expansions, Boreal/Austral Flanks, and Central Basin.
+  /// 37 Sacred TerraVein Crystal Sockets (100% point-reflection symmetric around `Cor-Nexus (256, 168)`).
+  /// Organized into Rear Vaults, Safe Home Cradles, Natural Expansions, Highland Flanks,
+  /// Bridgehead Outposts, and the Central Heart `Cor-Nexus`.
   static const List<(int, int)> crystalSockets = <(int, int)>[
-    // West Cradle Safe Sockets near Team 0 Base (32, 84)
-    (20, 66),
-    (20, 102),
-    (48, 52),
-    (48, 116),
-    // West Regional Expansions & Approaches
-    (68, 84),
-    (76, 30),
-    (76, 138),
-    (96, 62),
-    (96, 106),
-    // West-Central Contested & Flank Sockets
-    (112, 36),
-    (112, 132),
-    (128, 18),
-    // 13th/Central Heart Sanctuary — Cor-Nexus (128, 84)
-    (128, 84),
-    // Exact Point-Reflection Mirrors `(256 - x, 168 - y)` for East & South
-    (128, 150),
-    (144, 36),
-    (144, 132),
-    (160, 62),
-    (160, 106),
-    (180, 30),
-    (180, 138),
-    (188, 84),
-    (208, 52),
-    (208, 116),
-    (236, 66),
-    (236, 102),
+    // West Sovereign Rear Vault & Cradle Safe Sockets near Team 0 Base (48, 168)
+    (24, 168),
+    (28, 136),
+    (28, 200),
+    (78, 112),
+    (78, 224),
+    // West Natural Expansions & Highland Flanks
+    (108, 168),
+    (64, 54),
+    (64, 282),
+    (136, 48),
+    (136, 288),
+    (154, 118),
+    (154, 218),
+    // West Forward & 4 Outer Bridgehead Approaches
+    (196, 168),
+    (222, 44),
+    (222, 104),
+    (222, 232),
+    (222, 292),
+    // Far Arctic Meridian Sanctuary
+    (256, 18),
+    // 19th/Central Heart Sanctuary — Cor-Nexus (256, 168)
+    (256, 168),
+    // Exact Point-Reflection Mirrors `(512 - x, 336 - y)` for South & East
+    (256, 318),
+    (290, 44),
+    (290, 104),
+    (290, 232),
+    (290, 292),
+    (316, 168),
+    (358, 118),
+    (358, 218),
+    (376, 48),
+    (376, 288),
+    (448, 54),
+    (448, 282),
+    (404, 168),
+    (434, 112),
+    (434, 224),
+    (484, 136),
+    (484, 200),
+    (488, 168),
   ];
 
-  /// Hyper-Crystalline Water Basins (`obs_crystal_water`) dividing the Hydro-Canyon while leaving
-  /// ALL 3 bridges (`y = 30..42`, `y = 76..92`, `y = 126..138`) and extreme flanks (`y < 14`, `y > 154`) wide open!
-  /// 100% point-reflection symmetric `(x, y) <-> (256 - x, 168 - y)`.
+  /// 46 Hyper-Crystalline Water Basins (`obs_crystal_water`) dividing the Hydro-Canyon & lateral
+  /// air-only highland lakes while leaving ALL 5 bridges (`y = 36..52`, `96..112`, `158..178`,
+  /// `224..240`, `284..300`) and extreme polar lanes wide open!
+  /// 100% point-reflection symmetric `(x, y) <-> (512 - x, 336 - y)`.
   static const List<(int, int)> crystalWaterCells = <(int, int)>[
-    // North-Central Canyon Basins (between Passarela Boreal y=36 and Cor-Nexus Bridge y=84)
-    (124, 52),
-    (128, 54),
-    (132, 52),
-    (125, 62),
-    (131, 62),
-    (126, 70),
-    (130, 70),
-    // Far Boreal Basin (north of Passarela Boreal, leaving far-north lane y<=12 open)
-    (126, 22),
-    (130, 24),
-    // South-Central Canyon Basins (exact point-reflection mirrors of North-Central)
-    (126, 98),
-    (130, 98),
-    (125, 106),
-    (131, 106),
-    (124, 116),
-    (128, 114),
-    (132, 116),
-    // Far Austral Basin (exact point-reflection mirrors of Far Boreal)
-    (126, 144),
-    (130, 146),
+    // Far Arctic Canyon Basin (north of Passarela Ártica y=44)
+    (253, 28),
+    (259, 28),
+    // Arctic-to-Boreal Canyon Basin (between y=44 and y=104)
+    (251, 62),
+    (256, 64),
+    (261, 62),
+    (252, 74),
+    (260, 74),
+    (251, 86),
+    (256, 84),
+    (261, 86),
+    // Boreal-to-CorNexus Canyon Basin (between y=104 and y=168)
+    (251, 122),
+    (256, 124),
+    (261, 122),
+    (252, 134),
+    (260, 134),
+    (253, 146),
+    (259, 146),
+    // West Lateral Highland Lakes (air-navigable tactical flanks)
+    (176, 82),
+    (180, 82),
+    (178, 86),
+    (176, 254),
+    (180, 254),
+    (178, 250),
+    // Exact Point-Reflection Mirrors `(512 - x, 336 - y)` for South & East
+    (334, 86),
+    (332, 82),
+    (336, 82),
+    (334, 250),
+    (332, 254),
+    (336, 254),
+    (253, 190),
+    (259, 190),
+    (252, 202),
+    (260, 202),
+    (251, 214),
+    (256, 212),
+    (261, 214),
+    (251, 250),
+    (256, 252),
+    (261, 250),
+    (252, 262),
+    (260, 262),
+    (251, 274),
+    (256, 272),
+    (261, 274),
+    (253, 308),
+    (259, 308),
   ];
 
-  /// Lush bioluminescent techno-botanical groves (`obs_techno_tree`) framing continental lanes
-  /// in exact point-reflection symmetry `(256 - x, 168 - y)`.
+  /// 84 Lush bioluminescent techno-botanical multi-tree groves (`obs_techno_tree`) framing
+  /// mega-continental lanes, plateaus, and lake shores in exact point-reflection symmetry
+  /// `(512 - x, 336 - y)`.
   static const List<(int, int)> technoTrees = <(int, int)>[
-    // Perimeter Boreal Groves (West & East mirrors)
-    (16, 22),
-    (44, 18),
-    (84, 18),
-    (106, 16),
-    (150, 16),
-    (172, 18),
-    (212, 18),
-    (240, 22),
-    // Perimeter Austral Groves (exact mirrors)
-    (16, 146),
-    (44, 150),
-    (84, 150),
-    (106, 152),
-    (150, 152),
-    (172, 150),
-    (212, 150),
-    (240, 146),
-    // Mid-Valley Flank Woodlands framing Central & Passarela approaches
-    (60, 62),
-    (60, 106),
-    (88, 46),
-    (88, 122),
-    (104, 70),
-    (104, 98),
-    (152, 70),
-    (152, 98),
-    (168, 46),
-    (168, 122),
-    (196, 62),
-    (196, 106),
+    // West Arctic & Boreal Perimeter Groves (12)
+    (22, 24),
+    (32, 28),
+    (42, 22),
+    (84, 26),
+    (96, 30),
+    (108, 24),
+    (160, 26),
+    (172, 22),
+    (184, 28),
+    (208, 22),
+    (220, 26),
+    (234, 24),
+    // West Austral & Antarctic Perimeter Groves (12)
+    (22, 312),
+    (32, 308),
+    (42, 314),
+    (84, 310),
+    (96, 306),
+    (108, 312),
+    (160, 310),
+    (172, 314),
+    (184, 308),
+    (208, 314),
+    (220, 310),
+    (234, 312),
+    // West Mid-Valley Forest Clusters (18)
+    (44, 88),
+    (54, 92),
+    (44, 248),
+    (54, 244),
+    (96, 76),
+    (106, 82),
+    (96, 260),
+    (106, 254),
+    (128, 134),
+    (138, 142),
+    (128, 202),
+    (138, 194),
+    (162, 66),
+    (162, 270),
+    (194, 128),
+    (206, 138),
+    (194, 208),
+    (206, 198),
+    // Exact Point-Reflection Mirrors `(512 - x, 336 - y)` for East Hemisphere (42)
+    (306, 138),
+    (318, 128),
+    (306, 198),
+    (318, 208),
+    (350, 66),
+    (350, 270),
+    (374, 142),
+    (384, 134),
+    (374, 194),
+    (384, 202),
+    (406, 82),
+    (416, 76),
+    (406, 254),
+    (416, 260),
+    (458, 92),
+    (468, 88),
+    (458, 244),
+    (468, 248),
+    (278, 24),
+    (292, 26),
+    (304, 22),
+    (328, 28),
+    (340, 22),
+    (352, 26),
+    (404, 24),
+    (416, 30),
+    (428, 26),
+    (470, 22),
+    (480, 28),
+    (490, 24),
+    (278, 312),
+    (292, 310),
+    (304, 314),
+    (328, 308),
+    (340, 314),
+    (352, 310),
+    (404, 312),
+    (416, 306),
+    (428, 310),
+    (470, 314),
+    (480, 308),
+    (490, 312),
   ];
 
-  /// Futuristic Pearl-Solar Residential Domes (`obs_habitat_dome_3021` — Protocolo Véspera),
-  /// exact point-reflection symmetry `(256 - x, 168 - y)`.
+  /// 24 Futuristic Pearl-Solar Residential Domes (`obs_habitat_dome_3021` — Protocolo Véspera),
+  /// exact point-reflection symmetry `(512 - x, 336 - y)`.
   static const List<(int, int)> habitatDomes3021 = <(int, int)>[
-    // West Settlement Domes
-    (52, 70),
-    (52, 98),
-    (74, 54),
-    (74, 114),
-    (102, 46),
-    (102, 122),
-    // East Settlement Domes (exact mirrors)
-    (154, 46),
-    (154, 122),
-    (182, 54),
-    (182, 114),
-    (204, 70),
-    (204, 98),
+    // West Settlement Domes (12)
+    (74, 142),
+    (74, 194),
+    (94, 88),
+    (94, 248),
+    (124, 96),
+    (124, 240),
+    (150, 148),
+    (150, 188),
+    (184, 54),
+    (184, 282),
+    (210, 140),
+    (210, 196),
+    // East Settlement Domes (12 exact mirrors)
+    (302, 140),
+    (302, 196),
+    (328, 54),
+    (328, 282),
+    (362, 148),
+    (362, 188),
+    (388, 96),
+    (388, 240),
+    (418, 88),
+    (418, 248),
+    (438, 142),
+    (438, 194),
   ];
 
-  /// Monumental 3021 Quantum Resonance Tech Arches (`obs_tech_arch_3021`),
-  /// exact point-reflection symmetry `(256 - x, 168 - y)`.
+  /// 12 Monumental 3021 Quantum Resonance Tech Arches (`obs_tech_arch_3021`),
+  /// exact point-reflection symmetry `(512 - x, 336 - y)`.
   static const List<(int, int)> techArches3021 = <(int, int)>[
-    (82, 84),
-    (174, 84),
-    (98, 36),
-    (158, 132),
-    (98, 132),
-    (158, 36),
+    // West Approaches (6)
+    (142, 168),
+    (218, 168),
+    (168, 44),
+    (168, 292),
+    (194, 104),
+    (194, 232),
+    // East Approaches (6 exact mirrors)
+    (318, 104),
+    (318, 232),
+    (344, 44),
+    (344, 292),
+    (294, 168),
+    (370, 168),
   ];
 
   /// Discreet sub-crustal Veins of Technology carrying blue, green, and yellow electric currents
-  /// across the entire `256×168` continental valley and intersecting at `Cor-Nexus (128, 84)`.
+  /// across the entire `512×336` mega-continental valley and intersecting at `Cor-Nexus (256, 168)`.
   static const List<TerraVeinSegment> veinSegments = <TerraVeinSegment>[
-    // 0: Blue Noospheric Arterial Vein (West Cradle -> Cor-Nexus -> East Cradle)
+    // 0: Blue Noospheric Arterial Vein (West Vault -> Cor-Nexus -> East Vault)
     TerraVeinSegment(
       channel: VeinCurrentChannel.cyanNoosphere,
       waypoints: <(double, double)>[
-        (8.0, 84.0),
-        (20.0, 66.0),
-        (48.0, 52.0),
-        (96.0, 62.0),
-        (128.0, 84.0),
-        (160.0, 106.0),
-        (208.0, 116.0),
-        (236.0, 102.0),
-        (248.0, 84.0),
+        (12.0, 168.0),
+        (24.0, 168.0),
+        (28.0, 136.0),
+        (78.0, 112.0),
+        (154.0, 118.0),
+        (196.0, 168.0),
+        (256.0, 168.0),
+        (316.0, 168.0),
+        (358.0, 218.0),
+        (434.0, 224.0),
+        (484.0, 200.0),
+        (488.0, 168.0),
+        (500.0, 168.0),
       ],
     ),
-    // 1: Emerald Biogenesis Vein (South-West -> Boreal Crossing -> North-East)
+    // 1: Emerald Biogenesis Vein (SW -> Arctic & Boreal Crossings -> NE)
     TerraVeinSegment(
       channel: VeinCurrentChannel.emeraldBiogenesis,
       waypoints: <(double, double)>[
-        (12.0, 128.0),
-        (20.0, 102.0),
-        (48.0, 116.0),
-        (68.0, 84.0),
-        (76.0, 30.0),
-        (112.0, 36.0),
-        (128.0, 36.0),
-        (144.0, 36.0),
-        (180.0, 30.0),
-        (208.0, 52.0),
-        (236.0, 66.0),
-        (244.0, 40.0),
+        (18.0, 240.0),
+        (28.0, 200.0),
+        (78.0, 224.0),
+        (108.0, 168.0),
+        (64.0, 54.0),
+        (136.0, 48.0),
+        (222.0, 44.0),
+        (256.0, 44.0),
+        (290.0, 44.0),
+        (376.0, 48.0),
+        (448.0, 54.0),
+        (484.0, 136.0),
+        (494.0, 96.0),
       ],
     ),
-    // 2: Solar Matter Vein (North-West -> Austral Crossing -> South-East)
+    // 2: Solar Matter Vein (NW -> Austral & Antarctic Crossings -> SE)
     TerraVeinSegment(
       channel: VeinCurrentChannel.solarMatter,
       waypoints: <(double, double)>[
-        (12.0, 40.0),
-        (20.0, 66.0),
-        (48.0, 52.0),
-        (68.0, 84.0),
-        (76.0, 138.0),
-        (112.0, 132.0),
-        (128.0, 132.0),
-        (144.0, 132.0),
-        (180.0, 138.0),
-        (208.0, 116.0),
-        (236.0, 102.0),
-        (244.0, 128.0),
+        (18.0, 96.0),
+        (28.0, 136.0),
+        (64.0, 282.0),
+        (136.0, 288.0),
+        (222.0, 292.0),
+        (256.0, 292.0),
+        (290.0, 292.0),
+        (376.0, 288.0),
+        (448.0, 282.0),
+        (404.0, 168.0),
+        (434.0, 112.0),
+        (484.0, 136.0),
+        (494.0, 240.0),
       ],
     ),
-    // 3: Central Singularity Spine (North <-> Passarela Boreal <-> Cor-Nexus <-> Passarela Austral <-> South)
+    // 3: Central Singularity Spine (North Pole <-> 5 Crossings <-> South Pole)
     TerraVeinSegment(
       channel: VeinCurrentChannel.cyanNoosphere,
       waypoints: <(double, double)>[
-        (128.0, 6.0),
-        (128.0, 18.0),
-        (128.0, 36.0),
-        (128.0, 84.0),
-        (128.0, 132.0),
-        (128.0, 150.0),
-        (128.0, 162.0),
+        (256.0, 8.0),
+        (256.0, 18.0),
+        (256.0, 44.0),
+        (256.0, 104.0),
+        (256.0, 168.0),
+        (256.0, 232.0),
+        (256.0, 292.0),
+        (256.0, 318.0),
+        (256.0, 328.0),
       ],
     ),
-    // 4: West Cradle Resonance Loop
+    // 4: Boreal-Austral Cross Loop (Emerald)
     TerraVeinSegment(
       channel: VeinCurrentChannel.emeraldBiogenesis,
       waypoints: <(double, double)>[
-        (20.0, 66.0),
-        (32.0, 84.0),
-        (20.0, 102.0),
-        (96.0, 106.0),
-        (128.0, 84.0),
+        (28.0, 136.0),
+        (48.0, 168.0),
+        (108.0, 168.0),
+        (154.0, 218.0),
+        (222.0, 232.0),
+        (256.0, 232.0),
+        (290.0, 232.0),
+        (358.0, 218.0),
       ],
     ),
-    // 5: East Cradle Resonance Loop (mirror)
+    // 5: Austral-Boreal Cross Loop (Solar mirror)
     TerraVeinSegment(
       channel: VeinCurrentChannel.solarMatter,
       waypoints: <(double, double)>[
-        (236.0, 102.0),
-        (224.0, 84.0),
-        (236.0, 66.0),
-        (160.0, 62.0),
-        (128.0, 84.0),
+        (484.0, 200.0),
+        (464.0, 168.0),
+        (404.0, 168.0),
+        (358.0, 118.0),
+        (290.0, 104.0),
+        (256.0, 104.0),
+        (222.0, 104.0),
+        (154.0, 118.0),
       ],
     ),
   ];
@@ -417,15 +558,15 @@ class TheaterMaps {
   static const TheaterMapSpec terra3021Nexus = TheaterMapSpec(
     id: 'terra_3021_nexus',
     name: 'Vale da Singularidade Viva',
-    subtitle: 'Planeta Terra • Ano 3021 — 256×168 Continental',
+    subtitle: 'Planeta Terra • Ano 3021 — 512×336 Mega-Continente',
     summary:
-        'Teatro continental 16× expandido (256×168 = 43.008 células) onde Veias de Tecnologia alimentam 25 Santuários de Cristal entre 3 pontes sobre o Cânion Hídrico, florestas bioluminescentes e domos solares.',
+        'Teatro mega-continental 64× expandido (512×336 = 172.032 células) onde Veias de Tecnologia alimentam 37 Santuários de Cristal entre 5 pontes sobre o Grande Cânion Hídrico, bosques bioluminescentes e 24 domos solares.',
     width: Earth3021MapLayout.continentalWidth,
     height: Earth3021MapLayout.continentalHeight,
-    team0BaseX: 32,
-    team0BaseY: 84,
-    team1BaseX: 224,
-    team1BaseY: 84,
+    team0BaseX: 48,
+    team0BaseY: 168,
+    team1BaseX: 464,
+    team1BaseY: 168,
   );
 
   // Legacy aliases map cleanly to the single Earth 3021 theater until future maps are commissioned

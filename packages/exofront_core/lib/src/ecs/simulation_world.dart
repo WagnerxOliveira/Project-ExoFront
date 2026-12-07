@@ -824,7 +824,7 @@ class SimulationWorld {
       y: Fix32.fromInt(cy + 4),
     );
     final pCrystalSockets = mapWidth == Earth3021MapLayout.continentalWidth
-        ? const <(int, int)>[(96, 62), (96, 106), (112, 36)]
+        ? const <(int, int)>[(196, 168), (222, 104), (222, 232)]
         : <(int, int)>[
             (cx - 16, (cy - 12).clamp(2, mapHeight - 3)),
             (cx - 16, (cy + 12).clamp(2, mapHeight - 3)),
@@ -865,7 +865,7 @@ class SimulationWorld {
       y: Fix32.fromInt(cy + 3),
     );
     final eCrystalSockets = mapWidth == Earth3021MapLayout.continentalWidth
-        ? const <(int, int)>[(160, 62), (160, 106), (144, 132)]
+        ? const <(int, int)>[(316, 168), (290, 232), (290, 104)]
         : <(int, int)>[
             (cx + 16, (cy - 12).clamp(2, mapHeight - 3)),
             (cx + 16, (cy + 12).clamp(2, mapHeight - 3)),
@@ -1164,10 +1164,12 @@ class SimulationWorld {
         mapHeight == Earth3021MapLayout.continentalHeight;
     final t0x = isCanonical
         ? TheaterMaps.terra3021Nexus.team0BaseX
-        : (mapWidth * 32) ~/ Earth3021MapLayout.continentalWidth;
+        : (mapWidth * TheaterMaps.terra3021Nexus.team0BaseX) ~/
+            Earth3021MapLayout.continentalWidth;
     final t1x = isCanonical
         ? TheaterMaps.terra3021Nexus.team1BaseX
-        : (mapWidth * 224) ~/ Earth3021MapLayout.continentalWidth;
+        : (mapWidth * TheaterMaps.terra3021Nexus.team1BaseX) ~/
+            Earth3021MapLayout.continentalWidth;
     final baseY = isCanonical
         ? TheaterMaps.terra3021Nexus.team0BaseY
         : mapHeight ~/ 2;
@@ -1836,15 +1838,25 @@ class SimulationWorld {
     final fg = flowFields[slot];
 
     if (wantBounded && (mapWidth * mapHeight) > 4096) {
-      const margin = 24;
-      final bMinX = (originMinX < gx ? originMinX : gx) - margin;
-      final bMinY = (originMinY < gy ? originMinY : gy) - margin;
-      final bMaxX = (originMaxX > gx ? originMaxX : gx) + margin;
-      final bMaxY = (originMaxY > gy ? originMaxY : gy) + margin;
-      final boxArea =
-          ((bMaxX.clamp(0, mapWidth - 1) - bMinX.clamp(0, mapWidth - 1) + 1) *
-              (bMaxY.clamp(0, mapHeight - 1) - bMinY.clamp(0, mapHeight - 1) + 1));
-      if (boxArea * 2 < mapWidth * mapHeight) {
+      final ox = (sampleOriginX ?? originMinX).clamp(0, mapWidth - 1);
+      final oy = (sampleOriginY ?? originMinY).clamp(0, mapHeight - 1);
+      final oIdx = oy * mapWidth + ox;
+      final totalCells = mapWidth * mapHeight;
+
+      var solved = false;
+      for (final margin in const <int>[28, 72]) {
+        final bMinX = ((originMinX < gx ? originMinX : gx) - margin)
+            .clamp(0, mapWidth - 1);
+        final bMinY = ((originMinY < gy ? originMinY : gy) - margin)
+            .clamp(0, mapHeight - 1);
+        final bMaxX = ((originMaxX > gx ? originMaxX : gx) + margin)
+            .clamp(0, mapWidth - 1);
+        final bMaxY = ((originMaxY > gy ? originMaxY : gy) + margin)
+            .clamp(0, mapHeight - 1);
+        final boxArea = (bMaxX - bMinX + 1) * (bMaxY - bMinY + 1);
+        if (boxArea * 5 >= totalCells * 4) {
+          break;
+        }
         fg.compute(
           gx,
           gy,
@@ -1853,17 +1865,15 @@ class SimulationWorld {
           maxX: bMaxX,
           maxY: bMaxY,
         );
-        // Verify sample origin reached goal inside corridor; if blocked (e.g. long canyon), expand to full map!
-        final ox = (sampleOriginX ?? originMinX).clamp(0, mapWidth - 1);
-        final oy = (sampleOriginY ?? originMinY).clamp(0, mapHeight - 1);
-        final oIdx = oy * mapWidth + ox;
         final reached = (ox == fg.targetCellX && oy == fg.targetCellY) ||
             fg.dirXRaw[oIdx] != 0 ||
             fg.dirYRaw[oIdx] != 0;
-        if (!reached) {
-          fg.compute(gx, gy);
+        if (reached) {
+          solved = true;
+          break;
         }
-      } else {
+      }
+      if (!solved) {
         fg.compute(gx, gy);
       }
     } else {
@@ -2607,8 +2617,10 @@ class SimulationWorld {
     int baseSlot = -1;
     int reactorSlot = -1;
     int hqX = team == team0
-        ? (mapWidth * 32) ~/ Earth3021MapLayout.continentalWidth
-        : (mapWidth * 224) ~/ Earth3021MapLayout.continentalWidth;
+        ? (mapWidth * TheaterMaps.terra3021Nexus.team0BaseX) ~/
+            Earth3021MapLayout.continentalWidth
+        : (mapWidth * TheaterMaps.terra3021Nexus.team1BaseX) ~/
+            Earth3021MapLayout.continentalWidth;
     int hqY = mapHeight ~/ 2;
 
     var aiCombatSupply = 0;

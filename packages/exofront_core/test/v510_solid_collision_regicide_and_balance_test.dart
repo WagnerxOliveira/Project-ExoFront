@@ -176,7 +176,7 @@ void main() {
         }
         expect(builderId, greaterThan(0));
 
-        // Issue Crystal Plug at socket (20, 66) AND immediately divert builder away before it arrives!
+        // Issue Crystal Plug at socket (24, 168) AND immediately divert builder away before it arrives!
         world.enqueueCommand(
           BuildStructureCommand(
             scheduledTick: world.currentTick,
@@ -184,8 +184,8 @@ void main() {
             sequence: 1,
             workerEntityId: builderId,
             structureSpecId: faction.crystalSpecId,
-            cellX: 20,
-            cellY: 66,
+            cellX: 24,
+            cellY: 168,
           ),
         );
         world.stepTick();

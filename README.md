@@ -6,7 +6,7 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.2.0%2B28-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.3.0%2B29-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v5.2.0+28`):**
-  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v5.2.0`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.2.0+28`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v5.3.0+29`):**
+  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v5.3.0`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.3.0+29`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,15 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.2.0+28`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.3.0+29`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **🌌 Era Mega-Continental `512×336`, Shaders GLSL GPU, Bioma PBR HD, Tela Cheia Nativa & 10 Cursores Táticos (`v5.3.0+29`):**
+  - **🗺️ Mega-Continente Simétrico `512×336` (`172.032` células = `64×`) + Cache LRU `O(1)` (`<= 28` de `176` chunks):** Simetria pontual exata em torno do **Alvéolo `Cor-Nexus (256, 168)`**, **5 Pontes Simétricas** (*Ártica, Boreal, Cor-Nexus, Austral, Antártica*), **37 Santuários de Cristal**, **84 Árvores Botânicas HD**, **24 Domos**, **12 Arcos Quânticos**, **46 Bacias Hídricas + 4 Lagoas Laterais**, zoom `12..68px`, corredor progressivo de Dial (`< 2.5ms`) e uso constante de RAM/VRAM via lista duplamente encadeada `Int32List`.
+  - **🌍 Abertura Cinematográfica AAA em 3 Atos com Shader GLSL (`shaders/earth_3021_intro.frag`):** Ray-sphere 3D da Terra 3021 (`assets/intro/earth_3021_equirect.png`) com terminador dia/noite, especular nos oceanos, brilho noturno das cidades e *TerraVeins*, nuvens em paralaxe, halo Rayleigh Fresnel, nebulosa profunda HD e Cristal Primordial HD.
+  - **🌊 Água Realista GPU (`shaders/living_water_3021.frag`), Terreno PBR Multi-Camada, Grama `Canvas.drawAtlas` & Árvores 2.5D HD:** Batimetria contínua com refração sobre leito de seixos (`water_bed_seamless.png`), cáusticas orgânicas, espuma de margem e esteiras de ponte; texturas PBR *seamless* (`512×512`) com anti-tiling multi-oitava e decais HD; 8 tufos de grama/samambaias com vento vivo Zero-GC; e 4 espécies/estados de árvores esculpidas com sombras direcionais SE e balanço ancorado nas raízes.
+  - **🖥️ Tela Cheia Nativa Web (`F11` / `Alt+Enter`) & 10 Cursores Hardware Zero-Latency (`O(1)`):** Botão `Tela Cheia` em Abertura, Menu e Batalha preservando o centro da câmera no *resize*, mais conjunto completo de 10 cursores personalizados (`web/cursors/*.png`) com prioridade contextual em tempo constante.
 
 - **🎙️ Voz Oficial de Estúdio "Helioprisma" — Aurélio Vance em `pt-BR` (`v5.2.0+28`):**
   - **Atuação Vocal Neural Masterizada ([`aurelio_vance_battle_cry.mp3`](./assets/audio/voices/aurelio_vance_battle_cry.mp3)):** *"Pela mente humana eterna — avante às veias solares!"* em barítono lírico solar (`pt-BR` culto), dirigida em 3 micro-tempos (*Juramento* → *Cesura Sináptica `300 ms`* → *Ordem de Avanço*), masterizada com EQ cirúrgico (`HPF 85 Hz` + *Air Shelf* `+2,5 dB > 6,5 kHz`), camada simbiótica da IA ética (`+12 semitons` a `-18 dB` + *LPF 4 kHz* + *Chorus*), *Shimmer Reverb* por convolução (`25 ms / 0,85 s`), acorde neuro-solar `Dadd9` e normalização `-14 LUFS` (`tool/build_aurelio_vance_voice.py`).

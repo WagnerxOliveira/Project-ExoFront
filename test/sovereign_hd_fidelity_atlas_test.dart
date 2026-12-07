@@ -338,8 +338,8 @@ void main() {
       rngSeed: 50001,
     );
     expect(game.aiDifficulty, equals(AiDifficulty.recruit));
-    expect(game.simWorld.mapWidth, equals(256));
-    expect(game.simWorld.mapHeight, equals(168));
+    expect(game.simWorld.mapWidth, equals(512));
+    expect(game.simWorld.mapHeight, equals(336));
 
     game.onGameResize(Vector2(1280, 720));
     expect(game.cellSize, equals(ExoFrontFlameGame.defaultZoomCellSize));
@@ -349,8 +349,8 @@ void main() {
     game.render(canvas);
     rec.endRecording().dispose();
 
-    // 256/32 = 8, ceil(168/32) = 6 -> 48 total chunks; single 1280x720 viewport only touches <= 9 chunks!
-    expect(game.totalTerrainChunkGridCount, equals(48));
+    // 512/32 = 16, ceil(336/32) = 11 -> 176 total chunks; single 1280x720 viewport only touches <= 9 chunks!
+    expect(game.totalTerrainChunkGridCount, equals(176));
     expect(game.allocatedGroundChunkCount, inInclusiveRange(1, 9));
 
     // Zoom boundaries enforce 16.0 .. 68.0 px smooth range

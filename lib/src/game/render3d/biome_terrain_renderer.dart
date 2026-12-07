@@ -1,0 +1,793 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:exofront_core/exofront_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'iso_volumetric_primitives.dart';
+import 'water_shader_renderer.dart';
+import 'wind_field_dp.dart';
+
+/// Multi-Layer AAA PBR Terrain, Batched HD Living Grass (`Canvas.drawAtlas` Zero-GC)
+/// & 2.5D/3D Pre-Rendered Botanical Tree Renderer for TERRAVEIN: SOVEREIGNS OF 3021.
+class BiomeTerrainRenderer {
+  BiomeTerrainRenderer._();
+
+  static final BiomeTerrainRenderer instance = BiomeTerrainRenderer._();
+
+  static const String meadowAsset = 'assets/biomes/ground_meadow_pbr.png';
+  static const String dirtRoadAsset = 'assets/biomes/ground_dirt_road_pbr.png';
+  static const String basaltCitadelAsset = 'assets/biomes/ground_basalt_citadel_pbr.png';
+  static const String shoreRockAsset = 'assets/biomes/ground_shore_rock_pbr.png';
+  static const String detailsAtlasAsset = 'assets/biomes/ground_details_atlas.png';
+  static const String grassAtlasAsset = 'assets/biomes/grass_tufts_hd_atlas.png';
+  static const String treesAtlasAsset = 'assets/biomes/trees_3021_hd_atlas.png';
+
+  ui.Image? meadowImage;
+  ui.Image? dirtRoadImage;
+  ui.Image? basaltCitadelImage;
+  ui.Image? shoreRockImage;
+  ui.Image? detailsAtlasImage;
+  ui.Image? grassAtlasImage;
+  ui.Image? treesAtlasImage;
+
+  ui.ImageShader? _meadowShaderPrimary;
+  ui.ImageShader? _meadowShaderSecondary;
+  ui.ImageShader? _dirtRoadShader;
+  ui.ImageShader? _basaltShader;
+  ui.ImageShader? _shoreRockShader;
+
+  bool _loaded = false;
+  Future<void>? _pendingLoad;
+
+  // Pre-allocated Zero-GC buffers for batched `Canvas.drawAtlas` living grass tufts (up to 1024 tufts/frame!)
+  static const int _maxVisibleTufts = 1024;
+  final List<Rect> _grassSrcPool = List<Rect>.generate(
+    8,
+    (i) => Rect.fromLTWH(
+      (i % 4) * 128.0 + 1.0,
+      (i ~/ 4) * 128.0 + 1.0,
+      126.0,
+      126.0,
+    ),
+    growable: false,
+  );
+  final List<Rect> _detailSrcPool = List<Rect>.generate(
+    8,
+    (i) => Rect.fromLTWH(
+      (i % 4) * 128.0 + 1.0,
+      (i ~/ 4) * 128.0 + 1.0,
+      126.0,
+      126.0,
+    ),
+    growable: false,
+  );
+  final List<Rect> _treeSrcPool = List<Rect>.generate(
+    4,
+    (i) => Rect.fromLTWH(i * 256.0 + 1.0, 1.0, 254.0, 254.0),
+    growable: false,
+  );
+
+  final Float32List _atlasRects = Float32List(_maxVisibleTufts * 4);
+  final Float32List _atlasTransforms = Float32List(_maxVisibleTufts * 4);
+  final Paint _atlasPaint = Paint()
+    ..filterQuality = FilterQuality.low
+    ..isAntiAlias = true;
+  final Paint _treePaint = Paint()
+    ..filterQuality = FilterQuality.medium
+    ..isAntiAlias = true;
+  final Paint _cloudShadowPaint = Paint()..color = const Color(0x16041018);
+
+  static final Float64List _treeSkewMatrix = Float64List.fromList(
+    const <double>[
+      1, 0, 0, 0,
+      0, 1, 0, 0,
+      0, 0, 1, 0,
+      0, 0, 0, 1,
+    ],
+  );
+
+  bool get isLoaded => _loaded;
+  bool get hasAllBiomeAssets =>
+      meadowImage != null &&
+      dirtRoadImage != null &&
+      basaltCitadelImage != null &&
+      shoreRockImage != null &&
+      detailsAtlasImage != null &&
+      grassAtlasImage != null &&
+      treesAtlasImage != null;
+
+  Future<void> preloadFromBundle({AssetBundle? bundle}) {
+    if (_loaded) return Future<void>.value();
+    return _pendingLoad ??= _doLoad(bundle ?? rootBundle);
+  }
+
+  Future<ui.Image?> _decodeAsset(AssetBundle bundle, String path) async {
+    try {
+      final bd = await bundle.load(path);
+      final codec = await ui.instantiateImageCodec(bd.buffer.asUint8List());
+      final frame = await codec.getNextFrame();
+      return frame.image;
+    } on Object {
+      return null;
+    }
+  }
+
+  static Float64List _scaleRotMatrix(double scale, double rotRad) {
+    final c = math.cos(rotRad) * scale;
+    final s = math.sin(rotRad) * scale;
+    return Float64List.fromList(<double>[
+      c, s, 0, 0,
+      -s, c, 0, 0,
+      0, 0, 1, 0,
+      0, 0, 0, 1,
+    ]);
+  }
+
+  Future<void> _doLoad(AssetBundle bundle) async {
+    final results = await Future.wait<ui.Image?>(<Future<ui.Image?>>[
+      _decodeAsset(bundle, meadowAsset),
+      _decodeAsset(bundle, dirtRoadAsset),
+      _decodeAsset(bundle, basaltCitadelAsset),
+      _decodeAsset(bundle, shoreRockAsset),
+      _decodeAsset(bundle, detailsAtlasAsset),
+      _decodeAsset(bundle, grassAtlasAsset),
+      _decodeAsset(bundle, treesAtlasAsset),
+    ]);
+    meadowImage = results[0];
+    dirtRoadImage = results[1];
+    basaltCitadelImage = results[2];
+    shoreRockImage = results[3];
+    detailsAtlasImage = results[4];
+    grassAtlasImage = results[5];
+    treesAtlasImage = results[6];
+
+    if (meadowImage != null) {
+      _meadowShaderPrimary = ui.ImageShader(
+        meadowImage!,
+        TileMode.repeated,
+        TileMode.repeated,
+        _scaleRotMatrix(0.72, 0.0),
+      );
+      // Secondary rotated multi-octave anti-tiling shader eliminates grid repetition!
+      _meadowShaderSecondary = ui.ImageShader(
+        meadowImage!,
+        TileMode.repeated,
+        TileMode.repeated,
+        _scaleRotMatrix(1.27, 0.63),
+      );
+    }
+    if (dirtRoadImage != null) {
+      _dirtRoadShader = ui.ImageShader(
+        dirtRoadImage!,
+        TileMode.repeated,
+        TileMode.repeated,
+        _scaleRotMatrix(0.55, 0.12),
+      );
+    }
+    if (basaltCitadelImage != null) {
+      _basaltShader = ui.ImageShader(
+        basaltCitadelImage!,
+        TileMode.repeated,
+        TileMode.repeated,
+        _scaleRotMatrix(0.45, 0.0),
+      );
+    }
+    if (shoreRockImage != null) {
+      _shoreRockShader = ui.ImageShader(
+        shoreRockImage!,
+        TileMode.repeated,
+        TileMode.repeated,
+        _scaleRotMatrix(0.52, 0.25),
+      );
+    }
+    _loaded = true;
+  }
+
+  /// Canonical tactical road network connecting Sovereign Bases `(48, 168)` / `(464, 168)`
+  /// to expansions and all 5 symmetric bridges on `512×336` `terra_3021_nexus`.
+  static const List<List<(double, double)>> roadPolylines512 =
+      <List<(double, double)>>[
+    // Central Sovereign Highway (West & East -> Cor-Nexus Bridge)
+    <(double, double)>[(48.0, 168.0), (108.0, 168.0), (196.0, 168.0), (242.0, 168.0)],
+    <(double, double)>[(464.0, 168.0), (404.0, 168.0), (316.0, 168.0), (270.0, 168.0)],
+    // Arctic Flanking Highways -> Passarela Ártica (256, 44)
+    <(double, double)>[(48.0, 168.0), (64.0, 54.0), (136.0, 48.0), (222.0, 44.0), (244.0, 44.0)],
+    <(double, double)>[(464.0, 168.0), (448.0, 54.0), (376.0, 48.0), (290.0, 44.0), (268.0, 44.0)],
+    // Antarctic Flanking Highways -> Passarela Antártica (256, 292)
+    <(double, double)>[(48.0, 168.0), (64.0, 282.0), (136.0, 288.0), (222.0, 292.0), (244.0, 292.0)],
+    <(double, double)>[(464.0, 168.0), (448.0, 282.0), (376.0, 288.0), (290.0, 292.0), (268.0, 292.0)],
+    // Boreal & Austral Mid-Highland Approaches -> Passarela Boreal (256, 104) & Austral (256, 232)
+    <(double, double)>[(48.0, 168.0), (78.0, 112.0), (154.0, 118.0), (222.0, 104.0), (244.0, 104.0)],
+    <(double, double)>[(464.0, 168.0), (434.0, 112.0), (358.0, 118.0), (290.0, 104.0), (268.0, 104.0)],
+    <(double, double)>[(48.0, 168.0), (78.0, 224.0), (154.0, 218.0), (222.0, 232.0), (244.0, 232.0)],
+    <(double, double)>[(464.0, 168.0), (434.0, 224.0), (358.0, 218.0), (290.0, 232.0), (268.0, 232.0)],
+  ];
+
+  /// Sovereign Citadel & Bridgehead Basalt Plazas `(cx, cy, radiusCells)` on `512×336`.
+  static const List<(double, double, double)> basaltPlazas512 =
+      <(double, double, double)>[
+    (48.0, 168.0, 7.2),
+    (464.0, 168.0, 7.2),
+    (240.0, 168.0, 4.2),
+    (272.0, 168.0, 4.2),
+    (242.0, 44.0, 3.2),
+    (270.0, 44.0, 3.2),
+    (242.0, 104.0, 3.4),
+    (270.0, 104.0, 3.4),
+    (242.0, 232.0, 3.4),
+    (270.0, 232.0, 3.4),
+    (242.0, 292.0, 3.2),
+    (270.0, 292.0, 3.2),
+  ];
+
+  /// Bakes one `32×32`-cell terrain chunk into [gCanvas] with multi-layer PBR splatting,
+  /// anti-tiling macro blends, shoreline rock embankments, ochre roads, basalt plazas & HD decals.
+  void bakeTerrainChunkPbr(
+    Canvas gCanvas, {
+    required int mapW,
+    required int mapH,
+    required int x0Cell,
+    required int y0Cell,
+    required int x1Cell,
+    required int y1Cell,
+    required double refCell,
+  }) {
+    final worldLeft = x0Cell * refCell;
+    final worldTop = y0Cell * refCell;
+    final chunkW = (x1Cell - x0Cell) * refCell;
+    final chunkH = (y1Cell - y0Cell) * refCell;
+    final refW = mapW * refCell;
+    final refH = mapH * refCell;
+    final worldRect = Rect.fromLTWH(worldLeft, worldTop, chunkW, chunkH);
+    final paddedWorld = worldRect.inflate(refCell * 16.0);
+    final sxScale = mapW / Earth3021MapLayout.continentalWidth.toDouble();
+    final syScale = mapH / Earth3021MapLayout.continentalHeight.toDouble();
+    final srScale = math.min(sxScale, syScale);
+
+    // 1. Multi-Octave Anti-Tiling PBR Sunlit Meadow Base
+    final baseGrad = const LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: <Color>[
+        Color(0xFF153D25),
+        Color(0xFF215833),
+        Color(0xFF1B4B30),
+        Color(0xFF133829),
+      ],
+    ).createShader(Rect.fromLTWH(0, 0, refW, refH));
+    gCanvas.drawRect(worldRect, Paint()..shader = baseGrad);
+
+    if (_meadowShaderPrimary != null && _meadowShaderSecondary != null) {
+      gCanvas.drawRect(
+        worldRect,
+        Paint()
+          ..shader = _meadowShaderPrimary
+          ..color = const Color(0xDBFFFFFF),
+      );
+      // Anti-tiling secondary rotated octave blended smoothly to erase any repeat signature
+      gCanvas.drawRect(
+        worldRect,
+        Paint()
+          ..shader = _meadowShaderSecondary
+          ..color = const Color(0x52FFFFFF),
+      );
+      // Warm sunlit directional tint + rich deep-valley shadow contrast
+      gCanvas.drawRect(
+        worldRect,
+        Paint()
+          ..shader = baseGrad
+          ..color = const Color(0x40FFFFFF),
+      );
+    }
+
+    // 2. Macro Moisture & Sunlit Glade Color Grading with Soft Radial Feathering (zero hard oval edges!)
+    final gladePaint = Paint();
+    final gxStart = (x0Cell ~/ 16) * 16;
+    final gyStart = (y0Cell ~/ 16) * 16;
+    for (var gy = gyStart; gy <= y1Cell + 16; gy += 16) {
+      for (var gx = gxStart; gx <= x1Cell + 16; gx += 16) {
+        final h = ((gx * 73856093) ^ (gy * 19349663)) & 0xFFFF;
+        final cx = (gx + (h & 7) - 3.5) * refCell;
+        final cy = (gy + ((h >> 3) & 7) - 3.5) * refCell;
+        final rad = (11.0 + (h % 9)) * refCell;
+        final ovalRect = Rect.fromCenter(
+          center: Offset(cx, cy),
+          width: rad * 2.2,
+          height: rad * 1.7,
+        );
+        if (!worldRect.overlaps(ovalRect)) continue;
+        final baseColor = (h % 3 == 0)
+            ? const Color(0x2884CC16)
+            : (h % 3 == 1 ? const Color(0x3016A34A) : const Color(0x30064E3B));
+        gladePaint.shader = RadialGradient(
+          colors: <Color>[baseColor, baseColor.withValues(alpha: 0.0)],
+          stops: const <double>[0.0, 1.0],
+        ).createShader(ovalRect);
+        gCanvas.drawOval(ovalRect, gladePaint);
+      }
+    }
+
+    // 3. Organic Rocky Shoreline Embankments along Hydro-Canyon & Lateral Lakes (`ground_shore_rock_pbr.png`)
+    final canyonCenterX = mapW * 0.5 * refCell;
+    if (worldLeft - refCell * 24.0 <= canyonCenterX &&
+        worldLeft + chunkW + refCell * 24.0 >= canyonCenterX) {
+      _paintRockyCanyonEmbankment(
+        gCanvas,
+        mapW: mapW,
+        mapH: mapH,
+        refCell: refCell,
+        sxScale: sxScale,
+        syScale: syScale,
+        srScale: srScale,
+      );
+    }
+    for (final lake in WaterShaderRenderer.lateralLakes512) {
+      final lc = Offset(lake.$1 * sxScale * refCell, lake.$2 * syScale * refCell);
+      final rx = lake.$3 * sxScale * refCell;
+      final ry = lake.$4 * syScale * refCell;
+      final shoreRect = Rect.fromCenter(
+        center: lc,
+        width: rx * 2.38,
+        height: ry * 2.38,
+      );
+      if (!worldRect.overlaps(shoreRect)) continue;
+      final shorePaint = _shoreRockShader != null
+          ? (Paint()..shader = _shoreRockShader)
+          : (Paint()..color = const Color(0xFF334155));
+      gCanvas.drawOval(shoreRect, Paint()..color = const Color(0x551C2B22));
+      gCanvas.drawOval(shoreRect.deflate(refCell * 0.5), shorePaint);
+      gCanvas.drawOval(
+        Rect.fromCenter(center: lc, width: rx * 2.02, height: ry * 2.02),
+        Paint()..color = const Color(0xCC0C4A6E),
+      );
+    }
+
+    // 4. Feathered Multi-Layer PBR Ochre Earth Roads (`ground_dirt_road_pbr.png`)
+    final roadVerge = Paint()
+      ..color = const Color(0x5C4D3E25)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = refCell * 4.4 * math.max(0.65, srScale)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final roadBody = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = refCell * 3.1 * math.max(0.65, srScale)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    if (_dirtRoadShader != null) {
+      roadBody.shader = _dirtRoadShader;
+    } else {
+      roadBody.color = const Color(0xCC9A7B56);
+    }
+    final roadHighlight = Paint()
+      ..color = const Color(0x36D6B98C)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = refCell * 1.35 * math.max(0.65, srScale)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final roadRut = Paint()
+      ..color = const Color(0x403E2E1D)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+
+    final roadPath = Path();
+    for (final poly in roadPolylines512) {
+      var minPx = double.infinity;
+      var maxPx = double.negativeInfinity;
+      var minPy = double.infinity;
+      var maxPy = double.negativeInfinity;
+      for (final p in poly) {
+        final px = p.$1 * sxScale * refCell;
+        final py = p.$2 * syScale * refCell;
+        if (px < minPx) minPx = px;
+        if (px > maxPx) maxPx = px;
+        if (py < minPy) minPy = py;
+        if (py > maxPy) maxPy = py;
+      }
+      if (!paddedWorld.overlaps(Rect.fromLTRB(minPx, minPy, maxPx, maxPy))) {
+        continue;
+      }
+      roadPath
+        ..reset()
+        ..moveTo(poly.first.$1 * sxScale * refCell, poly.first.$2 * syScale * refCell);
+      for (var i = 1; i < poly.length; i++) {
+        final x0 = poly[i - 1].$1 * sxScale * refCell;
+        final y0 = poly[i - 1].$2 * syScale * refCell;
+        final x1 = poly[i].$1 * sxScale * refCell;
+        final y1 = poly[i].$2 * syScale * refCell;
+        final bend = (i.isEven ? 1.0 : -1.0) * refCell * 0.95;
+        roadPath.quadraticBezierTo((x0 + x1) * 0.5, (y0 + y1) * 0.5 + bend, x1, y1);
+      }
+      gCanvas.drawPath(roadPath, roadVerge);
+      gCanvas.drawPath(roadPath, roadBody);
+      gCanvas.drawPath(roadPath, roadHighlight);
+      for (final rutOff in const <double>[-5.2, 5.2]) {
+        gCanvas.save();
+        gCanvas.translate(rutOff, rutOff * 0.45);
+        gCanvas.drawPath(roadPath, roadRut);
+        gCanvas.restore();
+      }
+    }
+
+    // 5. Weathered Basalt/Titanium Octagonal Sovereign Plazas & Bridgeheads (`ground_basalt_citadel_pbr.png`)
+    final padApron = Paint()..color = const Color(0x6E5B4934);
+    final padRim = Paint()..color = const Color(0xEE18222F);
+    final padSurface = _basaltShader != null
+        ? (Paint()..shader = _basaltShader)
+        : (Paint()..color = const Color(0xEE2B3645));
+    final padStroke = Paint()
+      ..color = const Color(0x6694A3B8)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0;
+    final padVeinLine = Paint()
+      ..color = const Color(0x5200E5FF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    final octPath = Path();
+
+    for (final plaza in basaltPlazas512) {
+      final pc = Offset(plaza.$1 * sxScale * refCell, plaza.$2 * syScale * refCell);
+      final rad = plaza.$3 * srScale * refCell;
+      if (!worldRect.overlaps(Rect.fromCircle(center: pc, radius: rad * 1.5))) {
+        continue;
+      }
+      final apronRect = Rect.fromCenter(
+        center: pc,
+        width: rad * 2.65,
+        height: rad * 2.15,
+      );
+      padApron.shader = RadialGradient(
+        colors: const <Color>[
+          Color(0x885B4934),
+          Color(0x485B4934),
+          Color(0x005B4934),
+        ],
+        stops: const <double>[0.45, 0.76, 1.0],
+      ).createShader(apronRect);
+      gCanvas.drawOval(apronRect, padApron);
+      void drawOct(double s, Paint paint) {
+        octPath.reset();
+        for (var k = 0; k < 8; k++) {
+          final a = math.pi * 0.125 + k * (math.pi * 0.25);
+          final ox = pc.dx + math.cos(a) * rad * s;
+          final oy = pc.dy + math.sin(a) * rad * s * 0.80;
+          if (k == 0) {
+            octPath.moveTo(ox, oy);
+          } else {
+            octPath.lineTo(ox, oy);
+          }
+        }
+        octPath.close();
+        gCanvas.drawPath(octPath, paint);
+      }
+
+      drawOct(1.06, padRim);
+      drawOct(0.98, padSurface);
+      drawOct(0.98, padStroke);
+      drawOct(0.66, padVeinLine);
+    }
+
+    // 6. HD Ground Details Atlas Decals (Mossy Boulders, Crystal Outcrops, 3021 Plates, Wildflowers, Roots)
+    final detImg = detailsAtlasImage;
+    final canyonMinX = (234.0 * sxScale).floor();
+    final canyonMaxX = (278.0 * sxScale).ceil();
+    final startGy = math.max(4, (y0Cell ~/ 5) * 5 + 2);
+    final endGy = math.min(mapH - 5, y1Cell + 2);
+    final startGx = math.max(4, (x0Cell ~/ 5) * 5 + 2);
+    final endGx = math.min(mapW - 5, x1Cell + 2);
+    final decalPaint = Paint()..filterQuality = FilterQuality.low;
+
+    for (var gy = startGy; gy <= endGy; gy += 5) {
+      for (var gx = startGx; gx <= endGx; gx += 5) {
+        if (gx >= canyonMinX && gx <= canyonMaxX) continue;
+        final h = ((gx * 92837111) ^ (gy * 689287499)) & 0xFFFF;
+        if (h % 4 != 0) continue;
+        if (_isNearBasaltPlazaOrLake(gx / math.max(0.01, sxScale), gy / math.max(0.01, syScale))) {
+          continue;
+        }
+        final sx = (gx + ((h & 0xFF) / 255.0 - 0.5) * 2.4) * refCell;
+        final sy = (gy + (((h >> 8) & 0xFF) / 255.0 - 0.5) * 2.4) * refCell;
+
+        if (detImg != null) {
+          // Pick decal: boulders/stones/flowers more frequent, crystals & 3021 plates rarer
+          final roll = (h >> 4) % 16;
+          final decalIdx = switch (roll) {
+            0 || 1 || 2 => 0, // mossy boulder
+            3 || 4 || 5 => 4, // smooth river stones
+            6 || 7 || 8 => 6, // wildflowers
+            9 || 10 => 7, // exposed roots
+            11 || 12 => 3, // soil crack
+            13 => 2, // 3021 weathered plate
+            14 => 1, // cyan quartz crystal
+            _ => 5, // golden amber crystal
+          };
+          final sz = refCell * (1.25 + ((h >> 10) % 4) * 0.22);
+          gCanvas.drawImageRect(
+            detImg,
+            _detailSrcPool[decalIdx],
+            Rect.fromCenter(center: Offset(sx, sy), width: sz, height: sz),
+            decalPaint,
+          );
+        } else {
+          // Headless fallback pebble
+          gCanvas.drawCircle(
+            Offset(sx, sy),
+            refCell * 0.25,
+            Paint()..color = const Color(0xCC475569),
+          );
+        }
+      }
+    }
+  }
+
+  void _paintRockyCanyonEmbankment(
+    Canvas gCanvas, {
+    required int mapW,
+    required int mapH,
+    required double refCell,
+    required double sxScale,
+    required double syScale,
+    required double srScale,
+  }) {
+    final path = Path();
+    for (var s = 0; s <= 64; s++) {
+      final yCell = 4.0 + (328.0 * s) / 64.0;
+      final meander = math.sin((yCell - 168.0) * 0.048) * 2.8 +
+          math.cos((yCell - 84.0) * 0.095) * 1.15;
+      final px = (256.0 + meander) * sxScale * refCell;
+      final py = yCell * syScale * refCell;
+      if (s == 0) {
+        path.moveTo(px, py);
+      } else {
+        path.lineTo(px, py);
+      }
+    }
+    final shoreWidth = 22.0 * srScale * refCell;
+    final vergePaint = Paint()
+      ..color = const Color(0x701B2922)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = shoreWidth * 1.18
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final rockPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = shoreWidth
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    if (_shoreRockShader != null) {
+      rockPaint.shader = _shoreRockShader;
+    } else {
+      rockPaint.color = const Color(0xEE2B3A42);
+    }
+    final bedPaint = Paint()
+      ..color = const Color(0xDD06263A)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = shoreWidth * 0.72
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    gCanvas.drawPath(path, vergePaint);
+    gCanvas.drawPath(path, rockPaint);
+    gCanvas.drawPath(path, bedPaint);
+  }
+
+  bool _isNearBasaltPlazaOrLake(double x512, double y336) {
+    for (final p in basaltPlazas512) {
+      final dx = x512 - p.$1;
+      final dy = y336 - p.$2;
+      if (dx * dx + dy * dy < (p.$3 + 2.2) * (p.$3 + 2.2)) return true;
+    }
+    for (final lake in WaterShaderRenderer.lateralLakes512) {
+      final dx = (x512 - lake.$1) / (lake.$3 + 2.5);
+      final dy = (y336 - lake.$2) / (lake.$4 + 2.5);
+      if (dx * dx + dy * dy < 1.0) return true;
+    }
+    return false;
+  }
+
+  /// Module 7: Batched Zero-GC `Canvas.drawAtlas` Living Multi-Layer Grass Tufts with `WindFieldDP` Sway!
+  /// Renders strictly inside the visible viewport (`O(V_viewport)`), never on water, bridges, plazas, or roads.
+  void renderLivingGrassOverlay(
+    Canvas canvas, {
+    required int mapW,
+    required int mapH,
+    required double cellSize,
+    required Offset cameraOriginPx,
+    required Size viewportPx,
+    required double visualTime,
+    required WindFieldDP windField,
+  }) {
+    final atlas = grassAtlasImage;
+    if (atlas == null || cellSize < 10.0) return;
+
+    final sxScale = mapW / Earth3021MapLayout.continentalWidth.toDouble();
+    final syScale = mapH / Earth3021MapLayout.continentalHeight.toDouble();
+
+    final minCx = (cameraOriginPx.dx / cellSize).floor().clamp(2, mapW - 3);
+    final maxCx = ((cameraOriginPx.dx + viewportPx.width) / cellSize)
+        .ceil()
+        .clamp(2, mapW - 3);
+    final minCy = (cameraOriginPx.dy / cellSize).floor().clamp(2, mapH - 3);
+    final maxCy = ((cameraOriginPx.dy + viewportPx.height) / cellSize)
+        .ceil()
+        .clamp(2, mapH - 3);
+
+    // Adaptive LOD stride keeps drawAtlas <= 1024 tufts even when zoomed far out (`cellSize == 12`)
+    final stride = cellSize < 18.0 ? 5 : (cellSize < 28.0 ? 3 : 2);
+    final canyonMinX = (238.0 * sxScale).floor();
+    final canyonMaxX = (274.0 * sxScale).ceil();
+
+    var count = 0;
+    final baseScale = (cellSize * 0.92) / 126.0;
+
+    final startCy = (minCy ~/ stride) * stride;
+    final startCx = (minCx ~/ stride) * stride;
+
+    for (var cy = startCy; cy <= maxCy && count < _maxVisibleTufts; cy += stride) {
+      if (cy < 2 || cy >= mapH - 2) continue;
+      for (var cx = startCx; cx <= maxCx && count < _maxVisibleTufts; cx += stride) {
+        if (cx < 2 || cx >= mapW - 2) continue;
+        if (cx >= canyonMinX && cx <= canyonMaxX) continue;
+        final h = ((cx * 73856093) ^ (cy * 19349663)) & 0xFFFF;
+        if (h % 3 == 0) continue;
+
+        final x512 = cx / math.max(0.01, sxScale);
+        final y336 = cy / math.max(0.01, syScale);
+        if (_isNearBasaltPlazaOrLake(x512, y336)) continue;
+        // Skip central highway crown
+        if ((y336 - 168.0).abs() < 2.2 && x512 > 48.0 && x512 < 464.0) continue;
+
+        final wx = (cx + ((h & 0xFF) / 255.0 - 0.5) * 1.45) * cellSize;
+        final wy = (cy + (((h >> 8) & 0xFF) / 255.0 - 0.5) * 1.45) * cellSize;
+
+        // Pick one of 8 HD grass/fern/wildflower/clover variations
+        final variant = (h >> 2) & 7;
+        final src = _grassSrcPool[variant];
+
+        // Organic wind sway tilt angle driven by WindFieldDP (in radians, anchored at tuft base!)
+        final swayPx = windField.sampleSwayPxAtCell(cx, cy);
+        final wave = math.sin(visualTime * 2.1 + cx * 0.22 + cy * 0.14) * 0.04;
+        final rot = (swayPx * 0.032 + wave).clamp(-0.22, 0.22);
+        final tuftScale = baseScale * (0.78 + ((h >> 6) & 3) * 0.14);
+
+        final scos = math.cos(rot) * tuftScale;
+        final ssin = math.sin(rot) * tuftScale;
+        // Anchor at bottom center (63, 114) of each 126x126 sprite cell
+        const ax = 63.0;
+        const ay = 114.0;
+        final tx = wx - scos * ax + ssin * ay;
+        final ty = wy - ssin * ax - scos * ay;
+
+        final o = count * 4;
+        _atlasRects[o] = src.left;
+        _atlasRects[o + 1] = src.top;
+        _atlasRects[o + 2] = src.right;
+        _atlasRects[o + 3] = src.bottom;
+
+        _atlasTransforms[o] = scos;
+        _atlasTransforms[o + 1] = ssin;
+        _atlasTransforms[o + 2] = tx;
+        _atlasTransforms[o + 3] = ty;
+        count++;
+      }
+    }
+
+    if (count > 0) {
+      canvas.drawRawAtlas(
+        atlas,
+        Float32List.sublistView(_atlasTransforms, 0, count * 4),
+        Float32List.sublistView(_atlasRects, 0, count * 4),
+        null,
+        null,
+        null,
+        _atlasPaint,
+      );
+    }
+  }
+
+  /// Module 6: Subtle real-time drifting atmospheric cloud shadows over the mega-continent (`O(1)`!).
+  void renderCloudShadowsOverlay(
+    Canvas canvas, {
+    required double cullLeft,
+    required double cullRight,
+    required double cullTop,
+    required double cullBottom,
+    required double cellSize,
+    required double visualTime,
+  }) {
+    final stridePx = cellSize * 46.0;
+    if (stridePx < 120.0) return;
+    final driftX = visualTime * cellSize * 0.85;
+    final driftY = visualTime * cellSize * 0.32;
+    final minIx = ((cullLeft - driftX) / stridePx).floor() - 1;
+    final maxIx = ((cullRight - driftX) / stridePx).ceil() + 1;
+    final minIy = ((cullTop - driftY) / stridePx).floor() - 1;
+    final maxIy = ((cullBottom - driftY) / stridePx).ceil() + 1;
+
+    for (var iy = minIy; iy <= maxIy; iy++) {
+      for (var ix = minIx; ix <= maxIx; ix++) {
+        final h = ((ix * 92837111) ^ (iy * 689287499)) & 0xFF;
+        if (h % 3 != 0) continue;
+        final cx = ix * stridePx + driftX + (h & 15) * cellSize;
+        final cy = iy * stridePx + driftY + ((h >> 4) & 15) * cellSize;
+        final rw = (18.0 + (h % 10)) * cellSize;
+        final rh = rw * 0.56;
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(cx, cy), width: rw, height: rh),
+          _cloudShadowPaint,
+        );
+      }
+    }
+  }
+
+  /// Module 8: Sculpted 2.5D/3D Pre-Rendered Botanical Tree Renderer (`trees_3021_hd_atlas.png`).
+  /// Deterministically picks species `[0=Oak, 1=Pine, 2=Canopy]` or `[3=Damaged Stump]` at `<35% HP`,
+  /// renders SE canopy ground shadow, and applies root-anchored `WindFieldDP` crown sway!
+  /// Returns `true` if rendered via HD botanical atlas, `false` to fall back to procedural model.
+  bool renderTree25D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double radius,
+    required int seedKey,
+    required double hpRatio,
+    required double visualTime,
+    required double windDx,
+  }) {
+    final atlas = treesAtlasImage;
+    if (atlas == null) return false;
+
+    final h = ((seedKey * 2654435761) ^ (seedKey >> 7)) & 0xFFFF;
+    final isSeverelyDamaged = hpRatio < 0.35;
+    final isModeratelyDamaged = hpRatio < 0.65 && !isSeverelyDamaged;
+    final speciesIdx = isSeverelyDamaged ? 3 : (h % 3);
+    final flipX = ((h >> 3) & 1) == 1;
+    final sizeJitter = 0.88 + ((h >> 5) & 3) * 0.09;
+
+    // Proportional world footprint so trees feel monumental yet crisp around squads
+    final treeSize = radius * (speciesIdx == 1 ? 4.35 : 4.05) * sizeJitter;
+
+    // 1. Directional SE canopy ground shadow (matches NW zenith sun of all 3D units!)
+    Iso3D.drawGroundShadow3D(
+      canvas,
+      cx: cx + radius * 0.42,
+      cy: cy + radius * 0.28,
+      width: isSeverelyDamaged ? treeSize * 0.48 : treeSize * 0.84,
+      depth: isSeverelyDamaged ? treeSize * 0.32 : treeSize * 0.58,
+      altitudeZ: isSeverelyDamaged ? 2.0 : 5.5,
+      alpha: isSeverelyDamaged ? 0.32 : 0.42,
+    );
+
+    // 2. Root-anchored subtle horizontal crown skew synchronized to `WindFieldDP`!
+    final swayAmt = isSeverelyDamaged
+        ? 0.0
+        : (math.sin(visualTime * 1.45 + (h & 31) * 0.3) * 0.028 +
+                windDx * 0.014)
+            .clamp(-0.085, 0.085);
+
+    canvas.save();
+    // Translate origin to exact root base `(cx, cy + radius * 0.35)` so roots stay locked to earth!
+    canvas.translate(cx, cy + radius * 0.35);
+    _treeSkewMatrix[0] = flipX ? -1.0 : 1.0;
+    _treeSkewMatrix[4] = -swayAmt; // horizontal shear increases linearly with negative Y (height above roots!)
+    canvas.transform(_treeSkewMatrix);
+
+    final dst = Rect.fromLTWH(
+      -treeSize * 0.50,
+      -treeSize * 0.94,
+      treeSize,
+      treeSize,
+    );
+    _treePaint.colorFilter = isModeratelyDamaged
+        ? const ColorFilter.mode(Color(0x36D97706), BlendMode.srcATop)
+        : null;
+    canvas.drawImageRect(atlas, _treeSrcPool[speciesIdx], dst, _treePaint);
+    _treePaint.colorFilter = null;
+    canvas.restore();
+    return true;
+  }
+}

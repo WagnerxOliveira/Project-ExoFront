@@ -11,8 +11,10 @@ import '../services/lockstep_room_service.dart';
 import '../services/progression_and_replay_service.dart';
 import '../services/screen_orientation_service.dart';
 import '../services/tactical_audio_service.dart';
+import '../services/tactical_cursor_service.dart';
 import 'codex_dialog.dart';
 import 'widgets/model_3d_preview_widget.dart';
+import 'widgets/tactical_fullscreen_button.dart';
 import 'widgets/tactical_minimap.dart';
 import 'widgets/terravein_icons.dart';
 
@@ -200,6 +202,7 @@ class _BattleScreenState extends State<BattleScreen>
 
   @override
   void dispose() {
+    TacticalCursorService.instance.resetToDefault();
     WidgetsBinding.instance.removeObserver(this);
     _game.audio.stopBattleMusic();
     _game.hudNotifier.removeListener(_onHudTick);
@@ -261,6 +264,15 @@ class _BattleScreenState extends State<BattleScreen>
     _game.keyboardPanDir = Offset(dx, dy);
 
     if (event is KeyDownEvent) {
+      final altHeld = pressed.contains(LogicalKeyboardKey.altLeft) ||
+          pressed.contains(LogicalKeyboardKey.altRight);
+      if (event.logicalKey == LogicalKeyboardKey.f11 ||
+          (altHeld &&
+              (event.logicalKey == LogicalKeyboardKey.enter ||
+                  event.logicalKey == LogicalKeyboardKey.numpadEnter))) {
+        ScreenOrientationService.instance.toggleFullscreen();
+        return KeyEventResult.handled;
+      }
       if (event.logicalKey == LogicalKeyboardKey.escape) {
         setState(() {
           _game.cancelBuildingPlacement();
@@ -442,11 +454,22 @@ class _BattleScreenState extends State<BattleScreen>
             if (!showPortraitGuard &&
                 _game.simWorld.matchStatus == MatchStatus.ongoing) {
               _updateMouseEdgePan(hover.localPosition, screenSize);
+              TacticalCursorService.instance.setCursor(
+                _game.resolveContextualCursorAt(
+                  hover.localPosition,
+                  isMiddleDragging: _middleDown,
+                  touchMode: _touchMode,
+                ),
+              );
             } else {
               _game.mouseEdgePanVelocityPx = Offset.zero;
+              TacticalCursorService.instance.resetToDefault();
             }
           },
-          onExit: (_) => _game.mouseEdgePanVelocityPx = Offset.zero,
+          onExit: (_) {
+            _game.mouseEdgePanVelocityPx = Offset.zero;
+            TacticalCursorService.instance.resetToDefault();
+          },
           child: Stack(
             children: [
               // 1. Interactive Dual-Input RTS Viewport
@@ -750,6 +773,13 @@ class _BattleScreenState extends State<BattleScreen>
                                           : AppConfig.cyanTactical,
                                     ),
                                   ),
+                                  if (TacticalFullscreenButton.shouldShow) ...[
+                                    const SizedBox(width: 6),
+                                    const TacticalFullscreenButton(
+                                      compact: true,
+                                      iconOnly: true,
+                                    ),
+                                  ],
                                   if (_activeConfig.lockstepService ==
                                       null) ...[
                                     const SizedBox(width: 8),

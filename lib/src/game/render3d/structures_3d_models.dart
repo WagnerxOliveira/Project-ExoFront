@@ -7,7 +7,9 @@ import 'astral_skeletal_kinematics_dp.dart';
 import 'axiom_skeletal_kinematics.dart';
 import 'cyborg_skeletal_rig_3d.dart';
 import 'gaia_feral_skeleton_rig.dart';
+import 'biome_terrain_renderer.dart';
 import 'iso_volumetric_primitives.dart';
+import 'water_shader_renderer.dart';
 import 'wind_field_dp.dart';
 import 'phage_omega_skeleton_rig.dart';
 import 'solar_skeletal_rig.dart';
@@ -868,8 +870,42 @@ class Structures3DModels {
     double hpRatio = 1.0,
     int windQ = 1,
     FactionId? pluggedFaction,
+    int? seedKey,
   }) {
     if (radius <= 0.05) return;
+
+    // Module 8: Sculpted 2.5D/3D Pre-Rendered Botanical Tree Atlas (`trees_3021_hd_atlas.png`)
+    if (specId == 'obs_techno_tree') {
+      final windDx = WindFieldDP.windOffsetPxForState(windQ);
+      final renderedHd = BiomeTerrainRenderer.instance.renderTree25D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        seedKey: seedKey ?? ((cx * 7.0).round() ^ ((cy * 13.0).round() << 5)),
+        hpRatio: hpRatio,
+        visualTime: visualTime,
+        windDx: windDx,
+      );
+      if (renderedHd) return;
+    }
+
+    // Module 5: When real-time GPU Water Shader is active, draw only subtle shoreline rocks & shimmer
+    // so we never paint flat blue vector ovals on top of the GLSL bathymetry!
+    if (specId == 'obs_crystal_water' &&
+        WaterShaderRenderer.instance.isShaderReady) {
+      final shimmer = 0.5 + 0.5 * math.sin(visualTime * 2.2 + cx * 0.03);
+      Iso3D.fillOval(
+        canvas,
+        Rect.fromCenter(
+          center: Offset(cx - radius * 0.25, cy - radius * 0.14),
+          width: radius * 0.55,
+          height: radius * 0.20,
+        ),
+        Iso3D.withAlpha(const Color(0xFFE0F2FE), 0.32 * shimmer),
+      );
+      return;
+    }
     // Cap recorded display-list radius at 180px so Sanctuary holo-grids (`r * 1.62 = 291.6px`)
     // remain strictly inside `Iso3D._modelRecordBounds` (`±512px`), scaling cleanly above 180px.
     final radiusPx = radius.round().clamp(4, 180);

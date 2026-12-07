@@ -729,8 +729,8 @@ class SovereignShowcaseController extends ChangeNotifier {
     const refCell = SovereignLiveBackdropPainter.refCellSize;
     final refW = mapW * refCell;
     final refH = mapH * refCell;
-    final sxScale = mapW / 256.0;
-    final syScale = mapH / 168.0;
+    final sxScale = mapW / Earth3021MapLayout.continentalWidth.toDouble();
+    final syScale = mapH / Earth3021MapLayout.continentalHeight.toDouble();
     final srScale = math.max(0.45, math.min(sxScale, syScale));
     final mapRect = Rect.fromLTWH(0, 0, refW, refH);
     final theme = SovereignBiomeTheme.of(faction);
@@ -1025,8 +1025,8 @@ class SovereignShowcaseController extends ChangeNotifier {
     _cachedVeinMapH = mapH;
 
     const refCell = SovereignLiveBackdropPainter.refCellSize;
-    final sxScale = mapW / 256.0;
-    final syScale = mapH / 168.0;
+    final sxScale = mapW / Earth3021MapLayout.continentalWidth.toDouble();
+    final syScale = mapH / Earth3021MapLayout.continentalHeight.toDouble();
     final srScale = math.min(sxScale, syScale);
     final mapRect = Rect.fromLTWH(0, 0, mapW * refCell, mapH * refCell);
     final rec = ui.PictureRecorder();
@@ -1452,8 +1452,8 @@ class SovereignLiveBackdropPainter extends CustomPainter {
 
     // 1. Pre-recorded `O(1)` Faction Biome Terrain & Singularity Bridge
     _drawScaledPicture(canvas, groundPic, cellSize);
-    final sxScale = world.mapWidth / 256.0;
-    final syScale = world.mapHeight / 168.0;
+    final sxScale = world.mapWidth / Earth3021MapLayout.continentalWidth.toDouble();
+    final syScale = world.mapHeight / Earth3021MapLayout.continentalHeight.toDouble();
     Structures3DModels.renderBridge3D(
       canvas,
       cx: (world.mapWidth * 0.5) * cellSize,
@@ -1864,8 +1864,8 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     _sparkHeadsPath.reset();
     var anySparkHeads = false;
     final factionTint = AppConfig.factionPrimaryColor(faction);
-    final sxScale = world.mapWidth / 256.0;
-    final syScale = world.mapHeight / 168.0;
+    final sxScale = world.mapWidth / Earth3021MapLayout.continentalWidth.toDouble();
+    final syScale = world.mapHeight / Earth3021MapLayout.continentalHeight.toDouble();
 
     for (final channel in VeinCurrentChannel.values) {
       final (Color baseHalo, Color baseCore) = switch (channel) {

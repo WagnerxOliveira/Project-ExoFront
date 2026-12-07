@@ -343,7 +343,7 @@ void main() {
 
       final initialManaRate = world.teamManaPerSec[SimulationWorld.team0];
 
-      // 1. Hero plugs 1st Energy Crystal at West Cradle Socket (20, 66)
+      // 1. Hero plugs 1st Energy Crystal at West Rear Vault Socket (24, 168)
       world.enqueueCommand(
         BuildStructureCommand(
           scheduledTick: world.currentTick + 1,
@@ -351,11 +351,11 @@ void main() {
           sequence: 1,
           workerEntityId: heroId,
           structureSpecId: fSpec.crystalSpecId,
-          cellX: 20,
-          cellY: 66,
+          cellX: 24,
+          cellY: 168,
         ),
       );
-      for (var t = 0; t < 360; t++) {
+      for (var t = 0; t < 440; t++) {
         world.stepTick();
       }
       expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(1));
@@ -410,7 +410,7 @@ void main() {
       expect(builderIds.length, greaterThanOrEqualTo(2));
       final secBuilderId = builderIds.last;
 
-      // 2. Plug 2nd & 3rd Energy Crystals using Secondary Constructor at (20, 102) & (48, 52)
+      // 2. Plug 2nd & 3rd Energy Crystals using Secondary Constructor at (28, 136) & (28, 200)
       world.enqueueCommand(
         BuildStructureCommand(
           scheduledTick: world.currentTick + 1,
@@ -418,8 +418,8 @@ void main() {
           sequence: 4,
           workerEntityId: secBuilderId,
           structureSpecId: fSpec.crystalSpecId,
-          cellX: 20,
-          cellY: 102,
+          cellX: 28,
+          cellY: 136,
         ),
       );
       world.enqueueCommand(
@@ -429,11 +429,11 @@ void main() {
           sequence: 5,
           workerEntityId: heroId,
           structureSpecId: fSpec.crystalSpecId,
-          cellX: 48,
-          cellY: 52,
+          cellX: 28,
+          cellY: 200,
         ),
       );
-      for (var t = 0; t < 380; t++) {
+      for (var t = 0; t < 460; t++) {
         world.stepTick();
       }
       expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(3));
@@ -446,8 +446,8 @@ void main() {
           sequence: 6,
           workerEntityId: secBuilderId,
           structureSpecId: fSpec.tacticalWeaponSpecId,
-          cellX: 40,
-          cellY: 84,
+          cellX: 38,
+          cellY: 148,
         ),
       );
       world.enqueueCommand(
@@ -478,7 +478,7 @@ void main() {
           unitSpecId: fSpec.aircraftSpecId,
         ),
       );
-      // Hero builds Usina-Hangar (`reactorSpecId`) on open ground at (32, 76)!
+      // Hero builds Usina-Hangar (`reactorSpecId`) on open ground at (40, 190)!
       world.enqueueCommand(
         BuildStructureCommand(
           scheduledTick: world.currentTick + 1,
@@ -486,8 +486,8 @@ void main() {
           sequence: 11,
           workerEntityId: heroId,
           structureSpecId: fSpec.reactorSpecId,
-          cellX: 32,
-          cellY: 76,
+          cellX: 40,
+          cellY: 190,
         ),
       );
 
@@ -794,7 +794,7 @@ void main() {
 
     final world1 = buildStressWorld();
     final world2 = buildStressWorld();
-    expect(world1.activeHighWaterSlot, lessThan(260));
+    expect(world1.activeHighWaterSlot, lessThan(420));
 
     final sw = Stopwatch()..start();
     const ticks = 120;
@@ -838,8 +838,8 @@ void main() {
       if (world.teamIds[i] == SimulationWorld.team0 && spec.id == 'hero_solar') {
         heroId = world.entityIds[i];
       } else if (spec.id == 'res_terravein_node' &&
-          Fix32.fromRaw(world.posXRaw[i]).toIntRound() == 20 &&
-          Fix32.fromRaw(world.posYRaw[i]).toIntRound() == 66) {
+          Fix32.fromRaw(world.posXRaw[i]).toIntRound() == 24 &&
+          Fix32.fromRaw(world.posYRaw[i]).toIntRound() == 168) {
         socketId = world.entityIds[i];
       }
     }
@@ -898,7 +898,7 @@ void main() {
     expect(world.shield[farSlot], equals(103)); // 3 base only
 
     // Finish building 1st crystal via TargetEntityCommand and verify +16 Mana/s per crystal (14 base + 2 Sinapse Iluminada)
-    for (var t = 0; t < 290; t++) {
+    for (var t = 0; t < 380; t++) {
       world.stepTick();
       twin.stepTick();
     }
@@ -910,8 +910,8 @@ void main() {
     final crystalAllyId = spawnSynced(
       'wep_solar',
       SimulationWorld.team0,
-      Fix32.fromInt(22),
-      Fix32.fromInt(66),
+      Fix32.fromInt(26),
+      Fix32.fromInt(168),
     );
     final crystalAllySlot = world.findSlotByEntityId(crystalAllyId);
     world.shield[crystalAllySlot] = 50;
@@ -993,11 +993,11 @@ void main() {
     // 3. Spawn 5 additional completed Solar Crystals (total 6 -> capped at 4 for competitive balance),
     // invoke `mnt_solar` (Grifo Fotônico Aether-IX) and forge `ult_solar` (Lança Orbital "Alvorada-Ω")!
     for (final sock in const <(int, int)>[
-      (20, 102),
-      (48, 52),
-      (48, 116),
-      (68, 84),
-      (96, 62),
+      (28, 136),
+      (28, 200),
+      (78, 112),
+      (78, 224),
+      (108, 168),
     ]) {
       spawnSynced(
         'str_crystal_solar',
@@ -2027,7 +2027,7 @@ void main() {
         casterEntityId: heroId,
       ),
     );
-    for (var t = 0; t < 95; t++) {
+    for (var t = 0; t < 180; t++) {
       world.stepTick();
     }
 
@@ -2834,7 +2834,7 @@ void main() {
         casterEntityId: heroId,
       ),
     );
-    for (var t = 0; t < 95; t++) {
+    for (var t = 0; t < 180; t++) {
       world.stepTick();
     }
     expect(

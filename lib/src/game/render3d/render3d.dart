@@ -1,5 +1,6 @@
 export 'astral_skeletal_kinematics_dp.dart';
 export 'axiom_skeletal_kinematics.dart';
+export 'biome_terrain_renderer.dart';
 export 'cyborg_skeletal_rig_3d.dart';
 export 'gaia_feral_skeleton_rig.dart';
 export 'hd_isometric_atlas_renderer.dart';
@@ -9,4 +10,5 @@ export 'solar_skeletal_rig.dart';
 export 'structures_3d_models.dart';
 export 'units_3d_models.dart';
 export 'vfx_3d_models.dart';
+export 'water_shader_renderer.dart';
 export 'wind_field_dp.dart';

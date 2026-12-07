@@ -55,20 +55,20 @@ void main() {
     );
 
     void verifyAllTestRectangles() {
-      // 1. Boundary, inverted, negative, and full-map edge cases (256x168 continental valley)
+      // 1. Boundary, inverted, negative, and full-map edge cases (512x336 mega-continental valley)
       const edgeRects = <(int, int, int, int)>[
         (0, 0, 0, 0),
-        (255, 167, 255, 167),
-        (0, 0, 255, 167),
+        (511, 335, 511, 335),
+        (0, 0, 511, 335),
         (-25, -25, -1, -1),
-        (256, 0, 290, 167),
-        (0, 168, 255, 200),
+        (512, 0, 560, 335),
+        (0, 336, 511, 380),
         (-10, -10, 15, 15),
-        (240, 150, 280, 190),
+        (490, 310, 540, 360),
         (20, 20, 10, 25), // inverted X
         (20, 25, 25, 10), // inverted Y
-        (128, 84, 128, 84), // Cor-Nexus single cell
-        (124, 52, 132, 70), // North-central hydro-basin
+        (256, 168, 256, 168), // Cor-Nexus single cell
+        (251, 122, 261, 146), // Boreal-to-CorNexus hydro-basin
       ];
       for (final r in edgeRects) {
         final expected =
@@ -118,27 +118,27 @@ void main() {
 
     verifyAllTestRectangles();
 
-    // Mutate world: plug a crystal on Cor-Nexus (128, 84) and spawn a turret
+    // Mutate world: plug a crystal on Cor-Nexus (256, 168) and spawn a turret
     final crystalId = world.spawnEntity(
       specId: 'str_crystal_solar',
       teamId: SimulationWorld.team0,
-      x: Fix32.fromInt(128),
-      y: Fix32.fromInt(84),
+      x: Fix32.fromInt(256),
+      y: Fix32.fromInt(168),
     );
     final turretId = world.spawnEntity(
       specId: 'wep_solar',
       teamId: SimulationWorld.team0,
-      x: Fix32.fromInt(44),
-      y: Fix32.fromInt(84),
+      x: Fix32.fromInt(64),
+      y: Fix32.fromInt(168),
     );
     expect(crystalId, greaterThan(0));
     expect(turretId, greaterThan(0));
     expect(
-      world.pluggedCrystalFactionAtSocket(128, 84),
+      world.pluggedCrystalFactionAtSocket(256, 168),
       equals(FactionId.solarHuman),
     );
-    expect(world.hasWaterObstacleAtCell(128, 54), isTrue);
-    expect(world.hasWaterObstacleAtCell(128, 84), isFalse);
+    expect(world.hasWaterObstacleAtCell(256, 124), isTrue);
+    expect(world.hasWaterObstacleAtCell(256, 168), isFalse);
     expect(world.hasWaterObstacleAtCell(-1, -1), isFalse);
 
     verifyAllTestRectangles();
@@ -147,8 +147,8 @@ void main() {
     final attackerId = world.spawnEntity(
       specId: 'mac_axiom',
       teamId: SimulationWorld.team1,
-      x: Fix32.fromInt(131),
-      y: Fix32.fromInt(84),
+      x: Fix32.fromInt(259),
+      y: Fix32.fromInt(168),
     );
     world.enqueueCommand(
       TargetEntityCommand(
@@ -163,7 +163,7 @@ void main() {
       world.stepTick();
     }
     expect(world.findSlotByEntityId(crystalId), equals(-1));
-    expect(world.pluggedCrystalFactionAtSocket(128, 84), isNull);
+    expect(world.pluggedCrystalFactionAtSocket(256, 168), isNull);
 
     verifyAllTestRectangles();
   });

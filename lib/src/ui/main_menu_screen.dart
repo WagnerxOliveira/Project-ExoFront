@@ -9,6 +9,7 @@ import '../services/lockstep_room_service.dart';
 import '../services/progression_and_replay_service.dart';
 import '../services/screen_orientation_service.dart';
 import '../services/tactical_audio_service.dart';
+import '../services/tactical_cursor_service.dart';
 import '../services/update_service.dart';
 import 'battle_screen.dart';
 import 'codex_dialog.dart';
@@ -16,6 +17,7 @@ import 'opening_intro_screen.dart';
 import 'widgets/discrete_update_badge.dart';
 import 'widgets/model_3d_preview_widget.dart';
 import 'widgets/sovereign_live_backdrop.dart';
+import 'widgets/tactical_fullscreen_button.dart';
 import 'widgets/terravein_icons.dart';
 import 'widgets/terravein_title_wordmark.dart';
 
@@ -101,6 +103,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   @override
   void initState() {
     super.initState();
+    TacticalCursorService.instance.resetToDefault();
     ScreenOrientationService.instance.enforceLandscapeGameMode();
     _showcaseController = SovereignShowcaseController(
       catalog: widget.catalog,
@@ -170,6 +173,16 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     if (playable.isEmpty) return KeyEventResult.ignored;
 
     final key = event.logicalKey;
+    final pressed = HardwareKeyboard.instance.logicalKeysPressed;
+    final altHeld = pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
+    if (key == LogicalKeyboardKey.f11 ||
+        (altHeld &&
+            (key == LogicalKeyboardKey.enter ||
+                key == LogicalKeyboardKey.numpadEnter))) {
+      ScreenOrientationService.instance.toggleFullscreen();
+      return KeyEventResult.handled;
+    }
     int? directIndex;
     if (key == LogicalKeyboardKey.digit1 || key == LogicalKeyboardKey.numpad1) {
       directIndex = 0;
@@ -1062,6 +1075,14 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 size: 15,
                 color: AppConfig.textMuted,
               ),
+            ),
+          ],
+          if (TacticalFullscreenButton.shouldShow) ...[
+            const SizedBox(width: 4),
+            TacticalFullscreenButton(
+              compact: denseTop || compact,
+              iconOnly: denseTop || compact,
+              accentColor: primary,
             ),
           ],
           const SizedBox(width: 6),

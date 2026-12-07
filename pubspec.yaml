@@ -1,7 +1,7 @@
 name: exofront
 description: "TERRAVEIN: SOVEREIGNS OF 3021 — Estratégia em Tempo Real (RTS) na Terra Pós-Singularidade (Android, iOS e WebAssembly)."
 publish_to: 'none'
-version: 5.2.0+28
+version: 5.3.0+29
 
 environment:
   sdk: ^3.13.4
@@ -34,11 +34,35 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  shaders:
+    - shaders/earth_3021_intro.frag
+    - shaders/living_water_3021.frag
   assets:
     - assets/data/game_objects.json
     - assets/audio/voices/aurelio_vance_battle_cry.mp3
     - assets/branding/terravein_crest_1024.png
     - assets/branding/terravein_panorama_1024.png
+    - assets/intro/earth_3021_equirect.png
+    - assets/intro/nebula_deep_space.png
+    - assets/intro/primordial_crystal_hd.png
+    - assets/biomes/ground_meadow_pbr.png
+    - assets/biomes/ground_dirt_road_pbr.png
+    - assets/biomes/ground_basalt_citadel_pbr.png
+    - assets/biomes/ground_shore_rock_pbr.png
+    - assets/biomes/water_bed_seamless.png
+    - assets/biomes/ground_details_atlas.png
+    - assets/biomes/grass_tufts_hd_atlas.png
+    - assets/biomes/trees_3021_hd_atlas.png
+    - assets/cursors/cursor_default.png
+    - assets/cursors/cursor_pointer.png
+    - assets/cursors/cursor_attack.png
+    - assets/cursors/cursor_move.png
+    - assets/cursors/cursor_build.png
+    - assets/cursors/cursor_invalid.png
+    - assets/cursors/cursor_pan_n.png
+    - assets/cursors/cursor_pan_s.png
+    - assets/cursors/cursor_pan_e.png
+    - assets/cursors/cursor_pan_w.png
     - assets/atlases/hd_atlas_manifest.json
     - assets/atlases/atlas_solar.png
     - assets/atlases/atlas_axiom.png

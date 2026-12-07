@@ -1,6 +1,8 @@
 import 'dart:js_interop';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
+
 @JS('navigator.maxTouchPoints')
 external int get _maxTouchPoints;
 
@@ -12,13 +14,20 @@ external int get _innerHeight;
 
 @JS()
 extension type _JsElement._(JSObject _) implements JSObject {
-  external JSPromise<JSAny?> requestFullscreen();
+  external JSPromise<JSAny?>? requestFullscreen();
+  external JSPromise<JSAny?>? webkitRequestFullscreen();
 }
 
 @JS()
 extension type _JsDocument._(JSObject _) implements JSObject {
   external JSObject? get fullscreenElement;
+  external JSObject? get webkitFullscreenElement;
+  external bool? get fullscreenEnabled;
+  external bool? get webkitFullscreenEnabled;
   external _JsElement? get documentElement;
+  external JSPromise<JSAny?>? exitFullscreen();
+  external JSPromise<JSAny?>? webkitExitFullscreen();
+  external void addEventListener(JSString type, JSFunction listener);
 }
 
 @JS()
@@ -37,6 +46,49 @@ external _JsDocument get _document;
 @JS('window.screen')
 external _JsScreen get _screen;
 
+final ValueNotifier<bool> platformIsFullscreenNotifier = ValueNotifier<bool>(false);
+bool _listenerRegistered = false;
+
+bool _readIsFullscreen() {
+  try {
+    return _document.fullscreenElement != null ||
+        _document.webkitFullscreenElement != null;
+  } on Object {
+    return false;
+  }
+}
+
+void _syncFullscreenState() {
+  final active = _readIsFullscreen();
+  if (platformIsFullscreenNotifier.value != active) {
+    platformIsFullscreenNotifier.value = active;
+  }
+}
+
+void platformInitFullscreenListener() {
+  if (_listenerRegistered) return;
+  _listenerRegistered = true;
+  _syncFullscreenState();
+  try {
+    final cb = ((JSAny? _) {
+      _syncFullscreenState();
+    }).toJS;
+    _document.addEventListener('fullscreenchange'.toJS, cb);
+    _document.addEventListener('webkitfullscreenchange'.toJS, cb);
+  } on Object {
+    // Ignore in restricted webviews
+  }
+}
+
+bool platformSupportsFullscreen() {
+  try {
+    return (_document.fullscreenEnabled ?? false) ||
+        (_document.webkitFullscreenEnabled ?? false);
+  } on Object {
+    return false;
+  }
+}
+
 bool get _isMobileTouchBrowser {
   try {
     return _maxTouchPoints > 0 && math.min(_innerWidth, _innerHeight) < 920;
@@ -45,7 +97,41 @@ bool get _isMobileTouchBrowser {
   }
 }
 
+Future<void> platformToggleFullscreen() async {
+  platformInitFullscreenListener();
+  if (_readIsFullscreen()) {
+    try {
+      final p = _document.exitFullscreen();
+      if (p != null) {
+        await p.toDart;
+      } else {
+        final wp = _document.webkitExitFullscreen();
+        if (wp != null) await wp.toDart;
+      }
+    } on Object {
+      // Silently ignore browser policy rejection
+    }
+  } else {
+    try {
+      final root = _document.documentElement;
+      if (root != null) {
+        final p = root.requestFullscreen();
+        if (p != null) {
+          await p.toDart;
+        } else {
+          final wp = root.webkitRequestFullscreen();
+          if (wp != null) await wp.toDart;
+        }
+      }
+    } on Object {
+      // Silently ignore browser policy rejection
+    }
+  }
+  _syncFullscreenState();
+}
+
 Future<void> platformEnforceLandscape() async {
+  platformInitFullscreenListener();
   if (!_isMobileTouchBrowser) return;
   try {
     final orient = _screen.orientation;
@@ -58,17 +144,20 @@ Future<void> platformEnforceLandscape() async {
 }
 
 Future<void> platformEnterLandscapeFromUserGesture() async {
+  platformInitFullscreenListener();
   if (!_isMobileTouchBrowser) return;
   try {
-    if (_document.fullscreenElement == null) {
+    if (!_readIsFullscreen()) {
       final root = _document.documentElement;
       if (root != null) {
-        await root.requestFullscreen().toDart;
+        final p = root.requestFullscreen();
+        if (p != null) await p.toDart;
       }
     }
   } on Object {
     // Ignore on browsers without Fullscreen API (e.g. iOS Safari tab)
   }
+  _syncFullscreenState();
 
   try {
     final orient = _screen.orientation;

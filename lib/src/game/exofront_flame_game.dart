@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../config/app_config.dart';
 import '../services/tactical_audio_service.dart';
+import '../services/tactical_cursor_service.dart';
 import 'render3d/render3d.dart';
 
 enum TacticalTouchMode {
@@ -209,26 +210,38 @@ class ExoFrontFlameGame extends FlameGame {
 
   static const double _refBackdropCellSize = 28.0;
   static const int terrainChunkCells = 32;
-  static const double minZoomCellSize = 16.0;
-  static const double defaultZoomCellSize = 40.0;
+  static const int maxResidentTerrainChunks = 28;
+  static const double minZoomCellSize = 12.0;
+  static const double defaultZoomCellSize = 36.0;
   static const double maxZoomCellSize = 68.0;
 
-  // Lazy O(1) 32×32-cell Spatial Chunk Cache (`8 × 6 = 48` chunks of `896×896 px` on `256×168`)
+  // Bounded O(1) Doubly-Linked LRU Spatial Chunk Cache (`16 × 11 = 176` virtual slots on `512×336`,
+  // strictly capped at `<= 28` live `ui.Picture` GPU display lists for O(1) bounded RAM/VRAM!)
   List<ui.Picture?> _groundChunks = const <ui.Picture?>[];
   List<ui.Picture?> _veinChunks = const <ui.Picture?>[];
+  Int32List _groundLruPrev = Int32List(0);
+  Int32List _groundLruNext = Int32List(0);
+  int _groundLruHead = -1;
+  int _groundLruTail = -1;
+  int _groundResidentCount = 0;
+  int _groundEvictionCount = 0;
+
+  Int32List _veinLruPrev = Int32List(0);
+  Int32List _veinLruNext = Int32List(0);
+  int _veinLruHead = -1;
+  int _veinLruTail = -1;
+  int _veinResidentCount = 0;
+
   int _chunksX = 0;
   int _chunksY = 0;
   int _cachedBackdropMapW = -1;
   int _cachedBackdropMapH = -1;
 
-  /// Number of lazy `32×32` ground chunks currently allocated in GPU display-list memory.
-  int get allocatedGroundChunkCount {
-    var count = 0;
-    for (final p in _groundChunks) {
-      if (p != null) count++;
-    }
-    return count;
-  }
+  /// Number of lazy `32×32` ground chunks currently resident in GPU display-list memory (`<= 28`).
+  int get allocatedGroundChunkCount => _groundResidentCount;
+
+  /// Number of distant ground chunks cleanly evicted (`dispose()`) by the `O(1)` LRU policy.
+  int get evictedTerrainChunkCount => _groundEvictionCount;
 
   int get totalTerrainChunkGridCount => _chunksX * _chunksY;
 
@@ -240,6 +253,7 @@ class ExoFrontFlameGame extends FlameGame {
   bool revealAllFog = false;
   bool _centeredInitialCamera = false;
   bool _lastResizeWasLandscape = false;
+  Vector2 _lastViewportSize = Vector2.zero();
 
   bool get isPaused => _isPaused;
   set isPaused(bool value) {
@@ -306,16 +320,6 @@ class ExoFrontFlameGame extends FlameGame {
     ..color = const Color(0x8884CC16)
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.15
-    ..strokeCap = StrokeCap.round;
-  final Paint _pollenCyan = Paint()
-    ..color = const Color(0x8867F3FF)
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 2.7
-    ..strokeCap = StrokeCap.round;
-  final Paint _pollenGold = Paint()
-    ..color = const Color(0x88FDE047)
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 2.7
     ..strokeCap = StrokeCap.round;
   final Paint _ghostLayerPaint = Paint()..color = const Color(0x9EFFFFFF);
 
@@ -446,6 +450,16 @@ class ExoFrontFlameGame extends FlameGame {
     }
     _groundChunks = const <ui.Picture?>[];
     _veinChunks = const <ui.Picture?>[];
+    _groundLruPrev = Int32List(0);
+    _groundLruNext = Int32List(0);
+    _groundLruHead = -1;
+    _groundLruTail = -1;
+    _groundResidentCount = 0;
+    _veinLruPrev = Int32List(0);
+    _veinLruNext = Int32List(0);
+    _veinLruHead = -1;
+    _veinLruTail = -1;
+    _veinResidentCount = 0;
     _chunksX = 0;
     _chunksY = 0;
     _cachedBackdropMapW = -1;
@@ -501,8 +515,11 @@ class ExoFrontFlameGame extends FlameGame {
 
   @override
   void onGameResize(Vector2 size) {
+    final prevViewport = _lastViewportSize.clone();
     super.onGameResize(size);
     if (size.x <= 0 || size.y <= 0) return;
+    _lastViewportSize = size.clone();
+
     final isNowLandscape = size.x >= size.y;
     final rotatedIntoLandscapeEarly =
         !_lastResizeWasLandscape && isNowLandscape && simWorld.currentTick < 60;
@@ -510,8 +527,20 @@ class ExoFrontFlameGame extends FlameGame {
 
     if (!_centeredInitialCamera || rotatedIntoLandscapeEarly) {
       _centeredInitialCamera = true;
-      cellSize = (isNowLandscape && size.y < 460) ? 32.0 : defaultZoomCellSize;
+      cellSize = (isNowLandscape && size.y < 460) ? 30.0 : defaultZoomCellSize;
       centerCameraOnTeamBase(localTeam);
+    } else if (prevViewport.x > 1.0 && prevViewport.y > 1.0) {
+      // Preserve exact world-cell center when toggling Fullscreen or resizing browser window!
+      final oldCenterCellX =
+          (cameraOriginPx.dx + prevViewport.x * 0.5) / cellSize;
+      final oldCenterCellY =
+          (cameraOriginPx.dy + prevViewport.y * 0.5) / cellSize;
+      cameraOriginPx = Offset(
+        oldCenterCellX * cellSize - size.x * 0.5,
+        oldCenterCellY * cellSize - size.y * 0.5,
+      );
+      _clampCamera();
+      _notifyCameraChanged();
     } else {
       _clampCamera();
     }
@@ -1192,6 +1221,74 @@ class ExoFrontFlameGame extends FlameGame {
           : 6.5 * Iso3D.zScale;
     }
     return 0.0;
+  }
+
+  /// Resolves the contextual hardware RTS cursor in `O(1)` according to strict priority:
+  /// Edge-Pan / Middle-Drag > Pending Build (Valid/Invalid) > Attack-Move > Enemy Hover > Ally/Sanctuary > Default.
+  TacticalCursorKind resolveContextualCursorAt(
+    Offset screenPos, {
+    required bool isMiddleDragging,
+    required TacticalTouchMode touchMode,
+  }) {
+    if (mouseEdgePanVelocityPx != Offset.zero) {
+      if (mouseEdgePanVelocityPx.dx.abs() >= mouseEdgePanVelocityPx.dy.abs()) {
+        return mouseEdgePanVelocityPx.dx < 0
+            ? TacticalCursorKind.panW
+            : TacticalCursorKind.panE;
+      }
+      return mouseEdgePanVelocityPx.dy < 0
+          ? TacticalCursorKind.panN
+          : TacticalCursorKind.panS;
+    }
+    if (isMiddleDragging) {
+      return TacticalCursorKind.move;
+    }
+    final buildId = pendingBuildSpecId;
+    if (buildId != null) {
+      final wc = screenToWorldCell(screenPos);
+      final cx = wc.dx.round();
+      final cy = wc.dy.round();
+      final spec = catalog.byId(buildId);
+      if (spec.isEnergyCrystal) {
+        final snapped = simWorld.findSnapCrystalSocket(cx, cy);
+        return (snapped != null &&
+                simWorld.canPlaceStructure(buildId, localTeam, snapped.$1, snapped.$2))
+            ? TacticalCursorKind.build
+            : TacticalCursorKind.invalid;
+      }
+      return simWorld.canPlaceStructure(buildId, localTeam, cx, cy)
+          ? TacticalCursorKind.build
+          : TacticalCursorKind.invalid;
+    }
+    if (touchMode == TacticalTouchMode.attackMove) {
+      return TacticalCursorKind.attack;
+    }
+    if (touchMode == TacticalTouchMode.move) {
+      return TacticalCursorKind.move;
+    }
+
+    final hitSlot = _pickEntityAtScreen(
+      screenPos,
+      radiusTolerancePx: 18.0,
+      includeDestructibleObstacles: true,
+    );
+    if (hitSlot >= 0) {
+      final hitTeam = simWorld.teamIds[hitSlot];
+      final hitSpec = catalog.byIndex(simWorld.specIndices[hitSlot]);
+      if (hitTeam != localTeam && selectedEntityIds.isNotEmpty) {
+        if (hitSpec.id == 'res_terravein_node') {
+          return TacticalCursorKind.build;
+        }
+        if (hitTeam != SimulationWorld.teamNeutral ||
+            hitSpec.isDestructibleObstacle) {
+          return TacticalCursorKind.attack;
+        }
+      }
+      if (hitTeam == localTeam || hitSpec.isResource) {
+        return TacticalCursorKind.pointer;
+      }
+    }
+    return TacticalCursorKind.standard;
   }
 
   int _pickEntityAtScreen(
@@ -2122,12 +2219,108 @@ class ExoFrontFlameGame extends FlameGame {
     final total = _chunksX * _chunksY;
     _groundChunks = List<ui.Picture?>.filled(total, null, growable: false);
     _veinChunks = List<ui.Picture?>.filled(total, null, growable: false);
+    _groundLruPrev = Int32List(total)..fillRange(0, total, -1);
+    _groundLruNext = Int32List(total)..fillRange(0, total, -1);
+    _groundLruHead = -1;
+    _groundLruTail = -1;
+    _groundResidentCount = 0;
+    _veinLruPrev = Int32List(total)..fillRange(0, total, -1);
+    _veinLruNext = Int32List(total)..fillRange(0, total, -1);
+    _veinLruHead = -1;
+    _veinLruTail = -1;
+    _veinResidentCount = 0;
+  }
+
+  /// `O(1)` Zero-GC doubly-linked LRU promotion for ground chunks.
+  void _touchGroundChunkLru(int idx) {
+    if (_groundLruHead == idx) return;
+    final prev = _groundLruPrev[idx];
+    final next = _groundLruNext[idx];
+    if (prev >= 0) _groundLruNext[prev] = next;
+    if (next >= 0) _groundLruPrev[next] = prev;
+    if (_groundLruTail == idx) _groundLruTail = prev;
+
+    _groundLruPrev[idx] = -1;
+    _groundLruNext[idx] = _groundLruHead;
+    if (_groundLruHead >= 0) _groundLruPrev[_groundLruHead] = idx;
+    _groundLruHead = idx;
+    if (_groundLruTail < 0) _groundLruTail = idx;
+  }
+
+  /// `O(1)` Zero-GC insertion + tail eviction preserving `<= maxResidentTerrainChunks` (28).
+  void _insertGroundChunkLru(int idx, ui.Picture pic) {
+    if (_groundResidentCount >= maxResidentTerrainChunks && _groundLruTail >= 0) {
+      final evict = _groundLruTail;
+      final prev = _groundLruPrev[evict];
+      if (prev >= 0) {
+        _groundLruNext[prev] = -1;
+      } else {
+        _groundLruHead = -1;
+      }
+      _groundLruTail = prev;
+      _groundLruPrev[evict] = -1;
+      _groundLruNext[evict] = -1;
+      _groundChunks[evict]?.dispose();
+      _groundChunks[evict] = null;
+      _groundResidentCount--;
+      _groundEvictionCount++;
+    }
+    _groundChunks[idx] = pic;
+    _groundResidentCount++;
+    _groundLruPrev[idx] = -1;
+    _groundLruNext[idx] = _groundLruHead;
+    if (_groundLruHead >= 0) _groundLruPrev[_groundLruHead] = idx;
+    _groundLruHead = idx;
+    if (_groundLruTail < 0) _groundLruTail = idx;
+  }
+
+  void _touchVeinChunkLru(int idx) {
+    if (_veinLruHead == idx) return;
+    final prev = _veinLruPrev[idx];
+    final next = _veinLruNext[idx];
+    if (prev >= 0) _veinLruNext[prev] = next;
+    if (next >= 0) _veinLruPrev[next] = prev;
+    if (_veinLruTail == idx) _veinLruTail = prev;
+
+    _veinLruPrev[idx] = -1;
+    _veinLruNext[idx] = _veinLruHead;
+    if (_veinLruHead >= 0) _veinLruPrev[_veinLruHead] = idx;
+    _veinLruHead = idx;
+    if (_veinLruTail < 0) _veinLruTail = idx;
+  }
+
+  void _insertVeinChunkLru(int idx, ui.Picture pic) {
+    if (_veinResidentCount >= maxResidentTerrainChunks && _veinLruTail >= 0) {
+      final evict = _veinLruTail;
+      final prev = _veinLruPrev[evict];
+      if (prev >= 0) {
+        _veinLruNext[prev] = -1;
+      } else {
+        _veinLruHead = -1;
+      }
+      _veinLruTail = prev;
+      _veinLruPrev[evict] = -1;
+      _veinLruNext[evict] = -1;
+      _veinChunks[evict]?.dispose();
+      _veinChunks[evict] = null;
+      _veinResidentCount--;
+    }
+    _veinChunks[idx] = pic;
+    _veinResidentCount++;
+    _veinLruPrev[idx] = -1;
+    _veinLruNext[idx] = _veinLruHead;
+    if (_veinLruHead >= 0) _veinLruPrev[_veinLruHead] = idx;
+    _veinLruHead = idx;
+    if (_veinLruTail < 0) _veinLruTail = idx;
   }
 
   ui.Picture _getOrRecordGroundChunk(int chunkX, int chunkY) {
     final idx = chunkY * _chunksX + chunkX;
     final existing = _groundChunks[idx];
-    if (existing != null) return existing;
+    if (existing != null) {
+      _touchGroundChunkLru(idx);
+      return existing;
+    }
 
     const refCell = _refBackdropCellSize;
     final x0Cell = chunkX * terrainChunkCells;
@@ -2136,16 +2329,9 @@ class ExoFrontFlameGame extends FlameGame {
     final y1Cell = math.min(simWorld.mapHeight, y0Cell + terrainChunkCells);
     final chunkW = (x1Cell - x0Cell) * refCell;
     final chunkH = (y1Cell - y0Cell) * refCell;
-    final refW = simWorld.mapWidth * refCell;
-    final refH = simWorld.mapHeight * refCell;
-    final sxScale = simWorld.mapWidth / 256.0;
-    final syScale = simWorld.mapHeight / 168.0;
-    final srScale = math.min(sxScale, syScale);
     final localRect = Rect.fromLTWH(0, 0, chunkW, chunkH);
     final worldLeft = x0Cell * refCell;
     final worldTop = y0Cell * refCell;
-    final worldRect = Rect.fromLTWH(worldLeft, worldTop, chunkW, chunkH);
-    final paddedWorld = worldRect.inflate(refCell * 12.0);
 
     final gRec = ui.PictureRecorder();
     final gCanvas = Canvas(gRec, localRect);
@@ -2153,327 +2339,20 @@ class ExoFrontFlameGame extends FlameGame {
     gCanvas.save();
     gCanvas.translate(-worldLeft, -worldTop);
 
-    // 1. Lush sunlit valley meadow base gradient aligned seamlessly across all 48 chunks
-    final baseShader = const LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: <Color>[
-        Color(0xFF143C26),
-        Color(0xFF1E5231),
-        Color(0xFF194832),
-        Color(0xFF12362B),
-      ],
-    ).createShader(Rect.fromLTWH(0, 0, refW, refH));
-    gCanvas.drawRect(worldRect, Paint()..shader = baseShader);
-
-    // 1.05. Organic HD Valley Environmental Texture Overlay (`atlas_valley_env.png` cached `O(1)` inside each chunk!)
-    final envAtlas = HdIsometricAtlasRenderer.instance.atlasImage('atlas_valley_env.png');
-    final meadowTile = HdIsometricAtlasRenderer.instance.lookup('env_meadow_grass_stone');
-    if (envAtlas != null && meadowTile != null) {
-      final srcTile = Rect.fromLTWH(
-        meadowTile.x.toDouble() + 2.0,
-        meadowTile.y.toDouble() + 2.0,
-        math.max(16.0, meadowTile.w.toDouble() - 4.0),
-        math.max(16.0, meadowTile.h.toDouble() - 4.0),
-      );
-      final tilePaint = Paint()
-        ..color = const Color(0x28FFFFFF)
-        ..filterQuality = FilterQuality.low;
-      const tileCells = 14.0;
-      final tilePx = tileCells * refCell;
-      for (var ty = worldTop; ty < worldTop + chunkH; ty += tilePx) {
-        for (var tx = worldLeft; tx < worldLeft + chunkW; tx += tilePx) {
-          gCanvas.drawImageRect(
-            envAtlas,
-            srcTile,
-            Rect.fromLTWH(tx, ty, tilePx, tilePx),
-            tilePaint,
-          );
-        }
-      }
-    }
-
-    // 1A. Sunlit Organic Meadow Glades & Soil-Moss Biome Patches (`ambientes_do_mapa.jpg` palette)
-    final meadowPaint1 = Paint()..color = const Color(0x4A2E6F3A);
-    final meadowPaint2 = Paint()..color = const Color(0x3C4F8238);
-    final meadowPaintSun = Paint()..color = const Color(0x2484CC16);
-    for (final glade in const <(double, double, double)>[
-      (32, 84, 24.0),
-      (224, 84, 24.0),
-      (128, 84, 22.0),
-      (128, 36, 16.0),
-      (128, 132, 16.0),
-      (48, 52, 16.0),
-      (48, 116, 16.0),
-      (208, 52, 16.0),
-      (208, 116, 16.0),
-      (76, 30, 14.0),
-      (76, 138, 14.0),
-      (180, 30, 14.0),
-      (180, 138, 14.0),
-    ]) {
-      final c = Offset(glade.$1 * sxScale * refCell, glade.$2 * syScale * refCell);
-      final rad = glade.$3 * srScale * refCell;
-      if (paddedWorld.overlaps(Rect.fromCircle(center: c, radius: rad))) {
-        gCanvas.drawOval(
-          Rect.fromCenter(center: c, width: rad * 2.15, height: rad * 1.72),
-          meadowPaint1,
-        );
-        gCanvas.drawOval(
-          Rect.fromCenter(center: Offset(c.dx - rad * 0.14, c.dy - rad * 0.10), width: rad * 1.38, height: rad * 1.08),
-          meadowPaint2,
-        );
-        gCanvas.drawOval(
-          Rect.fromCenter(center: Offset(c.dx - rad * 0.22, c.dy - rad * 0.16), width: rad * 0.78, height: rad * 0.58),
-          meadowPaintSun,
-        );
-      }
-    }
-
-    // 1B. Bioluminescent Hydro-Canyon & Terraces (only on chunks straddling the central canyon x ≈ 128!)
-    final canyonCenterX = simWorld.mapWidth * 0.5 * refCell;
-    if (worldLeft - refCell * 22.0 <= canyonCenterX &&
-        worldLeft + chunkW + refCell * 22.0 >= canyonCenterX) {
-      Structures3DModels.recordValleyCanyonAndTerracesOnGround(
-        gCanvas,
-        mapW: simWorld.mapWidth,
-        mapH: simWorld.mapHeight,
-        refCell: refCell,
-      );
-    }
-
-    // 1C. Organic Feathered Sandy-Ochre & Earth Trails connecting Bases to all 3 Bridges (`ambientes_do_mapa.jpg`)
-    final roadVergeBlend = Paint()
-      ..color = const Color(0x52574A2E)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = refCell * 2.85 * math.max(0.65, srScale)
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final roadShoulder = Paint()
-      ..color = const Color(0x9E6B5339)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = refCell * 2.15 * math.max(0.65, srScale)
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final roadCrown = Paint()
-      ..color = const Color(0xB8937552)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = refCell * 1.38 * math.max(0.65, srScale)
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final roadSunDust = Paint()
-      ..color = const Color(0x66B7976C)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = refCell * 0.72 * math.max(0.65, srScale)
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final roadTrack = Paint()
-      ..color = const Color(0x4C463422)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..strokeCap = StrokeCap.round;
-    const roadPolylines = <List<(double, double)>>[
-      <(double, double)>[(32.0, 84.0), (68.0, 84.0), (118.0, 84.0)],
-      <(double, double)>[(224.0, 84.0), (188.0, 84.0), (138.0, 84.0)],
-      <(double, double)>[(32.0, 84.0), (48.0, 52.0), (76.0, 30.0), (118.0, 36.0)],
-      <(double, double)>[(224.0, 84.0), (208.0, 52.0), (180.0, 30.0), (138.0, 36.0)],
-      <(double, double)>[(32.0, 84.0), (48.0, 116.0), (76.0, 138.0), (118.0, 132.0)],
-      <(double, double)>[(224.0, 84.0), (208.0, 116.0), (180.0, 138.0), (138.0, 132.0)],
-      <(double, double)>[(68.0, 84.0), (96.0, 62.0), (112.0, 36.0)],
-      <(double, double)>[(68.0, 84.0), (96.0, 106.0), (112.0, 132.0)],
-      <(double, double)>[(188.0, 84.0), (160.0, 62.0), (144.0, 36.0)],
-      <(double, double)>[(188.0, 84.0), (160.0, 106.0), (144.0, 132.0)],
-    ];
-    final roadPath = Path();
-    for (final poly in roadPolylines) {
-      var minPx = double.infinity;
-      var maxPx = double.negativeInfinity;
-      var minPy = double.infinity;
-      var maxPy = double.negativeInfinity;
-      for (final p in poly) {
-        final px = p.$1 * sxScale * refCell;
-        final py = p.$2 * syScale * refCell;
-        if (px < minPx) minPx = px;
-        if (px > maxPx) maxPx = px;
-        if (py < minPy) minPy = py;
-        if (py > maxPy) maxPy = py;
-      }
-      if (!paddedWorld.overlaps(Rect.fromLTRB(minPx, minPy, maxPx, maxPy))) {
-        continue;
-      }
-      // Smooth organic quadratic splines instead of rigid straight lines!
-      roadPath
-        ..reset()
-        ..moveTo(poly.first.$1 * sxScale * refCell, poly.first.$2 * syScale * refCell);
-      for (var i = 1; i < poly.length; i++) {
-        final x0 = poly[i - 1].$1 * sxScale * refCell;
-        final y0 = poly[i - 1].$2 * syScale * refCell;
-        final x1 = poly[i].$1 * sxScale * refCell;
-        final y1 = poly[i].$2 * syScale * refCell;
-        final bend = ((i.isEven ? 1.0 : -1.0) * refCell * 0.65);
-        roadPath.quadraticBezierTo((x0 + x1) * 0.5, (y0 + y1) * 0.5 + bend, x1, y1);
-      }
-      gCanvas.drawPath(roadPath, roadVergeBlend);
-      gCanvas.drawPath(roadPath, roadShoulder);
-      gCanvas.drawPath(roadPath, roadCrown);
-      gCanvas.drawPath(roadPath, roadSunDust);
-      for (final rutOff in const <double>[-3.6, 3.6]) {
-        gCanvas.save();
-        gCanvas.translate(rutOff, rutOff * 0.45);
-        gCanvas.drawPath(roadPath, roadTrack);
-        gCanvas.restore();
-      }
-    }
-
-    // 1D. Sculpted Octagonal Weathered Basalt/Titanium Command Pads (`O(1)` — zero 400-brick rectangles!)
-    final padDirtHalo = Paint()..color = const Color(0x666B5339);
-    final padOuterRim = Paint()..color = const Color(0xDD1F2937);
-    final padDeck = Paint()..color = const Color(0xDD2E3744);
-    final padInnerRing = Paint()
-      ..color = const Color(0x6694A3B8)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
-    final padAccentLine = Paint()
-      ..color = const Color(0x4C00E5FF)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-    final octPath = Path();
-    for (final plaza in const <(double, double, double)>[
-      (32.0, 84.0, 4.4),
-      (224.0, 84.0, 4.4),
-      (116.0, 84.0, 2.7),
-      (140.0, 84.0, 2.7),
-      (116.0, 36.0, 2.3),
-      (140.0, 36.0, 2.3),
-      (116.0, 132.0, 2.3),
-      (140.0, 132.0, 2.3),
-    ]) {
-      final pc = Offset(plaza.$1 * sxScale * refCell, plaza.$2 * syScale * refCell);
-      final rad = plaza.$3 * srScale * refCell;
-      if (!worldRect.overlaps(Rect.fromCircle(center: pc, radius: rad * 1.45))) {
-        continue;
-      }
-      // Soft sandy-gravel apron blending pad organically into surrounding grass
-      gCanvas.drawOval(
-        Rect.fromCenter(center: pc, width: rad * 2.55, height: rad * 2.05),
-        padDirtHalo,
-      );
-      void drawOct(double rScale, Paint p) {
-        octPath.reset();
-        for (var k = 0; k < 8; k++) {
-          final a = math.pi * 0.125 + k * (math.pi * 0.25);
-          final ox = pc.dx + math.cos(a) * rad * rScale;
-          final oy = pc.dy + math.sin(a) * rad * rScale * 0.80;
-          if (k == 0) {
-            octPath.moveTo(ox, oy);
-          } else {
-            octPath.lineTo(ox, oy);
-          }
-        }
-        octPath.close();
-        gCanvas.drawPath(octPath, p);
-      }
-
-      drawOct(1.06, padOuterRim);
-      drawOct(0.96, padDeck);
-      drawOct(0.96, padInnerRing);
-      drawOct(0.68, padAccentLine);
-    }
-
-    // 1E. Organic Soil Patches, Sculpted Mossy 3D Boulders, Mineral Crystal Geodes & Wildflowers (`O(1)` per chunk)
-    final soilPatchPaint = Paint()..color = const Color(0x36594732);
-    final mossPatchPaint = Paint()..color = const Color(0x3814532D);
-    final stoneShadow = Paint()..color = const Color(0x62060D14);
-    final stoneDark = Paint()..color = const Color(0xDD2A323C);
-    final stoneMid = Paint()..color = const Color(0xE046515E);
-    final stoneLight = Paint()..color = const Color(0xE073808F);
-    final flowerPetal = Paint()..color = const Color(0xD8F8FAFC);
-    final flowerCore = Paint()..color = const Color(0xE0FACC15);
-    final crystalBlue = Paint()..color = const Color(0xCC38BDF8);
-    final crystalGold = Paint()..color = const Color(0xCCFACC15);
-    final stonePath = Path();
-    final riverMinX = (118.0 * sxScale).floor();
-    final riverMaxX = (138.0 * sxScale).ceil();
-    final startGy = math.max(4, (y0Cell ~/ 3) * 3 + 1);
-    final endGy = math.min(simWorld.mapHeight - 5, y1Cell + 2);
-    final startGx = math.max(4, (x0Cell ~/ 3) * 3 + 1);
-    final endGx = math.min(simWorld.mapWidth - 5, x1Cell + 2);
-
-    for (var gy = startGy; gy <= endGy; gy += 3) {
-      for (var gx = startGx; gx <= endGx; gx += 3) {
-        if (gx >= riverMinX && gx <= riverMaxX) continue;
-        final h = ((gx * 92837111) ^ (gy * 689287499)) & 0xFFFF;
-        final sx = (gx + ((h & 0xFF) / 255.0 - 0.5) * 1.5) * refCell;
-        final sy = (gy + (((h >> 8) & 0xFF) / 255.0 - 0.5) * 1.5) * refCell;
-
-        if (h % 4 == 0) {
-          // Organic sunlit moss & earth floor variation (breaks up any flat color monotony!)
-          gCanvas.drawOval(
-            Rect.fromCenter(center: Offset(sx, sy), width: refCell * 2.4, height: refCell * 1.6),
-            (h & 8) == 0 ? mossPatchPaint : soilPatchPaint,
-          );
-        }
-        if (h % 5 == 0) {
-          final sr = 3.2 + (h % 3) * 1.35;
-          gCanvas.drawOval(
-            Rect.fromCenter(
-              center: Offset(sx + 1.8, sy + 1.5),
-              width: sr * 2.5,
-              height: sr * 1.55,
-            ),
-            stoneShadow,
-          );
-          stonePath
-            ..reset()
-            ..moveTo(sx - sr, sy + sr * 0.24)
-            ..lineTo(sx - sr * 0.40, sy - sr * 0.90)
-            ..lineTo(sx + sr * 0.68, sy - sr * 0.68)
-            ..lineTo(sx + sr, sy + sr * 0.18)
-            ..lineTo(sx + sr * 0.22, sy + sr * 0.72)
-            ..close();
-          gCanvas.drawPath(stonePath, stoneDark);
-          stonePath
-            ..reset()
-            ..moveTo(sx - sr, sy + sr * 0.24)
-            ..lineTo(sx - sr * 0.40, sy - sr * 0.90)
-            ..lineTo(sx + sr * 0.25, sy - sr * 0.14)
-            ..close();
-          gCanvas.drawPath(stonePath, stoneLight);
-          stonePath
-            ..reset()
-            ..moveTo(sx - sr * 0.40, sy - sr * 0.90)
-            ..lineTo(sx + sr * 0.68, sy - sr * 0.68)
-            ..lineTo(sx + sr * 0.25, sy - sr * 0.14)
-            ..close();
-          gCanvas.drawPath(stonePath, stoneMid);
-          // Occasional glowing cyan/gold crystal geode sprouting beside boulders (`ambientes_do_mapa.jpg`!)
-          if (h % 35 == 0) {
-            final cPaint = (h & 1) == 0 ? crystalBlue : crystalGold;
-            stonePath
-              ..reset()
-              ..moveTo(sx + sr * 0.55, sy)
-              ..lineTo(sx + sr * 0.85, sy - sr * 1.15)
-              ..lineTo(sx + sr * 1.15, sy + sr * 0.15)
-              ..close();
-            gCanvas.drawPath(stonePath, cPaint);
-          }
-        } else if (h % 7 == 0) {
-          for (final off in const <(double, double)>[
-            (-2.4, -1.1),
-            (2.5, -0.7),
-            (0.3, 2.0),
-          ]) {
-            final p = Offset(sx + off.$1, sy + off.$2);
-            gCanvas.drawCircle(p, 1.4, flowerPetal);
-            gCanvas.drawCircle(p, 0.62, flowerCore);
-          }
-        }
-      }
-    }
+    BiomeTerrainRenderer.instance.bakeTerrainChunkPbr(
+      gCanvas,
+      mapW: simWorld.mapWidth,
+      mapH: simWorld.mapHeight,
+      x0Cell: x0Cell,
+      y0Cell: y0Cell,
+      x1Cell: x1Cell,
+      y1Cell: y1Cell,
+      refCell: refCell,
+    );
 
     gCanvas.restore();
     final pic = gRec.endRecording();
-    _groundChunks[idx] = pic;
+    _insertGroundChunkLru(idx, pic);
     return pic;
   }
 
@@ -2505,7 +2384,10 @@ class ExoFrontFlameGame extends FlameGame {
   ui.Picture _getOrRecordVeinChunk(int chunkX, int chunkY) {
     final idx = chunkY * _chunksX + chunkX;
     final existing = _veinChunks[idx];
-    if (existing != null) return existing;
+    if (existing != null) {
+      _touchVeinChunkLru(idx);
+      return existing;
+    }
 
     const refCell = _refBackdropCellSize;
     final x0Cell = chunkX * terrainChunkCells;
@@ -2520,8 +2402,8 @@ class ExoFrontFlameGame extends FlameGame {
     final paddedWorld = Rect.fromLTWH(worldLeft, worldTop, chunkW, chunkH)
         .inflate(refCell * 3.0);
 
-    final sxScale = simWorld.mapWidth / 256.0;
-    final syScale = simWorld.mapHeight / 168.0;
+    final sxScale = simWorld.mapWidth / Earth3021MapLayout.continentalWidth.toDouble();
+    final syScale = simWorld.mapHeight / Earth3021MapLayout.continentalHeight.toDouble();
     final srScale = math.min(sxScale, syScale);
 
     final vRec = ui.PictureRecorder();
@@ -2610,7 +2492,7 @@ class ExoFrontFlameGame extends FlameGame {
 
     vCanvas.restore();
     final pic = vRec.endRecording();
-    _veinChunks[idx] = pic;
+    _insertVeinChunkLru(idx, pic);
     return pic;
   }
 
@@ -2648,8 +2530,6 @@ class ExoFrontFlameGame extends FlameGame {
 
   static final Float64List _sparkJitterTable = Float64List(8);
   static final Path _grassPathSun = Path();
-  static final Path _pollenPathCyan = Path();
-  static final Path _pollenPathGold = Path();
   static final Path _sparkHeadsPath = Path();
 
   void _renderEarth3021Ground(
@@ -2670,8 +2550,8 @@ class ExoFrontFlameGame extends FlameGame {
       isVeinLayer: false,
     );
 
-    // Live 60–144 FPS Animated Hydro-Canyon Water Caustics, Current Streamlines & Shoreline Foam!
-    Structures3DModels.renderLivingWaterOverlay3D(
+    // Module 5: Real-Time GPU Fragment Shader Hyper-Realistic Water (`shaders/living_water_3021.frag`)
+    WaterShaderRenderer.instance.renderWaterBodies(
       canvas,
       mapW: simWorld.mapWidth,
       mapH: simWorld.mapHeight,
@@ -2684,15 +2564,17 @@ class ExoFrontFlameGame extends FlameGame {
       windDirX: windField.prevailingDirX,
     );
 
-    // Triple Symmetric 3D Segmented Steel-Photon Bridges across the Hydro-Canyon (frustum-culled!)
-    final sxScale = simWorld.mapWidth / 256.0;
-    final syScale = simWorld.mapHeight / 168.0;
+    // 5 Symmetric 3D Segmented Steel-Photon Bridges across the Hydro-Canyon (frustum-culled!)
+    final sxScale =
+        simWorld.mapWidth / Earth3021MapLayout.continentalWidth.toDouble();
+    final syScale =
+        simWorld.mapHeight / Earth3021MapLayout.continentalHeight.toDouble();
     for (final bCenter in Earth3021MapLayout.hydroBridgeCenters) {
       final isCentral = bCenter.$2 == Earth3021MapLayout.corNexusY;
       final bx = bCenter.$1 * sxScale * cellSize;
       final by = bCenter.$2 * syScale * cellSize;
-      final bw = (isCentral ? 22.0 : 18.0) * math.max(0.55, sxScale) * cellSize;
-      final bh = (isCentral ? 11.0 : 8.2) * math.max(0.55, syScale) * cellSize;
+      final bw = (isCentral ? 24.0 : 19.5) * math.max(0.55, sxScale) * cellSize;
+      final bh = (isCentral ? 12.0 : 8.6) * math.max(0.55, syScale) * cellSize;
       if (bx + bw * 0.7 < cullLeft ||
           bx - bw * 0.7 > cullRight ||
           by + bh * 0.8 < cullTop ||
@@ -2709,80 +2591,72 @@ class ExoFrontFlameGame extends FlameGame {
       );
     }
 
-    // Visible Viewport Culling for Lush 3-Blade Curved Swaying Grass Tufts & Bioluminescent Flora (`O(V_viewport)`)
-    final minCx =
-        (cameraOriginPx.dx / cellSize).floor().clamp(1, simWorld.mapWidth - 2);
-    final maxCx = ((cameraOriginPx.dx + size.x) / cellSize)
-        .ceil()
-        .clamp(1, simWorld.mapWidth - 2);
-    final minCy =
-        (cameraOriginPx.dy / cellSize).floor().clamp(1, simWorld.mapHeight - 2);
-    final maxCy = ((cameraOriginPx.dy + size.y) / cellSize)
-        .ceil()
-        .clamp(1, simWorld.mapHeight - 2);
-
-    final h = cellSize * 0.28;
-    final hB = h * 0.88;
-    final hSun = h * 0.72;
-    Iso3D.scratchPath.reset();
-    Iso3D.scratchPathB.reset();
-    _grassPathSun.reset();
-    _pollenPathCyan.reset();
-    _pollenPathGold.reset();
-    var hasCyanPollen = false;
-    var hasGoldPollen = false;
-    final driftX = windField.prevailingDirX * (_visualTime * 5.0);
-    final driftY = windField.prevailingDirY * (_visualTime * 3.5);
-
-    // Exclude the Bioluminescent Hydro-Canyon water channel & all 3 Steel-Photon Bridge decks from grass tufts!
-    final grassCanyonMinX = (114.0 * sxScale).floor();
-    final grassCanyonMaxX = (142.0 * sxScale).ceil();
-
-    for (var cy = minCy; cy <= maxCy; cy += 2) {
-      for (var cx = minCx; cx <= maxCx; cx += 2) {
-        if (cx >= grassCanyonMinX && cx <= grassCanyonMaxX) continue;
-        final hash = ((cx * 73856093) ^ (cy * 19349663)) & 0xFFFF;
-        if (hash % 4 == 0) continue;
-        final gx = (cx + ((hash & 0xFF) / 255.0 - 0.5) * 1.25) * cellSize;
-        final gy = (cy + (((hash >> 8) & 0xFF) / 255.0 - 0.5) * 1.25) * cellSize;
-        final sway = windField.sampleSwayPxAtCell(cx, cy);
-
-        // Curved 3-blade layered meadow tuft (deep emerald left, lush mid center, sunlit lime right)
-        Iso3D.scratchPath
-          ..moveTo(gx, gy)
-          ..quadraticBezierTo(gx - 2.4 + sway * 0.45, gy - h * 0.55, gx - 3.6 + sway, gy - h);
-        Iso3D.scratchPathB
-          ..moveTo(gx + 1.4, gy + 0.5)
-          ..quadraticBezierTo(gx + 1.8 + sway * 0.5, gy - hB * 0.58, gx + 1.2 + sway * 1.1, gy - hB);
-        _grassPathSun
-          ..moveTo(gx + 3.0, gy + 0.8)
-          ..quadraticBezierTo(gx + 4.4 + sway * 0.45, gy - hSun * 0.55, gx + 5.2 + sway * 0.9, gy - hSun);
-        if (hash % 11 == 0) {
-          final px = gx + sway * 0.85 + ((driftX + (hash & 15)) % 14.0) - 7.0;
-          final py = gy - h * 1.05 + ((driftY + (hash & 7)) % 8.0) - 4.0;
-          if (hash.isEven) {
-            _pollenPathCyan
-              ..moveTo(px, py)
-              ..lineTo(px + 0.05, py);
-            hasCyanPollen = true;
-          } else {
-            _pollenPathGold
-              ..moveTo(px, py)
-              ..lineTo(px + 0.05, py);
-            hasGoldPollen = true;
-          }
+    // Module 7: Batched Zero-GC `Canvas.drawAtlas` Multi-Layer HD Organic Grass Tufts + Wind Sway!
+    if (BiomeTerrainRenderer.instance.grassAtlasImage != null) {
+      BiomeTerrainRenderer.instance.renderLivingGrassOverlay(
+        canvas,
+        mapW: simWorld.mapWidth,
+        mapH: simWorld.mapHeight,
+        cellSize: cellSize,
+        cameraOriginPx: cameraOriginPx,
+        viewportPx: Size(size.x, size.y),
+        visualTime: _visualTime,
+        windField: windField,
+      );
+    } else {
+      // Headless fallback procedural grass blades when biome atlas is not loaded
+      final minCx =
+          (cameraOriginPx.dx / cellSize).floor().clamp(1, simWorld.mapWidth - 2);
+      final maxCx = ((cameraOriginPx.dx + size.x) / cellSize)
+          .ceil()
+          .clamp(1, simWorld.mapWidth - 2);
+      final minCy =
+          (cameraOriginPx.dy / cellSize).floor().clamp(1, simWorld.mapHeight - 2);
+      final maxCy = ((cameraOriginPx.dy + size.y) / cellSize)
+          .ceil()
+          .clamp(1, simWorld.mapHeight - 2);
+      final h = cellSize * 0.28;
+      final hB = h * 0.88;
+      final hSun = h * 0.72;
+      Iso3D.scratchPath.reset();
+      Iso3D.scratchPathB.reset();
+      _grassPathSun.reset();
+      final grassCanyonMinX = (238.0 * sxScale).floor();
+      final grassCanyonMaxX = (274.0 * sxScale).ceil();
+      for (var cy = minCy; cy <= maxCy; cy += 3) {
+        for (var cx = minCx; cx <= maxCx; cx += 3) {
+          if (cx >= grassCanyonMinX && cx <= grassCanyonMaxX) continue;
+          final hash = ((cx * 73856093) ^ (cy * 19349663)) & 0xFFFF;
+          if (hash % 4 == 0) continue;
+          final gx = (cx + ((hash & 0xFF) / 255.0 - 0.5) * 1.25) * cellSize;
+          final gy = (cy + (((hash >> 8) & 0xFF) / 255.0 - 0.5) * 1.25) * cellSize;
+          final sway = windField.sampleSwayPxAtCell(cx, cy);
+          Iso3D.scratchPath
+            ..moveTo(gx, gy)
+            ..quadraticBezierTo(gx - 2.4 + sway * 0.45, gy - h * 0.55, gx - 3.6 + sway, gy - h);
+          Iso3D.scratchPathB
+            ..moveTo(gx + 1.4, gy + 0.5)
+            ..quadraticBezierTo(gx + 1.8 + sway * 0.5, gy - hB * 0.58, gx + 1.2 + sway * 1.1, gy - hB);
+          _grassPathSun
+            ..moveTo(gx + 3.0, gy + 0.8)
+            ..quadraticBezierTo(gx + 4.4 + sway * 0.45, gy - hSun * 0.55, gx + 5.2 + sway * 0.9, gy - hSun);
         }
       }
+      canvas.drawPath(Iso3D.scratchPath, _grassPaintA);
+      canvas.drawPath(Iso3D.scratchPathB, _grassPaintB);
+      canvas.drawPath(_grassPathSun, _grassPaintSun);
     }
-    canvas.drawPath(Iso3D.scratchPath, _grassPaintA);
-    canvas.drawPath(Iso3D.scratchPathB, _grassPaintB);
-    canvas.drawPath(_grassPathSun, _grassPaintSun);
-    if (hasCyanPollen) {
-      canvas.drawPath(_pollenPathCyan, _pollenCyan);
-    }
-    if (hasGoldPollen) {
-      canvas.drawPath(_pollenPathGold, _pollenGold);
-    }
+
+    // Subtle real-time drifting atmospheric cloud shadows (`O(1)`!)
+    BiomeTerrainRenderer.instance.renderCloudShadowsOverlay(
+      canvas,
+      cullLeft: cullLeft,
+      cullRight: cullRight,
+      cullTop: cullTop,
+      cullBottom: cullBottom,
+      cellSize: cellSize,
+      visualTime: _visualTime,
+    );
 
     canvas.drawRect(Rect.fromLTWH(0, 0, mapW, mapH), _borderPaint);
   }
@@ -2813,8 +2687,10 @@ class ExoFrontFlameGame extends FlameGame {
     _sparkHeadsPath.reset();
     var anySparkHeads = false;
 
-    final sxScale = simWorld.mapWidth / 256.0;
-    final syScale = simWorld.mapHeight / 168.0;
+    final sxScale =
+        simWorld.mapWidth / Earth3021MapLayout.continentalWidth.toDouble();
+    final syScale =
+        simWorld.mapHeight / Earth3021MapLayout.continentalHeight.toDouble();
 
     for (final channel in VeinCurrentChannel.values) {
       final (Color haloCol, Color coreCol) = switch (channel) {
@@ -3149,6 +3025,7 @@ class ExoFrontFlameGame extends FlameGame {
         hpRatio: hpRatio,
         windQ: windQ,
         pluggedFaction: pluggedFac,
+        seedKey: (worldX.round() * 73856093) ^ (worldY.round() * 19349663),
       );
       if (spec.isDestructibleObstacle && simWorld.hp[i] < simWorld.maxHp[i]) {
         final barW = math.max(22.0, radius * 1.85);

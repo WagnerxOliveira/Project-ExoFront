@@ -1,0 +1,1 @@
+void platformApplyTacticalCursor(String cssValue) {}

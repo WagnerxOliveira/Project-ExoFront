@@ -1,4 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
+final ValueNotifier<bool> platformIsFullscreenNotifier = ValueNotifier<bool>(false);
+
+void platformInitFullscreenListener() {}
+
+bool platformSupportsFullscreen() => false;
+
+Future<void> platformToggleFullscreen() async {
+  await platformEnforceLandscape();
+}
 
 Future<void> platformEnforceLandscape() async {
   await SystemChrome.setPreferredOrientations(const <DeviceOrientation>[

@@ -11,14 +11,77 @@ import '../game/render3d/render3d.dart';
 import '../services/commander_service.dart';
 import '../services/screen_orientation_service.dart';
 import '../services/tactical_audio_service.dart';
+import '../services/tactical_cursor_service.dart';
 import '../services/update_service.dart';
 import 'main_menu_screen.dart';
 import 'widgets/discrete_update_badge.dart';
 import 'widgets/sovereign_live_backdrop.dart';
+import 'widgets/tactical_fullscreen_button.dart';
 import 'widgets/terravein_icons.dart';
 import 'widgets/terravein_title_wordmark.dart';
 
-/// AAA Sci-Fi RTS Opening Sequence & Live Attract-Mode Title Screen for TERRAVEIN: SOVEREIGNS OF 3021.
+/// Singleton GPU Shader + HD Texture Preloader for the 3-Act AAA Intro (`OpeningIntroScreen`).
+class IntroCinematicAssets {
+  IntroCinematicAssets._();
+
+  static final IntroCinematicAssets instance = IntroCinematicAssets._();
+
+  static const String earthEquirectAsset = 'assets/intro/earth_3021_equirect.png';
+  static const String nebulaAsset = 'assets/intro/nebula_deep_space.png';
+  static const String crystalAsset = 'assets/intro/primordial_crystal_hd.png';
+  static const String earthShaderAsset = 'shaders/earth_3021_intro.frag';
+
+  ui.Image? earthEquirectImage;
+  ui.Image? nebulaImage;
+  ui.Image? primordialCrystalImage;
+  ui.FragmentProgram? _earthProgram;
+  ui.FragmentShader? earthShader;
+
+  bool _loaded = false;
+  Future<void>? _pending;
+
+  bool get isLoaded => _loaded;
+  bool get isEarthShaderReady => earthShader != null && earthEquirectImage != null;
+
+  Future<void> preloadFromBundle({AssetBundle? bundle}) {
+    if (_loaded) return Future<void>.value();
+    return _pending ??= _doLoad(bundle ?? rootBundle);
+  }
+
+  Future<ui.Image?> _decode(AssetBundle bundle, String path) async {
+    try {
+      final bd = await bundle.load(path);
+      final codec = await ui.instantiateImageCodec(bd.buffer.asUint8List());
+      final frame = await codec.getNextFrame();
+      return frame.image;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> _doLoad(AssetBundle bundle) async {
+    final imgs = await Future.wait<ui.Image?>(<Future<ui.Image?>>[
+      _decode(bundle, earthEquirectAsset),
+      _decode(bundle, nebulaAsset),
+      _decode(bundle, crystalAsset),
+    ]);
+    earthEquirectImage = imgs[0];
+    nebulaImage = imgs[1];
+    primordialCrystalImage = imgs[2];
+
+    try {
+      _earthProgram = await ui.FragmentProgram.fromAsset(earthShaderAsset);
+      earthShader = _earthProgram!.fragmentShader();
+    } on Object {
+      _earthProgram = null;
+      earthShader = null;
+    }
+    _loaded = true;
+  }
+}
+
+/// AAA Sci-Fi RTS Opening Sequence (6.5s 3-Act Choreography + GLSL Earth 3021 Shader + HD Assets)
+/// & Live Attract-Mode Title Screen for TERRAVEIN: SOVEREIGNS OF 3021.
 class OpeningIntroScreen extends StatefulWidget {
   final GameCatalog catalog;
   final UpdateController updateController;
@@ -31,13 +94,30 @@ class OpeningIntroScreen extends StatefulWidget {
     required this.commanderService,
   });
 
+  /// Paints an arbitrary timestamp `t` (`0.0..6.5+`) of the 3-Act intro for automated RGBA inspection.
+  @visibleForTesting
+  static void paintFrameForVerification(
+    Canvas canvas,
+    Size size, {
+    required double timeSec,
+    required SovereignShowcaseController showcase,
+  }) {
+    final notifier = ValueNotifier<double>(timeSec);
+    final painter = _TerraVeinOpeningPainter(
+      timelineSec: notifier,
+      showcase: showcase,
+    );
+    painter.paint(canvas, size);
+    notifier.dispose();
+  }
+
   @override
   State<OpeningIntroScreen> createState() => _OpeningIntroScreenState();
 }
 
 class _OpeningIntroScreenState extends State<OpeningIntroScreen>
     with SingleTickerProviderStateMixin {
-  static const double _introDurationSec = 6.0;
+  static const double _introDurationSec = 6.35;
 
   late final Ticker _ticker;
   final ValueNotifier<double> _timelineSec = ValueNotifier<double>(0.0);
@@ -54,7 +134,9 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
   @override
   void initState() {
     super.initState();
+    TacticalCursorService.instance.resetToDefault();
     ScreenOrientationService.instance.enforceLandscapeGameMode();
+    IntroCinematicAssets.instance.preloadFromBundle();
     _attractShowcase = SovereignShowcaseController(
       catalog: widget.catalog,
       initialFaction: FactionId.solarHuman,
@@ -86,7 +168,7 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
     final effectiveSec = rawSec + _timeOffsetSec;
     _timelineSec.value = effectiveSec;
 
-    if (effectiveSec >= 2.2) {
+    if (effectiveSec >= 2.6) {
       _attractShowcase.advanceFrame(dt);
     }
 
@@ -97,10 +179,10 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
   }
 
   int _phaseBucketFor(double t) {
-    if (t < 2.3) return 0;
-    if (t < 4.5) return 1;
-    if (t < _introDurationSec) return 2;
-    return 3;
+    if (t < 2.25) return 0; // Act I: Terra 3021 em Órbita
+    if (t < 4.7) return 1; // Act II: O Despertar das Veias
+    if (t < _introDurationSec) return 2; // Act III: Soberanos de 3021
+    return 3; // Interactive Start Stage
   }
 
   void _skipToStartStage() {
@@ -147,6 +229,16 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    final pressed = HardwareKeyboard.instance.logicalKeysPressed;
+    final altHeld = pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
+    if (key == LogicalKeyboardKey.f11 ||
+        (altHeld &&
+            (key == LogicalKeyboardKey.enter ||
+                key == LogicalKeyboardKey.numpadEnter))) {
+      ScreenOrientationService.instance.toggleFullscreen();
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.escape ||
         key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter ||
@@ -171,18 +263,18 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
   }
 
   String get _narrativeHeadline => switch (_currentPhaseBucket) {
-        0 => 'ANO 3021 • PLANETA TERRA // CONVERGÊNCIA DAS TERRAVEINS',
-        1 => 'VALE DA SINGULARIDADE VIVA • CORRENTES AZUL, VERDE E AMARELA',
-        _ => 'A GUERRA DOS SEIS SOBERANOS // PROTOCOLO TERRAVEIN ATIVO',
+        0 => 'TERRA • ANO 3021 // ÓRBITA NOOSFÉRICA',
+        1 => 'VALE DA SINGULARIDADE VIVA • O DESPERTAR DAS VEIAS',
+        _ => 'TERRAVEIN: SOVEREIGNS OF 3021 // VALE DA SINGULARIDADE VIVA',
       };
 
   String get _narrativeSubtitle => switch (_currentPhaseBucket) {
         0 =>
-          'Sintonizando a malha sub-crustal de Mana Primordial e os Santuários de Cristal...',
+          'As três correntes das TerraVeins — Ciano Noosférico, Esmeralda Biogênese e Ouro Solar — pulsam sob a crosta da Terra.',
         1 =>
-          '"Humanos-IA, Máquinas, Ciborgues, Alienígenas, Monstros e Vírus colidem pelo trono da Terra."',
+          'O Cristal Primordial desperta: seis civilizações soberanas convergem pelo trono de um planeta vivo.',
         _ =>
-          'Plugue Cristais nas Veias, convoque Montarias e forje sua Arma Suprema exclusiva.',
+          'Plugue Cristais nas Veias, domine os 5 cruzamentos do Grande Cânion e forje sua Arma Suprema exclusiva.',
       };
 
   @override
@@ -224,7 +316,7 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: AppConfig.bgPanel.withValues(alpha: 0.75),
+                          color: AppConfig.bgPanel.withValues(alpha: 0.72),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
                             color: AppConfig.cyanTactical.withValues(alpha: 0.35),
@@ -262,11 +354,18 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
                     Positioned(
                       top: compactH ? 8 : 12,
                       right: 14,
-                      child: isStartReady
-                          ? DiscreteUpdateBadge(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TacticalFullscreenButton(compact: compactH),
+                          if (TacticalFullscreenButton.shouldShow)
+                            const SizedBox(width: 8),
+                          if (isStartReady)
+                            DiscreteUpdateBadge(
                               controller: widget.updateController,
                             )
-                          : TextButton.icon(
+                          else
+                            TextButton.icon(
                               key: const Key('skip_intro_button'),
                               style: TextButton.styleFrom(
                                 foregroundColor: AppConfig.textPrimary,
@@ -300,44 +399,9 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
                                 ),
                               ),
                             ),
-                    ),
-                    if (_currentPhaseBucket == 0)
-                      Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: compactH ? 78 : 98,
-                              height: compactH ? 78 : 98,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(22),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: AppConfig.cyanTactical
-                                        .withValues(alpha: 0.35),
-                                    blurRadius: 28,
-                                  ),
-                                ],
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: Image.asset(
-                                'assets/branding/terravein_crest_1024.png',
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'TERRAVEIN NEXUS 3021',
-                              style: AppConfig.displayStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 3.0,
-                                color: AppConfig.cyanTactical,
-                              ),
-                            ),
-                          ],
-                        ),
+                        ],
                       ),
+                    ),
                     if (isStartReady)
                       Center(
                         child: SingleChildScrollView(
@@ -432,7 +496,7 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
                                 vertical: compactH ? 8 : 12,
                               ),
                               decoration: BoxDecoration(
-                                color: AppConfig.bgVoid.withValues(alpha: 0.86),
+                                color: AppConfig.bgVoid.withValues(alpha: 0.78),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
                                   color: AppConfig.cyanTactical
@@ -514,56 +578,61 @@ class _PulsingStartButton extends StatelessWidget {
       valueListenable: timelineSec,
       builder: (context, t, _) {
         final pulse = 0.5 + 0.5 * math.sin(t * 3.8);
-        return InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onPressed,
-          child: Container(
-            width: compact ? 250 : 300,
-            height: compact ? 50 : 60,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [
-                  Color(0xFF00E5FF),
-                  Color(0xFF10B981),
+        return MouseRegion(
+          onEnter: (_) =>
+              TacticalCursorService.instance.setCursor(TacticalCursorKind.pointer),
+          onExit: (_) => TacticalCursorService.instance.resetToDefault(),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onPressed,
+            child: Container(
+              width: compact ? 250 : 300,
+              height: compact ? 50 : 60,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [
+                    Color(0xFF00E5FF),
+                    Color(0xFF10B981),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: Color.lerp(
+                    const Color(0xFF67F3FF),
+                    AppConfig.amberCore,
+                    pulse * 0.65,
+                  )!,
+                  width: 2.0,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppConfig.cyanTactical
+                        .withValues(alpha: 0.30 + pulse * 0.35),
+                    blurRadius: 16 + pulse * 14,
+                    spreadRadius: pulse * 2.0,
+                  ),
                 ],
               ),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: Color.lerp(
-                  const Color(0xFF67F3FF),
-                  AppConfig.amberCore,
-                  pulse * 0.65,
-                )!,
-                width: 2.0,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: AppConfig.cyanTactical
-                      .withValues(alpha: 0.30 + pulse * 0.35),
-                  blurRadius: 16 + pulse * 14,
-                  spreadRadius: pulse * 2.0,
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                TerraVeinIcon(
-                  kind: TerraVeinIconKind.launchEngage,
-                  size: compact ? 20 : 24,
-                  color: const Color(0xFF03101C),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  'START',
-                  style: AppConfig.displayStyle(
-                    fontSize: compact ? 19 : 23,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 4.2,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  TerraVeinIcon(
+                    kind: TerraVeinIconKind.launchEngage,
+                    size: compact ? 20 : 24,
                     color: const Color(0xFF03101C),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 10),
+                  Text(
+                    'START',
+                    style: AppConfig.displayStyle(
+                      fontSize: compact ? 19 : 23,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 4.2,
+                      color: const Color(0xFF03101C),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -596,92 +665,40 @@ class _TerraVeinOpeningPainter extends CustomPainter {
   final List<Offset> _nearPts = <Offset>[];
 
   final Paint _bgPaint = Paint()..color = const Color(0xFF040A12);
-  final Paint _nebulaPaint = Paint();
+  final Paint _imgPaint = Paint()..filterQuality = FilterQuality.medium;
+  final Paint _earthShaderPaint = Paint();
   final Paint _farStarPaint = Paint()
     ..color = const Color(0x7094A3B8)
     ..strokeWidth = 1.4
     ..strokeCap = StrokeCap.round;
   final Paint _midStarPaint = Paint()
     ..color = const Color(0xBC67F3FF)
-    ..strokeWidth = 2.1
+    ..strokeWidth = 2.0
     ..strokeCap = StrokeCap.round;
   final Paint _nearStarPaint = Paint()
     ..color = const Color(0xF5FFF8DC)
-    ..strokeWidth = 2.9
+    ..strokeWidth = 2.8
     ..strokeCap = StrokeCap.round;
-  final Paint _veinArcPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeCap = StrokeCap.round;
-  final Paint _planetSurfacePaint = Paint();
-  final Paint _planetAtmoPaint = Paint();
-  final Paint _planetTerminatorPaint = Paint();
-  final Paint _continentPaint = Paint();
   final Paint _flarePaint = Paint();
   final Paint _vignettePaint = Paint();
-  final Path _veinArcPath = Path();
-  final Path _continentPath = Path();
+  final Paint _fallbackAtmoPaint = Paint();
+  final Paint _fallbackGlobePaint = Paint();
 
-  Size? _cachedBgSize;
-  Shader? _cachedNebulaShader;
   Size? _cachedVignetteSize;
   int _cachedAlphaBucket = -1;
   Shader? _cachedVignetteShader;
-
-  // Stylized spherical Earth 3021 continental landmass polygons `(latRad, lonRad)`
-  static const List<List<(double, double)>> _continentsLatLon =
-      <List<(double, double)>>[
-    // Americas-inspired western landmass
-    <(double, double)>[
-      (0.72, -1.55),
-      (0.54, -1.10),
-      (0.24, -1.25),
-      (0.05, -0.82),
-      (-0.32, -0.68),
-      (-0.72, -1.05),
-      (-0.52, -1.35),
-      (0.18, -1.62),
-      (0.55, -1.85),
-    ],
-    // Afro-Eurasian landmass
-    <(double, double)>[
-      (0.78, 0.05),
-      (0.84, 0.85),
-      (0.60, 1.55),
-      (0.18, 1.42),
-      (0.14, 0.85),
-      (-0.22, 0.62),
-      (-0.56, 0.34),
-      (-0.18, -0.08),
-      (0.32, -0.18),
-    ],
-    // Pacific-Austral archipelagic landmass
-    <(double, double)>[
-      (-0.22, 1.98),
-      (-0.18, 2.52),
-      (-0.52, 2.65),
-      (-0.62, 2.15),
-    ],
-  ];
-
-  // 3 Global Sub-Crustal TerraVeins wrapping the 3D Earth (`(latBase, amp, freq, phase, color)`)
-  static const List<(double, double, double, double, Color)> _globeVeins =
-      <(double, double, double, double, Color)>[
-    (0.18, 0.34, 1.8, 0.2, Color(0xFF00E5FF)), // Cyan Noosphere
-    (-0.08, 0.30, 2.2, 1.7, Color(0xFF10B981)), // Emerald Biogenesis
-    (-0.26, 0.28, 1.6, 3.4, Color(0xFFFACC15)), // Solar Matter
-  ];
 
   _TerraVeinOpeningPainter({
     required this.timelineSec,
     required this.showcase,
   }) : super(repaint: timelineSec) {
     final rng = math.Random(3021);
-    for (var i = 0; i < 240; i++) {
+    for (var i = 0; i < 220; i++) {
       _stars.add(
         _StarSpec(
           x: rng.nextDouble(),
           y: rng.nextDouble(),
-          speed: 0.006 + rng.nextDouble() * 0.022,
+          speed: 0.005 + rng.nextDouble() * 0.018,
           layer: i % 3,
         ),
       );
@@ -694,29 +711,40 @@ class _TerraVeinOpeningPainter extends CustomPainter {
     final t = timelineSec.value;
     canvas.drawRect(Offset.zero & size, _bgPaint);
 
-    // 1. Deep-Space Nebula + 3-Layer Parallax Twinkling Starfield (Acts I & II)
-    if (t < 4.7) {
-      if (_cachedBgSize != size || _cachedNebulaShader == null) {
-        _cachedBgSize = size;
-        _cachedNebulaShader = RadialGradient(
-          center: const Alignment(-0.28, -0.35),
-          radius: 1.18,
-          colors: const <Color>[
-            Color(0x52124268),
-            Color(0x362C1452),
-            Color(0x220B3A2C),
-            Color(0x00040A12),
-          ],
-          stops: const <double>[0.0, 0.38, 0.68, 1.0],
-        ).createShader(Offset.zero & size);
+    // 1. Deep-Space HD Nebula Backdrop + 3-Layer Parallax Stars (Acts I & II: 0.0s–5.2s)
+    if (t < 5.3) {
+      final spaceFade = t < 4.5 ? 1.0 : (1.0 - ((t - 4.5) / 0.8).clamp(0.0, 1.0));
+      final nebula = IntroCinematicAssets.instance.nebulaImage;
+      if (nebula != null && spaceFade > 0.01) {
+        final parallaxX = (t * 6.0).clamp(0.0, 42.0);
+        final src = Rect.fromLTWH(
+          0,
+          0,
+          nebula.width.toDouble(),
+          nebula.height.toDouble(),
+        );
+        // Overscan cover rect for smooth parallax drift
+        final scale = math.max(
+          (size.width + 64.0) / nebula.width,
+          (size.height + 36.0) / nebula.height,
+        );
+        final drawW = nebula.width * scale;
+        final drawH = nebula.height * scale;
+        final dst = Rect.fromLTWH(
+          (size.width - drawW) * 0.5 - parallaxX * 0.5,
+          (size.height - drawH) * 0.5,
+          drawW,
+          drawH,
+        );
+        _imgPaint.color = Color.fromARGB((spaceFade * 245).round(), 255, 255, 255);
+        canvas.drawImageRect(nebula, src, dst, _imgPaint);
+        _imgPaint.color = const Color(0xFFFFFFFF);
       }
-      _nebulaPaint.shader = _cachedNebulaShader;
-      canvas.drawRect(Offset.zero & size, _nebulaPaint);
 
       _farPts.clear();
       _midPts.clear();
       _nearPts.clear();
-      final warpBoost = t > 2.2 ? (1.0 + (t - 2.2) * 2.4) : 1.0;
+      final warpBoost = t > 2.6 ? (1.0 + (t - 2.6) * 2.5) : 1.0;
       for (var i = 0; i < _stars.length; i++) {
         final s = _stars[i];
         var sx = (s.x - t * s.speed * warpBoost) % 1.0;
@@ -735,41 +763,58 @@ class _TerraVeinOpeningPainter extends CustomPainter {
       canvas.drawPoints(ui.PointMode.points, _nearPts, _nearStarPaint);
     }
 
-    // 2. Act II & III Full-Bleed Live 3D Valley Panorama & Sovereign Clash (NO cramped dark box!)
-    if (t >= 2.2) {
-      final diveProgress = ((t - 2.2) / 2.2).clamp(0.0, 1.0);
-      final smoothDive = Curves.easeOutCubic.transform(diveProgress);
-      _paintFullScreenValleyAndClash(canvas, size, t, smoothDive);
+    // 2. Act III Live 3D Battlefield Cross-Dissolve (`t >= 4.4s`)
+    if (t >= 4.35) {
+      final revealP = ((t - 4.35) / 1.45).clamp(0.0, 1.0);
+      final smoothReveal = Curves.easeOutCubic.transform(revealP);
+      _paintFullScreenValleyAndClash(canvas, size, t, smoothReveal);
     }
 
-    // 3. Act I & II Transition: Rotating 3D Spherical Earth 3021 + Orbital Rings + Pulsing TerraVeins
-    if (t < 3.4) {
-      final diveFade = t < 2.2 ? 1.0 : (1.0 - ((t - 2.2) / 1.15).clamp(0.0, 1.0));
-      final diveZoom = t < 2.2 ? 1.0 : (1.0 + math.pow((t - 2.2) / 1.15, 2.0) * 2.6);
-      _paint3DEarthOrbitalGlobe(canvas, size, t, diveFade, diveZoom);
+    // 3. Act I & Act II Transition (`0.0s–3.7s`): Real-Time GLSL 3D Planet Earth 3021 + Orbital Ring
+    if (t < 3.75) {
+      final diveProgress = t < 2.6 ? 0.0 : ((t - 2.6) / 1.15).clamp(0.0, 1.0);
+      final diveFade = 1.0 - Curves.easeInCubic.transform(diveProgress);
+      final diveZoom = 1.0 + math.pow(diveProgress, 2.0) * 2.55;
+      _paintGlslEarth3021Globe(
+        canvas,
+        size,
+        t: t,
+        vis: diveFade,
+        zoomMult: diveZoom,
+        zoomGlow: diveProgress,
+      );
     }
 
-    // 4. Act II Climax (`2.4s – 4.5s`): Descending 3D Primordial Crystal Lock-In & 6-Sovereign Convergence Shockwave!
-    if (t >= 2.35 && t < 4.8) {
+    // 4. Act II (`2.6s–4.95s`): Anamorphic Atmospheric Dive + HD Primordial Crystal Convergence
+    if (t >= 2.55 && t < 5.05) {
       _paintAct2CrystalConvergence(canvas, size, t);
     }
 
-    // 5. Act III Cinematic Anamorphic Horizontal Lens Flare behind Title Wordmark
-    if (t >= 4.4) {
-      final flareAlpha = ((t - 4.4) / 1.2).clamp(0.0, 1.0) *
-          (0.65 + 0.35 * math.sin(t * 2.6));
+    // 5. Cross-dissolve Luminous Atmospheric Flash between Act II and Act III (`4.55s–5.25s`)
+    if (t >= 4.55 && t < 5.35) {
+      final flashBell = math.sin(((t - 4.55) / 0.80).clamp(0.0, 1.0) * math.pi);
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = Iso3D.withAlpha(const Color(0xFFCCFBF1), flashBell * 0.42),
+      );
+    }
+
+    // 6. Act III Anamorphic Horizontal Lens Flare behind Title Wordmark (`t >= 4.8s`)
+    if (t >= 4.8) {
+      final flareAlpha = ((t - 4.8) / 1.0).clamp(0.0, 1.0) *
+          (0.68 + 0.32 * math.sin(t * 2.6));
       final flareY = size.height * 0.44;
       final flareRect = Rect.fromCenter(
         center: Offset(size.width * 0.5, flareY),
-        width: size.width * 0.86,
+        width: size.width * 0.88,
         height: 4.5,
       );
       _flarePaint.shader = LinearGradient(
         colors: <Color>[
           const Color(0x0000E5FF),
-          Iso3D.withAlpha(const Color(0xFF00E5FF), 0.46 * flareAlpha),
-          Iso3D.withAlpha(const Color(0xFFFEF08A), 0.72 * flareAlpha),
-          Iso3D.withAlpha(const Color(0xFF10B981), 0.46 * flareAlpha),
+          Iso3D.withAlpha(const Color(0xFF00E5FF), 0.48 * flareAlpha),
+          Iso3D.withAlpha(const Color(0xFFFEF08A), 0.76 * flareAlpha),
+          Iso3D.withAlpha(const Color(0xFF10B981), 0.48 * flareAlpha),
           const Color(0x0010B981),
         ],
       ).createShader(flareRect);
@@ -777,32 +822,32 @@ class _TerraVeinOpeningPainter extends CustomPainter {
     }
   }
 
-  void _paint3DEarthOrbitalGlobe(
+  void _paintGlslEarth3021Globe(
     Canvas canvas,
-    Size size,
-    double t,
-    double vis,
-    double zoomMult,
-  ) {
+    Size size, {
+    required double t,
+    required double vis,
+    required double zoomMult,
+    required double zoomGlow,
+  }) {
     if (vis <= 0.01) return;
-    final enter = (t / 0.85).clamp(0.0, 1.0);
+    final enter = (t / 0.95).clamp(0.0, 1.0);
     final smoothEnter = Curves.easeOutCubic.transform(enter);
     final minDim = math.min(size.width, size.height);
-    final planetR = minDim * (0.29 + smoothEnter * 0.08) * zoomMult;
+    final planetR = minDim * (0.28 + smoothEnter * 0.075) * zoomMult;
     final center = Offset(
       size.width * 0.5,
-      size.height * (0.56 - smoothEnter * 0.04),
+      size.height * (0.48 - smoothEnter * 0.02),
     );
-    final rotLon = t * 0.46 - 0.55;
 
-    // A. Back half of tilted 3D orbital defense ring (`sin < 0`)
+    // A. Back arc of tilted 3D orbital golden-cyan ring
     canvas.save();
     canvas.translate(center.dx, center.dy);
-    canvas.rotate(-0.24);
+    canvas.rotate(-0.22);
     final ringRect = Rect.fromCenter(
       center: Offset.zero,
       width: planetR * 2.95,
-      height: planetR * 0.84,
+      height: planetR * 0.76,
     );
     Iso3D.strokeArc(
       canvas,
@@ -815,237 +860,239 @@ class _TerraVeinOpeningPainter extends CustomPainter {
     Iso3D.strokeArc(
       canvas,
       ringRect.deflate(10.0),
-      math.pi * 1.08,
-      math.pi * 0.84,
-      Iso3D.withAlpha(const Color(0xFFFACC15), 0.30 * vis),
-      1.2,
-    );
-    canvas.restore();
-
-    // B. Outer Rayleigh Atmospheric Halo
-    final atmoR = planetR * 1.28;
-    _planetAtmoPaint.shader = RadialGradient(
-      colors: <Color>[
-        Iso3D.withAlpha(const Color(0xFF00E5FF), 0.45 * vis),
-        Iso3D.withAlpha(const Color(0xFF10B981), 0.24 * vis),
-        const Color(0x00000000),
-      ],
-      stops: const <double>[0.62, 0.82, 1.0],
-    ).createShader(Rect.fromCircle(center: center, radius: atmoR));
-    canvas.drawCircle(center, atmoR, _planetAtmoPaint);
-
-    // C. Clipped 3D Planet Sphere: Deep Oceans -> Rotating Continents -> 3D TerraVeins -> Day/Night Terminator
-    canvas.save();
-    final sphereClip = Path()
-      ..addOval(Rect.fromCircle(center: center, radius: planetR));
-    canvas.clipPath(sphereClip);
-
-    // Sunlit deep sapphire ocean base
-    _planetSurfacePaint.shader = RadialGradient(
-      center: const Alignment(-0.42, -0.45),
-      radius: 1.15,
-      colors: <Color>[
-        Iso3D.withAlpha(const Color(0xFF0E6495), vis),
-        Iso3D.withAlpha(const Color(0xFF082D4F), vis),
-        Iso3D.withAlpha(const Color(0xFF030D1B), vis),
-      ],
-      stops: const <double>[0.0, 0.56, 1.0],
-    ).createShader(Rect.fromCircle(center: center, radius: planetR));
-    canvas.drawCircle(center, planetR, _planetSurfacePaint);
-
-    // Rotating 3D Spherical Continents + Night-side Golden Habitat Lights
-    for (var cIdx = 0; cIdx < _continentsLatLon.length; cIdx++) {
-      final poly = _continentsLatLon[cIdx];
-      _continentPath.reset();
-      var visibleVerts = 0;
-      for (var i = 0; i < poly.length; i++) {
-        final lat = poly[i].$1;
-        final lon = poly[i].$2 + rotLon;
-        final cosLat = math.cos(lat);
-        final x3 = cosLat * math.sin(lon);
-        final y3 = -math.sin(lat);
-        final z3 = cosLat * math.cos(lon);
-        if (z3 > -0.15) visibleVerts++;
-        final px = center.dx + x3 * planetR;
-        final py = center.dy + y3 * planetR;
-        if (i == 0) {
-          _continentPath.moveTo(px, py);
-        } else {
-          _continentPath.lineTo(px, py);
-        }
-      }
-      if (visibleVerts >= 3) {
-        _continentPath.close();
-        _continentPaint.color = Iso3D.withAlpha(
-          cIdx == 1 ? const Color(0xFF1A6B46) : const Color(0xFF237A4B),
-          0.86 * vis,
-        );
-        canvas.drawPath(_continentPath, _continentPaint);
-        Iso3D.strokePath(
-          canvas,
-          _continentPath,
-          Iso3D.withAlpha(const Color(0xFF4ADE80), 0.35 * vis),
-          1.2,
-          round: true,
-        );
-      }
-    }
-
-    // 3D Pulsing TerraVeins curving organically over the rotating sphere + Sanctuary Nodes!
-    for (var vIdx = 0; vIdx < _globeVeins.length; vIdx++) {
-      final (latBase, amp, freq, phase, col) = _globeVeins[vIdx];
-      _veinArcPath.reset();
-      var drawing = false;
-      for (var step = 0; step <= 32; step++) {
-        final lon = -math.pi * 0.48 + (step / 32.0) * math.pi * 0.96;
-        final lat = (latBase + math.sin(lon * freq + phase + rotLon * 1.4) * amp)
-            .clamp(-1.35, 1.35);
-        final cosLat = math.cos(lat);
-        final x3 = cosLat * math.sin(lon);
-        final y3 = -math.sin(lat);
-        final z3 = cosLat * math.cos(lon);
-        if (z3 <= 0.05) {
-          drawing = false;
-          continue;
-        }
-        final px = center.dx + x3 * planetR;
-        final py = center.dy + y3 * planetR;
-        if (!drawing) {
-          _veinArcPath.moveTo(px, py);
-          drawing = true;
-        } else {
-          _veinArcPath.lineTo(px, py);
-        }
-      }
-      _veinArcPaint
-        ..color = Iso3D.withAlpha(col, 0.34 * vis)
-        ..strokeWidth = 6.5;
-      canvas.drawPath(_veinArcPath, _veinArcPaint);
-      _veinArcPaint
-        ..color = Iso3D.withAlpha(col, 0.92 * vis)
-        ..strokeWidth = 2.1;
-      canvas.drawPath(_veinArcPath, _veinArcPaint);
-
-      // Traveling luminous energy pulse bead along each TerraVein
-      final pulseT = (t * 0.55 + vIdx * 0.33) % 1.0;
-      final pLon = -math.pi * 0.44 + pulseT * math.pi * 0.88;
-      final pLat = (latBase + math.sin(pLon * freq + phase + rotLon * 1.4) * amp)
-          .clamp(-1.35, 1.35);
-      final pX = center.dx + math.cos(pLat) * math.sin(pLon) * planetR;
-      final pY = center.dy - math.sin(pLat) * planetR;
-      Iso3D.fillCircle(canvas, Offset(pX, pY), 6.2, Iso3D.withAlpha(col, 0.45 * vis));
-      Iso3D.fillCircle(canvas, Offset(pX, pY), 2.8, Iso3D.withAlpha(Colors.white, vis));
-    }
-
-    // Directional Spherical Day/Night Terminator Shading & Rim Fresnel
-    _planetTerminatorPaint.shader = RadialGradient(
-      center: const Alignment(-0.55, -0.55),
-      radius: 1.22,
-      colors: <Color>[
-        const Color(0x00000000),
-        Iso3D.withAlpha(const Color(0xFF020814), 0.38 * vis),
-        Iso3D.withAlpha(const Color(0xFF01050C), 0.86 * vis),
-      ],
-      stops: const <double>[0.42, 0.74, 1.0],
-    ).createShader(Rect.fromCircle(center: center, radius: planetR));
-    canvas.drawCircle(center, planetR, _planetTerminatorPaint);
-    canvas.restore();
-
-    // Specular Atmospheric Horizon Rim Arc (NW sunlit crescent)
-    Iso3D.strokeArc(
-      canvas,
-      Rect.fromCircle(center: center, radius: planetR),
+      math.pi * 1.06,
       math.pi * 0.88,
-      math.pi * 0.72,
-      Iso3D.withAlpha(const Color(0xFF67F3FF), 0.78 * vis),
-      2.6,
+      Iso3D.withAlpha(const Color(0xFFFACC15), 0.32 * vis),
+      1.3,
     );
+    canvas.restore();
 
-    // D. Front half of tilted 3D orbital defense ring (`sin >= 0`) + Orbiting Satellites
+    // B. Real-Time GPU GLSL Ray-Sphere Planet Earth 3021 (`shaders/earth_3021_intro.frag`)
+    final assets = IntroCinematicAssets.instance;
+    final shader = assets.earthShader;
+    final earthTex = assets.earthEquirectImage;
+    final bounds = Rect.fromCircle(center: center, radius: planetR * 1.44);
+
+    if (shader != null && earthTex != null) {
+      shader
+        ..setFloat(0, size.width)
+        ..setFloat(1, size.height)
+        ..setFloat(2, center.dx)
+        ..setFloat(3, center.dy)
+        ..setFloat(4, planetR)
+        ..setFloat(5, t)
+        ..setFloat(6, vis)
+        ..setFloat(7, zoomGlow)
+        ..setImageSampler(0, earthTex);
+      _earthShaderPaint.shader = shader;
+      canvas.drawRect(bounds.intersect(Offset.zero & size), _earthShaderPaint);
+    } else if (earthTex != null) {
+      // Texture-backed clipped sphere fallback if FragmentProgram is unavailable in headless VM
+      _fallbackAtmoPaint.shader = RadialGradient(
+        colors: <Color>[
+          Iso3D.withAlpha(const Color(0xFF00E5FF), 0.48 * vis),
+          const Color(0x00000000),
+        ],
+        stops: const <double>[0.68, 1.0],
+      ).createShader(Rect.fromCircle(center: center, radius: planetR * 1.28));
+      canvas.drawCircle(center, planetR * 1.28, _fallbackAtmoPaint);
+
+      canvas.save();
+      canvas.clipPath(Path()..addOval(Rect.fromCircle(center: center, radius: planetR)));
+      final scrollU = ((t * 0.08) % 1.0) * earthTex.width;
+      final src = Rect.fromLTWH(
+        scrollU * 0.5,
+        0,
+        earthTex.width * 0.5,
+        earthTex.height.toDouble(),
+      );
+      _imgPaint.color = Color.fromARGB((vis * 255).round(), 255, 255, 255);
+      canvas.drawImageRect(
+        earthTex,
+        src,
+        Rect.fromCircle(center: center, radius: planetR),
+        _imgPaint,
+      );
+      _imgPaint.color = const Color(0xFFFFFFFF);
+      _fallbackGlobePaint.shader = RadialGradient(
+        center: const Alignment(-0.55, -0.50),
+        radius: 1.22,
+        colors: <Color>[
+          const Color(0x00000000),
+          Iso3D.withAlpha(const Color(0xFF020814), 0.42 * vis),
+          Iso3D.withAlpha(const Color(0xFF01050C), 0.88 * vis),
+        ],
+        stops: const <double>[0.42, 0.74, 1.0],
+      ).createShader(Rect.fromCircle(center: center, radius: planetR));
+      canvas.drawCircle(center, planetR, _fallbackGlobePaint);
+      canvas.restore();
+    } else {
+      // Bare headless fallback
+      _fallbackGlobePaint.shader = RadialGradient(
+        center: const Alignment(-0.4, -0.4),
+        colors: <Color>[
+          Iso3D.withAlpha(const Color(0xFF0E6495), vis),
+          Iso3D.withAlpha(const Color(0xFF041428), vis),
+        ],
+      ).createShader(Rect.fromCircle(center: center, radius: planetR));
+      canvas.drawCircle(center, planetR, _fallbackGlobePaint);
+    }
+
+    // C. Front arc of tilted 3D orbital ring + Golden Orbital Particles
     canvas.save();
     canvas.translate(center.dx, center.dy);
-    canvas.rotate(-0.24);
+    canvas.rotate(-0.22);
     Iso3D.strokeArc(
       canvas,
       ringRect,
       0.0,
       math.pi,
-      Iso3D.withAlpha(const Color(0xFF00E5FF), 0.72 * vis),
-      2.6,
+      Iso3D.withAlpha(const Color(0xFF00E5FF), 0.74 * vis),
+      2.4,
     );
-    final satAngle = (t * 1.4) % math.pi;
-    final satPt = Offset(
-      math.cos(satAngle) * planetR * 1.475,
-      math.sin(satAngle) * planetR * 0.42,
-    );
-    Iso3D.fillCircle(canvas, satPt, 5.5, Iso3D.withAlpha(const Color(0xFFFACC15), 0.45 * vis));
-    Iso3D.fillCircle(canvas, satPt, 2.6, Iso3D.withAlpha(Colors.white, vis));
+    for (var k = 0; k < 5; k++) {
+      final a = (t * (0.95 + k * 0.14) + k * 1.15) % math.pi;
+      final pt = Offset(
+        math.cos(a) * planetR * (1.46 - k * 0.025),
+        math.sin(a) * planetR * (0.38 - k * 0.01),
+      );
+      Iso3D.fillCircle(
+        canvas,
+        pt,
+        4.6,
+        Iso3D.withAlpha(const Color(0xFFFACC15), 0.42 * vis),
+      );
+      Iso3D.fillCircle(
+        canvas,
+        pt,
+        2.0,
+        Iso3D.withAlpha(Colors.white, vis),
+      );
+    }
     canvas.restore();
   }
 
   void _paintAct2CrystalConvergence(Canvas canvas, Size size, double t) {
-    final p = ((t - 2.35) / 2.25).clamp(0.0, 1.0);
-    final fade = (1.0 - ((t - 4.0) / 0.8).clamp(0.0, 1.0));
+    final p = ((t - 2.55) / 2.25).clamp(0.0, 1.0);
+    final fade = 1.0 - ((t - 4.45) / 0.55).clamp(0.0, 1.0);
+    if (fade <= 0.01) return;
+
     final cx = size.width * 0.5;
-    final cy = size.height * 0.54;
+    final cy = size.height * 0.48;
     final minDim = math.min(size.width, size.height);
 
-    // Descending colossal 3D Primordial Crystal locking into Cor-Nexus!
-    final dropZ = (1.0 - Curves.easeOutBack.transform(p.clamp(0.0, 0.72) / 0.72)) *
-        minDim *
-        0.55;
-    final crystalR = minDim * 0.085;
-    if (fade > 0.02) {
-      // Convergence shockwave rings once Crystal locks (`p >= 0.45`)
-      if (p >= 0.42) {
-        final waveP = ((p - 0.42) / 0.58).clamp(0.0, 1.0);
-        final waveR = minDim * (0.08 + waveP * 0.62);
-        Iso3D.strokeOval(
-          canvas,
-          Rect.fromCenter(center: Offset(cx, cy), width: waveR * 2.0, height: waveR * 1.15),
-          Iso3D.withAlpha(const Color(0xFF00E5FF), (1.0 - waveP) * 0.85 * fade),
-          3.2,
-        );
-        Iso3D.strokeOval(
-          canvas,
-          Rect.fromCenter(center: Offset(cx, cy), width: waveR * 1.45, height: waveR * 0.82),
-          Iso3D.withAlpha(const Color(0xFFFACC15), (1.0 - waveP) * 0.78 * fade),
-          2.0,
-        );
-      }
+    // Anamorphic cyan-gold atmospheric entry flare at start of Act II (`2.6s..3.5s`)
+    if (t < 3.65) {
+      final flareBell = math.sin(((t - 2.55) / 1.10).clamp(0.0, 1.0) * math.pi);
+      final fRect = Rect.fromCenter(
+        center: Offset(cx, cy),
+        width: size.width * 0.96,
+        height: 18.0 * flareBell + 4.0,
+      );
+      _flarePaint.shader = LinearGradient(
+        colors: <Color>[
+          const Color(0x0000E5FF),
+          Iso3D.withAlpha(const Color(0xFF00E5FF), 0.65 * flareBell),
+          Iso3D.withAlpha(const Color(0xFFFFFFFF), 0.92 * flareBell),
+          Iso3D.withAlpha(const Color(0xFFFACC15), 0.65 * flareBell),
+          const Color(0x00FACC15),
+        ],
+      ).createShader(fRect);
+      canvas.drawRect(fRect, _flarePaint);
+    }
 
-      // 6 Sovereign faction light beams converging onto the Primordial Crystal
-      const sovereignCols = <Color>[
-        Color(0xFF00E5FF),
-        Color(0xFF38BDF8),
-        Color(0xFFFF3D71),
-        Color(0xFFA855F7),
-        Color(0xFF10B981),
-        Color(0xFFEC4899),
-      ];
-      final targetPt = Offset(cx, cy - dropZ * Iso3D.zScale);
-      for (var k = 0; k < 6; k++) {
-        final a = k * (math.pi / 3.0) + t * 0.35;
-        final src = Offset(
-          cx + math.cos(a) * size.width * 0.52,
-          cy + math.sin(a) * size.height * 0.42,
-        );
-        Iso3D.drawLineRound(
-          canvas,
-          src,
-          targetPt,
-          Iso3D.withAlpha(sovereignCols[k], 0.28 * fade),
-          3.4,
-        );
-      }
+    final dropT = Curves.easeOutBack.transform((p / 0.72).clamp(0.0, 1.0));
+    final dropOffset = (1.0 - dropT) * minDim * 0.44;
+    final crystalCenter = Offset(cx, cy - dropOffset);
 
+    // Prismatic shockwave rings once the Primordial Crystal locks in
+    if (p >= 0.36) {
+      final waveP = ((p - 0.36) / 0.64).clamp(0.0, 1.0);
+      final waveR = minDim * (0.10 + waveP * 0.65);
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(center: crystalCenter, width: waveR * 2.0, height: waveR * 1.12),
+        Iso3D.withAlpha(const Color(0xFF00E5FF), (1.0 - waveP) * 0.88 * fade),
+        3.4,
+      );
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(center: crystalCenter, width: waveR * 1.48, height: waveR * 0.84),
+        Iso3D.withAlpha(const Color(0xFFFACC15), (1.0 - waveP) * 0.82 * fade),
+        2.2,
+      );
+    }
+
+    // 6 Sovereign spectral energy beams converging onto the Primordial Crystal
+    const sovereignCols = <Color>[
+      Color(0xFF00E5FF), // Solar Human
+      Color(0xFF38BDF8), // AXIOM-0
+      Color(0xFFFF3D71), // Chrome Cyborg
+      Color(0xFFA855F7), // Astral Alien
+      Color(0xFF10B981), // Gaia Monster
+      Color(0xFFEC4899), // Phage Virus
+    ];
+    for (var k = 0; k < 6; k++) {
+      final a = k * (math.pi / 3.0) + t * 0.38;
+      final src = Offset(
+        cx + math.cos(a) * size.width * 0.56,
+        cy + math.sin(a) * size.height * 0.48,
+      );
+      Iso3D.drawLineRound(
+        canvas,
+        src,
+        crystalCenter,
+        Iso3D.withAlpha(sovereignCols[k], 0.36 * fade),
+        4.2,
+      );
+      Iso3D.drawLineRound(
+        canvas,
+        src,
+        crystalCenter,
+        Iso3D.withAlpha(Colors.white, 0.42 * fade),
+        1.2,
+      );
+    }
+
+    // Render HD Primordial Crystal (`assets/intro/primordial_crystal_hd.png`) with luminous halo!
+    final crystalImg = IntroCinematicAssets.instance.primordialCrystalImage;
+    final cSize = minDim * (0.34 + 0.06 * math.sin(t * 4.0));
+    final haloR = cSize * 0.72;
+    _fallbackAtmoPaint.shader = RadialGradient(
+      colors: <Color>[
+        Iso3D.withAlpha(const Color(0xFF67F3FF), 0.58 * fade),
+        Iso3D.withAlpha(const Color(0xFF10B981), 0.28 * fade),
+        const Color(0x00000000),
+      ],
+    ).createShader(Rect.fromCircle(center: crystalCenter, radius: haloR));
+    canvas.drawCircle(crystalCenter, haloR, _fallbackAtmoPaint);
+
+    if (crystalImg != null) {
+      canvas.save();
+      canvas.translate(crystalCenter.dx, crystalCenter.dy);
+      canvas.rotate(math.sin(t * 1.6) * 0.08);
+      _imgPaint.color = Color.fromARGB((fade * 255).round(), 255, 255, 255);
+      canvas.drawImageRect(
+        crystalImg,
+        Rect.fromLTWH(
+          0,
+          0,
+          crystalImg.width.toDouble(),
+          crystalImg.height.toDouble(),
+        ),
+        Rect.fromCenter(center: Offset.zero, width: cSize, height: cSize),
+        _imgPaint,
+      );
+      _imgPaint.color = const Color(0xFFFFFFFF);
+      canvas.restore();
+    } else {
       Iso3D.drawCrystalOctahedron3D(
         canvas,
         cx: cx,
         cy: cy,
-        zCenter: dropZ + crystalR * 0.7,
-        radius: crystalR,
-        halfHeight: crystalR * 1.42,
+        zCenter: dropOffset + cSize * 0.25,
+        radius: cSize * 0.28,
+        halfHeight: cSize * 0.42,
         spinAngle: t * 2.1,
         primary: const Color(0xFF00E5FF),
         accent: const Color(0xFFFACC15),
@@ -1062,7 +1109,6 @@ class _TerraVeinOpeningPainter extends CustomPainter {
     final session = showcase.activeSession;
     final sim = session.world;
     final fac = session.sovereignFaction;
-    // Scale cell size dynamically so the 3D Valley fills 100% of the screen cleanly!
     final cellPx = (math.max(size.width / 26.0, size.height / 15.0)).clamp(24.0, 52.0);
 
     SovereignLiveBackdropPainter.paintWorldScene(
@@ -1095,8 +1141,8 @@ class _TerraVeinOpeningPainter extends CustomPainter {
         radius: 1.05,
         colors: <Color>[
           const Color(0xFF040A12)
-              .withValues(alpha: 0.24 + (1.0 - qAlpha) * 0.72),
-          const Color(0xFF03070D).withValues(alpha: 0.78),
+              .withValues(alpha: 0.20 + (1.0 - qAlpha) * 0.76),
+          const Color(0xFF03070D).withValues(alpha: 0.76),
         ],
         stops: const <double>[0.18, 1.0],
       ).createShader(Offset.zero & size);

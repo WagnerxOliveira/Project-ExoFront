@@ -7,12 +7,14 @@ import 'src/config/app_config.dart';
 import 'src/game/render3d/render3d.dart';
 import 'src/services/commander_service.dart';
 import 'src/services/screen_orientation_service.dart';
+import 'src/services/tactical_cursor_service.dart';
 import 'src/services/update_service.dart';
 import 'src/ui/main_menu_screen.dart';
 import 'src/ui/opening_intro_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  TacticalCursorService.instance.initDefault();
   await ScreenOrientationService.instance.enforceLandscapeGameMode();
 
   try {
@@ -27,8 +29,13 @@ Future<void> main() async {
   final rawCatalog = await rootBundle.loadString('assets/data/game_objects.json');
   final catalog = GameCatalog.fromJsonString(rawCatalog);
 
-  // Preload HD 2.5D Sovereign & Valley Atlases asynchronously in O(1) at boot
-  await HdIsometricAtlasRenderer.instance.preloadFromBundle();
+  // Preload HD 2.5D Sovereign Atlases, Intro Shader/Earth 3021, PBR Biomes, Botanical Flora & GPU Water Shader in parallel O(1) at boot
+  await Future.wait<void>(<Future<void>>[
+    HdIsometricAtlasRenderer.instance.preloadFromBundle(),
+    IntroCinematicAssets.instance.preloadFromBundle(),
+    BiomeTerrainRenderer.instance.preloadFromBundle(),
+    WaterShaderRenderer.instance.preloadFromBundle(),
+  ]);
 
   runApp(
     ExoFrontApp(

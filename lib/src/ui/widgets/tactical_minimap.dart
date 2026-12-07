@@ -79,7 +79,7 @@ class _TacticalMinimapState extends State<TacticalMinimap> {
     final canvas = Canvas(rec, Rect.fromLTWH(0, 0, size.width, size.height));
 
     // 1. Horizontal Scanline RLE Fog-of-War & Emerald Terrain (`O(1)` cached between 4Hz fog ticks!)
-    final step = sim.mapWidth >= 128 ? 2 : 1;
+    final step = sim.mapWidth >= 384 ? 4 : (sim.mapWidth >= 128 ? 2 : 1);
     if (reveal) {
       canvas.drawRect(
         Rect.fromLTWH(0, 0, size.width, size.height),
@@ -117,9 +117,30 @@ class _TacticalMinimapState extends State<TacticalMinimap> {
       }
     }
 
-    // 2. Subtle TerraVein traces on radar (continental 256x168 scaled cleanly)
-    final vxScale = sim.mapWidth / 256.0;
-    final vyScale = sim.mapHeight / 168.0;
+    // 2. Subtle Hydro-Canyon, 5 Bridges & TerraVein traces on radar (512x336 mega-continent scaled cleanly)
+    final vxScale = sim.mapWidth / Earth3021MapLayout.continentalWidth.toDouble();
+    final vyScale = sim.mapHeight / Earth3021MapLayout.continentalHeight.toDouble();
+    // Subtle central Hydro-Canyon stripe
+    canvas.drawRect(
+      Rect.fromCenter(
+        center: Offset(size.width * 0.5, size.height * 0.5),
+        width: (16.0 * vxScale * sx).clamp(2.5, 8.0),
+        height: size.height * 0.92,
+      ),
+      Paint()..color = const Color(0x400284C7),
+    );
+    // 5 Symmetric Bridge markers across the canyon
+    final bridgePaint = Paint()..color = const Color(0x99CBD5E1);
+    for (final b in Earth3021MapLayout.hydroBridgeCenters) {
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: Offset(b.$1 * vxScale * sx, b.$2 * vyScale * sy),
+          width: 7.0,
+          height: 2.2,
+        ),
+        bridgePaint,
+      );
+    }
     for (final seg in Earth3021MapLayout.veinSegments) {
       if (seg.waypoints.length < 2) continue;
       final c = switch (seg.channel) {
