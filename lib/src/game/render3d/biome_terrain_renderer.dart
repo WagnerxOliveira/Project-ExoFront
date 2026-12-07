@@ -575,19 +575,96 @@ class BiomeTerrainRenderer {
     gCanvas.drawPath(path, bedPaint);
   }
 
-  bool _isNearBasaltPlazaOrLake(double x512, double y336) {
+  Uint8List? _grassExclusionBits;
+
+  /// Lazily builds a compact `21.5 KB` `O(1)` bitset over `512×336` marking all 10 dirt roads
+  /// (including quadratic Bezier bends), 12 basalt plazas, 4 lateral lakes, the Hydro-Canyon,
+  /// and all 5 bridges so living grass tufts & meadow decals NEVER spawn on roads, water, or decks!
+  Uint8List _ensureGrassExclusionBits() {
+    final existing = _grassExclusionBits;
+    if (existing != null) return existing;
+
+    const w = Earth3021MapLayout.continentalWidth; // 512
+    const h = Earth3021MapLayout.continentalHeight; // 336
+    final bits = Uint8List((w * h + 7) >> 3);
+
+    void markDisc(double cx, double cy, double rx, double ry) {
+      final minX = (cx - rx).floor().clamp(0, w - 1);
+      final maxX = (cx + rx).ceil().clamp(0, w - 1);
+      final minY = (cy - ry).floor().clamp(0, h - 1);
+      final maxY = (cy + ry).ceil().clamp(0, h - 1);
+      final invRx = 1.0 / math.max(0.5, rx);
+      final invRy = 1.0 / math.max(0.5, ry);
+      for (var y = minY; y <= maxY; y++) {
+        final dy = (y - cy) * invRy;
+        final dy2 = dy * dy;
+        final row = y * w;
+        for (var x = minX; x <= maxX; x++) {
+          final dx = (x - cx) * invRx;
+          if (dx * dx + dy2 <= 1.0) {
+            final idx = row + x;
+            bits[idx >> 3] |= 1 << (idx & 7);
+          }
+        }
+      }
+    }
+
+    // 1. All 12 Basalt Citadel & Bridgehead Plazas
     for (final p in basaltPlazas512) {
-      final dx = x512 - p.$1;
-      final dy = y336 - p.$2;
-      if (dx * dx + dy * dy < (p.$3 + 2.2) * (p.$3 + 2.2)) return true;
+      markDisc(p.$1, p.$2, p.$3 + 2.2, p.$3 + 2.2);
     }
+    // 2. All 4 Symmetric Highland Lateral Crystal Lakes
     for (final lake in WaterShaderRenderer.lateralLakes512) {
-      final dx = (x512 - lake.$1) / (lake.$3 + 2.5);
-      final dy = (y336 - lake.$2) / (lake.$4 + 2.5);
-      if (dx * dx + dy * dy < 1.0) return true;
+      markDisc(lake.$1, lake.$2, lake.$3 + 2.5, lake.$4 + 2.5);
     }
-    return false;
+    // 3. Hydro-Canyon & 5 Bridges (`x in 238..274`)
+    for (var y = 0; y < h; y++) {
+      final row = y * w;
+      for (var x = 238; x <= 274; x++) {
+        final idx = row + x;
+        bits[idx >> 3] |= 1 << (idx & 7);
+      }
+    }
+    // 4. All 10 Tactical Ochre Dirt Roads (matching quadratic Bezier path in `bakeTerrainChunkPbr`)
+    for (final poly in roadPolylines512) {
+      for (var i = 1; i < poly.length; i++) {
+        final x0 = poly[i - 1].$1;
+        final y0 = poly[i - 1].$2;
+        final x1 = poly[i].$1;
+        final y1 = poly[i].$2;
+        final cx = (x0 + x1) * 0.5;
+        final cy = (y0 + y1) * 0.5 + (i.isEven ? 0.95 : -0.95);
+        final dist = math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+        final steps = math.max(8, (dist * 0.75).ceil());
+        for (var s = 0; s <= steps; s++) {
+          final t = s / steps;
+          final omt = 1.0 - t;
+          final px = omt * omt * x0 + 2.0 * omt * t * cx + t * t * x1;
+          final py = omt * omt * y0 + 2.0 * omt * t * cy + t * t * y1;
+          markDisc(px, py, 2.8, 2.8);
+        }
+      }
+    }
+
+    _grassExclusionBits = bits;
+    return bits;
   }
+
+  /// `O(1)` lookup returning `true` if cell `(x512, y336)` lies on any road, plaza, lake, canyon, or bridge.
+  bool isCellGrassExcluded512(int x512, int y336) {
+    if (x512 < 0 ||
+        x512 >= Earth3021MapLayout.continentalWidth ||
+        y336 < 0 ||
+        y336 >= Earth3021MapLayout.continentalHeight) {
+      return true;
+    }
+    final bits = _ensureGrassExclusionBits();
+    final idx = y336 * Earth3021MapLayout.continentalWidth + x512;
+    return (bits[idx >> 3] & (1 << (idx & 7))) != 0;
+  }
+
+  bool _isNearBasaltPlazaOrLake(double x512, double y336) =>
+      isCellGrassExcluded512(x512.round(), y336.round());
 
   /// Module 7: Batched Zero-GC `Canvas.drawAtlas` Living Multi-Layer Grass Tufts with `WindFieldDP` Sway!
   /// Renders strictly inside the visible viewport (`O(V_viewport)`), never on water, bridges, plazas, or roads.
@@ -635,11 +712,9 @@ class BiomeTerrainRenderer {
         final h = ((cx * 73856093) ^ (cy * 19349663)) & 0xFFFF;
         if (h % 3 == 0) continue;
 
-        final x512 = cx / math.max(0.01, sxScale);
-        final y336 = cy / math.max(0.01, syScale);
-        if (_isNearBasaltPlazaOrLake(x512, y336)) continue;
-        // Skip central highway crown
-        if ((y336 - 168.0).abs() < 2.2 && x512 > 48.0 && x512 < 464.0) continue;
+        final x512 = (cx / math.max(0.01, sxScale)).round();
+        final y336 = (cy / math.max(0.01, syScale)).round();
+        if (isCellGrassExcluded512(x512, y336)) continue;
 
         final wx = (cx + ((h & 0xFF) / 255.0 - 0.5) * 1.45) * cellSize;
         final wy = (cy + (((h >> 8) & 0xFF) / 255.0 - 0.5) * 1.45) * cellSize;

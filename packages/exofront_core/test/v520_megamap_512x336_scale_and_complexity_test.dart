@@ -225,6 +225,26 @@ void main() {
       reason: 'Bounded Dial corridor FlowField avg ${avgFlowMs.toStringAsFixed(2)}ms must be < 3.5ms on 512x336',
     );
 
+    // 1b. Cross-continental end-to-end 512-cell corridor benchmark: West Base exit (55,168) -> East Base approach (457,168)
+    final crossSw = Stopwatch()..start();
+    const crossRuns = 8;
+    for (var k = 0; k < crossRuns; k++) {
+      flow.compute(457, 168, minX: 20, minY: 140, maxX: 492, maxY: 196);
+    }
+    crossSw.stop();
+    final crossAvgMs = crossSw.elapsedMicroseconds / (crossRuns * 1000.0);
+    final startIdx = 168 * wA.mapWidth + 55;
+    expect(
+      flow.dirXRaw[startIdx] != 0 || flow.dirYRaw[startIdx] != 0,
+      isTrue,
+      reason: 'Cross-continental (55,168)->(457,168) corridor must reach East Base cleanly',
+    );
+    expect(
+      crossAvgMs,
+      lessThan(3.5),
+      reason: 'Cross-continental 512-cell corridor avg ${crossAvgMs.toStringAsFixed(2)}ms must be < 3.5ms',
+    );
+
     // 2. Spawn 210+ active entities symmetrically across twin 512x336 worlds
     final t0IdsA = <int>[];
     final t0IdsB = <int>[];

@@ -14,6 +14,10 @@ external int get _innerHeight;
 
 @JS()
 extension type _JsElement._(JSObject _) implements JSObject {
+  @JS('requestFullscreen')
+  external JSFunction? get requestFullscreenFn;
+  @JS('webkitRequestFullscreen')
+  external JSFunction? get webkitRequestFullscreenFn;
   external JSPromise<JSAny?>? requestFullscreen();
   external JSPromise<JSAny?>? webkitRequestFullscreen();
 }
@@ -25,6 +29,10 @@ extension type _JsDocument._(JSObject _) implements JSObject {
   external bool? get fullscreenEnabled;
   external bool? get webkitFullscreenEnabled;
   external _JsElement? get documentElement;
+  @JS('exitFullscreen')
+  external JSFunction? get exitFullscreenFn;
+  @JS('webkitExitFullscreen')
+  external JSFunction? get webkitExitFullscreenFn;
   external JSPromise<JSAny?>? exitFullscreen();
   external JSPromise<JSAny?>? webkitExitFullscreen();
   external void addEventListener(JSString type, JSFunction listener);
@@ -97,17 +105,31 @@ bool get _isMobileTouchBrowser {
   }
 }
 
+Future<void> _requestElementFullscreen(_JsElement root) async {
+  if (root.requestFullscreenFn != null) {
+    final p = root.requestFullscreen();
+    if (p != null) await p.toDart;
+  } else if (root.webkitRequestFullscreenFn != null) {
+    final wp = root.webkitRequestFullscreen();
+    if (wp != null) await wp.toDart;
+  }
+}
+
+Future<void> _exitDocumentFullscreen() async {
+  if (_document.exitFullscreenFn != null) {
+    final p = _document.exitFullscreen();
+    if (p != null) await p.toDart;
+  } else if (_document.webkitExitFullscreenFn != null) {
+    final wp = _document.webkitExitFullscreen();
+    if (wp != null) await wp.toDart;
+  }
+}
+
 Future<void> platformToggleFullscreen() async {
   platformInitFullscreenListener();
   if (_readIsFullscreen()) {
     try {
-      final p = _document.exitFullscreen();
-      if (p != null) {
-        await p.toDart;
-      } else {
-        final wp = _document.webkitExitFullscreen();
-        if (wp != null) await wp.toDart;
-      }
+      await _exitDocumentFullscreen();
     } on Object {
       // Silently ignore browser policy rejection
     }
@@ -115,13 +137,7 @@ Future<void> platformToggleFullscreen() async {
     try {
       final root = _document.documentElement;
       if (root != null) {
-        final p = root.requestFullscreen();
-        if (p != null) {
-          await p.toDart;
-        } else {
-          final wp = root.webkitRequestFullscreen();
-          if (wp != null) await wp.toDart;
-        }
+        await _requestElementFullscreen(root);
       }
     } on Object {
       // Silently ignore browser policy rejection
@@ -150,8 +166,7 @@ Future<void> platformEnterLandscapeFromUserGesture() async {
     if (!_readIsFullscreen()) {
       final root = _document.documentElement;
       if (root != null) {
-        final p = root.requestFullscreen();
-        if (p != null) await p.toDart;
+        await _requestElementFullscreen(root);
       }
     }
   } on Object {

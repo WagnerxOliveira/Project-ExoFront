@@ -140,8 +140,10 @@ void main() {
     expect(beforeCenter.dx, closeTo(256.0, 1.0));
     expect(beforeCenter.dy, closeTo(168.0, 1.0));
 
-    // Enter Fullscreen (1920x1080) -> camera center MUST remain on Cor-Nexus `(256, 168)`!
+    // Enter Fullscreen (1920x1080) -> camera center MUST remain on Cor-Nexus `(256, 168)` AND clear stale edge-pan!
+    game.mouseEdgePanVelocityPx = const Offset(1200, 0);
     game.onGameResize(Vector2(1920, 1080));
+    expect(game.mouseEdgePanVelocityPx, equals(Offset.zero));
     final fsCenter = game.viewportWorldCells.center;
     expect(fsCenter.dx, closeTo(256.0, 0.8));
     expect(fsCenter.dy, closeTo(168.0, 0.8));
@@ -261,6 +263,34 @@ void main() {
         contains('FlutterFragCoord'));
     expect(File('shaders/living_water_3021.frag').readAsStringSync(),
         contains('FlutterFragCoord'));
+    expect(File('shaders/living_water_3021.frag').readAsStringSync(),
+        contains('precision highp float'));
+
+    // Verify Flutter Web <flutter-view> cursor CSS override & Safari webkitRequestFullscreen guard
+    final indexHtml = File('web/index.html').readAsStringSync();
+    expect(indexHtml, contains('--terravein-cursor'));
+    expect(indexHtml, contains('flutter-view'));
+    expect(indexHtml, contains('style*="pointer"'));
+    expect(
+      File('lib/src/services/tactical_cursor_web.dart').readAsStringSync(),
+      contains('--terravein-cursor'),
+    );
+    expect(
+      File('lib/src/services/screen_orientation_web.dart').readAsStringSync(),
+      contains('webkitRequestFullscreenFn'),
+    );
+
+    // Verify O(1) Grass Exclusion Bitmask excludes ALL 10 roads (including diagonals), plazas, lakes & canyon!
+    final biome = BiomeTerrainRenderer.instance;
+    expect(biome.isCellGrassExcluded512(140, 168), isTrue, reason: 'Central highway excluded');
+    expect(biome.isCellGrassExcluded512(136, 48), isTrue, reason: 'Arctic diagonal highway excluded');
+    expect(biome.isCellGrassExcluded512(376, 288), isTrue, reason: 'Antarctic diagonal highway excluded');
+    expect(biome.isCellGrassExcluded512(154, 118), isTrue, reason: 'Boreal diagonal road excluded');
+    expect(biome.isCellGrassExcluded512(358, 218), isTrue, reason: 'Austral diagonal road excluded');
+    expect(biome.isCellGrassExcluded512(48, 168), isTrue, reason: 'West Sovereign plaza excluded');
+    expect(biome.isCellGrassExcluded512(334, 252), isTrue, reason: 'SE Highland lake excluded');
+    expect(biome.isCellGrassExcluded512(256, 168), isTrue, reason: 'Hydro-Canyon & bridge excluded');
+    expect(biome.isCellGrassExcluded512(110, 110), isFalse, reason: 'Open meadow allows living grass');
 
     expect(IntroCinematicAssets.instance.earthEquirectImage, isNotNull);
     expect(IntroCinematicAssets.instance.nebulaImage, isNotNull);
@@ -348,6 +378,63 @@ void main() {
       _pixelDiffFraction(waterT1, waterT2),
       greaterThan(0.05),
       reason: 'Water frames at t=0.5s vs t=2.0s must visibly animate!',
+    );
+
+    // 1b. Extreme South/East max-zoom water shader test (`cellSize = 68.0`, worldX > 22,000px, y = 252 & y = 310)
+    // Verifies local-space shader translation + fp16-safe hash produces crisp animated water without quantization/NaN!
+    final southLakeT1 = await _renderToRgba(
+      320,
+      240,
+      (canvas, size) {
+        canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF0A1D1A));
+        canvas.save();
+        final camX = 334.0 * 68.0 - size.width * 0.5;
+        final camY = 252.0 * 68.0 - size.height * 0.5;
+        canvas.translate(-camX, -camY);
+        WaterShaderRenderer.instance.renderWaterBodies(
+          canvas,
+          mapW: 512,
+          mapH: 336,
+          cellSize: 68.0,
+          cullLeft: camX,
+          cullRight: camX + size.width,
+          cullTop: camY,
+          cullBottom: camY + size.height,
+          visualTime: 0.6,
+          windDirX: -0.8,
+        );
+        canvas.restore();
+      },
+      saveAuditPngPath: 'build/visual_audit/render_se_lake_maxzoom.png',
+    );
+    final southLakeT2 = await _renderToRgba(
+      320,
+      240,
+      (canvas, size) {
+        canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF0A1D1A));
+        canvas.save();
+        final camX = 334.0 * 68.0 - size.width * 0.5;
+        final camY = 252.0 * 68.0 - size.height * 0.5;
+        canvas.translate(-camX, -camY);
+        WaterShaderRenderer.instance.renderWaterBodies(
+          canvas,
+          mapW: 512,
+          mapH: 336,
+          cellSize: 68.0,
+          cullLeft: camX,
+          cullRight: camX + size.width,
+          cullTop: camY,
+          cullBottom: camY + size.height,
+          visualTime: 2.2,
+          windDirX: -0.8,
+        );
+        canvas.restore();
+      },
+    );
+    expect(
+      _pixelDiffFraction(southLakeT1, southLakeT2),
+      greaterThan(0.05),
+      reason: 'SE Highland Lake at max zoom (worldX > 22,000px) must animate cleanly without quantization/NaN!',
     );
 
     // 2. 3 Acts of OpeningIntroScreen (`t = 1.0s`, `t = 3.5s`, `t = 5.6s`)

@@ -749,15 +749,15 @@ class SovereignShowcaseController extends ChangeNotifier {
     final outerPaint = Paint()..color = theme.gladeOuter;
     final innerPaint = Paint()..color = theme.gladeInner;
     for (final glade in const <(double, double, double)>[
-      (32, 84, 24.0),
-      (224, 84, 24.0),
-      (128, 84, 22.0),
-      (128, 36, 16.0),
-      (128, 132, 16.0),
-      (96, 62, 14.0),
-      (96, 106, 14.0),
-      (160, 62, 14.0),
-      (160, 106, 14.0),
+      (48, 168, 36.0),
+      (464, 168, 36.0),
+      (256, 168, 34.0),
+      (256, 104, 24.0),
+      (256, 232, 24.0),
+      (196, 168, 22.0),
+      (316, 168, 22.0),
+      (222, 104, 20.0),
+      (290, 232, 20.0),
     ]) {
       final center =
           Offset(glade.$1 * sxScale * refCell, glade.$2 * syScale * refCell);
@@ -765,17 +765,17 @@ class SovereignShowcaseController extends ChangeNotifier {
       c.drawCircle(center, glade.$3 * srScale * refCell * 0.58, innerPaint);
     }
 
-    // 1A. Point-reflection symmetric Compacted Dirt Roads & Tire-Track Ruts (`ambientes_do_mapa.jpg`)
+    // 1A. Point-reflection symmetric Compacted Dirt Roads & Tire-Track Ruts (`512×336`)
     final roadShoulder = Paint()
       ..color = const Color(0x883F3124)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = refCell * 1.50 * srScale
+      ..strokeWidth = refCell * 2.4 * srScale
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final roadCrown = Paint()
       ..color = Color.lerp(const Color(0x9965503A), factionPrimary, 0.08)!
       ..style = PaintingStyle.stroke
-      ..strokeWidth = refCell * 1.04 * srScale
+      ..strokeWidth = refCell * 1.65 * srScale
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final roadTrack = Paint()
@@ -784,12 +784,12 @@ class SovereignShowcaseController extends ChangeNotifier {
       ..strokeWidth = 1.5
       ..strokeCap = StrokeCap.round;
     const roadPolylines = <List<(double, double)>>[
-      <(double, double)>[(32.0, 84.0), (68.0, 84.0), (118.0, 84.0)],
-      <(double, double)>[(224.0, 84.0), (188.0, 84.0), (138.0, 84.0)],
-      <(double, double)>[(68.0, 84.0), (96.0, 62.0), (112.0, 36.0)],
-      <(double, double)>[(68.0, 84.0), (96.0, 106.0), (112.0, 132.0)],
-      <(double, double)>[(188.0, 84.0), (160.0, 62.0), (144.0, 36.0)],
-      <(double, double)>[(188.0, 84.0), (160.0, 106.0), (144.0, 132.0)],
+      <(double, double)>[(48.0, 168.0), (196.0, 168.0), (242.0, 168.0)],
+      <(double, double)>[(464.0, 168.0), (316.0, 168.0), (270.0, 168.0)],
+      <(double, double)>[(196.0, 168.0), (222.0, 104.0), (244.0, 104.0)],
+      <(double, double)>[(196.0, 168.0), (222.0, 232.0), (244.0, 232.0)],
+      <(double, double)>[(316.0, 168.0), (290.0, 104.0), (268.0, 104.0)],
+      <(double, double)>[(316.0, 168.0), (290.0, 232.0), (268.0, 232.0)],
     ];
     final roadPath = Path();
     for (final poly in roadPolylines) {
@@ -880,12 +880,12 @@ class SovereignShowcaseController extends ChangeNotifier {
       );
     }
 
-    drawCobblePlaza(116.0, 84.0, 3.2, 3.6);
-    drawCobblePlaza(140.0, 84.0, 3.2, 3.6);
-    drawCobblePlaza(116.0, 36.0, 2.6, 2.8);
-    drawCobblePlaza(140.0, 132.0, 2.6, 2.8);
+    drawCobblePlaza(240.0, 168.0, 4.2, 5.2);
+    drawCobblePlaza(272.0, 168.0, 4.2, 5.2);
+    drawCobblePlaza(242.0, 104.0, 3.4, 3.6);
+    drawCobblePlaza(270.0, 232.0, 3.4, 3.6);
 
-    // 1B-2. Continuous Bioluminescent Hydro-Canyon, Retaining Walls & Double Staircases (`256×168`)
+    // 1B-2. Continuous Bioluminescent Hydro-Canyon, Retaining Walls & Double Staircases (`512×336`)
     Structures3DModels.recordValleyCanyonAndTerracesOnGround(
       c,
       mapW: mapW,
@@ -902,8 +902,8 @@ class SovereignShowcaseController extends ChangeNotifier {
     final flowerPetal = Paint()..color = const Color(0xC8F8FAFC);
     final flowerCore = Paint()..color = const Color(0xD8FACC15);
     final stonePath = Path();
-    final riverMinX = (114.0 * sxScale).floor();
-    final riverMaxX = (142.0 * sxScale).ceil();
+    final riverMinX = (234.0 * sxScale).floor();
+    final riverMaxX = (278.0 * sxScale).ceil();
     final showcaseMinX = math.max(4, (mapW ~/ 2) - 46);
     final showcaseMaxX = math.min(mapW - 5, (mapW ~/ 2) + 46);
     final showcaseMinY = math.max(4, (mapH ~/ 2) - 34);
@@ -973,12 +973,12 @@ class SovereignShowcaseController extends ChangeNotifier {
       ..strokeCap = StrokeCap.round;
     final lampHaloPaint = Paint()..color = const Color(0x24FACC15);
     for (final lamp in const <(double, double)>[
-      (112.0, 78.0),
-      (144.0, 90.0),
-      (112.0, 90.0),
-      (144.0, 78.0),
-      (96.0, 62.0),
-      (160.0, 106.0),
+      (236.0, 160.0),
+      (276.0, 176.0),
+      (236.0, 176.0),
+      (276.0, 160.0),
+      (222.0, 104.0),
+      (290.0, 232.0),
     ]) {
       final lx = lamp.$1 * sxScale * refCell;
       final ly = lamp.$2 * syScale * refCell;
@@ -1450,8 +1450,20 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     canvas.save();
     canvas.translate(-originX, -originY);
 
-    // 1. Pre-recorded `O(1)` Faction Biome Terrain & Singularity Bridge
+    // 1. Pre-recorded `O(1)` Faction Biome Terrain, Real-Time GPU GLSL Water & Singularity Bridge
     _drawScaledPicture(canvas, groundPic, cellSize);
+    WaterShaderRenderer.instance.renderWaterBodies(
+      canvas,
+      mapW: world.mapWidth,
+      mapH: world.mapHeight,
+      cellSize: cellSize,
+      cullLeft: cullLeft,
+      cullRight: cullRight,
+      cullTop: cullTop,
+      cullBottom: cullBottom,
+      visualTime: visualTime,
+      windDirX: windField?.prevailingDirX ?? 0.65,
+    );
     final sxScale = world.mapWidth / Earth3021MapLayout.continentalWidth.toDouble();
     final syScale = world.mapHeight / Earth3021MapLayout.continentalHeight.toDouble();
     Structures3DModels.renderBridge3D(
@@ -1757,6 +1769,10 @@ class SovereignLiveBackdropPainter extends CustomPainter {
     final driftX =
         windField != null ? windField.prevailingDirX * (visualTime * 4.5) : 0.0;
 
+    final sxScale = world.mapWidth / Earth3021MapLayout.continentalWidth.toDouble();
+    final canyonMinX = (236.0 * sxScale).floor();
+    final canyonMaxX = (276.0 * sxScale).ceil();
+
     for (var cy = minCy; cy <= maxCy; cy += 2) {
       for (var cx = minCx; cx <= maxCx; cx += 2) {
         final hash = ((cx * 73856093) ^ (cy * 19349663)) & 0xFFFF;
@@ -1767,12 +1783,15 @@ class SovereignLiveBackdropPainter extends CustomPainter {
             ? windField.sampleSwayPxAtCell(cx, cy)
             : _windSway[(cx + cy) & 7];
 
-        Iso3D.scratchPath
-          ..moveTo(gx, gy)
-          ..lineTo(gx - 2.1 + sway, gy - h);
-        Iso3D.scratchPathB
-          ..moveTo(gx + 2.4, gy + 0.8)
-          ..lineTo(gx + 3.8 + sway, gy - hB);
+        // Never sprout grass blades on top of Hydro-Canyon water or Steel-Photon Bridge decks!
+        if (cx < canyonMinX || cx > canyonMaxX) {
+          Iso3D.scratchPath
+            ..moveTo(gx, gy)
+            ..lineTo(gx - 2.1 + sway, gy - h);
+          Iso3D.scratchPathB
+            ..moveTo(gx + 2.4, gy + 0.8)
+            ..lineTo(gx + 3.8 + sway, gy - hB);
+        }
 
         if (hash % 7 == 0) {
           final cycle =

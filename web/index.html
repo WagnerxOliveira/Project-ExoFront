@@ -55,6 +55,10 @@
       font-display: swap;
     }
 
+    :root {
+      --terravein-cursor: url('cursors/cursor_default.png') 3 3, auto;
+    }
+
     html, body {
       background-color: #060D16;
       margin: 0;
@@ -64,8 +68,21 @@
       overflow: hidden;
       overscroll-behavior: none;
       touch-action: none;
-      cursor: url('cursors/cursor_default.png') 3 3, auto;
+      cursor: var(--terravein-cursor) !important;
       font-family: 'RajdhaniBoot', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* Override Flutter Web's inline style="cursor: default" on <flutter-view> / <flt-glass-pane>
+       while automatically promoting clickable UI controls (style*="pointer") to cursor_pointer.png */
+    flutter-view,
+    flt-glass-pane,
+    flt-glass-pane * {
+      cursor: var(--terravein-cursor) !important;
+    }
+
+    flutter-view[style*="pointer"],
+    flt-glass-pane[style*="pointer"] {
+      cursor: url('cursors/cursor_pointer.png') 3 3, pointer !important;
     }
 
     #exo-boot-loader {

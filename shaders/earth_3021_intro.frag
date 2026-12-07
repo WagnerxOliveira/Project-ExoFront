@@ -1,5 +1,5 @@
 #version 460 core
-precision mediump float;
+precision highp float;
 
 #include <flutter/runtime_effect.glsl>
 
@@ -14,10 +14,11 @@ uniform sampler2D uEarthTex;
 
 out vec4 fragColor;
 
+// fp16/highp-safe hash (Dave Hoskins)
 float hash21(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
+  p = fract(p * vec2(0.1031, 0.1030));
+  p += dot(p, p.yx + 33.33);
+  return fract((p.x + p.y) * p.x);
 }
 
 float noise2(vec2 p) {

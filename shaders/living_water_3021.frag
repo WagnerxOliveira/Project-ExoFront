@@ -1,5 +1,5 @@
 #version 460 core
-precision mediump float;
+precision highp float;
 
 #include <flutter/runtime_effect.glsl>
 
@@ -16,10 +16,11 @@ uniform sampler2D uBedTex;
 
 out vec4 fragColor;
 
+// fp16/highp-safe hash (Dave Hoskins): never multiplies by large constants so it cannot overflow fp16 at y > 210!
 float hash21(vec2 p) {
-  p = fract(p * vec2(127.1, 311.7));
-  p += dot(p, p + 34.12);
-  return fract(p.x * p.y);
+  p = fract(p * vec2(0.1031, 0.1030));
+  p += dot(p, p.yx + 33.33);
+  return fract((p.x + p.y) * p.x);
 }
 
 float valueNoise(vec2 p) {

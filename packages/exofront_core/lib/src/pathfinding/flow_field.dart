@@ -205,42 +205,18 @@ class FlowFieldGrid {
     final bucketPrev = _scratch.bucketPrev;
     final bucketNext = _scratch.bucketNext;
 
-    void unlinkFromBucket(int node) {
-      final b = inBucket[node];
-      final prev = bucketPrev[node];
-      final next = bucketNext[node];
-      if (prev >= 0) {
-        bucketNext[prev] = next;
-      } else {
-        bucketHead[b] = next;
-      }
-      if (next >= 0) {
-        bucketPrev[next] = prev;
-      }
-      bucketPrev[node] = -1;
-      bucketNext[node] = -1;
-    }
-
-    void pushToBucket(int node, int b) {
-      final head = bucketHead[b];
-      bucketPrev[node] = -1;
-      bucketNext[node] = head;
-      if (head >= 0) {
-        bucketPrev[head] = node;
-      }
-      bucketHead[b] = node;
-      inBucket[node] = b;
-    }
-
     final goalIdx = gy * w + gx;
     integration[goalIdx] = 0;
     visited[goalIdx] = stamp;
-    pushToBucket(goalIdx, 0);
+    bucketPrev[goalIdx] = -1;
+    bucketNext[goalIdx] = -1;
+    bucketHead[0] = goalIdx;
+    inBucket[goalIdx] = 0;
 
     var curDist = 0;
     var activeCount = 1;
 
-    // Exact Monotonic Dial's Bucket Queue (`O(N_window)`, zero duplicate queue entries!)
+    // Exact Monotonic Dial's Bucket Queue (`O(N_window)`, zero duplicate queue entries, zero closure overhead!)
     while (activeCount > 0) {
       var bucketIdx = curDist & FlowFieldScratch.bucketMask;
       while (bucketHead[bucketIdx] < 0) {
@@ -249,7 +225,13 @@ class FlowFieldGrid {
       }
 
       final current = bucketHead[bucketIdx];
-      unlinkFromBucket(current);
+      final popNext = bucketNext[current];
+      bucketHead[bucketIdx] = popNext;
+      if (popNext >= 0) {
+        bucketPrev[popNext] = -1;
+      }
+      bucketPrev[current] = -1;
+      bucketNext[current] = -1;
       activeCount--;
       settled[current] = stamp;
 
@@ -265,7 +247,8 @@ class FlowFieldGrid {
         final ny = cy + dy;
         if (nx < bx0 || nx > bx1 || ny < by0 || ny > by1) continue;
 
-        final nIdx = ny * w + nx;
+        final nRowOff = rowOff + dy * w;
+        final nIdx = nRowOff + nx;
         if (settled[nIdx] == stamp) continue;
         final terrainCost = localCosts[nIdx];
         if (terrainCost == impassableCost) continue;
@@ -273,7 +256,7 @@ class FlowFieldGrid {
         // Prevent diagonal corner cutting around solid obstacles
         if (dir >= 4) {
           if (localCosts[rowOff + nx] == impassableCost ||
-              localCosts[ny * w + cx] == impassableCost) {
+              localCosts[nRowOff + cx] == impassableCost) {
             continue;
           }
         }
@@ -282,19 +265,44 @@ class FlowFieldGrid {
         if (visited[nIdx] != stamp) {
           integration[nIdx] = candidate;
           visited[nIdx] = stamp;
-          pushToBucket(nIdx, candidate & FlowFieldScratch.bucketMask);
+          final nb = candidate & FlowFieldScratch.bucketMask;
+          final head = bucketHead[nb];
+          bucketPrev[nIdx] = -1;
+          bucketNext[nIdx] = head;
+          if (head >= 0) bucketPrev[head] = nIdx;
+          bucketHead[nb] = nIdx;
+          inBucket[nIdx] = nb;
           activeCount++;
         } else if (candidate < integration[nIdx]) {
-          unlinkFromBucket(nIdx);
+          final ob = inBucket[nIdx];
+          final prev = bucketPrev[nIdx];
+          final next = bucketNext[nIdx];
+          if (prev >= 0) {
+            bucketNext[prev] = next;
+          } else {
+            bucketHead[ob] = next;
+          }
+          if (next >= 0) bucketPrev[next] = prev;
+
           integration[nIdx] = candidate;
-          pushToBucket(nIdx, candidate & FlowFieldScratch.bucketMask);
+          final nb = candidate & FlowFieldScratch.bucketMask;
+          final head = bucketHead[nb];
+          bucketPrev[nIdx] = -1;
+          bucketNext[nIdx] = head;
+          if (head >= 0) bucketPrev[head] = nIdx;
+          bucketHead[nb] = nIdx;
+          inBucket[nIdx] = nb;
         }
       }
     }
 
     // Build flow direction vectors strictly inside `[bx0..bx1] × [by0..by1]`
+    // Interior cells take a branch-reduced zero-bounds-check fast path with 100% bit-exact tie-breaking (N,E,S,W,NE,SE,SW,NW).
+    const scale = Fix32.scaleFactor;
     for (var cy = by0; cy <= by1; cy++) {
       final rowOff = cy * w;
+      final hasN = cy > by0;
+      final hasS = cy < by1;
       for (var cx = bx0; cx <= bx1; cx++) {
         final idx = rowOff + cx;
         if (visited[idx] != stamp) {
@@ -310,40 +318,82 @@ class FlowFieldGrid {
         }
 
         var bestScore = myScore;
-        var bestDir = -1;
-        for (var dir = 0; dir < 8; dir++) {
-          final dx = dx8[dir];
-          final dy = dy8[dir];
-          final nx = cx + dx;
-          final ny = cy + dy;
-          if (nx < bx0 || nx > bx1 || ny < by0 || ny > by1) continue;
-          if (dir >= 4 &&
-              (localCosts[rowOff + nx] == impassableCost ||
-                  localCosts[ny * w + cx] == impassableCost)) {
-            continue;
+        var bestDx = 0;
+        var bestDy = 0;
+
+        if (hasN && hasS && cx > bx0 && cx < bx1) {
+          // Fast interior path (zero coordinate bounds checks, identical 0..7 order!)
+          final nIdx = idx - w;
+          final eIdx = idx + 1;
+          final sIdx = idx + w;
+          final wIdx = idx - 1;
+          final nOk = localCosts[nIdx] != impassableCost;
+          final eOk = localCosts[eIdx] != impassableCost;
+          final sOk = localCosts[sIdx] != impassableCost;
+          final wOk = localCosts[wIdx] != impassableCost;
+
+          if (visited[nIdx] == stamp) {
+            final sc = integration[nIdx];
+            if (sc < bestScore) { bestScore = sc; bestDx = 0; bestDy = -1; }
           }
-          final nIdx = ny * w + nx;
-          if (visited[nIdx] != stamp) continue;
-          final nScore = integration[nIdx];
-          if (nScore < bestScore) {
-            bestScore = nScore;
-            bestDir = dir;
+          if (visited[eIdx] == stamp) {
+            final sc = integration[eIdx];
+            if (sc < bestScore) { bestScore = sc; bestDx = 1; bestDy = 0; }
+          }
+          if (visited[sIdx] == stamp) {
+            final sc = integration[sIdx];
+            if (sc < bestScore) { bestScore = sc; bestDx = 0; bestDy = 1; }
+          }
+          if (visited[wIdx] == stamp) {
+            final sc = integration[wIdx];
+            if (sc < bestScore) { bestScore = sc; bestDx = -1; bestDy = 0; }
+          }
+          if (nOk && eOk && visited[nIdx + 1] == stamp) {
+            final sc = integration[nIdx + 1];
+            if (sc < bestScore) { bestScore = sc; bestDx = 1; bestDy = -1; }
+          }
+          if (sOk && eOk && visited[sIdx + 1] == stamp) {
+            final sc = integration[sIdx + 1];
+            if (sc < bestScore) { bestScore = sc; bestDx = 1; bestDy = 1; }
+          }
+          if (sOk && wOk && visited[sIdx - 1] == stamp) {
+            final sc = integration[sIdx - 1];
+            if (sc < bestScore) { bestScore = sc; bestDx = -1; bestDy = 1; }
+          }
+          if (nOk && wOk && visited[nIdx - 1] == stamp) {
+            final sc = integration[nIdx - 1];
+            if (sc < bestScore) { bestScore = sc; bestDx = -1; bestDy = -1; }
+          }
+        } else {
+          for (var dir = 0; dir < 8; dir++) {
+            final dx = dx8[dir];
+            final dy = dy8[dir];
+            final nx = cx + dx;
+            final ny = cy + dy;
+            if (nx < bx0 || nx > bx1 || ny < by0 || ny > by1) continue;
+            final nRowOff = rowOff + dy * w;
+            if (dir >= 4 &&
+                (localCosts[rowOff + nx] == impassableCost ||
+                    localCosts[nRowOff + cx] == impassableCost)) {
+              continue;
+            }
+            final nIdx = nRowOff + nx;
+            if (visited[nIdx] != stamp) continue;
+            final nScore = integration[nIdx];
+            if (nScore < bestScore) {
+              bestScore = nScore;
+              bestDx = dx;
+              bestDy = dy;
+            }
           }
         }
 
-        if (bestDir >= 0) {
-          final dx = dx8[bestDir];
-          final dy = dy8[bestDir];
-          if (dx != 0 && dy != 0) {
-            localDirX[idx] = dx * diagRaw;
-            localDirY[idx] = dy * diagRaw;
-          } else {
-            localDirX[idx] = dx * Fix32.scaleFactor;
-            localDirY[idx] = dy * Fix32.scaleFactor;
-          }
+        if (bestDx != 0 && bestDy != 0) {
+          localDirX[idx] = bestDx * diagRaw;
+          localDirY[idx] = bestDy * diagRaw;
         } else {
-          localDirX[idx] = 0;
-          localDirY[idx] = 0;
+          localDirX[idx] = bestDx * scale;
+          localDirY[idx] = bestDy * scale;
         }
       }
     }

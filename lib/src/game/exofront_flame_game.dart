@@ -519,6 +519,8 @@ class ExoFrontFlameGame extends FlameGame {
     super.onGameResize(size);
     if (size.x <= 0 || size.y <= 0) return;
     _lastViewportSize = size.clone();
+    // Clear stale edge-scroll velocity on Fullscreen toggle / viewport resize so margins recalibrate cleanly!
+    mouseEdgePanVelocityPx = Offset.zero;
 
     final isNowLandscape = size.x >= size.y;
     final rotatedIntoLandscapeEarly =
@@ -1341,15 +1343,29 @@ class ExoFrontFlameGame extends FlameGame {
 
   bool _isHydroCanyonOrWater(double wx, double wy) {
     if (simWorld.hasWaterObstacleAtCell(wx.round(), wy.round())) return true;
-    final sxScale = simWorld.mapWidth / 64.0;
-    final syScale = simWorld.mapHeight / 42.0;
-    final nx = wx / sxScale;
-    final ny = wy / syScale;
-    final canyonSpineX = 32.0 + math.sin((ny - 21.0) * 0.24) * 0.72;
-    if ((nx - canyonSpineX).abs() <= 1.85) {
-      if ((ny >= 11.0 && ny <= 18.0) || (ny >= 24.0 && ny <= 31.0)) {
-        return true;
+    final sxScale =
+        simWorld.mapWidth / Earth3021MapLayout.continentalWidth.toDouble();
+    final syScale =
+        simWorld.mapHeight / Earth3021MapLayout.continentalHeight.toDouble();
+    final x512 = wx / math.max(0.01, sxScale);
+    final y336 = wy / math.max(0.01, syScale);
+
+    // Check 4 symmetric highland lateral crystal lakes
+    for (final lake in WaterShaderRenderer.lateralLakes512) {
+      final dx = (x512 - lake.$1) / lake.$3;
+      final dy = (y336 - lake.$2) / lake.$4;
+      if (dx * dx + dy * dy <= 1.0) return true;
+    }
+
+    // Check Great Hydro-Canyon (excluding the 5 symmetric bridge decks at y = 44, 104, 168, 232, 292)
+    final meander = math.sin((y336 - 168.0) * 0.048) * 2.8 +
+        math.cos((y336 - 84.0) * 0.095) * 1.15;
+    if ((x512 - (256.0 + meander)).abs() <= 9.5 && y336 >= 6.0 && y336 <= 330.0) {
+      for (final b in Earth3021MapLayout.hydroBridgeCenters) {
+        final halfDeckY = b.$2 == Earth3021MapLayout.corNexusY ? 6.5 : 4.8;
+        if ((y336 - b.$2).abs() <= halfDeckY) return false;
       }
+      return true;
     }
     return false;
   }

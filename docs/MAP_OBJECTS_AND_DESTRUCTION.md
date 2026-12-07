@@ -1,6 +1,6 @@
 # Catálogo Anatômico 3D, Esqueletos de Colisão, Ventos DP, Crateras & Destruição — Vale da Singularidade Viva (`terra_3021_nexus`)
 
-> **Versão Canônica:** `v5.3.0+29` • **Mapa Oficial:** `terra_3021_nexus` (`512 × 336` células = `172.032` células determinísticas `Fix32` Q16.16 — expansão mega-continental `64×` com 5 pontes, 37 Santuários, 84 árvores botânicas 2.5D HD, 24 domos, 12 arcos, Shader GLSL de água e terreno PBR multi-camada em cache LRU `O(1)` `<= 28` de `176` chunks) • **Checksum do Catálogo:** `5.1.0|cee1f8ec|83`  
+> **Versão Canônica:** `v5.3.1+30` • **Mapa Oficial:** `terra_3021_nexus` (`512 × 336` células = `172.032` células determinísticas `Fix32` Q16.16 — expansão mega-continental `64×` com 5 pontes, 37 Santuários, 84 árvores botânicas 2.5D HD, 24 domos, 12 arcos, Shader GLSL de água e terreno PBR multi-camada em cache LRU `O(1)` `<= 28` de `176` chunks) • **Checksum do Catálogo:** `5.1.0|cee1f8ec|83`  
 > **Documentos Relacionados:** [`README.md`](../README.md) • [`SINGULARITY_VALLEY_NEXUS.md`](./SINGULARITY_VALLEY_NEXUS.md) • [`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md) • [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md) • [`ARCHITECTURE.md`](./ARCHITECTURE.md) • [`GAME_OBJECTS_CATALOG.md`](./GAME_OBJECTS_CATALOG.md)
 
 ---

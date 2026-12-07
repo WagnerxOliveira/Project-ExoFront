@@ -153,9 +153,13 @@ class WaterShaderRenderer {
     final shader = _shader;
     final bed = _waterBedImage;
     if (shader != null && bed != null) {
+      // Translate locally to rect.topLeft so FlutterFragCoord().xy stays strictly in [0..rect.width]
+      // instead of raw world pixels (up to ~22,712px at max zoom), preventing fp16 quantization on mobile GPUs!
+      canvas.save();
+      canvas.translate(rect.left, rect.top);
       shader
-        ..setFloat(0, rect.left)
-        ..setFloat(1, rect.top)
+        ..setFloat(0, 0.0)
+        ..setFloat(1, 0.0)
         ..setFloat(2, rect.width)
         ..setFloat(3, rect.height)
         ..setFloat(4, worldLeftCell)
@@ -169,7 +173,8 @@ class WaterShaderRenderer {
         ..setImageSampler(0, bed);
 
       _shaderPaint.shader = shader;
-      canvas.drawRect(rect, _shaderPaint);
+      canvas.drawRect(Rect.fromLTWH(0.0, 0.0, rect.width, rect.height), _shaderPaint);
+      canvas.restore();
       return;
     }
 

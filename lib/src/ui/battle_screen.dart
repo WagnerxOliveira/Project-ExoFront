@@ -76,6 +76,7 @@ class _BattleScreenState extends State<BattleScreen>
   bool _secondaryDown = false;
   bool _middleDown = false;
   Offset? _lastMiddlePos;
+  Offset? _lastHoverPos;
   int _lastTapMs = 0;
   Offset _lastTapPos = Offset.zero;
   int _activePointers = 0;
@@ -279,12 +280,14 @@ class _BattleScreenState extends State<BattleScreen>
           _showBuildMenu = false;
           _touchMode = TacticalTouchMode.select;
         });
+        _syncContextualCursor();
       } else if (event.logicalKey == LogicalKeyboardKey.space ||
           event.logicalKey == LogicalKeyboardKey.keyH) {
         _game.selectSovereignHero(centerCamera: true);
       } else if (event.logicalKey == LogicalKeyboardKey.keyF ||
           (shiftHeld && event.logicalKey == LogicalKeyboardKey.keyA)) {
         setState(() => _touchMode = TacticalTouchMode.attackMove);
+        _syncContextualCursor();
       } else if (event.logicalKey == LogicalKeyboardKey.keyX) {
         _game.issueStopSelected();
       } else if (event.logicalKey == LogicalKeyboardKey.keyB) {
@@ -325,6 +328,35 @@ class _BattleScreenState extends State<BattleScreen>
       }
     }
     return KeyEventResult.handled;
+  }
+
+  void _syncContextualCursor([Offset? screenPos]) {
+    if (_game.simWorld.matchStatus != MatchStatus.ongoing) {
+      TacticalCursorService.instance.resetToDefault();
+      return;
+    }
+    final pos = screenPos ?? _lastHoverPos;
+    if (pos == null) {
+      if (_middleDown) {
+        TacticalCursorService.instance.setCursor(TacticalCursorKind.move);
+      } else if (_touchMode == TacticalTouchMode.attackMove) {
+        TacticalCursorService.instance.setCursor(TacticalCursorKind.attack);
+      } else if (_touchMode == TacticalTouchMode.move) {
+        TacticalCursorService.instance.setCursor(TacticalCursorKind.move);
+      } else if (_game.pendingBuildSpecId != null) {
+        TacticalCursorService.instance.setCursor(TacticalCursorKind.build);
+      } else {
+        TacticalCursorService.instance.resetToDefault();
+      }
+      return;
+    }
+    TacticalCursorService.instance.setCursor(
+      _game.resolveContextualCursorAt(
+        pos,
+        isMiddleDragging: _middleDown,
+        touchMode: _touchMode,
+      ),
+    );
   }
 
   void _updateMouseEdgePan(Offset localPos, Size screenSize) {
@@ -451,22 +483,18 @@ class _BattleScreenState extends State<BattleScreen>
         onKeyEvent: _handleKeyEvent,
         child: MouseRegion(
           onHover: (hover) {
+            _lastHoverPos = hover.localPosition;
             if (!showPortraitGuard &&
                 _game.simWorld.matchStatus == MatchStatus.ongoing) {
               _updateMouseEdgePan(hover.localPosition, screenSize);
-              TacticalCursorService.instance.setCursor(
-                _game.resolveContextualCursorAt(
-                  hover.localPosition,
-                  isMiddleDragging: _middleDown,
-                  touchMode: _touchMode,
-                ),
-              );
+              _syncContextualCursor(hover.localPosition);
             } else {
               _game.mouseEdgePanVelocityPx = Offset.zero;
               TacticalCursorService.instance.resetToDefault();
             }
           },
           onExit: (_) {
+            _lastHoverPos = null;
             _game.mouseEdgePanVelocityPx = Offset.zero;
             TacticalCursorService.instance.resetToDefault();
           },
@@ -489,13 +517,17 @@ class _BattleScreenState extends State<BattleScreen>
                       _middleDown = (event.buttons & kMiddleMouseButton) != 0;
                       if (_middleDown) {
                         _lastMiddlePos = event.localPosition;
+                        _lastHoverPos = event.localPosition;
                         _game.dragSelectStartScreen = null;
                         _game.dragSelectCurrentScreen = null;
+                        TacticalCursorService.instance
+                            .setCursor(TacticalCursorKind.move);
                         return;
                       }
                       if (_secondaryDown) {
                         if (_game.pendingBuildSpecId != null) {
                           setState(() => _game.cancelBuildingPlacement());
+                          _syncContextualCursor(event.localPosition);
                         } else {
                           _game.issueSmartContextOrderAtScreen(
                             event.localPosition,
@@ -510,20 +542,29 @@ class _BattleScreenState extends State<BattleScreen>
                         final prev = _lastMiddlePos ?? event.localPosition;
                         final delta = event.localPosition - prev;
                         _lastMiddlePos = event.localPosition;
+                        _lastHoverPos = event.localPosition;
                         _game.panCameraByScreenDelta(delta);
                       }
                     },
-                    onPointerUp: (_) {
+                    onPointerUp: (event) {
                       _activePointers = (_activePointers - 1).clamp(0, 10);
+                      final wasMiddle = _middleDown;
                       _secondaryDown = false;
                       _middleDown = false;
                       _lastMiddlePos = null;
+                      if (wasMiddle) {
+                        _syncContextualCursor(event.localPosition);
+                      }
                     },
                     onPointerCancel: (_) {
                       _activePointers = 0;
+                      final wasMiddle = _middleDown;
                       _secondaryDown = false;
                       _middleDown = false;
                       _lastMiddlePos = null;
+                      if (wasMiddle) {
+                        _syncContextualCursor();
+                      }
                     },
                     onPointerSignal: (signal) {
                       if (signal is PointerScrollEvent) {

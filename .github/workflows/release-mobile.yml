@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag (ex: v5.3.0+29)'
+        description: 'Release tag (ex: v5.3.1+30)'
         required: true
-        default: 'v5.3.0+29'
+        default: 'v5.3.1+30'
 
 permissions:
   contents: write
@@ -175,7 +175,7 @@ jobs:
           body: |
             ## 🌍 TERRAVEIN: SOVEREIGNS OF 3021 — Download Oficial Mobile & Web (${{ github.ref_name }})
             - **🌐 Jogue Agora no Navegador (WebAssembly 60–144 FPS):** [https://project-exofront.vercel.app](https://project-exofront.vercel.app)
-            - **🌌 v5.3.0+29 — MEGA-CONTINENTE `512×336` (`172.032` CÉLULAS), SHADERS GLSL GPU (TERRA 3021 + ÁGUA REALISTA), TERRENO PBR HD, GRAMA `drawAtlas`, ÁRVORES BOTÂNICAS 2.5D, TELA CHEIA NATIVA & 10 CURSORES TÁTICOS `O(1)`:**
+            - **🌌 v5.3.1+30 — MEGA-CONTINENTE `512×336` (`172.032` CÉLULAS), SHADERS GLSL GPU `highp` (TERRA 3021 + ÁGUA REALISTA), TERRENO PBR HD, GRAMA `drawAtlas` + BITMASK `O(1)`, ÁRVORES BOTÂNICAS 2.5D, TELA CHEIA NATIVA SAFARI/WEB & 10 CURSORES TÁTICOS `O(1)` (`<flutter-view>`):**
               - **🗺️ Mega-Continente Simétrico `512×336` (`172.032` células = `64×`) & Cache LRU `O(1)` (`<= 28` de `176` chunks):** Simetria pontual exata `(x, y) <-> (512-x, 336-y)` em torno do `Cor-Nexus (256, 168)`, **5 Pontes Simétricas** (*Ártica, Boreal, Cor-Nexus, Austral, Antártica*), **37 Santuários de Cristal**, **84 Árvores HD**, **24 Domos**, **12 Arcos Quânticos**, **46 Bacias Hídricas + 4 Lagoas Laterais**, zoom `12..68px`, corredor progressivo de Dial (`< 2.5ms`) e teto de RAM/VRAM `O(1)` constante via lista duplamente encadeada `Int32List`.
               - **🌍 Abertura Cinematográfica AAA com Shader GLSL na GPU (`shaders/earth_3021_intro.frag`) + Texturas HD:** Planeta Terra 3021 em *ray-sphere intersection* real com terminador dia/noite, especular nos oceanos, cidades e *TerraVeins* noturnas pulsantes, nuvens em paralaxe, dispersão atmosférica de Rayleigh, nebulosa espacial HD e Cristal Primordial HD em 3 Atos (`6.35s`).
               - **🌊 Água Hiper-Realista em Tempo Real (`shaders/living_water_3021.frag`) + Terreno PBR Multi-Camada + Grama `Canvas.drawAtlas` + 4 Espécies de Árvores Botânicas HD:** Batimetria contínua, refração UV sobre seixos submersos, cáusticas orgânicas, espuma de margem e esteiras de ponte, texturas PBR *seamless* (`512×512`) com anti-tiling multi-oitava, 8 tufos de grama/samambaias animados pelo `WindFieldDP` em lote Zero-GC e 4 árvores esculpidas com sombra direcional SE e balanço ancorado nas raízes.

@@ -1,6 +1,6 @@
-# História do Projeto — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.3.0+29`)
+# História do Projeto — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.3.1+30`)
 
-> Este documento conta, em linguagem simples, cronológica e transparente, **toda a trajetória real do projeto**, desde o primeiro commit experimental até a era **`v5.3.0+29`** do **Mega-Continente `512×336` (`172.032` células), Shaders GLSL na GPU (Terra 3021 + Água Hiper-Realista), Terreno PBR HD, Grama `Canvas.drawAtlas`, Árvores Botânicas 2.5D, Tela Cheia Nativa Web & 10 Cursores Táticos Zero-Latency `O(1)`** de **TERRAVEIN: SOVEREIGNS OF 3021**.
+> Este documento conta, em linguagem simples, cronológica e transparente, **toda a trajetória real do projeto**, desde o primeiro commit experimental até a era **`v5.3.1+30`** do **Mega-Continente `512×336` (`172.032` células), Shaders GLSL na GPU (Terra 3021 + Água Hiper-Realista), Terreno PBR HD, Grama `Canvas.drawAtlas`, Árvores Botânicas 2.5D, Tela Cheia Nativa Web & 10 Cursores Táticos Zero-Latency `O(1)`** de **TERRAVEIN: SOVEREIGNS OF 3021**.
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [Dossiê do Vale (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md) • [Objetos 3D, Ventos & Crateras (`MAP_OBJECTS_AND_DESTRUCTION.md`)](./MAP_OBJECTS_AND_DESTRUCTION.md) • [Construções & Cristais 3D (`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`)](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md) • [Bíblia da Terra 3021](./EARTH_3021_LORE.md) • [Arquitetura 3D & ECS](./ARCHITECTURE.md) • [Regras de Negócio](./BUSINESS_RULES.md)
 
