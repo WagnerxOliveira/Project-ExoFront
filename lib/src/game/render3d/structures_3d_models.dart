@@ -7,7 +7,6 @@ import 'astral_skeletal_kinematics_dp.dart';
 import 'axiom_skeletal_kinematics.dart';
 import 'cyborg_skeletal_rig_3d.dart';
 import 'gaia_feral_skeleton_rig.dart';
-import 'hd_isometric_atlas_renderer.dart';
 import 'iso_volumetric_primitives.dart';
 import 'wind_field_dp.dart';
 import 'phage_omega_skeleton_rig.dart';
@@ -186,14 +185,128 @@ class Structures3DModels {
   static const Color _phageEmerald = Color(0xFF10B981);
 
   static final Shader _unitWaterShader = const RadialGradient(
-    center: Alignment(-0.25, -0.3),
-    radius: 0.95,
+    center: Alignment(-0.28, -0.32),
+    radius: 0.96,
     colors: <Color>[
-      Color(0xDD38BDF8),
-      Color(0xDD0284C7),
-      Color(0xEE075985),
+      Color(0xEE67E8F9),
+      Color(0xEE06B6D4),
+      Color(0xF00284C7),
+      Color(0xF5083344),
     ],
+    stops: <double>[0.0, 0.34, 0.68, 1.0],
   ).createShader(const Rect.fromLTRB(-1.0, -1.0, 1.0, 1.0));
+
+  /// Live 60–144 FPS animated Hydro-Canyon water pass (`O(V_water)` frustum-culled, Zero-GC):
+  /// renders flowing caustic light meshes, current streamlines, bridge-pier foam wakes,
+  /// and refracted bioluminescent *TerraVein* pulses over the central river!
+  static void renderLivingWaterOverlay3D(
+    Canvas canvas, {
+    required int mapW,
+    required int mapH,
+    required double cellSize,
+    required double cullLeft,
+    required double cullRight,
+    required double cullTop,
+    required double cullBottom,
+    required double visualTime,
+    required double windDirX,
+  }) {
+    final sxScale = mapW / 256.0;
+    final syScale = mapH / 168.0;
+    final srScale = math.max(0.45, math.min(sxScale, syScale));
+    final riverCenterPx = 128.0 * sxScale * cellSize;
+    final riverHalfSpanPx = 14.0 * sxScale * cellSize;
+    if (riverCenterPx + riverHalfSpanPx < cullLeft ||
+        riverCenterPx - riverHalfSpanPx > cullRight) {
+      return;
+    }
+
+    final minYCell = ((cullTop / (syScale * cellSize)).floor()).clamp(16, 152);
+    final maxYCell = ((cullBottom / (syScale * cellSize)).ceil()).clamp(16, 152);
+    if (maxYCell <= minYCell) return;
+
+    // 1. Flowing glowing current streamlines (scrolling downward along canyon spine)
+    final flowOffset = (visualTime * 3.8) % 8.0;
+    Iso3D.scratchPath.reset();
+    Iso3D.scratchPathB.reset();
+    final stepY = 4.0;
+    final startRow = ((minYCell - 8) ~/ 4) * 4.0 + flowOffset;
+    for (var yCell = startRow; yCell <= maxYCell + 4; yCell += stepY) {
+      if (yCell < 18.0 || yCell > 149.0) continue;
+      final spineX = 128.0 + math.sin((yCell - 84.0) * 0.085) * 1.65;
+      final nextY = yCell + 2.6;
+      final nextSpineX = 128.0 + math.sin((nextY - 84.0) * 0.085) * 1.65;
+      final wave = math.sin(yCell * 0.45 + visualTime * 2.4) * 0.65;
+
+      // Primary turquoise caustic ribbon
+      final x0 = (spineX - 1.45 + wave) * sxScale * cellSize;
+      final y0 = yCell * syScale * cellSize;
+      final x1 = (nextSpineX - 1.25 - wave * 0.6) * sxScale * cellSize;
+      final y1 = nextY * syScale * cellSize;
+      Iso3D.scratchPath
+        ..moveTo(x0, y0)
+        ..quadraticBezierTo((x0 + x1) * 0.5 + windDirX * 3.0, (y0 + y1) * 0.5, x1, y1);
+
+      // Secondary sunlit foam/specular streak on opposite channel flank
+      final sx0 = (spineX + 1.65 - wave * 0.7) * sxScale * cellSize;
+      final sy0 = (yCell + 1.2) * syScale * cellSize;
+      final sx1 = (nextSpineX + 1.45 + wave * 0.5) * sxScale * cellSize;
+      final sy1 = (nextY + 1.2) * syScale * cellSize;
+      Iso3D.scratchPathB
+        ..moveTo(sx0, sy0)
+        ..lineTo(sx1, sy1);
+    }
+    Iso3D.strokePath(
+      canvas,
+      Iso3D.scratchPath,
+      const Color(0x5567F3FF),
+      (2.4 * srScale).clamp(1.2, 3.6),
+      round: true,
+    );
+    Iso3D.strokePath(
+      canvas,
+      Iso3D.scratchPathB,
+      const Color(0x46E0F2FE),
+      (1.5 * srScale).clamp(0.9, 2.4),
+      round: true,
+    );
+
+    // 2. Shimmering elliptical caustic rings & shoreline foam pulses along visible riverbanks
+    final causticStep = 7;
+    final cStart = (minYCell ~/ causticStep) * causticStep;
+    for (var yC = cStart; yC <= maxYCell; yC += causticStep) {
+      if (yC < 20 || yC > 148) continue;
+      final spineX = 128.0 + math.sin((yC - 84.0) * 0.085) * 1.65;
+      final pulse = 0.55 + 0.45 * math.sin(visualTime * 3.1 + yC * 0.6);
+      final cxPx = (spineX + math.sin(yC * 1.3 + visualTime * 1.4) * 1.6) * sxScale * cellSize;
+      final cyPx = yC * syScale * cellSize;
+      final wR = (2.1 + pulse * 0.9) * srScale * cellSize;
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(center: Offset(cxPx, cyPx), width: wR, height: wR * 0.46),
+        Iso3D.withAlpha(const Color(0xFFA5F3FC), 0.24 * pulse),
+        1.15,
+      );
+
+      // Subtle white shoreline foam ticks on left & right canyon banks
+      final bankHalf = 4.35 * srScale * cellSize;
+      final bankX = spineX * sxScale * cellSize;
+      Iso3D.drawLineRound(
+        canvas,
+        Offset(bankX - bankHalf, cyPx - 2.0),
+        Offset(bankX - bankHalf + 2.2, cyPx + 4.5),
+        Iso3D.withAlpha(const Color(0xFFE0F2FE), 0.30 + 0.18 * pulse),
+        1.4,
+      );
+      Iso3D.drawLineRound(
+        canvas,
+        Offset(bankX + bankHalf, cyPx - 2.5),
+        Offset(bankX + bankHalf - 2.2, cyPx + 4.0),
+        Iso3D.withAlpha(const Color(0xFFE0F2FE), 0.30 + 0.18 * pulse),
+        1.4,
+      );
+    }
+  }
 
   static const double _refBridgeWidthPx = 322.0; // 11.5 * 28.0
   static const double _refBridgeHeightPx = 145.6; // 5.2 * 28.0
@@ -826,22 +939,27 @@ class Structures3DModels {
         );
 
       case 'obs_crystal_water':
-        // Sculpted 3D rocky shoreline basin + submerged TerraVein glow + wind-rippled water (`ambientes_do_mapa.jpg`)
-        final ripple = 1.0 + 0.035 * math.sin(visualTime * 1.0);
+        // Multi-layered Hyper-Crystalline Lagoon (`ambientes_do_mapa.jpg`):
+        // stepped mossy-basalt rocky embankment, wet shoreline shelf, deep bathymetric turquoise gradient,
+        // animated caustic ripples, shoreline foam crests & refracted submerged TerraVein glow!
+        final ripple = 1.0 + 0.03 * math.sin(visualTime * 1.0);
+        final shimmerPhase = 0.55 + 0.45 * math.sin(visualTime * 2.0);
         final outerBasin = Rect.fromCenter(
           center: const Offset(cx, cy),
-          width: radius * 2.65,
-          height: radius * 2.10,
+          width: radius * 2.75,
+          height: radius * 2.15,
         );
-        // Dark rocky cliff rim at top (submerged embankment illusion)
-        Iso3D.fillOval(canvas, outerBasin.inflate(2.5), const Color(0xFF1E293B));
+        // 1. Sculpted rocky shoreline embankment & wet dark rim
+        Iso3D.fillOval(canvas, outerBasin.inflate(4.0), const Color(0xAA1C2B22));
+        Iso3D.fillOval(canvas, outerBasin.inflate(1.8), const Color(0xEE1E293B));
         Iso3D.fillOval(
           canvas,
-          outerBasin.translate(0, 2.5),
-          const Color(0xFF0369A1),
+          outerBasin.translate(0, 1.8),
+          const Color(0xEE0C4A6E),
         );
-        final rx = radius * 1.21 * ripple;
-        final ry = radius * 0.95 * ripple;
+        // 2. Bathymetric sapphire-to-turquoise water mirror
+        final rx = radius * 1.24 * ripple;
+        final ry = radius * 0.96 * ripple;
         if (rx > 0.1 && ry > 0.1) {
           canvas.save();
           canvas.translate(cx, cy + 1.0);
@@ -850,131 +968,289 @@ class Structures3DModels {
           canvas.drawCircle(Offset.zero, 1.0, Iso3D.shaderPaint);
           canvas.restore();
         }
-        // Submerged bioluminescent TerraVein fissure glimmer
+        // 3. Refracted submerged TerraVein energy filament & soft halo
+        Iso3D.drawLineRound(
+          canvas,
+          Offset(cx - radius * 0.62, cy + radius * 0.18),
+          Offset(cx + radius * 0.56, cy - radius * 0.16),
+          Iso3D.withAlpha(const Color(0xFF00E5FF), 0.34 + 0.22 * shimmerPhase),
+          4.8,
+        );
         Iso3D.drawLineRound(
           canvas,
           Offset(cx - radius * 0.58, cy + radius * 0.16),
           Offset(cx + radius * 0.52, cy - radius * 0.14),
-          const Color(0x7067F3FF),
-          2.0,
+          Iso3D.withAlpha(const Color(0xFFECFEFF), 0.65 * shimmerPhase),
+          1.4,
         );
-        // Wind-drifted specular sunlight shimmer
-        final shimmerShift = windDx * 0.35;
+        // 4. Animated concentric caustic light ripples & white shoreline foam arcs
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(cx + windDx * 0.2, cy + 0.5),
+            width: radius * (1.42 + 0.24 * shimmerPhase),
+            height: radius * (0.98 + 0.16 * shimmerPhase),
+          ),
+          Iso3D.withAlpha(const Color(0xFFA5F3FC), 0.42 * (1.1 - shimmerPhase * 0.5)),
+          1.2,
+        );
+        Iso3D.strokeArc(
+          canvas,
+          outerBasin.deflate(2.5),
+          math.pi * 0.12,
+          math.pi * 0.65,
+          Iso3D.withAlpha(const Color(0xFFE0F2FE), 0.52),
+          1.6,
+        );
+        Iso3D.strokeArc(
+          canvas,
+          outerBasin.deflate(3.2),
+          math.pi * 1.15,
+          math.pi * 0.55,
+          Iso3D.withAlpha(const Color(0xFFBAE6FD), 0.42),
+          1.3,
+        );
+        // 5. Wind-drifted specular sun reflections & small shoreline boulders
+        final shimmerShift = windDx * 0.42;
         Iso3D.fillOval(
           canvas,
           Rect.fromCenter(
-            center: Offset(cx - radius * 0.32 + shimmerShift, cy - radius * 0.22),
-            width: radius * 0.85,
-            height: radius * 0.36,
+            center: Offset(cx - radius * 0.34 + shimmerShift, cy - radius * 0.22),
+            width: radius * 0.72,
+            height: radius * 0.26,
           ),
-          const Color(0x88E0F2FE),
+          Iso3D.withAlpha(const Color(0xFFE0F2FE), 0.72 * shimmerPhase),
         );
-
-      case 'obs_techno_tree':
-        // Height-differentiated Z-sway driven by `WindFieldDP` (`0` at roots -> `1.15x` at apex!)
-        final sway = math.sin(visualTime * 1.0) * 1.6 + windDx * 0.82;
-        final qHp = dmgQ == 0 ? 1.0 : (dmgQ == 1 ? 0.50 : 0.20);
-        Iso3D.drawGroundShadow3D(
+        Iso3D.fillOval(
           canvas,
-          cx: cx,
-          cy: cy,
-          width: radius * 2.2,
-          depth: radius * 2.0,
-          altitudeZ: 3.0,
+          Rect.fromCenter(
+            center: Offset(cx + radius * 0.30 - shimmerShift * 0.5, cy + radius * 0.24),
+            width: radius * 0.44,
+            height: radius * 0.16,
+          ),
+          const Color(0x66FFFFFF),
         );
-        // Sub-volume 1: Fluted root collar & 3D trunk rising in +Z (`Z: 0 -> 0.95r`)
-        Iso3D.drawCoolingTowerOrCylinder3D(
-          canvas,
-          cx: cx,
-          cy: cy + 2,
-          radiusBottom: radius * 0.34,
-          radiusTop: radius * 0.20,
-          zBottom: 0,
-          zTop: radius * 0.95,
-          waistScale: 0.85,
-          bodyColor: dmgQ == 2 ? const Color(0xFF292524) : const Color(0xFF4B3621),
-          bandColor: dmgQ == 2 ? const Color(0xFFEA580C) : const Color(0xFF10B981),
-        );
-
-        // Sub-volume 2: Internal photonic xylem branch skeleton (exposed prominently at `< 35% HP`!)
-        if (dmgQ >= 1) {
-          final branchCol =
-              dmgQ == 2 ? const Color(0xFF34D399) : const Color(0xAA065F46);
-          final trunkTop = Offset(cx + sway * 0.25, cy - radius * 0.85 * Iso3D.zScale);
-          for (final limb in const <(double, double)>[
-            (-0.62, 1.12),
-            (0.58, 1.18),
-            (0.05, 1.38),
-          ]) {
-            Iso3D.drawLineRound(
-              canvas,
-              trunkTop,
-              Offset(
-                cx + limb.$1 * radius + sway * 0.85,
-                cy - limb.$2 * radius * Iso3D.zScale,
-              ),
-              branchCol,
-              dmgQ == 2 ? 2.2 : 1.4,
-            );
-          }
-        }
-
-        // Sub-volume 3: 3-tier volumetric emerald canopy domes (`zBase: 0.62r, 1.05r, 1.18r`)
-        final canopyScale = dmgQ == 2 ? 0.62 : (dmgQ == 1 ? 0.88 : 1.0);
-        Iso3D.drawDome3D(
-          canvas,
-          cx: cx + sway * 0.40,
-          cy: cy,
-          zBase: radius * 0.62,
-          radius: radius * 0.98 * canopyScale,
-          fullSphere: true,
-          domeColor: dmgQ == 2
-              ? const Color(0xFF3F3F46)
-              : (dmgQ == 1 ? const Color(0xFF065F46) : const Color(0xFF047857)),
-        );
-        Iso3D.drawDome3D(
-          canvas,
-          cx: cx - radius * 0.28 + sway * 0.78,
-          cy: cy - 1,
-          zBase: radius * 1.05,
-          radius: radius * 0.68 * canopyScale,
-          fullSphere: true,
-          domeColor: dmgQ == 2
-              ? const Color(0xFF065F46)
-              : (dmgQ == 1 ? const Color(0xFF059669) : const Color(0xFF10B981)),
-        );
-        if (dmgQ < 2) {
-          Iso3D.drawDome3D(
+        // Sculpted shoreline rocks
+        for (final rock in const <(double, double, double)>[
+          (-1.05, -0.32, 0.22),
+          (0.98, 0.35, 0.20),
+          (-0.78, 0.62, 0.16),
+        ]) {
+          final rp = Offset(cx + rock.$1 * radius, cy + rock.$2 * radius);
+          Iso3D.fillOval(
             canvas,
-            cx: cx + radius * 0.25 + sway * 1.10,
-            cy: cy + 1,
-            zBase: radius * 1.18,
-            radius: radius * 0.58 * canopyScale,
-            fullSphere: true,
-            domeColor: dmgQ == 1
-                ? const Color(0xFF10B981)
-                : const Color(0xFF34D399),
+            Rect.fromCenter(center: rp, width: radius * rock.$3 * 2.1, height: radius * rock.$3 * 1.4),
+            const Color(0xFF334155),
+          );
+          Iso3D.fillOval(
+            canvas,
+            Rect.fromCenter(
+              center: Offset(rp.dx - 1.2, rp.dy - 1.0),
+              width: radius * rock.$3 * 1.2,
+              height: radius * rock.$3 * 0.8,
+            ),
+            const Color(0xFF64748B),
           );
         }
-        // Sub-volume 4: Glowing techno-botanical photon buds at apex (`1.15x` sway)
+
+      case 'obs_techno_tree':
+        // Sculpted 3D Organic-Futuristic Forest Tree (`ambientes_do_mapa.jpg`):
+        // gnarled mossy buttress roots, textured bark trunk & 3D limbs, 7 overlapping scalloped
+        // organic foliage clusters (deep forest shadow -> rich emerald -> sunlit lime crown) &
+        // height-differentiated `WindFieldDP` sway!
+        final sway = math.sin(visualTime * 1.0) * 1.5 + windDx * 0.85;
+        final qHp = dmgQ == 0 ? 1.0 : (dmgQ == 1 ? 0.50 : 0.20);
+
+        // 1. Directional canopy shadow + mossy root-floor mound
+        Iso3D.drawGroundShadow3D(
+          canvas,
+          cx: cx + 2.5,
+          cy: cy + 2.0,
+          width: radius * 2.65,
+          depth: radius * 2.35,
+          altitudeZ: 4.5,
+          alpha: 0.44,
+        );
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: const Offset(cx, cy + 1.5),
+            width: radius * 1.55,
+            height: radius * 1.0,
+          ),
+          const Color(0x5514532D),
+        );
+
+        // 2. Gnarled buttress roots gripping the earth with subtle bioluminescent xylem veins
+        final barkDark = dmgQ == 2 ? const Color(0xFF1C1917) : const Color(0xFF2E1F14);
+        final barkMid = dmgQ == 2 ? const Color(0xFF292524) : const Color(0xFF4A3220);
+        final barkLit = dmgQ == 2 ? const Color(0xFF44403C) : const Color(0xFF6B4A31);
+        for (final root in const <(double, double)>[
+          (-0.66, 0.28),
+          (0.64, 0.26),
+          (-0.34, 0.52),
+          (0.32, 0.48),
+          (0.0, -0.44),
+        ]) {
+          final rEnd = Offset(cx + root.$1 * radius, cy + root.$2 * radius * Iso3D.tiltY + 2.0);
+          final rMid = Offset(cx + root.$1 * radius * 0.42, cy - radius * 0.14 * Iso3D.zScale);
+          Iso3D.drawLineRound(canvas, rMid, rEnd, barkDark, math.max(2.6, radius * 0.16));
+          Iso3D.drawLineRound(canvas, rMid, rEnd, barkLit, math.max(1.1, radius * 0.06));
+        }
+
+        // 3. Tapered organic trunk rising in +Z with sunlit NW bark edge & glowing sap vein
+        final trunkBase = const Offset(cx, cy + 2.0);
+        final trunkTop = Offset(cx + sway * 0.24, cy - radius * 0.96 * Iso3D.zScale);
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(trunkBase.dx - radius * 0.28, trunkBase.dy)
+          ..quadraticBezierTo(
+            cx - radius * 0.18 + sway * 0.1,
+            cy - radius * 0.45 * Iso3D.zScale,
+            trunkTop.dx - radius * 0.16,
+            trunkTop.dy,
+          )
+          ..lineTo(trunkTop.dx + radius * 0.16, trunkTop.dy)
+          ..quadraticBezierTo(
+            cx + radius * 0.20 + sway * 0.1,
+            cy - radius * 0.45 * Iso3D.zScale,
+            trunkBase.dx + radius * 0.28,
+            trunkBase.dy,
+          )
+          ..close();
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, barkMid);
+        Iso3D.drawLineRound(
+          canvas,
+          Offset(trunkBase.dx - radius * 0.18, trunkBase.dy - 1.0),
+          Offset(trunkTop.dx - radius * 0.10, trunkTop.dy),
+          barkLit,
+          math.max(1.6, radius * 0.09),
+        );
+        Iso3D.drawLineRound(
+          canvas,
+          Offset(trunkBase.dx + radius * 0.16, trunkBase.dy - 1.0),
+          Offset(trunkTop.dx + radius * 0.10, trunkTop.dy),
+          barkDark,
+          math.max(1.5, radius * 0.08),
+        );
+        // Subtle bioluminescent sap vein along trunk
+        Iso3D.drawLineRound(
+          canvas,
+          Offset(cx, cy - radius * 0.12),
+          Offset(trunkTop.dx, trunkTop.dy + radius * 0.12),
+          dmgQ == 2 ? const Color(0xFFEA580C) : const Color(0xAA34D399),
+          1.2,
+        );
+
+        // 4. Sculpted primary limbs branching outward into the crown
+        for (final limb in const <(double, double)>[
+          (-0.64, 1.15),
+          (0.62, 1.18),
+          (0.06, 1.42),
+          (-0.34, 1.32),
+        ]) {
+          Iso3D.drawLineRound(
+            canvas,
+            trunkTop,
+            Offset(
+              cx + limb.$1 * radius + sway * 0.72,
+              cy - limb.$2 * radius * Iso3D.zScale,
+            ),
+            dmgQ == 2 ? const Color(0xFF34D399) : barkDark,
+            dmgQ == 2 ? 2.2 : math.max(2.0, radius * 0.11),
+          );
+        }
+
+        // 5. Multi-Tier Organic Scalloped Foliage Crown (7 layered foliage clusters!)
+        final canopyScale = dmgQ == 2 ? 0.58 : (dmgQ == 1 ? 0.86 : 1.0);
+        final colDeep = dmgQ == 2
+            ? const Color(0xFF27272A)
+            : (dmgQ == 1 ? const Color(0xFF064E3B) : const Color(0xFF063B27));
+        final colMid = dmgQ == 2
+            ? const Color(0xFF3F3F46)
+            : (dmgQ == 1 ? const Color(0xFF047857) : const Color(0xFF116B3E));
+        final colRich = dmgQ == 2
+            ? const Color(0xFF065F46)
+            : (dmgQ == 1 ? const Color(0xFF10B981) : const Color(0xFF1E8449));
+        final colSun = dmgQ == 2
+            ? const Color(0xFF10B981)
+            : (dmgQ == 1 ? const Color(0xFF34D399) : const Color(0xFF4ADE80));
+        final colCrownHi = dmgQ == 2
+            ? const Color(0xFF34D399)
+            : const Color(0xFF84CC16);
+
+        void drawLeafCluster(
+          double ox,
+          double oy,
+          double z,
+          double rad,
+          double swayMult,
+          Color baseCol,
+          Color topCol,
+        ) {
+          final lcx = cx + ox * radius + sway * swayMult;
+          final lcy = cy + oy * radius * Iso3D.tiltY - z * radius * Iso3D.zScale;
+          final lr = rad * radius * canopyScale;
+          // Underside canopy occlusion shadow
+          Iso3D.fillOval(
+            canvas,
+            Rect.fromCenter(center: Offset(lcx + 1.5, lcy + lr * 0.24), width: lr * 2.15, height: lr * 1.48),
+            colDeep,
+          );
+          // Main organic scalloped foliage lobes (3 overlapping ovals for non-spherical silhouette!)
+          Iso3D.fillOval(
+            canvas,
+            Rect.fromCenter(center: Offset(lcx - lr * 0.34, lcy + lr * 0.04), width: lr * 1.38, height: lr * 1.08),
+            baseCol,
+          );
+          Iso3D.fillOval(
+            canvas,
+            Rect.fromCenter(center: Offset(lcx + lr * 0.36, lcy + lr * 0.08), width: lr * 1.32, height: lr * 1.02),
+            Iso3D.shade(baseCol, 0.84),
+          );
+          Iso3D.fillOval(
+            canvas,
+            Rect.fromCenter(center: Offset(lcx, lcy - lr * 0.14), width: lr * 1.56, height: lr * 1.18),
+            topCol,
+          );
+          // Sunlit NW leaf specular cluster highlight
+          Iso3D.fillOval(
+            canvas,
+            Rect.fromCenter(center: Offset(lcx - lr * 0.26, lcy - lr * 0.32), width: lr * 0.78, height: lr * 0.52),
+            Iso3D.withAlpha(colCrownHi, dmgQ == 0 ? 0.52 : 0.25),
+          );
+        }
+
+        // Back-to-front / bottom-to-top lush overlapping forest crown
+        drawLeafCluster(-0.56, -0.18, 0.92, 0.62, 0.52, colDeep, colMid);
+        drawLeafCluster(0.58, -0.14, 0.95, 0.60, 0.56, colDeep, colMid);
+        drawLeafCluster(0.0, 0.16, 0.88, 0.66, 0.62, colMid, colRich);
+        drawLeafCluster(-0.44, 0.10, 1.18, 0.58, 0.82, colMid, colRich);
+        drawLeafCluster(0.42, 0.12, 1.22, 0.55, 0.88, colMid, colRich);
+        if (dmgQ < 2) {
+          drawLeafCluster(-0.14, -0.06, 1.44, 0.56, 1.05, colRich, colSun);
+          drawLeafCluster(0.22, 0.02, 1.54, 0.44, 1.16, colRich, colSun);
+        }
+
+        // 6. Delicate bioluminescent techno-botanical buds & hanging spore fireflies
         Iso3D.fillCircle(
           canvas,
-          Offset(cx - radius * 0.30 + sway * 1.15, cy - radius * 1.35),
-          dmgQ == 2 ? 1.5 : 2.2,
-          const Color(0xFF67F3FF),
+          Offset(cx - radius * 0.34 + sway * 1.12, cy - radius * 1.42 * Iso3D.zScale),
+          dmgQ == 2 ? 1.4 : 2.1,
+          const Color(0xCC67F3FF),
         );
         Iso3D.fillCircle(
           canvas,
-          Offset(cx + radius * 0.26 + sway * 1.15, cy - radius * 1.15),
-          dmgQ == 2 ? 1.4 : 2.0,
-          const Color(0xFFFDE047),
+          Offset(cx + radius * 0.28 + sway * 1.15, cy - radius * 1.24 * Iso3D.zScale),
+          dmgQ == 2 ? 1.3 : 1.9,
+          const Color(0xCCFDE047),
         );
         if (dmgQ > 0) {
           Iso3D.drawBattleDamage3D(
             canvas,
             cx: cx + sway * 0.5,
             cy: cy,
-            zRoof: radius * 1.05,
+            zRoof: radius * 1.12,
             radius: radius * 0.85,
             hpRatio: qHp,
             visualTime: visualTime,
@@ -1403,11 +1679,78 @@ class Structures3DModels {
     Iso3D.fillCircle(canvas, topCenter, r * 0.16, Colors.white);
   }
 
+  static final Paint _blueprintGhostLayerPaint = Paint()
+    ..color = const Color(0x46FFFFFF);
+
+  static void _drawExactStructureGeometry(
+    Canvas canvas, {
+    required GameObjectSpec spec,
+    required FactionId faction,
+    required double r,
+    required double turretYaw,
+    required Color primary,
+    required Color accent,
+    required double animTime,
+    required double recoilProgress,
+  }) {
+    if (spec.isEnergyCrystal) {
+      _renderPluggedManaCrystal3D(
+        canvas,
+        faction: faction,
+        cx: 0.0,
+        cy: 0.0,
+        r: r,
+        primary: primary,
+        accent: accent,
+        visualTime: animTime,
+      );
+    } else if (spec.isMainBase) {
+      _renderMainCitadel3D(
+        canvas,
+        faction: faction,
+        cx: 0.0,
+        cy: 0.0,
+        r: r,
+        primary: primary,
+        accent: accent,
+        visualTime: animTime,
+      );
+    } else if (spec.id.startsWith('rea_')) {
+      _renderReactorHangar3D(
+        canvas,
+        faction: faction,
+        cx: 0.0,
+        cy: 0.0,
+        r: r,
+        primary: primary,
+        accent: accent,
+        visualTime: animTime,
+      );
+    } else {
+      _renderTacticalTurret3D(
+        canvas,
+        faction: faction,
+        cx: 0.0,
+        cy: 0.0,
+        r: r,
+        turretYaw: turretYaw,
+        primary: primary,
+        accent: accent,
+        visualTime: animTime,
+        recoilProgress: recoilProgress,
+      );
+    }
+  }
+
   /// Main entry point for all playable Faction 3D Structures:
   /// - `isEnergyCrystal`: 3D Plugged Mana Crystal + Faction Extractor Rig
   /// - `isMainBase`: 3D Multi-Tier Sovereign Citadel
   /// - `rea_*`: 3D Tactical Power Plant / Hangar
   /// - `wep_*`: 3D Stationary Defense Turret with Independent Rotating Head
+  ///
+  /// When `underConstruction == true`, renders the **EXACT target 3D building** progressively
+  /// materializing upward from its foundation (`Z = 0 -> Z_max * progress`) inside a cached
+  /// `ui.Picture` (`O(1)` Zero-GC) instead of a generic cube scaffold!
   static void renderFactionStructure3D(
     Canvas canvas, {
     required GameObjectSpec spec,
@@ -1428,42 +1771,49 @@ class Structures3DModels {
     double recoilProgress = 0.0,
     int windQ = 1,
   }) {
+    if (radius <= 0.05) return;
+    final radiusPx = radius.round().clamp(4, 511);
+    final lodRadius = radiusPx.toDouble();
+
     if (underConstruction) {
-      _renderConstructionScaffold3D(
+      // Faithful Progressive 3D Construction cached in 24 smooth steps (`O(1)` Zero-GC!)
+      final clampedPct = constructionProgress.clamp(0.0, 0.999);
+      final progQ = clampedPct <= 0.005
+          ? 0
+          : (1 + (clampedPct * 22.0).floor()).clamp(1, 23);
+      final pulseQ = ((visualTime * 4.0).floor()) & 3;
+      final packedKey = Iso3D.packModelKey(
+        specCode: Iso3D.internSpecId(spec.id),
+        radiusPx: radiusPx,
+        yawQ: progQ & 31,
+        animQ: pulseQ,
+        flags: 24, // Dedicated construction-mode flag bits (never collides with completed flags!)
+        paletteCode: Iso3D.internPalette(faction.index, primary, accent),
+      );
+      if (Iso3D.drawCachedHit3D(canvas, packedKey, cx, cy)) return;
+
+      final qPct = progQ == 0 ? 0.0 : (progQ / 23.0).clamp(0.04, 0.98);
+      final qTime = (pulseQ / 4.0) * (2.0 * math.pi);
+      Iso3D.recordAndDrawModel3D(
         canvas,
         cx: cx,
         cy: cy,
-        radius: radius,
-        progress: constructionProgress,
-        primary: primary,
-        accent: accent,
-        visualTime: visualTime,
+        packedKey: packedKey,
+        recordModelAtOrigin: (mc) => _renderFaithfulStructureConstruction3D(
+          mc,
+          spec: spec,
+          faction: faction,
+          r: lodRadius,
+          turretYaw: turretYaw,
+          progress: qPct,
+          primary: primary,
+          accent: accent,
+          visualTime: qTime,
+        ),
       );
       return;
     }
 
-    if (radius <= 0.05) return;
-    if (HdIsometricAtlasRenderer.instance.renderStructure(
-      canvas,
-      spec: spec,
-      faction: faction,
-      cx: cx,
-      cy: cy,
-      radius: radius,
-      turretYaw: turretYaw,
-      primary: primary,
-      accent: accent,
-      visualTime: visualTime,
-      isProducing: isProducing,
-      hpRatio: hpRatio,
-      seedSlot: seedSlot,
-      isFiring: isFiring,
-      recoilProgress: recoilProgress,
-    )) {
-      return;
-    }
-    final radiusPx = radius.round().clamp(4, 511);
-    final lodRadius = radiusPx.toDouble();
     final isTurret =
         !spec.isMainBase && !spec.isEnergyCrystal && !spec.id.startsWith('rea_');
     final yawQ = isTurret
@@ -1507,70 +1857,22 @@ class Structures3DModels {
       cy: cy,
       packedKey: packedKey,
       recordModelAtOrigin: (mc) {
-        if (spec.isEnergyCrystal) {
-          _renderPluggedManaCrystal3D(
-            mc,
-            faction: faction,
-            cx: 0.0,
-            cy: 0.0,
-            r: lodRadius,
-            primary: primary,
-            accent: accent,
-            visualTime: cycleRad,
-          );
-          Iso3D.drawBattleDamage3D(
-            mc,
-            cx: 0.0,
-            cy: 0.0,
-            zRoof: lodRadius * 1.1,
-            radius: lodRadius * 0.8,
-            hpRatio: qHpRatio,
-            visualTime: cycleRad,
-            seedSlot: slotPhase,
-            windBiasPx: windDx,
-          );
-          return;
-        }
+        final animTime = (spec.isEnergyCrystal || !isProducing)
+            ? cycleRad
+            : cycleRad * 2.0;
+        _drawExactStructureGeometry(
+          mc,
+          spec: spec,
+          faction: faction,
+          r: lodRadius,
+          turretYaw: qTurretYaw,
+          primary: primary,
+          accent: accent,
+          animTime: animTime,
+          recoilProgress: qRecoilProgress,
+        );
 
-        final animTime = isProducing ? cycleRad * 2.0 : cycleRad;
-        if (spec.isMainBase) {
-          _renderMainCitadel3D(
-            mc,
-            faction: faction,
-            cx: 0.0,
-            cy: 0.0,
-            r: lodRadius,
-            primary: primary,
-            accent: accent,
-            visualTime: animTime,
-          );
-        } else if (spec.id.startsWith('rea_')) {
-          _renderReactorHangar3D(
-            mc,
-            faction: faction,
-            cx: 0.0,
-            cy: 0.0,
-            r: lodRadius,
-            primary: primary,
-            accent: accent,
-            visualTime: animTime,
-          );
-        } else {
-          _renderTacticalTurret3D(
-            mc,
-            faction: faction,
-            cx: 0.0,
-            cy: 0.0,
-            r: lodRadius,
-            turretYaw: qTurretYaw,
-            primary: primary,
-            accent: accent,
-            visualTime: animTime,
-            recoilProgress: qRecoilProgress,
-          );
-        }
-
-        if (isProducing) {
+        if (!spec.isEnergyCrystal && isProducing) {
           _renderActiveProductionBeacons3D(
             mc,
             cx: 0.0,
@@ -1587,8 +1889,8 @@ class Structures3DModels {
           mc,
           cx: 0.0,
           cy: 0.0,
-          zRoof: lodRadius * (spec.isMainBase ? 1.05 : 0.85),
-          radius: lodRadius,
+          zRoof: lodRadius * (spec.isMainBase ? 1.05 : (spec.isEnergyCrystal ? 1.1 : 0.85)),
+          radius: lodRadius * (spec.isEnergyCrystal ? 0.8 : 1.0),
           hpRatio: qHpRatio,
           visualTime: cycleRad,
           seedSlot: slotPhase,
@@ -1641,81 +1943,140 @@ class Structures3DModels {
     }
   }
 
-  static void _renderConstructionScaffold3D(
+  /// Renders the **exact target 3D building (`spec`, `faction`)** progressively materializing
+  /// from its ground foundation (`Z = 0 -> Z_max * progress`), with holographic blueprint
+  /// silhouette above the laser assembly scanline, corner surveyor beacons, and plasma sparks!
+  static void _renderFaithfulStructureConstruction3D(
     Canvas canvas, {
-    required double cx,
-    required double cy,
-    required double radius,
+    required GameObjectSpec spec,
+    required FactionId faction,
+    required double r,
+    required double turretYaw,
     required double progress,
     required Color primary,
     required Color accent,
     required double visualTime,
   }) {
-    final pct = progress.clamp(0.08, 1.0);
-    Iso3D.drawGroundShadow3D(
-      canvas,
-      cx: cx,
-      cy: cy,
-      width: radius * 2.1,
-      depth: radius * 2.0,
+    final pulse = 0.55 + 0.45 * math.sin(visualTime);
+    final awaitingBuilder = progress <= 0.005;
+
+    // 1. Ground surveyor perimeter & blueprint foundation ring matched to building radius
+    final footRect = Rect.fromCenter(
+      center: Offset.zero,
+      width: r * 2.28,
+      height: r * 2.28 * Iso3D.tiltY,
     );
-    // Solid foundation slab
-    Iso3D.drawPrism3D(
+    Iso3D.fillOval(
       canvas,
-      cx: cx,
-      cy: cy,
-      sides: 8,
-      radiusBottom: radius * 1.02,
-      radiusTop: radius * 0.96,
-      zBottom: 0,
-      zTop: radius * 0.18,
-      yaw: _iso45 * 0.5,
-      wallColor: const Color(0xFF1E293B),
-      roofColor: const Color(0xFF0F172A),
-      rimColor: const Color(0xFF10B981),
+      footRect,
+      Iso3D.withAlpha(awaitingBuilder ? const Color(0xFF00E5FF) : primary, 0.14 + 0.08 * pulse),
     );
-    // Rising 3D holographic core proportional to construction completion
-    final maxZ = radius * 1.15;
-    final curZ = maxZ * pct;
-    Iso3D.drawBox3D(
+    Iso3D.strokeOval(
       canvas,
-      cx: cx,
-      cy: cy,
-      yaw: _iso45,
-      zBottom: radius * 0.18,
-      zTop: radius * 0.18 + curZ,
-      halfLenX: radius * 0.62,
-      halfWidY: radius * 0.62,
-      topTaper: 0.85,
-      baseColor: Iso3D.withAlpha(primary, 0.42),
-      topColor: Iso3D.withAlpha(accent, 0.55),
-      rimColor: const Color(0xFF10B981),
+      footRect,
+      Iso3D.withAlpha(awaitingBuilder ? const Color(0xFF67F3FF) : accent, 0.65 + 0.25 * pulse),
+      1.8,
     );
-    // 4 vertical laser scaffold pylons
+
+    // 2. Holographic translucent blueprint silhouette of the EXACT target structure
+    final bounds = Rect.fromLTRB(-r * 2.5, -r * 2.8, r * 2.5, r * 1.6);
+    canvas.saveLayer(bounds, _blueprintGhostLayerPaint);
+    _drawExactStructureGeometry(
+      canvas,
+      spec: spec,
+      faction: faction,
+      r: r,
+      turretYaw: turretYaw,
+      primary: primary,
+      accent: accent,
+      animTime: 0.0,
+      recoilProgress: 0.0,
+    );
+    canvas.restore();
+
+    // 3. Corner surveyor beacons (pulsing amber/cyan while awaiting builder, emerald/primary while assembling)
+    final maxH = r * (spec.isMainBase ? 1.55 : (spec.isEnergyCrystal ? 1.85 : 1.35));
+    final pylonCol = awaitingBuilder ? const Color(0xFFFACC15) : const Color(0xFF10B981);
     for (var k = 0; k < 4; k++) {
       final a = _iso45 + k * (math.pi * 0.5);
-      final px = cx + math.cos(a) * radius * 0.85;
-      final py = cy + math.sin(a) * radius * 0.85 * Iso3D.tiltY;
+      final px = math.cos(a) * r * 1.05;
+      final py = math.sin(a) * r * 1.05 * Iso3D.tiltY;
+      final pylonTop = py - (awaitingBuilder ? r * 0.38 : maxH * progress.clamp(0.18, 1.0)) * Iso3D.zScale;
       Iso3D.drawLineButt(
         canvas,
         Offset(px, py),
-        Offset(px, py - (maxZ + 4) * Iso3D.zScale),
-        const Color(0xAA10B981),
-        1.6,
+        Offset(px, pylonTop),
+        Iso3D.withAlpha(pylonCol, 0.72),
+        1.5,
       );
+      Iso3D.fillCircle(canvas, Offset(px, pylonTop), 2.1, Colors.white);
     }
-    // Scanning laser ring at current build height
-    final scanY = cy - (radius * 0.18 + curZ) * Iso3D.zScale;
+
+    if (awaitingBuilder) {
+      // Waiting for Builder/Sovereign: crisp inner target ring indicating 0% blueprint state
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: r * (1.25 + 0.18 * pulse),
+          height: r * (1.25 + 0.18 * pulse) * Iso3D.tiltY,
+        ),
+        Iso3D.withAlpha(const Color(0xFFFACC15), 0.75 * pulse),
+        1.5,
+      );
+      return;
+    }
+
+    // 4. Solid Exact 3D Model Rising Progressively from Bottom (`bottomY`) to `cutY(progress)`!
+    final bottomY = r * 1.05;
+    final topY = -r * (spec.isEnergyCrystal ? 2.15 : (spec.isMainBase ? 1.85 : 1.55));
+    final cutY = bottomY + (topY - bottomY) * progress.clamp(0.04, 0.99);
+
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(-r * 2.5, cutY, r * 2.5, bottomY + r * 0.5));
+    _drawExactStructureGeometry(
+      canvas,
+      spec: spec,
+      faction: faction,
+      r: r,
+      turretYaw: turretYaw,
+      primary: primary,
+      accent: accent,
+      animTime: visualTime * 0.35,
+      recoilProgress: 0.0,
+    );
+    canvas.restore();
+
+    // 5. Active Laser Materialization Scanline & Welding Sparks along `cutY`!
+    final scanW = r * (1.92 - progress * 0.38);
     Iso3D.strokeOval(
       canvas,
       Rect.fromCenter(
-        center: Offset(cx, scanY),
-        width: radius * 1.75,
-        height: radius * 1.75 * Iso3D.tiltY,
+        center: Offset(0.0, cutY),
+        width: scanW,
+        height: scanW * Iso3D.tiltY * 0.62,
       ),
-      const Color(0xFF6EE7B7),
-      1.8,
+      Iso3D.withAlpha(accent, 0.92),
+      2.2,
     );
+    Iso3D.strokeOval(
+      canvas,
+      Rect.fromCenter(
+        center: Offset(0.0, cutY),
+        width: scanW * 0.88,
+        height: scanW * 0.88 * Iso3D.tiltY * 0.62,
+      ),
+      const Color(0xCCFFFFFF),
+      1.0,
+    );
+    // Welding sparks orbiting the active assembly cut-plane
+    for (var sp = 0; sp < 3; sp++) {
+      final sa = visualTime * 2.0 + sp * (2.0 * math.pi / 3.0);
+      final sx = math.cos(sa) * scanW * 0.48;
+      final sy = cutY + math.sin(sa) * scanW * 0.28 * Iso3D.tiltY;
+      Iso3D.fillCircle(canvas, Offset(sx, sy), 2.8, Iso3D.withAlpha(primary, 0.72));
+      Iso3D.fillCircle(canvas, Offset(sx, sy), 1.4, Colors.white);
+    }
   }
 
   /// 6 Faction-Exclusive 3D Mana Crystal Rigs (`images.jpg`, `ol4.jpg`, `outlive2.jpg`).

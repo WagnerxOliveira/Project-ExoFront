@@ -86,7 +86,7 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
     final effectiveSec = rawSec + _timeOffsetSec;
     _timelineSec.value = effectiveSec;
 
-    if (effectiveSec >= 3.8) {
+    if (effectiveSec >= 2.2) {
       _attractShowcase.advanceFrame(dt);
     }
 
@@ -97,8 +97,8 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
   }
 
   int _phaseBucketFor(double t) {
-    if (t < 1.8) return 0;
-    if (t < 4.2) return 1;
+    if (t < 2.3) return 0;
+    if (t < 4.5) return 1;
     if (t < _introDurationSec) return 2;
     return 3;
   }
@@ -595,46 +595,93 @@ class _TerraVeinOpeningPainter extends CustomPainter {
   final List<Offset> _midPts = <Offset>[];
   final List<Offset> _nearPts = <Offset>[];
 
-  final Paint _bgPaint = Paint()..color = const Color(0xFF060E14);
+  final Paint _bgPaint = Paint()..color = const Color(0xFF040A12);
+  final Paint _nebulaPaint = Paint();
   final Paint _farStarPaint = Paint()
-    ..color = const Color(0x6694A3B8)
+    ..color = const Color(0x7094A3B8)
     ..strokeWidth = 1.4
     ..strokeCap = StrokeCap.round;
   final Paint _midStarPaint = Paint()
-    ..color = const Color(0xAA67F3FF)
+    ..color = const Color(0xBC67F3FF)
     ..strokeWidth = 2.1
     ..strokeCap = StrokeCap.round;
   final Paint _nearStarPaint = Paint()
-    ..color = const Color(0xEEFFF8DC)
-    ..strokeWidth = 2.8
+    ..color = const Color(0xF5FFF8DC)
+    ..strokeWidth = 2.9
     ..strokeCap = StrokeCap.round;
-  final Paint _scanRingPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.6;
   final Paint _veinArcPaint = Paint()
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 2.2
     ..strokeCap = StrokeCap.round;
   final Paint _planetSurfacePaint = Paint();
   final Paint _planetAtmoPaint = Paint();
+  final Paint _planetTerminatorPaint = Paint();
+  final Paint _continentPaint = Paint();
+  final Paint _flarePaint = Paint();
   final Paint _vignettePaint = Paint();
   final Path _veinArcPath = Path();
+  final Path _continentPath = Path();
 
+  Size? _cachedBgSize;
+  Shader? _cachedNebulaShader;
   Size? _cachedVignetteSize;
   int _cachedAlphaBucket = -1;
   Shader? _cachedVignetteShader;
+
+  // Stylized spherical Earth 3021 continental landmass polygons `(latRad, lonRad)`
+  static const List<List<(double, double)>> _continentsLatLon =
+      <List<(double, double)>>[
+    // Americas-inspired western landmass
+    <(double, double)>[
+      (0.72, -1.55),
+      (0.54, -1.10),
+      (0.24, -1.25),
+      (0.05, -0.82),
+      (-0.32, -0.68),
+      (-0.72, -1.05),
+      (-0.52, -1.35),
+      (0.18, -1.62),
+      (0.55, -1.85),
+    ],
+    // Afro-Eurasian landmass
+    <(double, double)>[
+      (0.78, 0.05),
+      (0.84, 0.85),
+      (0.60, 1.55),
+      (0.18, 1.42),
+      (0.14, 0.85),
+      (-0.22, 0.62),
+      (-0.56, 0.34),
+      (-0.18, -0.08),
+      (0.32, -0.18),
+    ],
+    // Pacific-Austral archipelagic landmass
+    <(double, double)>[
+      (-0.22, 1.98),
+      (-0.18, 2.52),
+      (-0.52, 2.65),
+      (-0.62, 2.15),
+    ],
+  ];
+
+  // 3 Global Sub-Crustal TerraVeins wrapping the 3D Earth (`(latBase, amp, freq, phase, color)`)
+  static const List<(double, double, double, double, Color)> _globeVeins =
+      <(double, double, double, double, Color)>[
+    (0.18, 0.34, 1.8, 0.2, Color(0xFF00E5FF)), // Cyan Noosphere
+    (-0.08, 0.30, 2.2, 1.7, Color(0xFF10B981)), // Emerald Biogenesis
+    (-0.26, 0.28, 1.6, 3.4, Color(0xFFFACC15)), // Solar Matter
+  ];
 
   _TerraVeinOpeningPainter({
     required this.timelineSec,
     required this.showcase,
   }) : super(repaint: timelineSec) {
     final rng = math.Random(3021);
-    for (var i = 0; i < 180; i++) {
+    for (var i = 0; i < 240; i++) {
       _stars.add(
         _StarSpec(
           x: rng.nextDouble(),
           y: rng.nextDouble(),
-          speed: 0.008 + rng.nextDouble() * 0.025,
+          speed: 0.006 + rng.nextDouble() * 0.022,
           layer: i % 3,
         ),
       );
@@ -647,114 +694,366 @@ class _TerraVeinOpeningPainter extends CustomPainter {
     final t = timelineSec.value;
     canvas.drawRect(Offset.zero & size, _bgPaint);
 
-    _farPts.clear();
-    _midPts.clear();
-    _nearPts.clear();
-    for (var i = 0; i < _stars.length; i++) {
-      final s = _stars[i];
-      var sx = (s.x - t * s.speed) % 1.0;
-      if (sx < 0) sx += 1.0;
-      final pt = Offset(sx * size.width, s.y * size.height);
-      if (s.layer == 0) {
-        _farPts.add(pt);
-      } else if (s.layer == 1) {
-        _midPts.add(pt);
-      } else {
-        _nearPts.add(pt);
+    // 1. Deep-Space Nebula + 3-Layer Parallax Twinkling Starfield (Acts I & II)
+    if (t < 4.7) {
+      if (_cachedBgSize != size || _cachedNebulaShader == null) {
+        _cachedBgSize = size;
+        _cachedNebulaShader = RadialGradient(
+          center: const Alignment(-0.28, -0.35),
+          radius: 1.18,
+          colors: const <Color>[
+            Color(0x52124268),
+            Color(0x362C1452),
+            Color(0x220B3A2C),
+            Color(0x00040A12),
+          ],
+          stops: const <double>[0.0, 0.38, 0.68, 1.0],
+        ).createShader(Offset.zero & size);
       }
-    }
-    canvas.drawPoints(ui.PointMode.points, _farPts, _farStarPaint);
-    canvas.drawPoints(ui.PointMode.points, _midPts, _midStarPaint);
-    canvas.drawPoints(ui.PointMode.points, _nearPts, _nearStarPaint);
+      _nebulaPaint.shader = _cachedNebulaShader;
+      canvas.drawRect(Offset.zero & size, _nebulaPaint);
 
-    if (t < 2.4) {
-      final fade = (1.0 - ((t - 1.7) / 0.7).clamp(0.0, 1.0));
-      final center = Offset(size.width * 0.5, size.height * 0.5);
-      final baseR = math.min(size.width, size.height) * 0.24;
-
-      _scanRingPaint.color =
-          const Color(0xFF00E5FF).withValues(alpha: 0.35 * fade);
-      canvas.drawCircle(center, baseR + (t * 26), _scanRingPaint);
-
-      _scanRingPaint.color =
-          const Color(0xFF10B981).withValues(alpha: 0.32 * fade);
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: baseR * 1.32),
-        t * 1.8,
-        math.pi * 1.25,
-        false,
-        _scanRingPaint,
-      );
-    }
-
-    // Act 2: Earth 3021 Emerald-Sapphire Globe crisscrossed by Blue, Green & Gold Veins
-    if (t >= 1.4 && t < 5.0) {
-      final enter = ((t - 1.4) / 0.9).clamp(0.0, 1.0);
-      final exit = (1.0 - ((t - 4.0) / 1.0).clamp(0.0, 1.0));
-      final vis = enter * exit;
-
-      final planetRadius =
-          math.min(size.width, size.height) * (0.42 + (t - 1.4) * 0.04);
-      final planetCenter = Offset(
-        size.width * 0.5,
-        size.height * (0.76 - enter * 0.16),
-      );
-
-      final atmoRadius = planetRadius * 1.24;
-      _planetAtmoPaint.shader = RadialGradient(
-        colors: [
-          const Color(0xFF10B981).withValues(alpha: 0.34 * vis),
-          const Color(0xFF00E5FF).withValues(alpha: 0.15 * vis),
-          const Color(0x00000000),
-        ],
-        stops: const [0.68, 0.86, 1.0],
-      ).createShader(Rect.fromCircle(center: planetCenter, radius: atmoRadius));
-      canvas.drawCircle(planetCenter, atmoRadius, _planetAtmoPaint);
-
-      _planetSurfacePaint.shader = RadialGradient(
-        center: const Alignment(-0.35, -0.55),
-        radius: 1.1,
-        colors: [
-          const Color(0xFF114B3A).withValues(alpha: vis),
-          const Color(0xFF0A2738).withValues(alpha: vis),
-          const Color(0xFF040A12).withValues(alpha: vis),
-        ],
-        stops: const [0.0, 0.55, 1.0],
-      ).createShader(
-        Rect.fromCircle(center: planetCenter, radius: planetRadius),
-      );
-      canvas.drawCircle(planetCenter, planetRadius, _planetSurfacePaint);
-
-      // Zero-GC pre-allocated path & paint for Blue, Green, and Yellow TerraVeins
-      for (final (dyOff, col) in const <(double, Color)>[
-        (-0.18, Color(0xFF00E5FF)),
-        (-0.08, Color(0xFF10B981)),
-        (0.03, Color(0xFFFACC15)),
-      ]) {
-        _veinArcPath
-          ..reset()
-          ..moveTo(
-            planetCenter.dx - planetRadius * 0.42,
-            planetCenter.dy + planetRadius * dyOff,
-          )
-          ..quadraticBezierTo(
-            planetCenter.dx,
-            planetCenter.dy + planetRadius * (dyOff - 0.14),
-            planetCenter.dx + planetRadius * 0.40,
-            planetCenter.dy + planetRadius * (dyOff + 0.04),
-          );
-        _veinArcPaint.color = col.withValues(alpha: 0.72 * vis);
-        canvas.drawPath(_veinArcPath, _veinArcPaint);
+      _farPts.clear();
+      _midPts.clear();
+      _nearPts.clear();
+      final warpBoost = t > 2.2 ? (1.0 + (t - 2.2) * 2.4) : 1.0;
+      for (var i = 0; i < _stars.length; i++) {
+        final s = _stars[i];
+        var sx = (s.x - t * s.speed * warpBoost) % 1.0;
+        if (sx < 0) sx += 1.0;
+        final pt = Offset(sx * size.width, s.y * size.height);
+        if (s.layer == 0) {
+          _farPts.add(pt);
+        } else if (s.layer == 1) {
+          _midPts.add(pt);
+        } else {
+          _nearPts.add(pt);
+        }
       }
+      canvas.drawPoints(ui.PointMode.points, _farPts, _farStarPaint);
+      canvas.drawPoints(ui.PointMode.points, _midPts, _midStarPaint);
+      canvas.drawPoints(ui.PointMode.points, _nearPts, _nearStarPaint);
     }
 
-    if (t >= 3.9) {
-      final battleAlpha = ((t - 3.9) / 1.3).clamp(0.0, 1.0);
-      _paintAttractBattle(canvas, size, t, battleAlpha);
+    // 2. Act II & III Full-Bleed Live 3D Valley Panorama & Sovereign Clash (NO cramped dark box!)
+    if (t >= 2.2) {
+      final diveProgress = ((t - 2.2) / 2.2).clamp(0.0, 1.0);
+      final smoothDive = Curves.easeOutCubic.transform(diveProgress);
+      _paintFullScreenValleyAndClash(canvas, size, t, smoothDive);
+    }
+
+    // 3. Act I & II Transition: Rotating 3D Spherical Earth 3021 + Orbital Rings + Pulsing TerraVeins
+    if (t < 3.4) {
+      final diveFade = t < 2.2 ? 1.0 : (1.0 - ((t - 2.2) / 1.15).clamp(0.0, 1.0));
+      final diveZoom = t < 2.2 ? 1.0 : (1.0 + math.pow((t - 2.2) / 1.15, 2.0) * 2.6);
+      _paint3DEarthOrbitalGlobe(canvas, size, t, diveFade, diveZoom);
+    }
+
+    // 4. Act II Climax (`2.4s – 4.5s`): Descending 3D Primordial Crystal Lock-In & 6-Sovereign Convergence Shockwave!
+    if (t >= 2.35 && t < 4.8) {
+      _paintAct2CrystalConvergence(canvas, size, t);
+    }
+
+    // 5. Act III Cinematic Anamorphic Horizontal Lens Flare behind Title Wordmark
+    if (t >= 4.4) {
+      final flareAlpha = ((t - 4.4) / 1.2).clamp(0.0, 1.0) *
+          (0.65 + 0.35 * math.sin(t * 2.6));
+      final flareY = size.height * 0.44;
+      final flareRect = Rect.fromCenter(
+        center: Offset(size.width * 0.5, flareY),
+        width: size.width * 0.86,
+        height: 4.5,
+      );
+      _flarePaint.shader = LinearGradient(
+        colors: <Color>[
+          const Color(0x0000E5FF),
+          Iso3D.withAlpha(const Color(0xFF00E5FF), 0.46 * flareAlpha),
+          Iso3D.withAlpha(const Color(0xFFFEF08A), 0.72 * flareAlpha),
+          Iso3D.withAlpha(const Color(0xFF10B981), 0.46 * flareAlpha),
+          const Color(0x0010B981),
+        ],
+      ).createShader(flareRect);
+      canvas.drawRect(flareRect, _flarePaint);
     }
   }
 
-  void _paintAttractBattle(
+  void _paint3DEarthOrbitalGlobe(
+    Canvas canvas,
+    Size size,
+    double t,
+    double vis,
+    double zoomMult,
+  ) {
+    if (vis <= 0.01) return;
+    final enter = (t / 0.85).clamp(0.0, 1.0);
+    final smoothEnter = Curves.easeOutCubic.transform(enter);
+    final minDim = math.min(size.width, size.height);
+    final planetR = minDim * (0.29 + smoothEnter * 0.08) * zoomMult;
+    final center = Offset(
+      size.width * 0.5,
+      size.height * (0.56 - smoothEnter * 0.04),
+    );
+    final rotLon = t * 0.46 - 0.55;
+
+    // A. Back half of tilted 3D orbital defense ring (`sin < 0`)
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(-0.24);
+    final ringRect = Rect.fromCenter(
+      center: Offset.zero,
+      width: planetR * 2.95,
+      height: planetR * 0.84,
+    );
+    Iso3D.strokeArc(
+      canvas,
+      ringRect,
+      math.pi,
+      math.pi,
+      Iso3D.withAlpha(const Color(0xFF00E5FF), 0.38 * vis),
+      2.2,
+    );
+    Iso3D.strokeArc(
+      canvas,
+      ringRect.deflate(10.0),
+      math.pi * 1.08,
+      math.pi * 0.84,
+      Iso3D.withAlpha(const Color(0xFFFACC15), 0.30 * vis),
+      1.2,
+    );
+    canvas.restore();
+
+    // B. Outer Rayleigh Atmospheric Halo
+    final atmoR = planetR * 1.28;
+    _planetAtmoPaint.shader = RadialGradient(
+      colors: <Color>[
+        Iso3D.withAlpha(const Color(0xFF00E5FF), 0.45 * vis),
+        Iso3D.withAlpha(const Color(0xFF10B981), 0.24 * vis),
+        const Color(0x00000000),
+      ],
+      stops: const <double>[0.62, 0.82, 1.0],
+    ).createShader(Rect.fromCircle(center: center, radius: atmoR));
+    canvas.drawCircle(center, atmoR, _planetAtmoPaint);
+
+    // C. Clipped 3D Planet Sphere: Deep Oceans -> Rotating Continents -> 3D TerraVeins -> Day/Night Terminator
+    canvas.save();
+    final sphereClip = Path()
+      ..addOval(Rect.fromCircle(center: center, radius: planetR));
+    canvas.clipPath(sphereClip);
+
+    // Sunlit deep sapphire ocean base
+    _planetSurfacePaint.shader = RadialGradient(
+      center: const Alignment(-0.42, -0.45),
+      radius: 1.15,
+      colors: <Color>[
+        Iso3D.withAlpha(const Color(0xFF0E6495), vis),
+        Iso3D.withAlpha(const Color(0xFF082D4F), vis),
+        Iso3D.withAlpha(const Color(0xFF030D1B), vis),
+      ],
+      stops: const <double>[0.0, 0.56, 1.0],
+    ).createShader(Rect.fromCircle(center: center, radius: planetR));
+    canvas.drawCircle(center, planetR, _planetSurfacePaint);
+
+    // Rotating 3D Spherical Continents + Night-side Golden Habitat Lights
+    for (var cIdx = 0; cIdx < _continentsLatLon.length; cIdx++) {
+      final poly = _continentsLatLon[cIdx];
+      _continentPath.reset();
+      var visibleVerts = 0;
+      for (var i = 0; i < poly.length; i++) {
+        final lat = poly[i].$1;
+        final lon = poly[i].$2 + rotLon;
+        final cosLat = math.cos(lat);
+        final x3 = cosLat * math.sin(lon);
+        final y3 = -math.sin(lat);
+        final z3 = cosLat * math.cos(lon);
+        if (z3 > -0.15) visibleVerts++;
+        final px = center.dx + x3 * planetR;
+        final py = center.dy + y3 * planetR;
+        if (i == 0) {
+          _continentPath.moveTo(px, py);
+        } else {
+          _continentPath.lineTo(px, py);
+        }
+      }
+      if (visibleVerts >= 3) {
+        _continentPath.close();
+        _continentPaint.color = Iso3D.withAlpha(
+          cIdx == 1 ? const Color(0xFF1A6B46) : const Color(0xFF237A4B),
+          0.86 * vis,
+        );
+        canvas.drawPath(_continentPath, _continentPaint);
+        Iso3D.strokePath(
+          canvas,
+          _continentPath,
+          Iso3D.withAlpha(const Color(0xFF4ADE80), 0.35 * vis),
+          1.2,
+          round: true,
+        );
+      }
+    }
+
+    // 3D Pulsing TerraVeins curving organically over the rotating sphere + Sanctuary Nodes!
+    for (var vIdx = 0; vIdx < _globeVeins.length; vIdx++) {
+      final (latBase, amp, freq, phase, col) = _globeVeins[vIdx];
+      _veinArcPath.reset();
+      var drawing = false;
+      for (var step = 0; step <= 32; step++) {
+        final lon = -math.pi * 0.48 + (step / 32.0) * math.pi * 0.96;
+        final lat = (latBase + math.sin(lon * freq + phase + rotLon * 1.4) * amp)
+            .clamp(-1.35, 1.35);
+        final cosLat = math.cos(lat);
+        final x3 = cosLat * math.sin(lon);
+        final y3 = -math.sin(lat);
+        final z3 = cosLat * math.cos(lon);
+        if (z3 <= 0.05) {
+          drawing = false;
+          continue;
+        }
+        final px = center.dx + x3 * planetR;
+        final py = center.dy + y3 * planetR;
+        if (!drawing) {
+          _veinArcPath.moveTo(px, py);
+          drawing = true;
+        } else {
+          _veinArcPath.lineTo(px, py);
+        }
+      }
+      _veinArcPaint
+        ..color = Iso3D.withAlpha(col, 0.34 * vis)
+        ..strokeWidth = 6.5;
+      canvas.drawPath(_veinArcPath, _veinArcPaint);
+      _veinArcPaint
+        ..color = Iso3D.withAlpha(col, 0.92 * vis)
+        ..strokeWidth = 2.1;
+      canvas.drawPath(_veinArcPath, _veinArcPaint);
+
+      // Traveling luminous energy pulse bead along each TerraVein
+      final pulseT = (t * 0.55 + vIdx * 0.33) % 1.0;
+      final pLon = -math.pi * 0.44 + pulseT * math.pi * 0.88;
+      final pLat = (latBase + math.sin(pLon * freq + phase + rotLon * 1.4) * amp)
+          .clamp(-1.35, 1.35);
+      final pX = center.dx + math.cos(pLat) * math.sin(pLon) * planetR;
+      final pY = center.dy - math.sin(pLat) * planetR;
+      Iso3D.fillCircle(canvas, Offset(pX, pY), 6.2, Iso3D.withAlpha(col, 0.45 * vis));
+      Iso3D.fillCircle(canvas, Offset(pX, pY), 2.8, Iso3D.withAlpha(Colors.white, vis));
+    }
+
+    // Directional Spherical Day/Night Terminator Shading & Rim Fresnel
+    _planetTerminatorPaint.shader = RadialGradient(
+      center: const Alignment(-0.55, -0.55),
+      radius: 1.22,
+      colors: <Color>[
+        const Color(0x00000000),
+        Iso3D.withAlpha(const Color(0xFF020814), 0.38 * vis),
+        Iso3D.withAlpha(const Color(0xFF01050C), 0.86 * vis),
+      ],
+      stops: const <double>[0.42, 0.74, 1.0],
+    ).createShader(Rect.fromCircle(center: center, radius: planetR));
+    canvas.drawCircle(center, planetR, _planetTerminatorPaint);
+    canvas.restore();
+
+    // Specular Atmospheric Horizon Rim Arc (NW sunlit crescent)
+    Iso3D.strokeArc(
+      canvas,
+      Rect.fromCircle(center: center, radius: planetR),
+      math.pi * 0.88,
+      math.pi * 0.72,
+      Iso3D.withAlpha(const Color(0xFF67F3FF), 0.78 * vis),
+      2.6,
+    );
+
+    // D. Front half of tilted 3D orbital defense ring (`sin >= 0`) + Orbiting Satellites
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(-0.24);
+    Iso3D.strokeArc(
+      canvas,
+      ringRect,
+      0.0,
+      math.pi,
+      Iso3D.withAlpha(const Color(0xFF00E5FF), 0.72 * vis),
+      2.6,
+    );
+    final satAngle = (t * 1.4) % math.pi;
+    final satPt = Offset(
+      math.cos(satAngle) * planetR * 1.475,
+      math.sin(satAngle) * planetR * 0.42,
+    );
+    Iso3D.fillCircle(canvas, satPt, 5.5, Iso3D.withAlpha(const Color(0xFFFACC15), 0.45 * vis));
+    Iso3D.fillCircle(canvas, satPt, 2.6, Iso3D.withAlpha(Colors.white, vis));
+    canvas.restore();
+  }
+
+  void _paintAct2CrystalConvergence(Canvas canvas, Size size, double t) {
+    final p = ((t - 2.35) / 2.25).clamp(0.0, 1.0);
+    final fade = (1.0 - ((t - 4.0) / 0.8).clamp(0.0, 1.0));
+    final cx = size.width * 0.5;
+    final cy = size.height * 0.54;
+    final minDim = math.min(size.width, size.height);
+
+    // Descending colossal 3D Primordial Crystal locking into Cor-Nexus!
+    final dropZ = (1.0 - Curves.easeOutBack.transform(p.clamp(0.0, 0.72) / 0.72)) *
+        minDim *
+        0.55;
+    final crystalR = minDim * 0.085;
+    if (fade > 0.02) {
+      // Convergence shockwave rings once Crystal locks (`p >= 0.45`)
+      if (p >= 0.42) {
+        final waveP = ((p - 0.42) / 0.58).clamp(0.0, 1.0);
+        final waveR = minDim * (0.08 + waveP * 0.62);
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(center: Offset(cx, cy), width: waveR * 2.0, height: waveR * 1.15),
+          Iso3D.withAlpha(const Color(0xFF00E5FF), (1.0 - waveP) * 0.85 * fade),
+          3.2,
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(center: Offset(cx, cy), width: waveR * 1.45, height: waveR * 0.82),
+          Iso3D.withAlpha(const Color(0xFFFACC15), (1.0 - waveP) * 0.78 * fade),
+          2.0,
+        );
+      }
+
+      // 6 Sovereign faction light beams converging onto the Primordial Crystal
+      const sovereignCols = <Color>[
+        Color(0xFF00E5FF),
+        Color(0xFF38BDF8),
+        Color(0xFFFF3D71),
+        Color(0xFFA855F7),
+        Color(0xFF10B981),
+        Color(0xFFEC4899),
+      ];
+      final targetPt = Offset(cx, cy - dropZ * Iso3D.zScale);
+      for (var k = 0; k < 6; k++) {
+        final a = k * (math.pi / 3.0) + t * 0.35;
+        final src = Offset(
+          cx + math.cos(a) * size.width * 0.52,
+          cy + math.sin(a) * size.height * 0.42,
+        );
+        Iso3D.drawLineRound(
+          canvas,
+          src,
+          targetPt,
+          Iso3D.withAlpha(sovereignCols[k], 0.28 * fade),
+          3.4,
+        );
+      }
+
+      Iso3D.drawCrystalOctahedron3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        zCenter: dropZ + crystalR * 0.7,
+        radius: crystalR,
+        halfHeight: crystalR * 1.42,
+        spinAngle: t * 2.1,
+        primary: const Color(0xFF00E5FF),
+        accent: const Color(0xFFFACC15),
+      );
+    }
+  }
+
+  void _paintFullScreenValleyAndClash(
     Canvas canvas,
     Size size,
     double t,
@@ -763,7 +1062,8 @@ class _TerraVeinOpeningPainter extends CustomPainter {
     final session = showcase.activeSession;
     final sim = session.world;
     final fac = session.sovereignFaction;
-    final cellPx = (size.width / 30.0).clamp(20.0, 38.0);
+    // Scale cell size dynamically so the 3D Valley fills 100% of the screen cleanly!
+    final cellPx = (math.max(size.width / 26.0, size.height / 15.0)).clamp(24.0, 52.0);
 
     SovereignLiveBackdropPainter.paintWorldScene(
       canvas: canvas,
@@ -792,13 +1092,13 @@ class _TerraVeinOpeningPainter extends CustomPainter {
       _cachedAlphaBucket = alphaBucket;
       final qAlpha = alphaBucket / 32.0;
       _cachedVignetteShader = RadialGradient(
-        radius: 0.95,
-        colors: [
-          const Color(0xFF060E14)
-              .withValues(alpha: 0.42 + (1.0 - qAlpha) * 0.58),
-          const Color(0xFF04080E).withValues(alpha: 0.86),
+        radius: 1.05,
+        colors: <Color>[
+          const Color(0xFF040A12)
+              .withValues(alpha: 0.24 + (1.0 - qAlpha) * 0.72),
+          const Color(0xFF03070D).withValues(alpha: 0.78),
         ],
-        stops: const [0.0, 1.0],
+        stops: const <double>[0.18, 1.0],
       ).createShader(Offset.zero & size);
     }
     _vignettePaint.shader = _cachedVignetteShader;

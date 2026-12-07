@@ -8,7 +8,6 @@ import 'astral_skeletal_kinematics_dp.dart';
 import 'axiom_skeletal_kinematics.dart';
 import 'cyborg_skeletal_rig_3d.dart';
 import 'gaia_feral_skeleton_rig.dart';
-import 'hd_isometric_atlas_renderer.dart';
 import 'iso_volumetric_primitives.dart';
 import 'phage_omega_skeleton_rig.dart';
 import 'solar_skeletal_rig.dart';
@@ -216,31 +215,9 @@ class Units3DModels {
     double recoilProgress = 0.0,
   }) {
     if (radius <= 0.05) return;
-    if (HdIsometricAtlasRenderer.instance.renderUnitOrWeapon(
-      canvas,
-      spec: spec,
-      faction: faction,
-      cx: cx,
-      cy: cy,
-      radius: radius,
-      yaw: yaw,
-      turretYaw: turretYaw ?? yaw,
-      primary: primary,
-      accent: accent,
-      visualTime: visualTime,
-      isMoving: isMoving,
-      heroMounted: heroMounted,
-      heroHasUltimate: heroHasUltimate,
-      abilityReady: abilityReady,
-      shieldRatio: shieldRatio,
-      hpRatio: hpRatio,
-      seedSlot: seedSlot,
-      drawGroundShadow: drawGroundShadow,
-      isFiring: isFiring,
-      recoilProgress: recoilProgress,
-    )) {
-      return;
-    }
+    // Canonical 360° 32-angle Volumetric & Skeletal 3D Renderer (`Iso3D._modelPictureCache` O(1) Zero-GC):
+    // guarantees true physical 3D rotation in all 360° directions (North dorsal, South ventral,
+    // East/West profile, and diagonals) for all 6 Sovereigns and all troop categories!
     final radiusPx = radius.round().clamp(4, 511);
     final yawQ = ((yaw / (2.0 * math.pi)) * 32.0).round() & 31;
     final hasTurret = spec.isMachine;
@@ -391,12 +368,42 @@ class Units3DModels {
       return;
     }
 
+    // Category-specific physical attack body impulse (lunge / hydraulic kickback / dive pitch)
+    final double attackPulse = recoilProgress > 0.02
+        ? math.sin(recoilProgress.clamp(0.0, 1.0) * math.pi)
+        : 0.0;
+    final double aimYaw = spec.isMachine ? turretYaw : yaw;
+    final double cAim = math.cos(aimYaw);
+    final double sAim = math.sin(aimYaw);
+    double bodyOffX = 0.0;
+    double bodyOffY = 0.0;
+    if (attackPulse > 0.01) {
+      if (spec.isMonster || spec.isMount) {
+        // Predatory forward lunge toward target
+        final lunge = radius * (spec.isMount ? 0.24 : 0.20) * attackPulse;
+        bodyOffX = cAim * lunge;
+        bodyOffY = sAim * lunge * Iso3D.tiltY;
+      } else if (spec.isMachine) {
+        // Heavy hydraulic cannon recoil kickback
+        final kick = radius * 0.14 * attackPulse;
+        bodyOffX = -cAim * kick;
+        bodyOffY = -sAim * kick * Iso3D.tiltY + radius * 0.05 * attackPulse;
+      } else if (spec.isAircraft) {
+        // Tactical attack dive pitch
+        bodyOffX = cAim * radius * 0.10 * attackPulse;
+        bodyOffY = radius * 0.08 * attackPulse;
+      }
+    }
+
+    final effCx = cx + bodyOffX;
+    final effCy = cy + bodyOffY;
+
     if (spec.isCommander) {
       _renderSovereignHero3D(
         canvas,
         faction: faction,
-        cx: cx,
-        cy: cy,
+        cx: effCx,
+        cy: effCy,
         r: radius,
         yaw: yaw,
         primary: primary,
@@ -414,8 +421,8 @@ class Units3DModels {
       _renderConstructor3D(
         canvas,
         faction: faction,
-        cx: cx,
-        cy: cy,
+        cx: effCx,
+        cy: effCy,
         r: radius,
         yaw: yaw,
         primary: primary,
@@ -427,8 +434,8 @@ class Units3DModels {
       _renderMount3D(
         canvas,
         faction: faction,
-        cx: cx,
-        cy: cy,
+        cx: effCx,
+        cy: effCy,
         r: radius,
         yaw: yaw,
         primary: primary,
@@ -442,8 +449,8 @@ class Units3DModels {
       _renderMonster3D(
         canvas,
         faction: faction,
-        cx: cx,
-        cy: cy,
+        cx: effCx,
+        cy: effCy,
         r: radius,
         yaw: yaw,
         primary: primary,
@@ -455,8 +462,8 @@ class Units3DModels {
       _renderAircraft3D(
         canvas,
         faction: faction,
-        cx: cx,
-        cy: cy,
+        cx: effCx,
+        cy: effCy,
         r: radius,
         yaw: yaw,
         primary: primary,
@@ -468,8 +475,8 @@ class Units3DModels {
       _renderHeavyTankOrMech3D(
         canvas,
         faction: faction,
-        cx: cx,
-        cy: cy,
+        cx: effCx,
+        cy: effCy,
         r: radius,
         yaw: yaw,
         turretYaw: turretYaw,
@@ -478,6 +485,26 @@ class Units3DModels {
         visualTime: visualTime,
         walkPhase: walkPhase,
         recoilProgress: recoilProgress,
+      );
+    }
+
+    // Unique 3D Category Attack Signature VFX anchored at the unit's true 3D muzzle/weapon/wings
+    if (attackPulse > 0.05) {
+      _renderCategoryAttackSignature3D(
+        canvas,
+        spec: spec,
+        cx: effCx,
+        cy: effCy,
+        radius: radius,
+        aimYaw: aimYaw,
+        cAim: cAim,
+        sAim: sAim,
+        primary: primary,
+        accent: accent,
+        attackPulse: attackPulse,
+        heroMounted: heroMounted,
+        heroHasUltimate: heroHasUltimate,
+        faction: faction,
       );
     }
 
@@ -541,6 +568,154 @@ class Units3DModels {
       visualTime: visualTime,
       seedSlot: seedSlot,
     );
+  }
+
+  /// Renders distinct 3D muzzle/slash/wing-pod/welding-arc attack choreography
+  /// tailored to each combat [ObjectCategory] in strict Zero-GC `O(1)`.
+  static void _renderCategoryAttackSignature3D(
+    Canvas canvas, {
+    required GameObjectSpec spec,
+    required double cx,
+    required double cy,
+    required double radius,
+    required double aimYaw,
+    required double cAim,
+    required double sAim,
+    required Color primary,
+    required Color accent,
+    required double attackPulse,
+    required bool heroMounted,
+    required bool heroHasUltimate,
+    required FactionId faction,
+  }) {
+    final double baseZ;
+    if (spec.isAircraft) {
+      baseZ = Iso3D.airUnitBaseAltitude + radius * 0.16;
+    } else if (spec.isMount && spec.isFlying) {
+      baseZ = Iso3D.flyingMountBaseAltitude + radius * 0.20;
+    } else if (spec.isCommander && heroMounted) {
+      baseZ = (faction == FactionId.solarHuman ||
+              faction == FactionId.axiomMachine ||
+              faction == FactionId.astralAlien ||
+              faction == FactionId.phageVirus)
+          ? Iso3D.flyingHeroBaseAltitude + radius * 0.55
+          : radius * 0.92;
+    } else {
+      baseZ = radius * 0.58;
+    }
+
+    switch (spec.category) {
+      case ObjectCategory.commander:
+        // Sweeping Sovereign weapon flare + concentric harmonic charge ring at weapon tip
+        final tip = Iso3D.project(
+          cx,
+          cy,
+          radius * (heroHasUltimate ? 1.48 : 1.18),
+          radius * 0.24,
+          baseZ + radius * 0.18,
+          cAim,
+          sAim,
+        );
+        final flareR = radius * (heroHasUltimate ? 0.56 : 0.38) * attackPulse;
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(center: tip, width: flareR * 2.4, height: flareR * 1.4),
+          Iso3D.withAlpha(accent, 0.85 * attackPulse),
+          2.0,
+        );
+        Iso3D.fillCircle(canvas, tip, flareR, Iso3D.withAlpha(primary, 0.58 * attackPulse));
+        Iso3D.fillCircle(canvas, tip, flareR * 0.48, Colors.white);
+
+      case ObjectCategory.harvester:
+        // Twin industrial plasma-cutter electric prongs sparking forward
+        final origin = Iso3D.project(cx, cy, radius * 0.55, 0, baseZ, cAim, sAim);
+        for (final side in const <double>[-0.24, 0.24]) {
+          final mid = Iso3D.project(
+            cx,
+            cy,
+            radius * 0.92,
+            radius * side,
+            baseZ + radius * 0.08,
+            cAim,
+            sAim,
+          );
+          final tip = Iso3D.project(
+            cx,
+            cy,
+            radius * 1.25,
+            radius * side * 0.35,
+            baseZ,
+            cAim,
+            sAim,
+          );
+          Iso3D.drawLineRound(canvas, origin, mid, Iso3D.withAlpha(accent, 0.88 * attackPulse), 2.1);
+          Iso3D.drawLineRound(canvas, mid, tip, Colors.white, 1.3);
+        }
+
+      case ObjectCategory.mount:
+        // Predator double-wing / jaw sonic burst ring + twin muzzle points
+        final muzzle = Iso3D.project(cx, cy, radius * 1.16, 0, baseZ, cAim, sAim);
+        Iso3D.strokeCircle(
+          canvas,
+          muzzle,
+          radius * (0.28 + 0.36 * attackPulse),
+          Iso3D.withAlpha(accent, 0.78 * attackPulse),
+          1.7,
+        );
+        for (final side in const <double>[-0.26, 0.26]) {
+          final pt = Iso3D.project(cx, cy, radius * 1.05, radius * side, baseZ, cAim, sAim);
+          Iso3D.fillCircle(canvas, pt, radius * 0.16 * attackPulse, primary);
+          Iso3D.fillCircle(canvas, pt, radius * 0.08 * attackPulse, Colors.white);
+        }
+
+      case ObjectCategory.monster:
+        // Visceral sweeping double-claw / energy-blade crescent cleave ahead of unit!
+        final slashCenter = Iso3D.project(cx, cy, radius * 0.58, 0, baseZ, cAim, sAim);
+        final arcR = radius * (0.95 + 0.25 * attackPulse);
+        final slashRect = Rect.fromCenter(
+          center: slashCenter,
+          width: arcR * 2.0,
+          height: arcR * 2.0 * Iso3D.tiltY,
+        );
+        Iso3D.strokeArc(
+          canvas,
+          slashRect,
+          aimYaw - 0.82,
+          1.64,
+          Iso3D.withAlpha(primary, 0.88 * attackPulse),
+          3.4 * attackPulse + 1.0,
+        );
+        Iso3D.strokeArc(
+          canvas,
+          slashRect.deflate(2.2),
+          aimYaw - 0.68,
+          1.36,
+          Iso3D.withAlpha(accent, 0.92 * attackPulse),
+          1.8 * attackPulse + 0.6,
+        );
+
+      case ObjectCategory.machine:
+        // Heavy siege cannon shock-ring & thermal smoke burst at turret barrel muzzle
+        final muzzle = Iso3D.project(cx, cy, radius * 1.42, 0, baseZ + radius * 0.15, cAim, sAim);
+        final blastR = radius * 0.44 * attackPulse;
+        Iso3D.fillCircle(canvas, muzzle, blastR * 1.35, Iso3D.withAlpha(const Color(0xFFE2E8F0), 0.36 * attackPulse));
+        Iso3D.strokeCircle(canvas, muzzle, blastR * 1.65, Iso3D.withAlpha(accent, 0.85 * attackPulse), 2.1);
+        Iso3D.fillCircle(canvas, muzzle, blastR * 0.82, Iso3D.withAlpha(const Color(0xFFFB923C), 0.86 * attackPulse));
+        Iso3D.fillCircle(canvas, muzzle, blastR * 0.40, Colors.white);
+
+      case ObjectCategory.aircraft:
+        // Twin under-wing missile/plasma pod flashes
+        for (final side in const <double>[-0.58, 0.58]) {
+          final pod = Iso3D.project(cx, cy, radius * 0.88, radius * side, baseZ - radius * 0.10, cAim, sAim);
+          final podEnd = Iso3D.project(cx, cy, radius * 1.55, radius * side, baseZ - radius * 0.22, cAim, sAim);
+          Iso3D.drawLineRound(canvas, pod, podEnd, Iso3D.withAlpha(primary, 0.78 * attackPulse), 2.8);
+          Iso3D.drawLineRound(canvas, pod, podEnd, Colors.white, 1.1);
+          Iso3D.fillCircle(canvas, pod, radius * 0.18 * attackPulse, accent);
+        }
+
+      default:
+        break;
+    }
   }
 
   /// Renders multi-wheel axles (`Gatherer` 8-wheel / 6-wheel trucks) or armored tank tracks.

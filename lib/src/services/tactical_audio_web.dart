@@ -39,6 +39,12 @@ _JsAudio? _bgmAudio;
 String? _pendingBgmUri;
 bool _bgmShouldBePlaying = false;
 
+/// Pre-allocated `O(1)` ring pool (`4` channels per WAV Data URI) to eliminate DOM `new Audio()`
+/// allocation & decode jank during intense RTS firefights in WebAssembly browsers.
+const int _sfxPoolChannels = 4;
+final Map<String, List<_JsAudio>> _sfxRingPool = <String, List<_JsAudio>>{};
+final Map<String, int> _sfxRingCursor = <String, int>{};
+
 void playPlatformTone({
   required String wavDataUri,
   required Uint8List wavBytes,
@@ -49,7 +55,20 @@ void playPlatformTone({
     startPlatformLoopMusic(wavDataUri: _pendingBgmUri!, wavBytes: wavBytes);
   }
   try {
-    final audio = _JsAudio(wavDataUri.toJS);
+    var pool = _sfxRingPool[wavDataUri];
+    if (pool == null) {
+      pool = List<_JsAudio>.generate(
+        _sfxPoolChannels,
+        (_) => _JsAudio(wavDataUri.toJS),
+        growable: false,
+      );
+      _sfxRingPool[wavDataUri] = pool;
+      _sfxRingCursor[wavDataUri] = 0;
+    }
+    final cursor = _sfxRingCursor[wavDataUri] ?? 0;
+    _sfxRingCursor[wavDataUri] = (cursor + 1) & (_sfxPoolChannels - 1);
+    final audio = pool[cursor];
+    audio.currentTime = 0.0.toJS;
     audio.volume = (heavy ? 0.36 : 0.22).toJS;
     audio.play();
   } on Object {

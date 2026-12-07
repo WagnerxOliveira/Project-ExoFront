@@ -72,11 +72,19 @@ class _BattleScreenState extends State<BattleScreen>
   bool _userPaused = false;
   bool _dismissedPortraitGuard = false;
   bool _secondaryDown = false;
+  bool _middleDown = false;
+  Offset? _lastMiddlePos;
+  int _lastTapMs = 0;
+  Offset _lastTapPos = Offset.zero;
   int _activePointers = 0;
   double _lastScale = 1.0;
   bool _submittedResult = false;
   int _lastHashBroadcastTick = -1;
   MatchReplay? _lastSavedReplay;
+
+  static const double _edgePanMarginPx = 36.0;
+  static const double _edgePanMinSpeedPx = 950.0;
+  static const double _edgePanMaxSpeedPx = 1550.0;
 
   @override
   void initState() {
@@ -229,13 +237,27 @@ class _BattleScreenState extends State<BattleScreen>
     final pressed = HardwareKeyboard.instance.logicalKeysPressed;
     final ctrlHeld = pressed.contains(LogicalKeyboardKey.controlLeft) ||
         pressed.contains(LogicalKeyboardKey.controlRight);
+    final shiftHeld = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
 
     var dx = 0.0;
     var dy = 0.0;
-    if (pressed.contains(LogicalKeyboardKey.arrowLeft)) dx -= 1;
-    if (pressed.contains(LogicalKeyboardKey.arrowRight)) dx += 1;
-    if (pressed.contains(LogicalKeyboardKey.arrowUp)) dy -= 1;
-    if (pressed.contains(LogicalKeyboardKey.arrowDown)) dy += 1;
+    if (pressed.contains(LogicalKeyboardKey.arrowLeft) ||
+        (!ctrlHeld && !shiftHeld && pressed.contains(LogicalKeyboardKey.keyA))) {
+      dx -= 1;
+    }
+    if (pressed.contains(LogicalKeyboardKey.arrowRight) ||
+        (!ctrlHeld && !shiftHeld && pressed.contains(LogicalKeyboardKey.keyD))) {
+      dx += 1;
+    }
+    if (pressed.contains(LogicalKeyboardKey.arrowUp) ||
+        (!ctrlHeld && !shiftHeld && pressed.contains(LogicalKeyboardKey.keyW))) {
+      dy -= 1;
+    }
+    if (pressed.contains(LogicalKeyboardKey.arrowDown) ||
+        (!ctrlHeld && !shiftHeld && pressed.contains(LogicalKeyboardKey.keyS))) {
+      dy += 1;
+    }
     _game.keyboardPanDir = Offset(dx, dy);
 
     if (event is KeyDownEvent) {
@@ -245,17 +267,20 @@ class _BattleScreenState extends State<BattleScreen>
           _showBuildMenu = false;
           _touchMode = TacticalTouchMode.select;
         });
-      } else if (event.logicalKey == LogicalKeyboardKey.keyA && !ctrlHeld) {
+      } else if (event.logicalKey == LogicalKeyboardKey.space ||
+          event.logicalKey == LogicalKeyboardKey.keyH) {
+        _game.selectSovereignHero(centerCamera: true);
+      } else if (event.logicalKey == LogicalKeyboardKey.keyF ||
+          (shiftHeld && event.logicalKey == LogicalKeyboardKey.keyA)) {
         setState(() => _touchMode = TacticalTouchMode.attackMove);
-      } else if (event.logicalKey == LogicalKeyboardKey.keyS) {
+      } else if (event.logicalKey == LogicalKeyboardKey.keyX) {
         _game.issueStopSelected();
       } else if (event.logicalKey == LogicalKeyboardKey.keyB) {
         setState(() => _showBuildMenu = !_showBuildMenu);
       } else if (event.logicalKey == LogicalKeyboardKey.keyQ) {
         _game.triggerCommanderAbility();
-      } else if (event.logicalKey == LogicalKeyboardKey.keyH) {
-        _game.selectSovereignHero();
-      } else if (event.logicalKey == LogicalKeyboardKey.keyW) {
+      } else if (event.logicalKey == LogicalKeyboardKey.tab ||
+          event.logicalKey == LogicalKeyboardKey.keyE) {
         _game.selectIdleOrAnyWorker();
       } else if (event.logicalKey == LogicalKeyboardKey.keyM) {
         setState(() => _game.audio.muted = !_game.audio.muted);
@@ -288,6 +313,34 @@ class _BattleScreenState extends State<BattleScreen>
       }
     }
     return KeyEventResult.handled;
+  }
+
+  void _updateMouseEdgePan(Offset localPos, Size screenSize) {
+    if (screenSize.width < 200 || screenSize.height < 160) {
+      _game.mouseEdgePanVelocityPx = Offset.zero;
+      return;
+    }
+    double axisSpeed(double distFromEdge) {
+      if (distFromEdge >= _edgePanMarginPx) return 0.0;
+      final t =
+          ((_edgePanMarginPx - distFromEdge) / _edgePanMarginPx).clamp(0.0, 1.0);
+      return _edgePanMinSpeedPx +
+          (_edgePanMaxSpeedPx - _edgePanMinSpeedPx) * t * t;
+    }
+
+    var vx = 0.0;
+    var vy = 0.0;
+    if (localPos.dx < _edgePanMarginPx) {
+      vx = -axisSpeed(localPos.dx);
+    } else if (localPos.dx > screenSize.width - _edgePanMarginPx) {
+      vx = axisSpeed(screenSize.width - localPos.dx);
+    }
+    if (localPos.dy < _edgePanMarginPx) {
+      vy = -axisSpeed(localPos.dy);
+    } else if (localPos.dy > screenSize.height - _edgePanMarginPx) {
+      vy = axisSpeed(screenSize.height - localPos.dy);
+    }
+    _game.mouseEdgePanVelocityPx = Offset(vx, vy);
   }
 
   void _relaunchWithConfig(BattleLaunchConfig nextConfig) {
@@ -384,118 +437,166 @@ class _BattleScreenState extends State<BattleScreen>
         focusNode: _focusNode,
         autofocus: true,
         onKeyEvent: _handleKeyEvent,
-        child: Stack(
-          children: [
-            // 1. Interactive Dual-Input RTS Viewport
-            Positioned.fill(
-              child: MouseRegion(
-                onHover: (hover) {
-                  if (_game.pendingBuildSpecId != null) {
-                    _game.buildHoverWorldCell =
-                        _game.screenToWorldCell(hover.localPosition);
-                  }
-                },
-                child: Listener(
-                  onPointerDown: (event) {
-                    _activePointers++;
-                    _secondaryDown =
-                        (event.buttons & kSecondaryMouseButton) != 0;
-                    if (_secondaryDown) {
-                      if (_game.pendingBuildSpecId != null) {
-                        setState(() => _game.cancelBuildingPlacement());
-                      } else {
-                        _game.issueSmartContextOrderAtScreen(
-                          event.localPosition,
-                          forceAttackMove: false,
-                        );
-                      }
+        child: MouseRegion(
+          onHover: (hover) {
+            if (!showPortraitGuard &&
+                _game.simWorld.matchStatus == MatchStatus.ongoing) {
+              _updateMouseEdgePan(hover.localPosition, screenSize);
+            } else {
+              _game.mouseEdgePanVelocityPx = Offset.zero;
+            }
+          },
+          onExit: (_) => _game.mouseEdgePanVelocityPx = Offset.zero,
+          child: Stack(
+            children: [
+              // 1. Interactive Dual-Input RTS Viewport
+              Positioned.fill(
+                child: MouseRegion(
+                  onHover: (hover) {
+                    if (_game.pendingBuildSpecId != null) {
+                      _game.buildHoverWorldCell =
+                          _game.screenToWorldCell(hover.localPosition);
                     }
                   },
-                  onPointerUp: (_) {
-                    _activePointers = (_activePointers - 1).clamp(0, 10);
-                    _secondaryDown = false;
-                  },
-                  onPointerCancel: (_) {
-                    _activePointers = 0;
-                    _secondaryDown = false;
-                  },
-                  onPointerSignal: (signal) {
-                    if (signal is PointerScrollEvent) {
-                      final factor = signal.scrollDelta.dy < 0 ? 1.12 : 0.89;
-                      _game.zoomAtScreenPoint(factor, signal.localPosition);
-                    }
-                  },
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapUp: (details) {
-                      if (_secondaryDown) return;
-                      if (_game.pendingBuildSpecId != null) {
-                        _game.buildHoverWorldCell =
-                            _game.screenToWorldCell(details.localPosition);
-                        final placed = _game
-                            .tryConfirmBuildingAtScreen(details.localPosition);
-                        if (placed) {
-                          setState(() {
-                            _showBuildMenu = false;
-                            _touchMode = TacticalTouchMode.select;
-                          });
-                        }
-                        return;
-                      }
-                      _game.handleTapSelectionOrCommand(
-                        details.localPosition,
-                        mode: _touchMode,
-                      );
-                      if (_touchMode == TacticalTouchMode.attackMove) {
-                        setState(() => _touchMode = TacticalTouchMode.select);
-                      }
-                    },
-                    onScaleStart: (details) {
-                      _lastScale = 1.0;
-                      if (details.pointerCount == 1 &&
-                          !_secondaryDown &&
-                          _game.pendingBuildSpecId == null &&
-                          _touchMode == TacticalTouchMode.select) {
-                        _game.dragSelectStartScreen = details.localFocalPoint;
-                        _game.dragSelectCurrentScreen = details.localFocalPoint;
-                      }
-                    },
-                    onScaleUpdate: (details) {
-                      if (details.pointerCount >= 2 || _activePointers >= 2) {
+                  child: Listener(
+                    onPointerDown: (event) {
+                      _activePointers++;
+                      _secondaryDown =
+                          (event.buttons & kSecondaryMouseButton) != 0;
+                      _middleDown = (event.buttons & kMiddleMouseButton) != 0;
+                      if (_middleDown) {
+                        _lastMiddlePos = event.localPosition;
                         _game.dragSelectStartScreen = null;
                         _game.dragSelectCurrentScreen = null;
-                        _game.panCameraByScreenDelta(details.focalPointDelta);
-                        if ((details.scale - _lastScale).abs() > 0.01) {
-                          final ratio = details.scale / _lastScale;
-                          _lastScale = details.scale;
-                          _game.zoomAtScreenPoint(
-                            ratio,
-                            details.localFocalPoint,
+                        return;
+                      }
+                      if (_secondaryDown) {
+                        if (_game.pendingBuildSpecId != null) {
+                          setState(() => _game.cancelBuildingPlacement());
+                        } else {
+                          _game.issueSmartContextOrderAtScreen(
+                            event.localPosition,
+                            forceAttackMove: false,
                           );
                         }
-                      } else if (_game.pendingBuildSpecId != null) {
-                        _game.buildHoverWorldCell =
-                            _game.screenToWorldCell(details.localFocalPoint);
-                      } else if (_game.dragSelectStartScreen != null) {
-                        _game.dragSelectCurrentScreen = details.localFocalPoint;
                       }
                     },
-                    onScaleEnd: (_) {
-                      if (_game.dragSelectStartScreen != null &&
-                          _game.dragSelectCurrentScreen != null) {
-                        _game.completeBoxSelection(
-                          _game.dragSelectStartScreen!,
-                          _game.dragSelectCurrentScreen!,
+                    onPointerMove: (event) {
+                      if (_middleDown &&
+                          (event.buttons & kMiddleMouseButton) != 0) {
+                        final prev = _lastMiddlePos ?? event.localPosition;
+                        final delta = event.localPosition - prev;
+                        _lastMiddlePos = event.localPosition;
+                        _game.panCameraByScreenDelta(delta);
+                      }
+                    },
+                    onPointerUp: (_) {
+                      _activePointers = (_activePointers - 1).clamp(0, 10);
+                      _secondaryDown = false;
+                      _middleDown = false;
+                      _lastMiddlePos = null;
+                    },
+                    onPointerCancel: (_) {
+                      _activePointers = 0;
+                      _secondaryDown = false;
+                      _middleDown = false;
+                      _lastMiddlePos = null;
+                    },
+                    onPointerSignal: (signal) {
+                      if (signal is PointerScrollEvent) {
+                        final factor = signal.scrollDelta.dy < 0 ? 1.12 : 0.89;
+                        _game.zoomAtScreenPoint(factor, signal.localPosition);
+                      }
+                    },
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (details) {
+                        if (_secondaryDown || _middleDown) return;
+                        if (_game.pendingBuildSpecId != null) {
+                          _game.buildHoverWorldCell =
+                              _game.screenToWorldCell(details.localPosition);
+                          final placed = _game
+                              .tryConfirmBuildingAtScreen(details.localPosition);
+                          if (placed) {
+                            setState(() {
+                              _showBuildMenu = false;
+                              _touchMode = TacticalTouchMode.select;
+                            });
+                          }
+                          return;
+                        }
+                        // Alt+Click or zero-latency Double-Tap -> Instant Camera Jump!
+                        final nowMs = DateTime.now().millisecondsSinceEpoch;
+                        final isDoubleTap = nowMs - _lastTapMs <= 300 &&
+                            (details.localPosition - _lastTapPos).distance <=
+                                28.0;
+                        _lastTapMs = nowMs;
+                        _lastTapPos = details.localPosition;
+                        if (HardwareKeyboard.instance.isAltPressed ||
+                            isDoubleTap) {
+                          final cell =
+                              _game.screenToWorldCell(details.localPosition);
+                          _game.centerCameraOnWorldCell(cell.dx, cell.dy);
+                          if (HardwareKeyboard.instance.isAltPressed) return;
+                        }
+                        _game.handleTapSelectionOrCommand(
+                          details.localPosition,
+                          mode: _touchMode,
                         );
-                      }
-                      _game.dragSelectStartScreen = null;
-                      _game.dragSelectCurrentScreen = null;
-                    },
-                    child: GameWidget(game: _game),
+                        if (_touchMode == TacticalTouchMode.attackMove) {
+                          setState(() => _touchMode = TacticalTouchMode.select);
+                        }
+                      },
+                      onScaleStart: (details) {
+                        _lastScale = 1.0;
+                        if (details.pointerCount == 1 &&
+                            !_secondaryDown &&
+                            !_middleDown &&
+                            _game.pendingBuildSpecId == null &&
+                            _touchMode == TacticalTouchMode.select) {
+                          _game.dragSelectStartScreen = details.localFocalPoint;
+                          _game.dragSelectCurrentScreen =
+                              details.localFocalPoint;
+                        }
+                      },
+                      onScaleUpdate: (details) {
+                        if (_middleDown) return;
+                        if (details.pointerCount >= 2 || _activePointers >= 2) {
+                          _game.dragSelectStartScreen = null;
+                          _game.dragSelectCurrentScreen = null;
+                          _game.panCameraByScreenDelta(details.focalPointDelta);
+                          if ((details.scale - _lastScale).abs() > 0.01) {
+                            final ratio = details.scale / _lastScale;
+                            _lastScale = details.scale;
+                            _game.zoomAtScreenPoint(
+                              ratio,
+                              details.localFocalPoint,
+                            );
+                          }
+                        } else if (_game.pendingBuildSpecId != null) {
+                          _game.buildHoverWorldCell =
+                              _game.screenToWorldCell(details.localFocalPoint);
+                        } else if (_game.dragSelectStartScreen != null) {
+                          _game.dragSelectCurrentScreen =
+                              details.localFocalPoint;
+                        }
+                      },
+                      onScaleEnd: (_) {
+                        if (_game.dragSelectStartScreen != null &&
+                            _game.dragSelectCurrentScreen != null) {
+                          _game.completeBoxSelection(
+                            _game.dragSelectStartScreen!,
+                            _game.dragSelectCurrentScreen!,
+                          );
+                        }
+                        _game.dragSelectStartScreen = null;
+                        _game.dragSelectCurrentScreen = null;
+                      },
+                      child: GameWidget(game: _game),
+                    ),
                   ),
                 ),
               ),
-            ),
 
             // 2. Top Tactical Mana, Plugged Crystals Tier & Voice Transmission Bar
             SafeArea(
@@ -1087,7 +1188,7 @@ class _BattleScreenState extends State<BattleScreen>
                                     _ModeButton(
                                       icon: null,
                                       fallbackIcon: Icons.gps_fixed_rounded,
-                                      label: 'Atacar (A)',
+                                      label: 'Atacar (F)',
                                       compact: isCompactLandscape,
                                       active: _touchMode ==
                                           TacticalTouchMode.attackMove,
@@ -1386,8 +1487,16 @@ class _BattleScreenState extends State<BattleScreen>
                           const SizedBox(height: 10),
                           Text(
                             won
-                                ? 'SOBERANIA DA TERRA 3021 CONQUISTADA!'
-                                : 'SANTUÁRIOS PERDIDOS — DERROTA TÁTICA',
+                                ? (hud.winningCauseCode ==
+                                        SimulationWorld
+                                            .winCauseCommanderEliminated
+                                    ? 'SOBERANO INIMIGO ELIMINADO — VITÓRIA!'
+                                    : 'SOBERANIA DA TERRA 3021 CONQUISTADA!')
+                                : (hud.winningCauseCode ==
+                                        SimulationWorld
+                                            .winCauseCommanderEliminated
+                                    ? 'SEU SOBERANO TOMBOU EM COMBATE!'
+                                    : 'SANTUÁRIOS PERDIDOS — DERROTA TÁTICA'),
                             textAlign: TextAlign.center,
                             style: AppConfig.displayStyle(
                               fontSize: isCompactLandscape ? 16 : 18.5,
@@ -1396,6 +1505,23 @@ class _BattleScreenState extends State<BattleScreen>
                               color: AppConfig.textPrimary,
                             ),
                           ),
+                          if (hud.winningCauseCode ==
+                              SimulationWorld.winCauseCommanderEliminated) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              won
+                                  ? 'O Personagem Principal inimigo foi derrotado. A partida encerra imediatamente com sua hegemonia!'
+                                  : 'A queda do Personagem Principal encerra imediatamente a partida.',
+                              textAlign: TextAlign.center,
+                              style: AppConfig.uiStyle(
+                                fontSize: 12.6,
+                                fontWeight: FontWeight.w600,
+                                color: won
+                                    ? AppConfig.emeraldOk
+                                    : AppConfig.amberCore,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 6),
                           Text(
                             'Ticks simulados: ${hud.tick}  •  Hash final: ${hud.stateHashHex}',
@@ -1547,6 +1673,7 @@ class _BattleScreenState extends State<BattleScreen>
                 ),
               ),
           ],
+        ),
         ),
       ),
     );

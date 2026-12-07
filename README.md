@@ -6,11 +6,11 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.0.1%2B26-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.1.0%2B27-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
-  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-83%20Entidades%20(v4.4.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
+  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-83%20Entidades%20(v5.1.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
 </div>
 
 ---
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v5.0.1+26`):**
-  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v5.0.1`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.0.1+26`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v5.1.0+27`):**
+  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v5.1.0`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.1.0+27`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,16 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.0.0+25`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.1.0+27`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **🛡️ Física Sólida Estrita, Rotação 3D Real `360°`, Regicídio & Combate Equilibrado (`v5.1.0+27`):**
+  - **Zero Atravessamento (`Fix32` Q16.16):** Soberanos e tropas jamais atravessam construções, obstáculos ou outras tropas (resolução Jacobi determinística de 2 passos em `O(1)` sobre a grade espacial + carimbo simétrico `3×3`).
+  - **Rotação 3D Real `360°` ("Virar o Boneco"):** Todos os 6 Soberanos e todas as categorias de tropas rotacionam fisicamente sua modelagem 3D articulada em todas as direções (`N/S/L/O` e diagonais) em sincronia com o vetor de movimento, com **7 animações exclusivas de ataque por categoria**!
+  - **Soberanos Boss-Tier (`4.800–5.200` EHP) & Regicídio Imediato:** A queda de um Personagem Principal encerra imediatamente a partida; tropas rebalanceadas por paridade de Lanchester (`±3%`) e queda radial de dano *splash* (`60% -> 20%`).
+  - **Construção Fiel Exclusiva de Construtores/Soberano:** Obras permanecem em `0%` até a chegada física do Construtor ou Soberano, evoluindo em ritmo tático (`9s–22s`) com materialização vertical fiel da construção 3D real.
+  - **Câmera Instantânea, Abertura 3D em 3 Atos, Bioma Vivo & Zero-Jank (`O(1)`):** Panorâmica instantânea nas bordas do mouse (`36px`), arrasto com botão do meio, `WASD`/Setas, duplo-toque/`Alt+Clique`, barra de espaço para o Soberano e minimapa sincronizado a `0ms` mesmo pausado; globo 3D da Terra 3021 na abertura; água animada com cáusticas, árvores 3D esculpidas, grama em 3 lâminas e `FlowField` por fila de baldes de Dial em corredor limitado (`< 2ms`) + pool `O(1)` de Web Audio.
 
 - **🎨 Motor Híbrido `2.5D PBR Skinned-Atlas + Skeletal DP O(1)` (`HdIsometricAtlasRenderer`):** Fidelidade visual 1:1 às artes esculpidas dos 6 Soberanos! Todas as 82 peças oficiais isoladas empacotadas em 7 Atlas HD RGBA (`assets/atlases/`) com *alpha matting* limpo e *chroma de-spill* (`tool/build_hd_sovereign_atlases.py`), deformadas em tempo real por malha articulada `4×4` Zero-GC (`Canvas.drawVertices`) guiada pelos 6 esqueletos DP `O(1)`, com espelhamento `360°`, sombras de contato, clarões de cano, escudos 3D e ponte opcional Unity 6 (`tools/unity_turntable_exporter/SovereignTurntableBaker.cs`). Veja as pranchas HD geradas no motor: [Solar](./docs/assets/sovereigns_hd/plate_solar.png) • [Axiom](./docs/assets/sovereigns_hd/plate_axiom.png) • [Valquíria](./docs/assets/sovereigns_hd/plate_cyborg.png) • [Veyr](./docs/assets/sovereigns_hd/plate_alien.png) • [Gaia](./docs/assets/sovereigns_hd/plate_gaia.png) • [Phage](./docs/assets/sovereigns_hd/plate_virus.png).
 - **🧠 IA Estratégica em 3 Fases & 4 Níveis de Dificuldade (`Construtor`, `Iniciado` [Padrão], `Veterano`, `Demiurgo`):** Fim do rush injusto! Seletor em 1 toque na Tela Inicial e indicador tático de fase no HUD de Batalha: **Fase 1 (*Protocolo de Fundação*)** com janela de paz (`180s` no modo *Iniciado*) e defesa local *Provocation Override* → **Fase 2 (*Disputa de Santuários*)** → **Fase 3 (*Guerra Soberana*)** com *Dynamic Pacing Budget* determinístico (`Fix32`).
@@ -78,7 +85,7 @@ Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial 
 | **[🛠️ Stack & Ferramentas (`SETUP_AND_STACK.md`)](./docs/SETUP_AND_STACK.md)** | Guia de configuração de Flutter `3.47.5`, Dart, `render3d`, WebAssembly e Supabase. |
 | **[⚖️ Regras de Negócio (`BUSINESS_RULES.md`)](./docs/BUSINESS_RULES.md)** | Regras de Mana, Cristais, construção recursiva, aviação, Fog of War, Lockstep e segurança. |
 | **[🏗️ Arquitetura 3D, ECS & Flow Fields (`ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)** | Separação entre `exofront_core` determinístico (`Fix32`) e o motor volumétrico `render3d`. |
-| **[🛡️ Segurança Zero-Trust & Supabase (`SECURITY_AND_SUPABASE.md`)](./docs/SECURITY_AND_SUPABASE.md)** | Políticas `FORCE RLS`, Edge Functions e integridade `SHA-256` / `FNV-1a` (`b1f361fa`). |
+| **[🛡️ Segurança Zero-Trust & Supabase (`SECURITY_AND_SUPABASE.md`)](./docs/SECURITY_AND_SUPABASE.md)** | Políticas `FORCE RLS`, Edge Functions e integridade `SHA-256` / `FNV-1a` (`cee1f8ec`). |
 | **[🎨 Design System, Retratos 3D & Controles (`UX_UI_DESIGN_SYSTEM.md`)](./docs/UX_UI_DESIGN_SYSTEM.md)** | Paleta das 6 facções, retratos 3D, minimapa interativo e atalhos PC/Mobile. |
 | **[🧭 Governança Técnica (`GOVERNANCE_PROMPT.md`)](./docs/GOVERNANCE_PROMPT.md)** | *Definition of Done* e diretrizes permanentes de qualidade (`AGENTS.md`). |
 

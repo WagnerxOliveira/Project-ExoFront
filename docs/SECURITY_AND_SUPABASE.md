@@ -1,4 +1,4 @@
-# Segurança Cibernética, Red Team e Blindagem Extrema do Supabase (`v5.0.0+25`)
+# Segurança Cibernética, Red Team e Blindagem Extrema do Supabase (`v5.1.0+27`)
 
 > Documento técnico detalhando todas as camadas de proteção **Zero-Trust** aplicadas ao banco PostgreSQL 17 no **Supabase**, às **Edge Functions autoritativas** (`submit-match-result` e `matchmaking-lobby`), às salas privadas **Realtime Lockstep** e ao **auto-atualizador mobile OTA**.
 
@@ -20,7 +20,7 @@ Todo aplicativo cliente (APK no Android, IPA no iOS ou WebAssembly no navegador)
 | :--- | :---: | :--- | :--- | :--- |
 | `public.profiles` | Sim (`FORCE`) | `SELECT` | `SELECT` + `UPDATE (callsign, preferred_faction, updated_at)` | Bloqueio por coluna impede alteração direta de `elo_rating`, `matches_played` ou `matches_won`. Políticas `UPDATE` validam `USING` e `WITH CHECK` com `(SELECT auth.uid()) = id`. |
 | `public.app_releases` | Sim (`FORCE`) | `SELECT` | `SELECT` | Somente leitura. *Constraints* `CHECK` exigem URLs oficiais `https://github.com/WagnerxOliveira/Project-ExoFront/releases/download/%` e hashes `SHA-256` de 64 hexadecimais. |
-| `public.game_catalog_versions` | Sim (`FORCE`) | `SELECT` (ativos) | `SELECT` (ativos) | Somente leitura. Registra o checksum canônico (`b1f361fa` na `v4.4.0` com 83 entidades, mantendo retrocompatibilidade controlada durante transição) contra adulteração de atributos JSON. |
+| `public.game_catalog_versions` | Sim (`FORCE`) | `SELECT` (ativos) | `SELECT` (ativos) | Somente leitura. Registra o checksum canônico (`cee1f8ec` na `v5.1.0` com 83 entidades, mantendo retrocompatibilidade controlada durante transição) contra adulteração de atributos JSON. |
 | `public.matches` | Sim (`FORCE`) | Bloqueado | `SELECT` (participantes ou concluídas) | Zero escrita direta pelo cliente. Criação de salas e encerramento ocorrem apenas nas Edge Functions com validação estrita de modos e mapas oficiais (`terra_3021_nexus`). |
 | `public.match_players` | Sim (`FORCE`) | Bloqueado | `SELECT` (participantes) | Zero escrita direta. Autoriza participantes legítimos das 6 facções soberanas em salas privadas Realtime. |
 | `public.security_audit_logs` | Sim (`FORCE`) | Bloqueado (`false`) | Bloqueado (`false`) | 100% inacessível a clientes. Registra auditoria anti-cheat, rate limiting e chaves únicas `idempotency_key`. |

@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:exofront_core/exofront_core.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../config/app_config.dart';
 import '../services/tactical_audio_service.dart';
@@ -79,6 +80,7 @@ class HudTelemetry {
   final String? pendingBuildSpecId;
   final String stateHashHex;
   final MatchStatus matchStatus;
+  final int winningCauseCode;
   final bool isReplay;
   final double playbackSpeed;
   final double visualTime;
@@ -119,6 +121,7 @@ class HudTelemetry {
     this.pendingBuildSpecId,
     this.stateHashHex = '00000000',
     this.matchStatus = MatchStatus.ongoing,
+    this.winningCauseCode = 0,
     this.isReplay = false,
     this.playbackSpeed = 1.0,
     this.visualTime = 0.0,
@@ -163,6 +166,14 @@ class ExoFrontFlameGame extends FlameGame {
 
   final ValueNotifier<HudTelemetry> hudNotifier =
       ValueNotifier<HudTelemetry>(const HudTelemetry());
+
+  /// Dedicated zero-allocation `O(1)` notifier incremented immediately on every camera pan,
+  /// zoom, edge-scroll, or minimap jump so `TacticalMinimap` redraws on the exact same vsync frame!
+  final ValueNotifier<int> cameraNotifier = ValueNotifier<int>(0);
+
+  /// Cached `1 Hz` stateHash string so HUD telemetry never recomputes full-world FNV-1a at 10Hz.
+  String _lastPublishedHashHex = '00000000';
+  int _lastHashTick = -1;
 
   final Set<int> selectedEntityIds = <int>{};
   final Map<int, Set<int>> controlGroups = <int, Set<int>>{
@@ -253,20 +264,19 @@ class ExoFrontFlameGame extends FlameGame {
   Offset? dragSelectStartScreen;
   Offset? dragSelectCurrentScreen;
 
-  // Keyboard pan velocity
+  // Keyboard & Mouse Screen-Edge pan velocities
   Offset keyboardPanDir = Offset.zero;
+  Offset mouseEdgePanVelocityPx = Offset.zero;
 
   // Pre-allocated reusable paints for high-FPS zero-jank rendering
   final Paint _outerVoidPaint = Paint()..color = const Color(0xFF051314);
-  final Paint _gridPaint = Paint()
-    ..color = const Color(0x0E67F3FF)
-    ..strokeWidth = 0.8;
   final Paint _borderPaint = Paint()
     ..color = const Color(0x6610B981)
     ..style = PaintingStyle.stroke
     ..strokeWidth = 2.2;
-  final Paint _fogUnexploredPaint = Paint()..color = const Color(0xD8030A10);
-  final Paint _fogExploredPaint = Paint()..color = const Color(0x62051218);
+  final Paint _fogUnexploredPaint = Paint()..color = const Color(0xDC030A10);
+  final Paint _fogExploredPaint = Paint()..color = const Color(0x5E051218);
+  final Paint _fogFeatheredRimPaint = Paint()..color = const Color(0x36051218);
   final Paint _selectRingPaint = Paint()
     ..color = const Color(0xFF00FF9D)
     ..style = PaintingStyle.stroke
@@ -283,14 +293,19 @@ class ExoFrontFlameGame extends FlameGame {
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.5;
   final Paint _grassPaintA = Paint()
-    ..color = const Color(0x8822C55E)
+    ..color = const Color(0xAA15803D)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.65
+    ..strokeCap = StrokeCap.round;
+  final Paint _grassPaintB = Paint()
+    ..color = const Color(0x9E22C55E)
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.35
     ..strokeCap = StrokeCap.round;
-  final Paint _grassPaintB = Paint()
-    ..color = const Color(0x7034D399)
+  final Paint _grassPaintSun = Paint()
+    ..color = const Color(0x8884CC16)
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.2
+    ..strokeWidth = 1.15
     ..strokeCap = StrokeCap.round;
   final Paint _pollenCyan = Paint()
     ..color = const Color(0x8867F3FF)
@@ -517,9 +532,26 @@ class ExoFrontFlameGame extends FlameGame {
     }
   }
 
+  void _notifyCameraChanged() {
+    try {
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          cameraNotifier.value = (cameraNotifier.value + 1) & 0x3FFFFFFF;
+        });
+        return;
+      }
+    } on Object {
+      // Headless unit test without SchedulerBinding initialized
+    }
+    cameraNotifier.value = (cameraNotifier.value + 1) & 0x3FFFFFFF;
+  }
+
   void panCameraByScreenDelta(Offset screenDelta) {
+    if (screenDelta == Offset.zero) return;
     cameraOriginPx -= screenDelta;
     _clampCamera();
+    _notifyCameraChanged();
   }
 
   void zoomAtScreenPoint(double scaleFactor, Offset focalScreen) {
@@ -530,6 +562,7 @@ class ExoFrontFlameGame extends FlameGame {
         Offset(beforeWorld.dx * cellSize, beforeWorld.dy * cellSize) -
             focalScreen;
     _clampCamera();
+    _notifyCameraChanged();
   }
 
   void centerCameraOnWorldCell(double wx, double wy) {
@@ -539,6 +572,7 @@ class ExoFrontFlameGame extends FlameGame {
       wy * cellSize - size.y * 0.5,
     );
     _clampCamera();
+    _notifyCameraChanged();
   }
 
   void _clampCamera() {
@@ -1231,9 +1265,23 @@ class ExoFrontFlameGame extends FlameGame {
     windField.stepFrame(clampedDt, _visualTime);
     groundCraters.stepThermalCoolingDP(clampedDt);
 
+    var cameraMoved = false;
     if (keyboardPanDir != Offset.zero) {
-      cameraOriginPx += keyboardPanDir * (500.0 * dt);
+      cameraOriginPx += keyboardPanDir * (780.0 * clampedDt);
+      cameraMoved = true;
+    }
+    if (mouseEdgePanVelocityPx != Offset.zero) {
+      cameraOriginPx += mouseEdgePanVelocityPx * clampedDt;
+      cameraMoved = true;
+    }
+    if (cameraMoved) {
       _clampCamera();
+      _notifyCameraChanged();
+    }
+
+    // Amortized `1-chunk-per-frame` background pre-warming around viewport so camera jumps stay stutter-free!
+    if (hasLayout && size.x > 0 && size.y > 0) {
+      _prewarmOneAdjacentChunk();
     }
 
     for (var i = _pings.length - 1; i >= 0; i--) {
@@ -1679,6 +1727,14 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
 
+    // Memoize full FNV-1a stateHashHex at 1 Hz (or on match end / tick 0) so HUD updates stay O(1)!
+    if (_lastHashTick < 0 ||
+        simWorld.matchStatus != MatchStatus.ongoing ||
+        (simWorld.currentTick - _lastHashTick).abs() >= 20) {
+      _lastPublishedHashHex = simWorld.stateHashHex;
+      _lastHashTick = simWorld.currentTick;
+    }
+
     hudNotifier.value = HudTelemetry(
       tick: simWorld.currentTick,
       localTeam: localTeam,
@@ -1714,8 +1770,9 @@ class ExoFrontFlameGame extends FlameGame {
         4: controlGroups[4]!.length,
       },
       pendingBuildSpecId: pendingBuildSpecId,
-      stateHashHex: simWorld.stateHashHex,
+      stateHashHex: _lastPublishedHashHex,
       matchStatus: simWorld.matchStatus,
+      winningCauseCode: simWorld.winningCauseCode,
       isReplay: isReplayMode,
       playbackSpeed: playbackSpeed,
       visualTime: _visualTime,
@@ -1908,7 +1965,7 @@ class ExoFrontFlameGame extends FlameGame {
       );
     }
 
-    // 6. Render Fog of War Shroud via Horizontal Scanline RLE (`O(V_viewport)` merged spans!)
+    // 6. Soft-Edge Feathered Fog of War Shroud via Horizontal Scanline RLE (`O(V_viewport)` Zero-GC!)
     if (!revealAllFog) {
       final minCx =
           (cameraOriginPx.dx / cellSize).floor().clamp(0, simWorld.mapWidth - 1);
@@ -1922,6 +1979,7 @@ class ExoFrontFlameGame extends FlameGame {
           .ceil()
           .clamp(0, simWorld.mapHeight - 1);
 
+      final featherPad = cellSize * 0.22;
       for (var cy = minCy; cy <= maxCy; cy++) {
         var cx = minCx;
         final py = cy * cellSize;
@@ -1937,17 +1995,43 @@ class ExoFrontFlameGame extends FlameGame {
             cx++;
           }
           final runCells = cx - runStart;
-          canvas.drawRect(
-            Rect.fromLTWH(
-              runStart * cellSize,
-              py,
-              runCells * cellSize + 0.6,
-              cellSize + 0.6,
-            ),
-            fog == SimulationWorld.fogUnexplored
-                ? _fogUnexploredPaint
-                : _fogExploredPaint,
+          final rect = Rect.fromLTWH(
+            runStart * cellSize,
+            py,
+            runCells * cellSize + 0.6,
+            cellSize + 0.6,
           );
+          final paint = fog == SimulationWorld.fogUnexplored
+              ? _fogUnexploredPaint
+              : _fogExploredPaint;
+          final leftIsVis = runStart > 0 &&
+              simWorld.cellFogState(localTeam, runStart - 1, cy) ==
+                  SimulationWorld.fogVisible;
+          final rightIsVis = cx < simWorld.mapWidth &&
+              simWorld.cellFogState(localTeam, cx, cy) ==
+                  SimulationWorld.fogVisible;
+          if (leftIsVis || rightIsVis) {
+            // Soft feathered penumbra rim on visible boundary so Fog never looks like hard 8-bit blocks!
+            canvas.drawRRect(
+              RRect.fromRectAndCorners(
+                rect,
+                topLeft: leftIsVis ? Radius.circular(cellSize * 0.42) : Radius.zero,
+                bottomLeft: leftIsVis ? Radius.circular(cellSize * 0.42) : Radius.zero,
+                topRight: rightIsVis ? Radius.circular(cellSize * 0.42) : Radius.zero,
+                bottomRight: rightIsVis ? Radius.circular(cellSize * 0.42) : Radius.zero,
+              ),
+              paint,
+            );
+            canvas.drawRRect(
+              RRect.fromRectAndRadius(
+                rect.inflate(featherPad * 0.5),
+                Radius.circular(cellSize * 0.48),
+              ),
+              _fogFeatheredRimPaint,
+            );
+          } else {
+            canvas.drawRect(rect, paint);
+          }
         }
       }
     }
@@ -2069,20 +2153,20 @@ class ExoFrontFlameGame extends FlameGame {
     gCanvas.save();
     gCanvas.translate(-worldLeft, -worldTop);
 
-    // 1. Base valley emerald-teal gradient aligned seamlessly across all 48 chunks
+    // 1. Lush sunlit valley meadow base gradient aligned seamlessly across all 48 chunks
     final baseShader = const LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: <Color>[
-        Color(0xFF0F2F24),
-        Color(0xFF174331),
-        Color(0xFF143C33),
-        Color(0xFF0E2C2A),
+        Color(0xFF143C26),
+        Color(0xFF1E5231),
+        Color(0xFF194832),
+        Color(0xFF12362B),
       ],
     ).createShader(Rect.fromLTWH(0, 0, refW, refH));
     gCanvas.drawRect(worldRect, Paint()..shader = baseShader);
 
-    // 1.05. Subtle HD Valley Environmental Texture Overlay (`atlas_valley_env.png` cached `O(1)` inside each chunk!)
+    // 1.05. Organic HD Valley Environmental Texture Overlay (`atlas_valley_env.png` cached `O(1)` inside each chunk!)
     final envAtlas = HdIsometricAtlasRenderer.instance.atlasImage('atlas_valley_env.png');
     final meadowTile = HdIsometricAtlasRenderer.instance.lookup('env_meadow_grass_stone');
     if (envAtlas != null && meadowTile != null) {
@@ -2093,9 +2177,9 @@ class ExoFrontFlameGame extends FlameGame {
         math.max(16.0, meadowTile.h.toDouble() - 4.0),
       );
       final tilePaint = Paint()
-        ..color = const Color(0x16FFFFFF)
+        ..color = const Color(0x28FFFFFF)
         ..filterQuality = FilterQuality.low;
-      const tileCells = 16.0;
+      const tileCells = 14.0;
       final tilePx = tileCells * refCell;
       for (var ty = worldTop; ty < worldTop + chunkH; ty += tilePx) {
         for (var tx = worldLeft; tx < worldLeft + chunkW; tx += tilePx) {
@@ -2109,9 +2193,10 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
 
-    // 1A. Sunlit meadow glades intersecting this chunk
-    final meadowPaint1 = Paint()..color = const Color(0x3C256D45);
-    final meadowPaint2 = Paint()..color = const Color(0x2C4A6B34);
+    // 1A. Sunlit Organic Meadow Glades & Soil-Moss Biome Patches (`ambientes_do_mapa.jpg` palette)
+    final meadowPaint1 = Paint()..color = const Color(0x4A2E6F3A);
+    final meadowPaint2 = Paint()..color = const Color(0x3C4F8238);
+    final meadowPaintSun = Paint()..color = const Color(0x2484CC16);
     for (final glade in const <(double, double, double)>[
       (32, 84, 24.0),
       (224, 84, 24.0),
@@ -2130,8 +2215,18 @@ class ExoFrontFlameGame extends FlameGame {
       final c = Offset(glade.$1 * sxScale * refCell, glade.$2 * syScale * refCell);
       final rad = glade.$3 * srScale * refCell;
       if (paddedWorld.overlaps(Rect.fromCircle(center: c, radius: rad))) {
-        gCanvas.drawCircle(c, rad, meadowPaint1);
-        gCanvas.drawCircle(c, rad * 0.62, meadowPaint2);
+        gCanvas.drawOval(
+          Rect.fromCenter(center: c, width: rad * 2.15, height: rad * 1.72),
+          meadowPaint1,
+        );
+        gCanvas.drawOval(
+          Rect.fromCenter(center: Offset(c.dx - rad * 0.14, c.dy - rad * 0.10), width: rad * 1.38, height: rad * 1.08),
+          meadowPaint2,
+        );
+        gCanvas.drawOval(
+          Rect.fromCenter(center: Offset(c.dx - rad * 0.22, c.dy - rad * 0.16), width: rad * 0.78, height: rad * 0.58),
+          meadowPaintSun,
+        );
       }
     }
 
@@ -2147,35 +2242,43 @@ class ExoFrontFlameGame extends FlameGame {
       );
     }
 
-    // 1C. Point-reflection symmetric Continental Dirt Roads connecting Bases to all 3 Bridges
-    final roadShoulder = Paint()
-      ..color = const Color(0x99463728)
+    // 1C. Organic Feathered Sandy-Ochre & Earth Trails connecting Bases to all 3 Bridges (`ambientes_do_mapa.jpg`)
+    final roadVergeBlend = Paint()
+      ..color = const Color(0x52574A2E)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = refCell * 1.95 * math.max(0.65, srScale)
+      ..strokeWidth = refCell * 2.85 * math.max(0.65, srScale)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final roadShoulder = Paint()
+      ..color = const Color(0x9E6B5339)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = refCell * 2.15 * math.max(0.65, srScale)
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final roadCrown = Paint()
-      ..color = const Color(0xAA6E5840)
+      ..color = const Color(0xB8937552)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = refCell * 1.32 * math.max(0.65, srScale)
+      ..strokeWidth = refCell * 1.38 * math.max(0.65, srScale)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final roadSunDust = Paint()
+      ..color = const Color(0x66B7976C)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = refCell * 0.72 * math.max(0.65, srScale)
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final roadTrack = Paint()
-      ..color = const Color(0x66382B1E)
+      ..color = const Color(0x4C463422)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
+      ..strokeWidth = 1.5
       ..strokeCap = StrokeCap.round;
     const roadPolylines = <List<(double, double)>>[
-      // Central Highway (West Base -> Cor-Nexus Bridge -> East Base)
       <(double, double)>[(32.0, 84.0), (68.0, 84.0), (118.0, 84.0)],
       <(double, double)>[(224.0, 84.0), (188.0, 84.0), (138.0, 84.0)],
-      // Boreal Flank Highway (West -> Passarela Boreal -> East)
       <(double, double)>[(32.0, 84.0), (48.0, 52.0), (76.0, 30.0), (118.0, 36.0)],
       <(double, double)>[(224.0, 84.0), (208.0, 52.0), (180.0, 30.0), (138.0, 36.0)],
-      // Austral Flank Highway (West -> Passarela Austral -> East)
       <(double, double)>[(32.0, 84.0), (48.0, 116.0), (76.0, 138.0), (118.0, 132.0)],
       <(double, double)>[(224.0, 84.0), (208.0, 116.0), (180.0, 138.0), (138.0, 132.0)],
-      // Regional N-S Connector Rings
       <(double, double)>[(68.0, 84.0), (96.0, 62.0), (112.0, 36.0)],
       <(double, double)>[(68.0, 84.0), (96.0, 106.0), (112.0, 132.0)],
       <(double, double)>[(188.0, 84.0), (160.0, 62.0), (144.0, 36.0)],
@@ -2198,99 +2301,96 @@ class ExoFrontFlameGame extends FlameGame {
       if (!paddedWorld.overlaps(Rect.fromLTRB(minPx, minPy, maxPx, maxPy))) {
         continue;
       }
+      // Smooth organic quadratic splines instead of rigid straight lines!
       roadPath
         ..reset()
         ..moveTo(poly.first.$1 * sxScale * refCell, poly.first.$2 * syScale * refCell);
       for (var i = 1; i < poly.length; i++) {
-        roadPath.lineTo(poly[i].$1 * sxScale * refCell, poly[i].$2 * syScale * refCell);
+        final x0 = poly[i - 1].$1 * sxScale * refCell;
+        final y0 = poly[i - 1].$2 * syScale * refCell;
+        final x1 = poly[i].$1 * sxScale * refCell;
+        final y1 = poly[i].$2 * syScale * refCell;
+        final bend = ((i.isEven ? 1.0 : -1.0) * refCell * 0.65);
+        roadPath.quadraticBezierTo((x0 + x1) * 0.5, (y0 + y1) * 0.5 + bend, x1, y1);
       }
+      gCanvas.drawPath(roadPath, roadVergeBlend);
       gCanvas.drawPath(roadPath, roadShoulder);
       gCanvas.drawPath(roadPath, roadCrown);
-      for (final rutOff in const <double>[-3.2, 3.2]) {
+      gCanvas.drawPath(roadPath, roadSunDust);
+      for (final rutOff in const <double>[-3.6, 3.6]) {
         gCanvas.save();
-        gCanvas.translate(rutOff, rutOff * 0.5);
+        gCanvas.translate(rutOff, rutOff * 0.45);
         gCanvas.drawPath(roadPath, roadTrack);
         gCanvas.restore();
       }
     }
 
-    // 1D. Interlocking Beveled Dark-Basalt Cobblestone Plazas (Bases + 3 Bridgeheads)
-    final mortarPaint = Paint()..color = const Color(0xCC161A20);
-    final cobbleStonePaint = Paint();
-    final cobbleBorderPaint = Paint()
-      ..color = const Color(0x88475569)
+    // 1D. Sculpted Octagonal Weathered Basalt/Titanium Command Pads (`O(1)` — zero 400-brick rectangles!)
+    final padDirtHalo = Paint()..color = const Color(0x666B5339);
+    final padOuterRim = Paint()..color = const Color(0xDD1F2937);
+    final padDeck = Paint()..color = const Color(0xDD2E3744);
+    final padInnerRing = Paint()
+      ..color = const Color(0x6694A3B8)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4;
-    final cobbleBevelPaint = Paint()
-      ..color = const Color(0x77525E70)
+      ..strokeWidth = 1.6;
+    final padAccentLine = Paint()
+      ..color = const Color(0x4C00E5FF)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.85;
-    const cobbleShades = <Color>[
-      Color(0xDD262C35),
-      Color(0xDD2F3742),
-      Color(0xDD37404D),
-      Color(0xDD222830),
-    ];
-    for (final plaza in const <(double, double, double, double)>[
-      (32.0, 84.0, 5.5, 5.0),
-      (224.0, 84.0, 5.5, 5.0),
-      (116.0, 84.0, 3.2, 3.6),
-      (140.0, 84.0, 3.2, 3.6),
-      (116.0, 36.0, 2.8, 3.0),
-      (140.0, 36.0, 2.8, 3.0),
-      (116.0, 132.0, 2.8, 3.0),
-      (140.0, 132.0, 2.8, 3.0),
+      ..strokeWidth = 1.2;
+    final octPath = Path();
+    for (final plaza in const <(double, double, double)>[
+      (32.0, 84.0, 4.4),
+      (224.0, 84.0, 4.4),
+      (116.0, 84.0, 2.7),
+      (140.0, 84.0, 2.7),
+      (116.0, 36.0, 2.3),
+      (140.0, 36.0, 2.3),
+      (116.0, 132.0, 2.3),
+      (140.0, 132.0, 2.3),
     ]) {
-      final pRect = Rect.fromCenter(
-        center: Offset(plaza.$1 * sxScale * refCell, plaza.$2 * syScale * refCell),
-        width: plaza.$3 * 2.0 * math.max(0.5, sxScale) * refCell,
-        height: plaza.$4 * 2.0 * math.max(0.5, syScale) * refCell,
-      );
-      if (!worldRect.overlaps(pRect.inflate(4.0))) continue;
-      gCanvas.drawRRect(
-        RRect.fromRectAndRadius(pRect, const Radius.circular(8)),
-        mortarPaint,
-      );
-      const stoneH = 6.5;
-      const stoneW = 10.5;
-      var row = 0;
-      for (var y = pRect.top + 2.0; y < pRect.bottom - 3.5; y += stoneH) {
-        final rowShift = (row.isOdd ? stoneW * 0.5 : 0.0);
-        var col = 0;
-        for (var x = pRect.left + 2.0 + rowShift;
-            x < pRect.right - 5.0;
-            x += stoneW) {
-          final hMix = ((row * 31 + col * 17) & 3);
-          final wVar = stoneW - 1.4 - (hMix == 2 ? 1.2 : 0.0);
-          if (x + wVar > pRect.right - 1.5) break;
-          final sRect = Rect.fromLTWH(x, y, wVar, stoneH - 1.2);
-          cobbleStonePaint.color = cobbleShades[hMix];
-          gCanvas.drawRRect(
-            RRect.fromRectAndRadius(sRect, const Radius.circular(1.4)),
-            cobbleStonePaint,
-          );
-          gCanvas.drawLine(
-            Offset(sRect.left + 0.8, sRect.top + 0.6),
-            Offset(sRect.right - 0.8, sRect.top + 0.6),
-            cobbleBevelPaint,
-          );
-          col++;
-        }
-        row++;
+      final pc = Offset(plaza.$1 * sxScale * refCell, plaza.$2 * syScale * refCell);
+      final rad = plaza.$3 * srScale * refCell;
+      if (!worldRect.overlaps(Rect.fromCircle(center: pc, radius: rad * 1.45))) {
+        continue;
       }
-      gCanvas.drawRRect(
-        RRect.fromRectAndRadius(pRect, const Radius.circular(8)),
-        cobbleBorderPaint,
+      // Soft sandy-gravel apron blending pad organically into surrounding grass
+      gCanvas.drawOval(
+        Rect.fromCenter(center: pc, width: rad * 2.55, height: rad * 2.05),
+        padDirtHalo,
       );
+      void drawOct(double rScale, Paint p) {
+        octPath.reset();
+        for (var k = 0; k < 8; k++) {
+          final a = math.pi * 0.125 + k * (math.pi * 0.25);
+          final ox = pc.dx + math.cos(a) * rad * rScale;
+          final oy = pc.dy + math.sin(a) * rad * rScale * 0.80;
+          if (k == 0) {
+            octPath.moveTo(ox, oy);
+          } else {
+            octPath.lineTo(ox, oy);
+          }
+        }
+        octPath.close();
+        gCanvas.drawPath(octPath, p);
+      }
+
+      drawOct(1.06, padOuterRim);
+      drawOct(0.96, padDeck);
+      drawOct(0.96, padInnerRing);
+      drawOct(0.68, padAccentLine);
     }
 
-    // 1E. Meadow Field Stones & Wildflower Clusters ONLY inside this chunk's cells (`O(32×32) = O(1)`)
-    final stoneShadow = Paint()..color = const Color(0x55060D14);
-    final stoneDark = Paint()..color = const Color(0xCC333B45);
-    final stoneMid = Paint()..color = const Color(0xDD4B5563);
-    final stoneLight = Paint()..color = const Color(0xDD6B7280);
-    final flowerPetal = Paint()..color = const Color(0xCCF8FAFC);
-    final flowerCore = Paint()..color = const Color(0xDDFACC15);
+    // 1E. Organic Soil Patches, Sculpted Mossy 3D Boulders, Mineral Crystal Geodes & Wildflowers (`O(1)` per chunk)
+    final soilPatchPaint = Paint()..color = const Color(0x36594732);
+    final mossPatchPaint = Paint()..color = const Color(0x3814532D);
+    final stoneShadow = Paint()..color = const Color(0x62060D14);
+    final stoneDark = Paint()..color = const Color(0xDD2A323C);
+    final stoneMid = Paint()..color = const Color(0xE046515E);
+    final stoneLight = Paint()..color = const Color(0xE073808F);
+    final flowerPetal = Paint()..color = const Color(0xD8F8FAFC);
+    final flowerCore = Paint()..color = const Color(0xE0FACC15);
+    final crystalBlue = Paint()..color = const Color(0xCC38BDF8);
+    final crystalGold = Paint()..color = const Color(0xCCFACC15);
     final stonePath = Path();
     final riverMinX = (118.0 * sxScale).floor();
     final riverMaxX = (138.0 * sxScale).ceil();
@@ -2303,73 +2403,103 @@ class ExoFrontFlameGame extends FlameGame {
       for (var gx = startGx; gx <= endGx; gx += 3) {
         if (gx >= riverMinX && gx <= riverMaxX) continue;
         final h = ((gx * 92837111) ^ (gy * 689287499)) & 0xFFFF;
+        final sx = (gx + ((h & 0xFF) / 255.0 - 0.5) * 1.5) * refCell;
+        final sy = (gy + (((h >> 8) & 0xFF) / 255.0 - 0.5) * 1.5) * refCell;
+
+        if (h % 4 == 0) {
+          // Organic sunlit moss & earth floor variation (breaks up any flat color monotony!)
+          gCanvas.drawOval(
+            Rect.fromCenter(center: Offset(sx, sy), width: refCell * 2.4, height: refCell * 1.6),
+            (h & 8) == 0 ? mossPatchPaint : soilPatchPaint,
+          );
+        }
         if (h % 5 == 0) {
-          final sx = (gx + ((h & 0xFF) / 255.0 - 0.5) * 1.4) * refCell;
-          final sy = (gy + (((h >> 8) & 0xFF) / 255.0 - 0.5) * 1.4) * refCell;
-          final sr = 2.6 + (h % 3) * 1.1;
+          final sr = 3.2 + (h % 3) * 1.35;
           gCanvas.drawOval(
             Rect.fromCenter(
-              center: Offset(sx + 1.4, sy + 1.2),
-              width: sr * 2.3,
-              height: sr * 1.4,
+              center: Offset(sx + 1.8, sy + 1.5),
+              width: sr * 2.5,
+              height: sr * 1.55,
             ),
             stoneShadow,
           );
           stonePath
             ..reset()
-            ..moveTo(sx - sr, sy + sr * 0.2)
-            ..lineTo(sx - sr * 0.35, sy - sr * 0.85)
-            ..lineTo(sx + sr * 0.65, sy - sr * 0.65)
-            ..lineTo(sx + sr, sy + sr * 0.15)
-            ..lineTo(sx + sr * 0.25, sy + sr * 0.68)
+            ..moveTo(sx - sr, sy + sr * 0.24)
+            ..lineTo(sx - sr * 0.40, sy - sr * 0.90)
+            ..lineTo(sx + sr * 0.68, sy - sr * 0.68)
+            ..lineTo(sx + sr, sy + sr * 0.18)
+            ..lineTo(sx + sr * 0.22, sy + sr * 0.72)
             ..close();
           gCanvas.drawPath(stonePath, stoneDark);
           stonePath
             ..reset()
-            ..moveTo(sx - sr, sy + sr * 0.2)
-            ..lineTo(sx - sr * 0.35, sy - sr * 0.85)
-            ..lineTo(sx + sr * 0.25, sy - sr * 0.15)
+            ..moveTo(sx - sr, sy + sr * 0.24)
+            ..lineTo(sx - sr * 0.40, sy - sr * 0.90)
+            ..lineTo(sx + sr * 0.25, sy - sr * 0.14)
             ..close();
           gCanvas.drawPath(stonePath, stoneLight);
           stonePath
             ..reset()
-            ..moveTo(sx - sr * 0.35, sy - sr * 0.85)
-            ..lineTo(sx + sr * 0.65, sy - sr * 0.65)
-            ..lineTo(sx + sr * 0.25, sy - sr * 0.15)
+            ..moveTo(sx - sr * 0.40, sy - sr * 0.90)
+            ..lineTo(sx + sr * 0.68, sy - sr * 0.68)
+            ..lineTo(sx + sr * 0.25, sy - sr * 0.14)
             ..close();
           gCanvas.drawPath(stonePath, stoneMid);
+          // Occasional glowing cyan/gold crystal geode sprouting beside boulders (`ambientes_do_mapa.jpg`!)
+          if (h % 35 == 0) {
+            final cPaint = (h & 1) == 0 ? crystalBlue : crystalGold;
+            stonePath
+              ..reset()
+              ..moveTo(sx + sr * 0.55, sy)
+              ..lineTo(sx + sr * 0.85, sy - sr * 1.15)
+              ..lineTo(sx + sr * 1.15, sy + sr * 0.15)
+              ..close();
+            gCanvas.drawPath(stonePath, cPaint);
+          }
         } else if (h % 7 == 0) {
-          final fx = (gx + ((h & 0x7F) / 127.0 - 0.5) * 1.3) * refCell;
-          final fy = (gy + (((h >> 7) & 0x7F) / 127.0 - 0.5) * 1.3) * refCell;
           for (final off in const <(double, double)>[
-            (-2.0, -1.0),
-            (2.2, -0.6),
-            (0.2, 1.8),
+            (-2.4, -1.1),
+            (2.5, -0.7),
+            (0.3, 2.0),
           ]) {
-            final p = Offset(fx + off.$1, fy + off.$2);
-            gCanvas.drawCircle(p, 1.25, flowerPetal);
-            gCanvas.drawCircle(p, 0.55, flowerCore);
+            final p = Offset(sx + off.$1, sy + off.$2);
+            gCanvas.drawCircle(p, 1.4, flowerPetal);
+            gCanvas.drawCircle(p, 0.62, flowerCore);
           }
         }
       }
-    }
-
-    // 1F. Subtle 2-cell tactical grid strictly inside this chunk
-    final gx0 = (x0Cell + 1) & ~1;
-    for (var x = gx0; x <= x1Cell; x += 2) {
-      final px = x * refCell;
-      gCanvas.drawLine(Offset(px, worldTop), Offset(px, worldTop + chunkH), _gridPaint);
-    }
-    final gy0 = (y0Cell + 1) & ~1;
-    for (var y = gy0; y <= y1Cell; y += 2) {
-      final py = y * refCell;
-      gCanvas.drawLine(Offset(worldLeft, py), Offset(worldLeft + chunkW, py), _gridPaint);
     }
 
     gCanvas.restore();
     final pic = gRec.endRecording();
     _groundChunks[idx] = pic;
     return pic;
+  }
+
+  /// Amortized `O(1)` background pre-warmer: records at most 1 uncached adjacent chunk
+  /// per idle frame around the active viewport so rapid minimap jumps stay 100% stutter-free!
+  void _prewarmOneAdjacentChunk() {
+    _ensureTerrainChunkGrid();
+    if (_chunksX <= 0 || _chunksY <= 0) return;
+    final chunkPx = terrainChunkCells * cellSize;
+    final minCx = ((cameraOriginPx.dx - chunkPx) / chunkPx).floor().clamp(0, _chunksX - 1);
+    final maxCx = ((cameraOriginPx.dx + size.x + chunkPx) / chunkPx).floor().clamp(0, _chunksX - 1);
+    final minCy = ((cameraOriginPx.dy - chunkPx) / chunkPx).floor().clamp(0, _chunksY - 1);
+    final maxCy = ((cameraOriginPx.dy + size.y + chunkPx) / chunkPx).floor().clamp(0, _chunksY - 1);
+    for (var cy = minCy; cy <= maxCy; cy++) {
+      for (var cx = minCx; cx <= maxCx; cx++) {
+        final idx = cy * _chunksX + cx;
+        if (_groundChunks[idx] == null) {
+          _getOrRecordGroundChunk(cx, cy);
+          return;
+        }
+        if (_veinChunks[idx] == null) {
+          _getOrRecordVeinChunk(cx, cy);
+          return;
+        }
+      }
+    }
   }
 
   ui.Picture _getOrRecordVeinChunk(int chunkX, int chunkY) {
@@ -2517,6 +2647,7 @@ class ExoFrontFlameGame extends FlameGame {
   }
 
   static final Float64List _sparkJitterTable = Float64List(8);
+  static final Path _grassPathSun = Path();
   static final Path _pollenPathCyan = Path();
   static final Path _pollenPathGold = Path();
   static final Path _sparkHeadsPath = Path();
@@ -2537,6 +2668,20 @@ class ExoFrontFlameGame extends FlameGame {
       cullTop: cullTop,
       cullBottom: cullBottom,
       isVeinLayer: false,
+    );
+
+    // Live 60–144 FPS Animated Hydro-Canyon Water Caustics, Current Streamlines & Shoreline Foam!
+    Structures3DModels.renderLivingWaterOverlay3D(
+      canvas,
+      mapW: simWorld.mapWidth,
+      mapH: simWorld.mapHeight,
+      cellSize: cellSize,
+      cullLeft: cullLeft,
+      cullRight: cullRight,
+      cullTop: cullTop,
+      cullBottom: cullBottom,
+      visualTime: _visualTime,
+      windDirX: windField.prevailingDirX,
     );
 
     // Triple Symmetric 3D Segmented Steel-Photon Bridges across the Hydro-Canyon (frustum-culled!)
@@ -2564,7 +2709,7 @@ class ExoFrontFlameGame extends FlameGame {
       );
     }
 
-    // Visible Viewport Culling for Swaying Grasses & Bioluminescent Flora
+    // Visible Viewport Culling for Lush 3-Blade Curved Swaying Grass Tufts & Bioluminescent Flora (`O(V_viewport)`)
     final minCx =
         (cameraOriginPx.dx / cellSize).floor().clamp(1, simWorld.mapWidth - 2);
     final maxCx = ((cameraOriginPx.dx + size.x) / cellSize)
@@ -2576,10 +2721,12 @@ class ExoFrontFlameGame extends FlameGame {
         .ceil()
         .clamp(1, simWorld.mapHeight - 2);
 
-    final h = cellSize * 0.24;
-    final hB = h * 0.85;
+    final h = cellSize * 0.28;
+    final hB = h * 0.88;
+    final hSun = h * 0.72;
     Iso3D.scratchPath.reset();
     Iso3D.scratchPathB.reset();
+    _grassPathSun.reset();
     _pollenPathCyan.reset();
     _pollenPathGold.reset();
     var hasCyanPollen = false;
@@ -2595,17 +2742,21 @@ class ExoFrontFlameGame extends FlameGame {
       for (var cx = minCx; cx <= maxCx; cx += 2) {
         if (cx >= grassCanyonMinX && cx <= grassCanyonMaxX) continue;
         final hash = ((cx * 73856093) ^ (cy * 19349663)) & 0xFFFF;
-        if (hash % 3 == 0) continue;
-        final gx = (cx + ((hash & 0xFF) / 255.0 - 0.5) * 1.1) * cellSize;
-        final gy = (cy + (((hash >> 8) & 0xFF) / 255.0 - 0.5) * 1.1) * cellSize;
+        if (hash % 4 == 0) continue;
+        final gx = (cx + ((hash & 0xFF) / 255.0 - 0.5) * 1.25) * cellSize;
+        final gy = (cy + (((hash >> 8) & 0xFF) / 255.0 - 0.5) * 1.25) * cellSize;
         final sway = windField.sampleSwayPxAtCell(cx, cy);
 
+        // Curved 3-blade layered meadow tuft (deep emerald left, lush mid center, sunlit lime right)
         Iso3D.scratchPath
           ..moveTo(gx, gy)
-          ..lineTo(gx - 2.2 + sway, gy - h);
+          ..quadraticBezierTo(gx - 2.4 + sway * 0.45, gy - h * 0.55, gx - 3.6 + sway, gy - h);
         Iso3D.scratchPathB
-          ..moveTo(gx + 2.5, gy + 0.8)
-          ..lineTo(gx + 4.0 + sway, gy - hB);
+          ..moveTo(gx + 1.4, gy + 0.5)
+          ..quadraticBezierTo(gx + 1.8 + sway * 0.5, gy - hB * 0.58, gx + 1.2 + sway * 1.1, gy - hB);
+        _grassPathSun
+          ..moveTo(gx + 3.0, gy + 0.8)
+          ..quadraticBezierTo(gx + 4.4 + sway * 0.45, gy - hSun * 0.55, gx + 5.2 + sway * 0.9, gy - hSun);
         if (hash % 11 == 0) {
           final px = gx + sway * 0.85 + ((driftX + (hash & 15)) % 14.0) - 7.0;
           final py = gy - h * 1.05 + ((driftY + (hash & 7)) % 8.0) - 4.0;
@@ -2625,6 +2776,7 @@ class ExoFrontFlameGame extends FlameGame {
     }
     canvas.drawPath(Iso3D.scratchPath, _grassPaintA);
     canvas.drawPath(Iso3D.scratchPathB, _grassPaintB);
+    canvas.drawPath(_grassPathSun, _grassPaintSun);
     if (hasCyanPollen) {
       canvas.drawPath(_pollenPathCyan, _pollenCyan);
     }
@@ -2932,6 +3084,10 @@ class ExoFrontFlameGame extends FlameGame {
       final isUlt = pSpec.id.startsWith('prj_ult_');
       final isSplash = simWorld.projSplashMilli[p] > 0;
       final fac = simWorld.factionOfTeam(simWorld.projTeam[p]);
+      final catIdx = simWorld.projCategory[p];
+      final attackerCat = (catIdx >= 0 && catIdx < ObjectCategory.values.length)
+          ? ObjectCategory.values[catIdx]
+          : ObjectCategory.monster;
 
       Vfx3DModels.renderProjectile3D(
         canvas,
@@ -2942,6 +3098,8 @@ class ExoFrontFlameGame extends FlameGame {
         currentPx: Offset(px, pyBase - curLift),
         primary: AppConfig.factionPrimaryColor(fac),
         accent: AppConfig.factionAccentColor(fac),
+        attackerCategory: attackerCat,
+        flightProgress: progress,
       );
     }
   }
@@ -3118,11 +3276,13 @@ class ExoFrontFlameGame extends FlameGame {
       }
     } else {
       final order = EntityOrder.values[simWorld.orders[i]];
-      final isMoving = order == EntityOrder.move ||
-          order == EntityOrder.attackMove ||
-          order == EntityOrder.harvestGather ||
-          order == EntityOrder.harvestReturn ||
-          order == EntityOrder.constructStructure;
+      final movedDelta = _prevPosEntityId[i] == id
+          ? ((_prevPosXRaw[i] - simWorld.posXRaw[i]).abs() +
+              (_prevPosYRaw[i] - simWorld.posYRaw[i]).abs())
+          : 0;
+      final isMoving = movedDelta >= 32 ||
+          (simWorld.currentTick == 0 &&
+              (order == EntityOrder.move || order == EntityOrder.attackMove));
       final tankTurretYaw = spec.isMachine ? _visualTurretYaw[i] : angle;
 
       Units3DModels.renderUnitOrWeapon3D(
@@ -3149,21 +3309,46 @@ class ExoFrontFlameGame extends FlameGame {
         recoilProgress: recoilProgress,
       );
 
-      // Active 3D plasma welding beam when Builder/Hero is assembling a nearby structure!
+      // Active 3D plasma welding beam & spark shower when Builder/Hero is assembling a nearby structure!
       if (order == EntityOrder.constructStructure) {
         final bSlot = simWorld.findSlotByEntityId(simWorld.targetEntityIds[i]);
         if (bSlot >= 0 && simWorld.underConstruction[bSlot] != 0) {
+          final bSpec = catalog.byIndex(simWorld.specIndices[bSlot]);
           final bx = Fix32.fromRaw(simWorld.posXRaw[bSlot]).toDouble() * cellSize;
           final by = Fix32.fromRaw(simWorld.posYRaw[bSlot]).toDouble() * cellSize;
-          if ((Offset(bx, by) - Offset(px, py)).distance <= cellSize * 3.5) {
-            Iso3D.drawLineButt(
+          final reachPx =
+              ((bSpec.collisionRadiusMilliCells + spec.collisionRadiusMilliCells + 1500) /
+                      1000.0) *
+                  cellSize;
+          if ((Offset(bx, by) - Offset(px, py)).distance <= reachPx) {
+            final totalB = math.max(1, simWorld.constructionTotalTicks[bSlot]);
+            final pctB = 1.0 - (simWorld.constructionTicksLeft[bSlot] / totalB).clamp(0.0, 1.0);
+            final weldY = by - (6.0 + pctB * radius * 1.45);
+            final sparkJitter = math.sin(_visualTime * 28.0 + i) * 4.5;
+            final targetPt = Offset(bx + sparkJitter, weldY);
+            Iso3D.drawLineRound(
               canvas,
-              Offset(px, py - 8),
-              Offset(bx, by - 12),
-              Iso3D.withAlpha(accent, 0.85),
+              Offset(px, py - 10),
+              targetPt,
+              Iso3D.withAlpha(primary, 0.45),
+              5.0,
+            );
+            Iso3D.drawLineRound(
+              canvas,
+              Offset(px, py - 10),
+              targetPt,
+              Iso3D.withAlpha(accent, 0.92),
               2.2,
             );
-            Iso3D.fillCircle(canvas, Offset(bx, by - 12), 3.2, Colors.white);
+            Iso3D.drawLineButt(
+              canvas,
+              Offset(px, py - 10),
+              targetPt,
+              Colors.white,
+              1.0,
+            );
+            Iso3D.fillCircle(canvas, targetPt, 5.2, Iso3D.withAlpha(accent, 0.55));
+            Iso3D.fillCircle(canvas, targetPt, 2.6, Colors.white);
           }
         }
       }

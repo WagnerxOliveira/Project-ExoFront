@@ -187,9 +187,12 @@ class _TacticalMinimapState extends State<TacticalMinimap> {
             widget.game.centerCameraOnWorldCell(worldCell.dx, worldCell.dy);
           }
         },
-        child: ValueListenableBuilder<HudTelemetry>(
-          valueListenable: widget.game.hudNotifier,
-          builder: (context, _, _) {
+        child: AnimatedBuilder(
+          animation: Listenable.merge(<Listenable>[
+            widget.game.hudNotifier,
+            widget.game.cameraNotifier,
+          ]),
+          builder: (context, _) {
             return RepaintBoundary(
               child: CustomPaint(
                 size: Size(widget.width, widget.height),

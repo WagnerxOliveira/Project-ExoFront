@@ -42,7 +42,7 @@ void main() {
   test(
       '2D Summed-Area Table DP (blockedCountInRectO1 & isAreaClearO1) matches brute force across 100% of rectangles, edge cases, and dynamic mutations',
       () {
-    expect(catalog.checksumHex, equals('b1f361fa'));
+    expect(catalog.checksumHex, equals('cee1f8ec'));
     expect(catalog.objects.length, equals(83));
 
     final world = SimulationWorld.forMap(
@@ -159,7 +159,7 @@ void main() {
         targetEntityId: crystalId,
       ),
     );
-    for (var t = 0; t < 320 && world.findSlotByEntityId(crystalId) >= 0; t++) {
+    for (var t = 0; t < 650 && world.findSlotByEntityId(crystalId) >= 0; t++) {
       world.stepTick();
     }
     expect(world.findSlotByEntityId(crystalId), equals(-1));
@@ -195,10 +195,10 @@ void main() {
       y: Fix32.fromInt(21),
     );
 
-    // `_stampStaticFootprint(cx, cy)` stamps `[cx-1..cx] x [cy-1..cy]`:
-    // Structure A at (20, 20) stamps `[19..20] x [19..20]`.
-    // Structure B at (21, 20) stamps `[20..21] x [19..20]`.
-    // Column x = 20, y = 19..20 is shared by BOTH structures!
+    // `_stampStaticFootprint(cx, cy, radiusMilli)` stamps symmetric `[cx-1..cx+1] x [cy-1..cy+1]`:
+    // Structure A at (20, 20) stamps `[19..21] x [19..21]`.
+    // Structure B at (21, 20) stamps `[20..22] x [19..21]`.
+    // Columns x = 20..21, y = 19..21 are shared by BOTH structures!
     final structA = world.spawnEntity(
       specId: 'wep_solar',
       teamId: SimulationWorld.team0,
@@ -214,8 +214,9 @@ void main() {
     expect(world.terrainBlockedCount[19 * 64 + 19], equals(1));
     expect(world.terrainBlockedCount[19 * 64 + 20], equals(2));
     expect(world.terrainBlockedCount[20 * 64 + 20], equals(2));
-    expect(world.terrainBlockedCount[19 * 64 + 21], equals(1));
-    expect(world.blockedCountInRectO1(19, 19, 21, 20), equals(6));
+    expect(world.terrainBlockedCount[19 * 64 + 21], equals(2));
+    expect(world.terrainBlockedCount[19 * 64 + 22], equals(1));
+    expect(world.blockedCountInRectO1(19, 19, 22, 21), equals(12));
 
     // Destroy Structure A via enemy raiders
     final raiderA = world.spawnEntity(

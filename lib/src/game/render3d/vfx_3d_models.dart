@@ -1152,7 +1152,8 @@ class Vfx3DModels {
   }
 
   /// Renders 3D Projectiles, Twin Continuous Laser Beams (`outlive2.jpg`),
-  /// and White-Smoke-Trail Missiles (`gameon_nota-outlive25`).
+  /// and Category-Unique Attack Animations (`commander`, `harvester`, `mount`, `monster`,
+  /// `machine`, `aircraft`, `structure`) + all 6 Sovereign Ultimate Weapon super-shots!
   static void renderProjectile3D(
     Canvas canvas, {
     required FactionId faction,
@@ -1162,15 +1163,171 @@ class Vfx3DModels {
     required Offset currentPx,
     required Color primary,
     required Color accent,
+    ObjectCategory? attackerCategory,
+    double flightProgress = 0.5,
   }) {
     const zLift = Offset(0, -10.0);
     final sPt = startPx + zLift;
     final cPt = currentPx + zLift;
     final delta = cPt - sPt;
     final dist = delta.distance;
+    final dir = dist > 0.5 ? (delta / dist) : const Offset(1.0, 0.0);
     final perp = dist > 0.5
         ? Offset(-delta.dy / dist, delta.dx / dist)
         : const Offset(0, 1);
+
+    // Category-Unique Non-Ultimate Attack Visuals (7 distinct choreographies tinted by faction!)
+    if (!isUltimate && attackerCategory != null) {
+      switch (attackerCategory) {
+        case ObjectCategory.commander:
+          // 1. Sovereign Hero: Twin harmonic energy lance + spiraling photon wake + star flare
+          final tail = dist > 32.0 ? cPt - dir * 32.0 : sPt;
+          for (final side in const <double>[-2.8, 2.8]) {
+            final off = perp * side;
+            Iso3D.drawLineRound(canvas, tail + off, cPt + off * 0.3, Iso3D.withAlpha(primary, 0.72), 3.6);
+            Iso3D.drawLineRound(canvas, tail + off * 0.5, cPt, Iso3D.withAlpha(accent, 0.92), 1.8);
+          }
+          Iso3D.drawLineRound(canvas, tail, cPt, Colors.white, 1.15);
+          Iso3D.strokeOval(
+            canvas,
+            Rect.fromCenter(center: cPt, width: 15.0, height: 10.0),
+            Iso3D.withAlpha(accent, 0.85),
+            1.4,
+          );
+          Iso3D.fillCircle(canvas, cPt, 4.6, Iso3D.withAlpha(primary, 0.82));
+          Iso3D.fillCircle(canvas, cPt, 2.3, Colors.white);
+          return;
+
+        case ObjectCategory.harvester:
+          // 2. Constructor: Jagged industrial plasma-cutter electric welding arc
+          final segs = 5;
+          Iso3D.scratchPath
+            ..reset()
+            ..moveTo(sPt.dx, sPt.dy);
+          for (var k = 1; k < segs; k++) {
+            final t = k / segs;
+            final zig = (k.isEven ? 1.0 : -1.0) * (3.2 + (flightProgress * 2.0));
+            final p = Offset.lerp(sPt, cPt, t)! + perp * zig;
+            Iso3D.scratchPath.lineTo(p.dx, p.dy);
+          }
+          Iso3D.scratchPath.lineTo(cPt.dx, cPt.dy);
+          Iso3D.strokePath(canvas, Iso3D.scratchPath, Iso3D.withAlpha(primary, 0.55), 3.8, round: true);
+          Iso3D.strokePath(canvas, Iso3D.scratchPath, accent, 1.8, round: true);
+          Iso3D.strokePath(canvas, Iso3D.scratchPath, Colors.white, 0.85, round: true);
+          Iso3D.fillCircle(canvas, cPt, 3.0, const Color(0xFFFEF08A));
+          return;
+
+        case ObjectCategory.mount:
+          // 3. Sovereign Mount: Twin V-formation sonic predator bolts + shockwave rings
+          final boltLen = math.min(dist, 18.0);
+          for (final side in const <double>[-4.2, 4.2]) {
+            final head = cPt + perp * side - dir * (side.abs() * 0.45);
+            final tail = head - dir * boltLen;
+            Iso3D.drawLineRound(canvas, tail, head, Iso3D.withAlpha(primary, 0.78), 3.6);
+            Iso3D.drawLineRound(canvas, head - dir * (boltLen * 0.65), head, Colors.white, 1.5);
+            Iso3D.fillCircle(canvas, head, 2.2, accent);
+          }
+          final ringPt = dist > 10.0 ? cPt - dir * 8.0 : cPt;
+          Iso3D.drawLineRound(
+            canvas,
+            ringPt - perp * 7.5,
+            ringPt + perp * 7.5,
+            Iso3D.withAlpha(accent, 0.72),
+            1.6,
+          );
+          return;
+
+        case ObjectCategory.monster:
+          // 4. Monster / Shock Trooper: Sweeping glowing crescent claw/blade slash wave!
+          final ang = math.atan2(dir.dy, dir.dx);
+          final tail = dist > 16.0 ? cPt - dir * 16.0 : sPt;
+          Iso3D.drawLineRound(canvas, tail, cPt, Iso3D.withAlpha(primary, 0.48), 4.4);
+          canvas.save();
+          canvas.translate(cPt.dx, cPt.dy);
+          canvas.rotate(ang);
+          Iso3D.scratchPath
+            ..reset()
+            ..moveTo(-5.0, -9.5)
+            ..quadraticBezierTo(9.0, 0.0, -5.0, 9.5)
+            ..quadraticBezierTo(2.4, 0.0, -5.0, -9.5)
+            ..close();
+          Iso3D.fillPath(canvas, Iso3D.scratchPath, Iso3D.withAlpha(primary, 0.88));
+          Iso3D.strokePath(canvas, Iso3D.scratchPath, accent, 1.7, round: true);
+          Iso3D.scratchPathB
+            ..reset()
+            ..moveTo(-3.5, -7.2)
+            ..quadraticBezierTo(7.4, 0.0, -3.5, 7.2);
+          Iso3D.strokePath(canvas, Iso3D.scratchPathB, Colors.white, 1.0, round: true);
+          canvas.restore();
+          return;
+
+        case ObjectCategory.machine:
+          // 5. Heavy Siege Machine: High-arcing 3D parabolic artillery shell + corkscrew smoke rings!
+          final arcZ = math.sin(flightProgress.clamp(0.0, 1.0) * math.pi) * 28.0;
+          final shellPt = Offset(cPt.dx, cPt.dy - arcZ);
+          final smokeCol =
+              (faction == FactionId.phageVirus || faction == FactionId.gaiaMonster)
+                  ? const Color(0xFF4ADE80)
+                  : const Color(0xFFE2E8F0);
+          for (var k = 1; k <= 5; k++) {
+            final tp = (flightProgress - k * 0.09).clamp(0.0, 1.0);
+            final base = Offset.lerp(sPt, cPt, flightProgress > 0.01 ? (tp / flightProgress).clamp(0.0, 1.0) : 0.0)!;
+            final zP = math.sin(tp * math.pi) * 28.0;
+            final spiral = math.sin(k * 1.9 + flightProgress * 12.0) * 2.4;
+            final puff = Offset(base.dx + perp.dx * spiral, base.dy + perp.dy * spiral - zP);
+            Iso3D.fillCircle(
+              canvas,
+              puff,
+              (4.6 - k * 0.65).clamp(1.4, 4.6),
+              Iso3D.withAlpha(smokeCol, (0.50 - k * 0.08).clamp(0.10, 0.50)),
+            );
+          }
+          // Ground shadow under arcing artillery shell
+          Iso3D.fillOval(
+            canvas,
+            Rect.fromCenter(center: currentPx, width: 8.0, height: 4.5),
+            const Color(0x42020617),
+          );
+          Iso3D.fillCircle(canvas, shellPt, 5.8, Iso3D.withAlpha(accent, 0.72));
+          Iso3D.fillCircle(canvas, shellPt, 4.0, primary);
+          Iso3D.fillCircle(canvas, shellPt, 2.0, Colors.white);
+          return;
+
+        case ObjectCategory.aircraft:
+          // 6. Air Supremacy Craft: Twin under-wing diving missiles with crisp contrail ribbons
+          final seg = math.min(dist, 28.0);
+          for (final side in const <double>[-5.2, 5.2]) {
+            final off = perp * side;
+            final head = cPt + off * 0.65;
+            final tail = head - dir * seg + off * 0.35;
+            Iso3D.drawLineRound(canvas, tail, head, const Color(0x66E2E8F0), 2.4);
+            Iso3D.drawLineRound(canvas, head - dir * math.min(seg, 12.0), head, Iso3D.withAlpha(primary, 0.90), 3.0);
+            Iso3D.fillCircle(canvas, head, 2.6, accent);
+            Iso3D.fillCircle(canvas, head, 1.3, Colors.white);
+          }
+          return;
+
+        case ObjectCategory.structure:
+          // 7. Defense Turret / Citadel: Continuous high-velocity point-defense rail/laser pulse
+          Iso3D.drawLineRound(canvas, sPt, cPt, Iso3D.withAlpha(primary, 0.52), 4.8);
+          Iso3D.drawLineRound(canvas, sPt, cPt, Iso3D.withAlpha(accent, 0.90), 2.4);
+          Iso3D.drawLineButt(canvas, sPt, cPt, Colors.white, 1.1);
+          final capRing = Offset.lerp(sPt, cPt, 0.55)!;
+          Iso3D.drawLineRound(
+            canvas,
+            capRing - perp * 5.0,
+            capRing + perp * 5.0,
+            Iso3D.withAlpha(accent, 0.85),
+            1.6,
+          );
+          Iso3D.fillCircle(canvas, cPt, 4.0, accent);
+          Iso3D.fillCircle(canvas, cPt, 2.0, Colors.white);
+          return;
+
+        default:
+          break;
+      }
+    }
 
     if (faction == FactionId.solarHuman && isUltimate) {
       // `prj_ult_solar` — Disparo Supremo Orbital "Alvorada-Ω": high-energy continuous

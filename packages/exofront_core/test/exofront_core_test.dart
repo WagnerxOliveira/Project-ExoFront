@@ -12,11 +12,11 @@ void main() {
     catalog = GameCatalog.fromJsonString(jsonText);
   });
 
-  test('Catalog v4.4.0 validates all 6 Playable Sovereign Classes and 83 entities', () {
-    expect(catalog.schemaVersion, equals('4.4.0'));
+  test('Catalog v5.1.0 validates all 6 Playable Sovereign Classes and 83 entities', () {
+    expect(catalog.schemaVersion, equals('5.1.0'));
     expect(catalog.playableFactions.length, equals(6));
     expect(catalog.objects.length, equals(83));
-    expect(catalog.checksumHex, equals('b1f361fa'));
+    expect(catalog.checksumHex, equals('cee1f8ec'));
 
     final axiomFac = catalog.factionById(FactionId.axiomMachine);
     expect(axiomFac.primaryColorHex, equals('#38BDF8'));
@@ -223,7 +223,7 @@ void main() {
     }
 
     // Verify iconic Outlive-inspired Chaos walker & Virus heavy tank
-    expect(catalog.byId('mon_axiom').maxHp, equals(700));
+    expect(catalog.byId('mon_axiom').maxHp, equals(960));
     expect(catalog.byId('mac_virus').isFlying, isFalse);
     expect(catalog.byId('air_virus').isFlying, isTrue);
   });
@@ -355,7 +355,7 @@ void main() {
           cellY: 66,
         ),
       );
-      for (var t = 0; t < 60; t++) {
+      for (var t = 0; t < 360; t++) {
         world.stepTick();
       }
       expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(1));
@@ -433,7 +433,7 @@ void main() {
           cellY: 52,
         ),
       );
-      for (var t = 0; t < 70; t++) {
+      for (var t = 0; t < 380; t++) {
         world.stepTick();
       }
       expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(3));
@@ -510,7 +510,7 @@ void main() {
       );
 
       var sawUltEvent = false;
-      for (var t = 0; t < 125; t++) {
+      for (var t = 0; t < 440; t++) {
         world.stepTick();
         if (world.recentEvents
             .any((e) => e.type == SimEventType.ultimateForged)) {
@@ -898,7 +898,7 @@ void main() {
     expect(world.shield[farSlot], equals(103)); // 3 base only
 
     // Finish building 1st crystal via TargetEntityCommand and verify +16 Mana/s per crystal (14 base + 2 Sinapse Iluminada)
-    for (var t = 0; t < 45; t++) {
+    for (var t = 0; t < 290; t++) {
       world.stepTick();
       twin.stepTick();
     }
@@ -1027,7 +1027,7 @@ void main() {
     world.enqueueCommand(forgeUlt);
     twin.enqueueCommand(forgeUlt, recordForReplay: false);
 
-    for (var t = 0; t < 135; t++) {
+    for (var t = 0; t < 210; t++) {
       world.stepTick();
       twin.stepTick();
     }
@@ -1550,7 +1550,7 @@ void main() {
 
     var sawPhageUltForged = false;
     var sawPhageAbilityPulse = false;
-    for (var t = 0; t < 420 && aiMatch.matchStatus == MatchStatus.ongoing; t++) {
+    for (var t = 0; t < 2000 && aiMatch.matchStatus == MatchStatus.ongoing; t++) {
       aiMatch.stepTick();
       for (final ev in aiMatch.recentEvents) {
         if (ev.teamId == SimulationWorld.team0 &&
@@ -1937,7 +1937,7 @@ void main() {
         cellY: sockets[1].$2,
       ),
     );
-    for (var t = 0; t < 110; t++) {
+    for (var t = 0; t < 320; t++) {
       world.stepTick();
     }
     expect(
@@ -2672,20 +2672,43 @@ void main() {
     expect(world.producingSpecIndex[heroSlot], equals(-1));
 
     // Plug 3 `str_crystal_alien` across `res_terravein_node` sockets (`0 -> 1+ -> 2+ -> 3+` Crystals)
-    for (var k = 0; k < 3; k++) {
-      world.enqueueCommand(
-        BuildStructureCommand(
-          scheduledTick: world.currentTick,
-          teamId: SimulationWorld.team0,
-          sequence: 10 + k,
-          workerEntityId: k.isEven ? heroId : builderId,
-          structureSpecId: 'str_crystal_alien',
-          cellX: sockets[k].$1,
-          cellY: sockets[k].$2,
-        ),
-      );
+    world.enqueueCommand(
+      BuildStructureCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 10,
+        workerEntityId: heroId,
+        structureSpecId: 'str_crystal_alien',
+        cellX: sockets[0].$1,
+        cellY: sockets[0].$2,
+      ),
+    );
+    world.enqueueCommand(
+      BuildStructureCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 11,
+        workerEntityId: builderId,
+        structureSpecId: 'str_crystal_alien',
+        cellX: sockets[1].$1,
+        cellY: sockets[1].$2,
+      ),
+    );
+    for (var t = 0; t < 300; t++) {
+      world.stepTick();
     }
-    for (var t = 0; t < 115; t++) {
+    world.enqueueCommand(
+      BuildStructureCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 12,
+        workerEntityId: heroId,
+        structureSpecId: 'str_crystal_alien',
+        cellX: sockets[2].$1,
+        cellY: sockets[2].$2,
+      ),
+    );
+    for (var t = 0; t < 320; t++) {
       world.stepTick();
     }
     expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(3));
@@ -2713,7 +2736,7 @@ void main() {
         cellY: 16,
       ),
     );
-    for (var t = 0; t < 95; t++) {
+    for (var t = 0; t < 440; t++) {
       world.stepTick();
     }
 
@@ -3752,7 +3775,7 @@ void main() {
         expect(400 - lab.shield[sFoe1], equals(241));
         expect(400 - lab.shield[sFoe2], equals(241));
         expect(lab.hp[valSlot], equals(795));
-        expect(lab.shield[valSlot], equals(lab.maxShield[valSlot]));
+        expect(lab.shield[valSlot], equals(320));
 
         // Deactivating Valéria removes the +2 Mana/s per Crystal bonus (`6 * 2 = 12 Mana/s`) immediately!
         final manaWith6CrystalsAndHero =
@@ -3868,7 +3891,7 @@ void main() {
           ),
         );
       }
-      for (var t = 0; t < 110; t++) {
+      for (var t = 0; t < 320; t++) {
         world.stepTick();
         twin.stepTick();
       }
@@ -3890,7 +3913,7 @@ void main() {
           ),
         );
       }
-      for (var t = 0; t < 110; t++) {
+      for (var t = 0; t < 320; t++) {
         world.stepTick();
         twin.stepTick();
       }
@@ -3921,7 +3944,7 @@ void main() {
           ),
         );
       }
-      for (var t = 0; t < 95; t++) {
+      for (var t = 0; t < 440; t++) {
         world.stepTick();
         twin.stepTick();
       }
@@ -4018,7 +4041,7 @@ void main() {
           ),
         );
       }
-      for (var t = 0; t < 65; t++) {
+      for (var t = 0; t < 150; t++) {
         world.stepTick();
         twin.stepTick();
       }
@@ -4123,17 +4146,17 @@ void main() {
   test(
     'v4.8.0 phageVirus vs phageVirus mirror-match Lockstep: b1f361fa checksum, >32 crystal emitters, Q16.16 6.49 vs 6.51 Homeostasis boundary, scaffold guard, Serpente water flight & MatchReplay hash',
     () {
-      expect(catalog.checksumHex, equals('b1f361fa'));
+      expect(catalog.checksumHex, equals('cee1f8ec'));
       expect(catalog.objects.length, equals(83));
 
       // Verify canonical 1:1 stats of all 13 `phageVirus` entities in `game_objects.json`
-      expect(catalog.byId('hero_virus').maxHp, equals(980));
+      expect(catalog.byId('hero_virus').maxHp, equals(3550));
       expect(catalog.byId('mnt_virus').isFlying, isTrue);
       expect(catalog.byId('bld_virus').harvestCapacity, equals(20));
-      expect(catalog.byId('mon_virus').attackDamage, equals(39));
+      expect(catalog.byId('mon_virus').attackDamage, equals(34));
       expect(catalog.byId('mac_virus').splashRadiusMilliCells, equals(2250));
       expect(catalog.byId('air_virus').isFlying, isTrue);
-      expect(catalog.byId('ult_virus').attackDamage, equals(132));
+      expect(catalog.byId('ult_virus').attackDamage, equals(84));
       expect(catalog.byId('bas_virus').supplyProvided, equals(16));
       expect(catalog.byId('rea_virus').manaPerSec, equals(9));
       expect(catalog.byId('str_crystal_virus').isEnergyCrystal, isTrue);
@@ -4331,18 +4354,18 @@ void main() {
   test(
     'v4.8.0 astralAlien vs astralAlien mirror-match Lockstep: b1f361fa checksum, 13 Veyr specs, Q16.16 6.49 vs 6.51 Véu Dimensional boundary, scaffold guard, simultaneous Tempestade Astral & MatchReplay hash',
     () {
-      expect(catalog.checksumHex, equals('b1f361fa'));
+      expect(catalog.checksumHex, equals('cee1f8ec'));
       expect(catalog.objects.length, equals(83));
 
       // Verify canonical 1:1 stats of all 13 `astralAlien` entities in `game_objects.json`
-      expect(catalog.byId('hero_alien').maxHp, equals(920));
-      expect(catalog.byId('hero_alien').maxShield, equals(640));
+      expect(catalog.byId('hero_alien').maxHp, equals(3200));
+      expect(catalog.byId('hero_alien').maxShield, equals(1850));
       expect(catalog.byId('mnt_alien').isFlying, isTrue);
       expect(catalog.byId('bld_alien').harvestCapacity, equals(20));
-      expect(catalog.byId('mon_alien').attackDamage, equals(37));
+      expect(catalog.byId('mon_alien').attackDamage, equals(33));
       expect(catalog.byId('mac_alien').splashRadiusMilliCells, equals(2150));
       expect(catalog.byId('air_alien').isFlying, isTrue);
-      expect(catalog.byId('ult_alien').attackDamage, equals(134));
+      expect(catalog.byId('ult_alien').attackDamage, equals(83));
       expect(catalog.byId('bas_alien').supplyProvided, equals(16));
       expect(catalog.byId('rea_alien').manaPerSec, equals(9));
       expect(catalog.byId('str_crystal_alien').isEnergyCrystal, isTrue);
@@ -4466,22 +4489,22 @@ void main() {
   test(
     'v4.8.0 chromeCyborg vs chromeCyborg mirror-match Lockstep: b1f361fa checksum, 13 Cromo-Valquíria specs, Q16.16 6.49 vs 6.51 Forja Viva boundary, Frenesi <75% HP, Impacto Adrenal-Titânio + Ragnarok-Prime & MatchReplay hash',
     () {
-      expect(catalog.checksumHex, equals('b1f361fa'));
+      expect(catalog.checksumHex, equals('cee1f8ec'));
       expect(catalog.objects.length, equals(83));
 
       // Verify canonical 1:1 stats of all 13 `chromeCyborg` entities in `game_objects.json`
-      expect(catalog.byId('hero_cyborg').maxHp, equals(1220));
-      expect(catalog.byId('hero_cyborg').maxShield, equals(290));
-      expect(catalog.byId('hero_cyborg').attackDamage, equals(56));
+      expect(catalog.byId('hero_cyborg').maxHp, equals(3900));
+      expect(catalog.byId('hero_cyborg').maxShield, equals(900));
+      expect(catalog.byId('hero_cyborg').attackDamage, equals(44));
       expect(catalog.byId('mnt_cyborg').isFlying, isFalse);
-      expect(catalog.byId('mnt_cyborg').maxHp, equals(680));
+      expect(catalog.byId('mnt_cyborg').maxHp, equals(1020));
       expect(catalog.byId('bld_cyborg').harvestCapacity, equals(20));
-      expect(catalog.byId('mon_cyborg').attackDamage, equals(41));
-      expect(catalog.byId('mac_cyborg').maxHp, equals(960));
+      expect(catalog.byId('mon_cyborg').attackDamage, equals(34));
+      expect(catalog.byId('mac_cyborg').maxHp, equals(1620));
       expect(catalog.byId('mac_cyborg').splashRadiusMilliCells, equals(1950));
       expect(catalog.byId('air_cyborg').isFlying, isTrue);
-      expect(catalog.byId('air_cyborg').attackDamage, equals(62));
-      expect(catalog.byId('ult_cyborg').attackDamage, equals(138));
+      expect(catalog.byId('air_cyborg').attackDamage, equals(51));
+      expect(catalog.byId('ult_cyborg').attackDamage, equals(86));
       expect(catalog.byId('bas_cyborg').supplyProvided, equals(16));
       expect(catalog.byId('rea_cyborg').manaPerSec, equals(9));
       expect(catalog.byId('str_crystal_cyborg').isEnergyCrystal, isTrue);
@@ -4633,8 +4656,8 @@ void main() {
 
       final eSlot = world.findSlotByEntityId(enemyId);
       final hSlot = world.findSlotByEntityId(hero0Id);
-      // Damage = 155 + 2*12 + 38 = 217; minus armor 4 => 213 HP lost (960 - 213 = 747)!
-      expect(world.hp[eSlot], equals(747));
+      // Damage = 155 + 2*12 + 38 = 217; minus armor 5 => 212 HP lost (1620 - 212 = 1408)!
+      expect(world.hp[eSlot], equals(1408));
       // Valéria receives ally support (+135 + 30 + 30 = +195 HP) + blood siphon (+85 HP) => 800 + 280 = 1080!
       expect(world.hp[hSlot], equals(1080));
       expect(world.stateHashHex, equals(twin.stateHashHex));

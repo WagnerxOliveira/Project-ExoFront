@@ -160,10 +160,14 @@
   </div>
 
   <script>
-    // Prevent browser right-click menu from blocking RTS right-click commands
-    window.addEventListener('contextmenu', function (e) {
-      e.preventDefault();
-    });
+    // Prevent browser right-click menu (capture phase on both window & document) from blocking RTS commands
+    (function () {
+      function blockRtsContextMenu(e) {
+        e.preventDefault();
+      }
+      window.addEventListener('contextmenu', blockRtsContextMenu, { capture: true });
+      document.addEventListener('contextmenu', blockRtsContextMenu, { capture: true });
+    })();
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

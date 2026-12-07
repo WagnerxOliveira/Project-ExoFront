@@ -1,6 +1,6 @@
-# Regras de Negócio e Regras Operacionais — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.0.0+25`)
+# Regras de Negócio e Regras Operacionais — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.1.0+27`)
 
-> Este documento define de forma clara, objetiva e numerada **todas as regras de negócio, mecânicas táticas 2.5D/3D, curva de dificuldade e IA estratégica em 3 Fases, mapa continental `256×168`, regras de segurança, distribuição Web/Mobile e governança** de **TERRAVEIN: SOVEREIGNS OF 3021**.
+> Este documento define de forma clara, objetiva e numerada **todas as regras de negócio, mecânicas táticas 3D (`360°`), colisão física sólida `Fix32`, regra de Regicídio, construção fiel exclusiva por Construtores/Soberano, curva de dificuldade e IA estratégica em 3 Fases, mapa continental `256×168`, regras de segurança, distribuição Web/Mobile e governança** de **TERRAVEIN: SOVEREIGNS OF 3021**.
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [Dossiê do Vale (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md) • [Objetos 3D & Destruição (`MAP_OBJECTS_AND_DESTRUCTION.md`)](./MAP_OBJECTS_AND_DESTRUCTION.md) • [Construções & Cristais (`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`)](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md) • [Dossiê AXIOM-0 (`AXIOM_0_DOSSIER_AND_TROOPS.md`)](./AXIOM_0_DOSSIER_AND_TROOPS.md) • [Esqueleto & DP AXIOM-0 (`AXIOM_0_SKELETON_AND_MOVEMENT.md`)](./AXIOM_0_SKELETON_AND_MOVEMENT.md) • [Catálogo 3D (83 Entidades)](./GAME_OBJECTS_CATALOG.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [Bíblia da Terra 3021](./EARTH_3021_LORE.md)
 
@@ -23,21 +23,25 @@
 ### `RN-003` — Limite Logístico de Suprimento (*Supply*)
 - Unidades móveis respeitam o teto de suprimento provido pelas Bases (`+16`), Usinas-Hangares (`+10`), Cristais (`+6`) e Torres Táticas (`+2`) concluídos.
 
-### `RN-004` — Construção Recursiva, Filas Multi-Slot e Flow Fields
-- Tanto o **Soberano (`hero_*`)** quanto o **Construtor (`bld_*`)** erguem Cristais, Bases, Usinas-Hangares e Torres Táticas (acelerando a obra em **2x** quando próximos com feixe de solda 3D) e materializam tropas em campo.
+### `RN-004` — Construção Fiel Exclusiva por Construtores/Soberano, Filas Multi-Slot e Flow Fields (`v5.1.0+27`)
+- Apenas o **Soberano (`hero_*`)** e os **Construtores (`bld_*`)** constroem estruturas (`str_crystal_*`, `bas_*`, `rea_*`, `wep_*`): toda fundação permanece estritamente em **`0%`** até a chegada física de um construtor aliado com feixe de solda 3D (com limite de até `2` construtores cooperando e ritmo tático de `9s` para Cristais, `12s` para Torres, `16s` para Usinas e `22s` para Bases).
 - Estruturas produtoras comportam **1 item ativo + fila de até 5 itens** com reembolso de 100% ao cancelar e **Ponto de Encontro (*Rally Point*)**.
+- A física de deslocamento aplica **colisão sólida estrita em `Fix32` (`O(1)`)**: nenhum Soberano ou tropa atravessa construções, obstáculos ou outras unidades terrestres.
 
-### `RN-005` — Combate 3D, Escudos Esféricos, Blindagem e Dano *Splash*
+### `RN-005` — Combate 3D Equilibrado (Lanchester `±3%`), Escudos Esféricos, Blindagem e Dano *Splash*
 - Dano atinge primeiro o **Escudo (`shield`)** — visualizado por domos esféricos 3D translúcidos — e depois os **Pontos de Vida (`hp`)** mitigados por `armor` (mínimo `1` de dano).
-- Tanks pesados, Naves especializadas e Armas Supremas aplicam dano em área (*Splash* de 60% no raio `splashRadiusMilliCells`) e disparam feixes duplos contínuos ou mísseis com rastro de fumaça.
+- Todos os 6 Soberanos possuem **EHP de Chefe (`4.800–5.200`)** e todas as categorias de tropas são equilibradas sob paridade competitiva de Lanchester (`±3%`), com **7 animações únicas de ataque por categoria**.
+- Tanks pesados, Naves especializadas e Armas Supremas aplicam dano em área (*Splash* com queda radial linear `60% -> 20%` no raio `splashRadiusMilliCells`) e disparam feixes duplos contínuos ou mísseis com rastro de fumaça.
 - Estruturas e unidades avariadas exibem fumaça (`HP < 65%`) e labaredas 3D (`HP < 45%`).
 
 ### `RN-006` — Montarias Únicas e Travessia Aérea
 - Ao invocar sua Montaria (`1+💎`), o Soberano recebe acoplamento imediato (`+45%` de velocidade, `+220` de escudo máximo e voo livre caso a montaria seja alada/flutuante) além de materializar a criatura/veículo em campo.
 - Naves (`aircraft`) e montarias aladas sobrevoam livremente os Espelhos d'Água Hiper-Cristalinos projetando sombras deslocadas no solo.
 
-### `RN-007` — Vitória, Paridade PC/Mobile e Alertas com Raio (`⚡`)
-- Vence imediatamente a facção que destruir todas as estruturas (`structure`) adversárias mantendo ao menos uma própria.
+### `RN-007` — Regicídio Imediato, Paridade PC/Mobile, Câmera Instantânea e Alertas com Raio (`⚡`)
+- **Regra Primária de Regicídio (`v5.1.0+27`):** Quando o Personagem Principal (Soberano) de uma equipe morre em combate, **a partida encerra imediatamente** com vitória da equipe adversária (`winningCauseCode = 1`). Bases não recriam Soberanos eliminados.
+- **Regra Secundária:** Destruição total das estruturas (`structure`) inimigas (`winningCauseCode = 2`).
+- **Câmera Tática Instantânea:** Borda de tela com mouse (`36px`), arrasto com botão do meio, `WASD`/Setas, duplo-toque/`Alt+Clique`, Barra de Espaço/`H` para o Soberano e Minimapa Tático sincronizado a `0ms` (inclusive pausado).
 - Combates ativos disparam alertas sonoros distintos para tropas vs. bases e exibem um **raio elétrico piscando (`⚡`)** tanto sobre o terreno 3D quanto no Minimapa Tático.
 
 ### `RN-007b` — Curva de Dificuldade da IA em 4 Níveis & Máquina de Estados Estratégica em 3 Fases (`v5.0.0+25`)
