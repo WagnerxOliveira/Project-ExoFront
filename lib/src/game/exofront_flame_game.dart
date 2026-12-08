@@ -300,7 +300,13 @@ class ExoFrontFlameGame extends FlameGame {
   final ValueNotifier<double> portraitPhaseNotifier = ValueNotifier<double>(0.0);
 
   int _focusedSubgroupIndex = 0;
+  String? _focusedSubgroupSpecId;
+  int _focusedEscortIndex = 0;
+  final Set<int> _prevHudSelectedIds = <int>{};
   int _squadPageOffset = 0;
+  int _lastSquadTotalCount = 0;
+  int _lastCastCommanderTick = -1;
+  final List<int> _lastCastTroopSlotTick = <int>[-1, -1, -1];
   double _commanderLastDamageTime = -99.0;
   int _lastCommanderVitality = -1;
 
@@ -1183,7 +1189,8 @@ class ExoFrontFlameGame extends FlameGame {
   }
 
   void triggerCommanderAbility() {
-    if (isReplayMode) return;
+    if (isReplayMode || simWorld.matchStatus != MatchStatus.ongoing) return;
+    if (_lastCastCommanderTick == simWorld.currentTick) return;
     int? heroId;
     final maxSlot = simWorld.activeHighWaterSlot;
     for (var i = 0; i <= maxSlot; i++) {
@@ -1195,6 +1202,7 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
     if (heroId == null) return;
+    _lastCastCommanderTick = simWorld.currentTick;
     _dispatchLocalCommand(
       CastAbilityCommand(
         scheduledTick: simWorld.currentTick + commandDelayTicks,
@@ -1215,6 +1223,7 @@ class ExoFrontFlameGame extends FlameGame {
           ..clear()
           ..add(simWorld.entityIds[i]);
         _focusedSubgroupIndex = 0;
+        _focusedSubgroupSpecId = null;
         _squadPageOffset = 0;
         if (centerCamera) {
           centerCameraOnWorldCell(
@@ -1229,33 +1238,53 @@ class ExoFrontFlameGame extends FlameGame {
   }
 
   /// Cycles the focused troop/structure subgroup in the Right Wing (`Tab` key or `[TAB]` click).
-  /// When only 0 or 1 subgroup is selected, cycles/selects living allied escort troop types in the field.
+  /// Never focuses the Sovereign in the Right Wing (Sovereign is permanently monitored in Left Wing).
+  /// When 0 or 1 troop subgroup is selected, cycles living allied escort troop types in the field.
   void cycleSelectedSubgroup() {
-    final subgroups = _orderedSelectionSubgroupSpecIds();
+    final subgroups = _orderedTroopSubgroupSpecIds();
     if (subgroups.length >= 2) {
-      _focusedSubgroupIndex = (_focusedSubgroupIndex + 1) % subgroups.length;
+      final curIdx = _focusedSubgroupSpecId != null
+          ? subgroups.indexOf(_focusedSubgroupSpecId!)
+          : -1;
+      final baseIdx = curIdx >= 0
+          ? curIdx
+          : (_focusedSubgroupIndex % subgroups.length);
+      final nextIdx = (baseIdx + 1) % subgroups.length;
+      _focusedSubgroupIndex = nextIdx;
+      _focusedSubgroupSpecId = subgroups[nextIdx];
       _publishHudTelemetry();
       return;
     }
-    // If only Sovereign (or single unit/empty) is selected, cycle across allied field troop types
+    if (subgroups.length == 1) {
+      _focusedSubgroupIndex = 0;
+      _focusedSubgroupSpecId = subgroups.first;
+      _publishHudTelemetry();
+      return;
+    }
+    // Only Sovereign (or empty) is selected -> cycle across allied field mobile troop types
     final fieldSpecs = <String>[];
     final maxSlot = simWorld.activeHighWaterSlot;
     for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) continue;
       final spec = catalog.byIndex(simWorld.specIndices[i]);
       if (spec.isCommander || spec.isObstacle || spec.isResource) continue;
-      if (!fieldSpecs.contains(spec.id)) {
+      if (spec.isMobile && !fieldSpecs.contains(spec.id)) {
         fieldSpecs.add(spec.id);
       }
     }
     if (fieldSpecs.isNotEmpty) {
-      _focusedSubgroupIndex = (_focusedSubgroupIndex + 1) % fieldSpecs.length;
+      _focusedEscortIndex = (_focusedEscortIndex + 1) % fieldSpecs.length;
       _publishHudTelemetry();
     }
   }
 
   void cycleSquadPage() {
-    _squadPageOffset += 6;
+    if (_lastSquadTotalCount <= 6) {
+      _squadPageOffset = 0;
+    } else {
+      final next = _squadPageOffset + 6;
+      _squadPageOffset = next >= _lastSquadTotalCount ? 0 : next;
+    }
     _publishHudTelemetry();
   }
 
@@ -1273,17 +1302,23 @@ class ExoFrontFlameGame extends FlameGame {
       return;
     }
     final spec = catalog.byIndex(simWorld.specIndices[slot]);
+    if (spec.isCommander) {
+      selectSovereignHero(centerCamera: centerCamera);
+      return;
+    }
     if (selectedEntityIds.contains(entityId) && selectedEntityIds.length > 1) {
-      final subgroups = _orderedSelectionSubgroupSpecIds();
+      final subgroups = _orderedTroopSubgroupSpecIds();
       final idx = subgroups.indexOf(spec.id);
       if (idx >= 0) {
         _focusedSubgroupIndex = idx;
+        _focusedSubgroupSpecId = spec.id;
       }
     } else {
       selectedEntityIds
         ..clear()
         ..add(entityId);
       _focusedSubgroupIndex = 0;
+      _focusedSubgroupSpecId = spec.id;
       _squadPageOffset = 0;
     }
     if (centerCamera) {
@@ -1299,7 +1334,15 @@ class ExoFrontFlameGame extends FlameGame {
   /// across all ready selected allied entities of the focused subgroup (falling back to any ready
   /// compatible selected entities if the focused subgroup is on cooldown).
   bool triggerSelectedTroopAbility(int abilitySlot) {
-    if (isReplayMode || abilitySlot < 0 || abilitySlot > 2) return false;
+    if (isReplayMode ||
+        simWorld.matchStatus != MatchStatus.ongoing ||
+        abilitySlot < 0 ||
+        abilitySlot > 2) {
+      return false;
+    }
+    if (_lastCastTroopSlotTick[abilitySlot] == simWorld.currentTick) {
+      return false;
+    }
     final focusedSpecId = hudNotifier.value.rightPanelSpecId;
     final focusedReadyIds = <int>[];
     final allReadyIds = <int>[];
@@ -1341,6 +1384,7 @@ class ExoFrontFlameGame extends FlameGame {
     final castIds = focusedReadyIds.isNotEmpty ? focusedReadyIds : allReadyIds;
     if (castIds.isEmpty) return false;
 
+    _lastCastTroopSlotTick[abilitySlot] = simWorld.currentTick;
     _dispatchLocalCommand(
       CastTroopAbilityCommand(
         scheduledTick: simWorld.currentTick + commandDelayTicks,
@@ -1353,25 +1397,20 @@ class ExoFrontFlameGame extends FlameGame {
     return true;
   }
 
-  List<String> _orderedSelectionSubgroupSpecIds() {
+  /// Ordered non-commander troop/structure specs currently selected (strictly excludes `commander`,
+  /// which is permanently bound to the Left Wing).
+  List<String> _orderedTroopSubgroupSpecIds() {
     if (selectedEntityIds.isEmpty) return const <String>[];
     final nonCommanderSpecs = <String>[];
-    final commanderSpecs = <String>[];
     for (final id in selectedEntityIds) {
       final s = simWorld.findSlotByEntityId(id);
       if (s < 0 || simWorld.teamIds[s] != localTeam) continue;
       final spec = catalog.byIndex(simWorld.specIndices[s]);
-      if (spec.isCommander) {
-        if (!commanderSpecs.contains(spec.id)) commanderSpecs.add(spec.id);
-      } else {
-        if (!nonCommanderSpecs.contains(spec.id)) {
-          nonCommanderSpecs.add(spec.id);
-        }
+      if (!spec.isCommander && !nonCommanderSpecs.contains(spec.id)) {
+        nonCommanderSpecs.add(spec.id);
       }
     }
-    if (nonCommanderSpecs.isEmpty) return commanderSpecs;
-    if (commanderSpecs.isEmpty) return nonCommanderSpecs;
-    return <String>[...nonCommanderSpecs, ...commanderSpecs];
+    return nonCommanderSpecs;
   }
 
   void assignControlGroup(int group) {
@@ -2212,27 +2251,55 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
 
-    final (heroHpRegen, heroShieldRegen) = _sovereignAuraRegenPerSec(localFac);
+    final (heroHpRegen, heroShieldRegen) =
+        heroId != null ? _sovereignAuraRegenPerSec(localFac) : (0, 0);
     final damageAge = _visualTime - _commanderLastDamageTime;
     final commanderFlash =
         (damageAge >= 0.0 && damageAge <= 0.85) ? (1.0 - damageAge / 0.85) : 0.0;
 
+    // Detect brand-new selection vs unit death / Shift-deselection within existing selection
+    var addedNewSelectionEntity = false;
+    for (final id in selectedEntityIds) {
+      if (!_prevHudSelectedIds.contains(id)) {
+        addedNewSelectionEntity = true;
+        break;
+      }
+    }
+    _prevHudSelectedIds
+      ..clear()
+      ..addAll(selectedEntityIds);
+    if (addedNewSelectionEntity) {
+      _focusedSubgroupIndex = 0;
+      _focusedSubgroupSpecId = null;
+      _squadPageOffset = 0;
+    }
+
     // 2. Live Right-Wing Focused Troop / Structure & 6-Card Squad Telemetry
-    final subgroups = _orderedSelectionSubgroupSpecIds();
-    final nonHeroSubgroups = subgroups
-        .where((sid) => !catalog.byId(sid).isCommander)
-        .toList(growable: false);
+    final nonHeroSubgroups = _orderedTroopSubgroupSpecIds();
 
     int? rightEntityId;
     int rightSlot = -1;
     String? rightSpecId;
     int rightCount = 0;
-    int rightSubgroupCount = subgroups.length;
+    int rightSubgroupCount = nonHeroSubgroups.length;
     bool rightIsEscort = false;
+    int? aggMinCd0;
+    int? aggMinCd1;
+    int? aggMinCd2;
+    bool aggAnyFireBuff = false;
+    bool aggAnySpeedBuff = false;
 
     if (nonHeroSubgroups.isNotEmpty) {
-      final targetSpecId =
-          subgroups[_focusedSubgroupIndex % subgroups.length];
+      final String targetSpecId;
+      if (_focusedSubgroupSpecId != null &&
+          nonHeroSubgroups.contains(_focusedSubgroupSpecId)) {
+        targetSpecId = _focusedSubgroupSpecId!;
+        _focusedSubgroupIndex = nonHeroSubgroups.indexOf(targetSpecId);
+      } else {
+        targetSpecId = nonHeroSubgroups.first;
+        _focusedSubgroupIndex = 0;
+        _focusedSubgroupSpecId = targetSpecId;
+      }
       rightSpecId = targetSpecId;
       for (final id in selectedEntityIds) {
         final s = simWorld.findSlotByEntityId(id);
@@ -2240,8 +2307,20 @@ class ExoFrontFlameGame extends FlameGame {
         final spec = catalog.byIndex(simWorld.specIndices[s]);
         if (spec.id == targetSpecId) {
           rightCount++;
-          // Prefer a slot whose `[E]` ability is ready (or highest HP) as representative
+          if (simWorld.underConstruction[s] == 0) {
+            final c0 = simWorld.troopAbilityCd0[s];
+            final c1 = simWorld.troopAbilityCd1[s];
+            final c2 = simWorld.troopAbilityCd2[s];
+            aggMinCd0 = aggMinCd0 == null ? c0 : math.min(aggMinCd0, c0);
+            aggMinCd1 = aggMinCd1 == null ? c1 : math.min(aggMinCd1, c1);
+            aggMinCd2 = aggMinCd2 == null ? c2 : math.min(aggMinCd2, c2);
+            if (simWorld.troopFireBuffTicks[s] > 0) aggAnyFireBuff = true;
+            if (simWorld.troopSpeedBuffTicks[s] > 0) aggAnySpeedBuff = true;
+          }
+          // Prefer a completed slot whose `[E]` ability is ready as representative
           if (rightSlot < 0 ||
+              (simWorld.underConstruction[rightSlot] != 0 &&
+                  simWorld.underConstruction[s] == 0) ||
               (simWorld.troopAbilityCd0[rightSlot] > 0 &&
                   simWorld.troopAbilityCd0[s] == 0)) {
             rightSlot = s;
@@ -2251,8 +2330,10 @@ class ExoFrontFlameGame extends FlameGame {
       }
     } else {
       // Only Sovereign (or nothing) is selected -> display nearest allied Escort Troop
-      // (or field structure / faction Tank blueprint if no field troops exist)!
+      // (or faction Tank blueprint if no field troops exist)!
       rightIsEscort = true;
+      _focusedSubgroupIndex = 0;
+      _focusedSubgroupSpecId = null;
       final fieldTroopSlots = <int>[];
       final fieldSpecIds = <String>[];
       for (var i = 0; i <= maxHudSlot; i++) {
@@ -2277,7 +2358,7 @@ class ExoFrontFlameGame extends FlameGame {
           return pa.compareTo(pb);
         });
         final chosenSpecId =
-            fieldSpecIds[_focusedSubgroupIndex % fieldSpecIds.length];
+            fieldSpecIds[_focusedEscortIndex % fieldSpecIds.length];
         rightSpecId = chosenSpecId;
         final hx = heroSlot >= 0 ? simWorld.posXRaw[heroSlot] : 0;
         final hy = heroSlot >= 0 ? simWorld.posYRaw[heroSlot] : 0;
@@ -2363,13 +2444,20 @@ class ExoFrontFlameGame extends FlameGame {
         rightQueueCount =
             (simWorld.producingSpecIndex[rightSlot] >= 0 ? 1 : 0) +
                 simWorld.prodQueueCount[rightSlot];
-        rightCd0 = simWorld.troopAbilityCd0[rightSlot];
-        rightCd1 = simWorld.troopAbilityCd1[rightSlot];
-        rightCd2 = simWorld.troopAbilityCd2[rightSlot];
-        rightFireBuff = simWorld.troopFireBuffTicks[rightSlot] > 0;
-        rightSpeedBuff = simWorld.troopSpeedBuffTicks[rightSlot] > 0;
-        final effCd = simWorld.effectiveAttackCooldownTicksAt(rightSlot);
+        rightCd0 = aggMinCd0 ?? simWorld.troopAbilityCd0[rightSlot];
+        rightCd1 = aggMinCd1 ?? simWorld.troopAbilityCd1[rightSlot];
+        rightCd2 = aggMinCd2 ?? simWorld.troopAbilityCd2[rightSlot];
+        rightFireBuff =
+            aggAnyFireBuff || simWorld.troopFireBuffTicks[rightSlot] > 0;
+        rightSpeedBuff =
+            aggAnySpeedBuff || simWorld.troopSpeedBuffTicks[rightSlot] > 0;
+        var effCd =
+            simWorld.effectiveAttackCooldownTicksAt(rightSlot).toDouble();
         if (effCd > 0 && rightAtk > 0) {
+          if (localFac == FactionId.chromeCyborg &&
+              rightHp * 4 < rightMaxHp * 3) {
+            effCd /= 1.5;
+          }
           rightDps =
               ((rightAtk * SimulationWorld.ticksPerSecond) / effCd).round();
         }
@@ -2410,11 +2498,12 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
 
+    _lastSquadTotalCount = allSquadSlots.length;
     int squadOverflow = 0;
     final squadCards = <HudSquadCardItem>[];
     if (allSquadSlots.isNotEmpty) {
       if (_squadPageOffset >= allSquadSlots.length) {
-        _squadPageOffset = 0;
+        _squadPageOffset = ((allSquadSlots.length - 1) ~/ 6) * 6;
       }
       squadOverflow = math.max(0, allSquadSlots.length - 6);
       final end = math.min(allSquadSlots.length, _squadPageOffset + 6);

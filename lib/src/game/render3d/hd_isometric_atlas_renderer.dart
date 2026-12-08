@@ -609,6 +609,165 @@ class HdIsometricAtlasRenderer {
     return true;
   }
 
+  /// Dedicated `60–144 FPS` Zero-GC HUD Portrait renderer for the 6 Sovereigns across all 3
+  /// morphological states (`Solo`, `Montado`, `Montado + Supremo Ω`).
+  ///
+  /// Fits both tall solo figures (`0.51:1`) and wide mounted/supreme figures (`1.44:1–2.04:1`)
+  /// cleanly inside `[boxWidth × boxHeight]` without map-space ground rings, duplicate shield ovals,
+  /// or unscaled world `liftPx` offsets, while driving continuous `O(1)` DP 4×4 skeletal deformation.
+  /// Returns the exact head-crown `Y` coordinate in portrait pixels (`> 0`), or `-1.0` if unloaded.
+  double renderSovereignPortraitDeformed(
+    Canvas canvas, {
+    required GameObjectSpec spec,
+    required FactionId faction,
+    required double boxWidth,
+    required double boxHeight,
+    required double visualTime,
+    required bool heroMounted,
+    required bool heroHasUltimate,
+    required double hpRatio,
+  }) {
+    if (!isLoaded) return -1.0;
+    final key = resolveManifestKey(
+      spec,
+      heroMounted: heroMounted,
+      heroHasUltimate: heroHasUltimate,
+    );
+    final entry = _sprites[key];
+    if (entry == null) return -1.0;
+    final shader = _atlasShaders[entry.atlasName];
+    if (shader == null) return -1.0;
+
+    final t = visualTime;
+    final dpWalkCycle = SolarDpKinematics.lookupPeriodicLerpO1(
+      SolarDpKinematics.chStrideFootX,
+      t * 2.2,
+    );
+    final dpSecondaryWave = SolarDpKinematics.lookupPeriodicLerpO1(
+      SolarDpKinematics.chCapeMidWave,
+      t * 2.4,
+    );
+    final dpPhaseQ = AxiomSkeletalRig.lookupPhaseIndex(t * 2.2) & 63;
+    final factionPulse = _sampleFactionArchetypeDpPulse(
+      spec: spec,
+      faction: faction,
+      t: t,
+      dpPhaseQ: dpPhaseQ,
+      isMoving: true,
+      heroMounted: heroMounted,
+      heroHasUltimate: heroHasUltimate,
+    );
+
+    final aspect = entry.w / math.max(1, entry.h);
+    final maxW = boxWidth * (aspect > 1.35 ? 1.08 : 0.94);
+    final maxH = boxHeight * 0.78;
+    final scale = math.min(
+      maxW / math.max(1, entry.w),
+      maxH / math.max(1, entry.h),
+    );
+    final drawW = entry.w * scale;
+    final drawH = entry.h * scale;
+
+    final breathBob = math.sin(t * 2.35) * (boxHeight * 0.015);
+    final swayX = math.sin(t * 1.55) * (boxWidth * 0.018);
+    final cx = boxWidth * 0.50 + swayX;
+    final cy = boxHeight * 0.57 + breathBob;
+    final left = cx - drawW * 0.50;
+    final top = cy - drawH * 0.50;
+
+    final hasWings = (spec.id == 'hero_solar' && (heroMounted || heroHasUltimate)) ||
+        (spec.id == 'hero_cyborg' && !heroMounted);
+    final hasFluidCapeOrTentacles = spec.id == 'hero_solar' ||
+        spec.id == 'hero_alien' ||
+        spec.id == 'hero_virus';
+    final breathScale = 0.022 * factionPulse;
+    final torsoSway = dpWalkCycle * drawW * 0.022;
+
+    final uStart = entry.x.toDouble();
+    final uEnd = (entry.x + entry.w).toDouble();
+    final vStart = entry.y.toDouble();
+    final vEnd = (entry.y + entry.h).toDouble();
+
+    var vi = 0;
+    for (var r = 0; r < _gridRows; r++) {
+      final fy = r / (_gridRows - 1);
+      final upperWeight = 1.0 - fy;
+      final midWeight = math.sin(fy * math.pi);
+
+      for (var c = 0; c < _gridCols; c++) {
+        final fx = c / (_gridCols - 1);
+        final edgeDist = (fx - 0.5).abs() * 2.0;
+
+        var px = left + fx * drawW;
+        var py = top + fy * drawH;
+
+        // Rhythmic DP chest breathing & shoulder poise
+        px += (fx - 0.5) * drawW * breathScale * midWeight + torsoSway * upperWeight;
+        py -= drawH * breathScale * 0.65 * upperWeight;
+
+        // Subtle lower-stance / mount hover articulation
+        if (r >= 2) {
+          final legSign = c < 2 ? 1.0 : -1.0;
+          final footWeight = r == 3 ? 1.0 : 0.45;
+          px += dpWalkCycle * (drawW * 0.022) * legSign * footWeight;
+          py -= dpWalkCycle.abs() * (drawH * 0.014) * footWeight;
+        }
+
+        // Articulated wingbeat on winged Sovereigns / Grifo mount
+        if (hasWings && edgeDist > 0.28 && r <= 2) {
+          final flapWave = SolarDpKinematics.lookupPeriodicLerpO1(
+            SolarDpKinematics.chWingShoulder,
+            t * 3.4,
+          );
+          final wingWeight = edgeDist * (1.0 - fy * 0.50);
+          py += flapWave * drawH * 0.068 * wingWeight;
+          px -= (fx - 0.5) * flapWave.abs() * drawW * 0.036 * wingWeight;
+        }
+
+        // Fluid cloak / dimensional veil / bio-helix undulation
+        if (hasFluidCapeOrTentacles && (edgeDist > 0.24 || r >= 2)) {
+          final wave = math.sin(t * 2.2 + fx * 2.4 + fy * 1.9) * drawW * 0.028;
+          px += wave * (0.35 + 0.65 * fy);
+          py += dpSecondaryWave * drawH * 0.016 * edgeDist;
+        }
+
+        _posVerts[vi] = px;
+        _posVerts[vi + 1] = py;
+        _uvVerts[vi] = uStart + (uEnd - uStart) * fx;
+        _uvVerts[vi + 1] = vStart + (vEnd - vStart) * fy;
+        vi += 2;
+      }
+    }
+
+    _meshPaint.shader = shader;
+    _meshPaint.color = const Color(0xFFFFFFFF);
+    final verts = ui.Vertices.raw(
+      ui.VertexMode.triangles,
+      _posVerts,
+      textureCoordinates: _uvVerts,
+      indices: _triIndices,
+    );
+    canvas.drawVertices(verts, BlendMode.srcOver, _meshPaint);
+    verts.dispose();
+
+    if (hpRatio < 0.65) {
+      _renderProgressiveDamageSmokeAndFire(
+        canvas,
+        cx: cx,
+        cy: cy - drawH * 0.08,
+        radius: boxWidth * 0.28,
+        hpRatio: hpRatio,
+        visualTime: t,
+      );
+    }
+
+    // Return exact crown orbit Y right above the Sovereign's head for all aspect ratios
+    final headOffset = aspect < 0.72
+        ? drawH * 0.05
+        : (aspect > 1.35 ? -boxHeight * 0.025 : drawH * 0.02);
+    return (top + headOffset).clamp(boxHeight * 0.11, boxHeight * 0.40);
+  }
+
   /// Renders any Faction Citadel (`bas_*`), Usina-Hangar (`rea_*`), Energy Crystal (`str_crystal_*`),
   /// or Stationary Defense Turret (`wep_*`) using the HD Skinned Atlas + 3D volumetric accents.
   bool renderStructure(

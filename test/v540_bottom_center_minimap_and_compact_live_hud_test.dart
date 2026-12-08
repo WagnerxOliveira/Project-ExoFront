@@ -131,13 +131,17 @@ void main() {
     }
 
     const box = Size(96, 138);
+    // 1. Verify Procedural 3D Fallback branch (`HdIsometricAtlasRenderer.enabled = false`)
+    final prevEnabled = HdIsometricAtlasRenderer.instance.enabled;
+    HdIsometricAtlasRenderer.instance.enabled = false;
+    addTearDown(() => HdIsometricAtlasRenderer.instance.enabled = prevEnabled);
+
     for (final fac in FactionId.playable) {
       final fSpec = catalog.factionById(fac);
       final heroSpec = catalog.byId(fSpec.heroSpecId);
       final phaseNotifier = ValueNotifier<double>(0.2);
       final sovereignKey = GlobalKey();
 
-      // Sovereign portrait motion across t=0.2s vs t=1.4s (Zero setState — driven purely by phaseListenable!)
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -176,7 +180,7 @@ void main() {
         diffSovereign,
         greaterThan(120),
         reason:
-            'LiveSovereignPortraitWidget for ${fac.name} must exhibit real frame-to-frame motion ($diffSovereign px changed)',
+            'Procedural 3D LiveSovereignPortraitWidget for ${fac.name} must exhibit real frame-to-frame motion ($diffSovereign px changed)',
       );
 
       // Troop Holo-3D portrait motion across t=0.2s vs t=1.4s via phaseListenable
@@ -222,6 +226,85 @@ void main() {
         reason:
             'LiveTroopHoloPortraitWidget for ${troopSpec.id} must exhibit real 3D turntable/turret motion ($diffTroop px changed)',
       );
+    }
+
+    // 2. Preload all 7 HD Atlas sheets & verify ALL 6 Sovereigns × ALL 3 Morph States (`18` HD DP meshes!)
+    await tester.runAsync(() async {
+      if (!HdIsometricAtlasRenderer.instance.isLoaded) {
+        final manifestStr =
+            File('assets/atlases/hd_atlas_manifest.json').readAsStringSync();
+        final atlasBytes = <String, Uint8List>{};
+        for (final name in const <String>[
+          'atlas_solar.png',
+          'atlas_axiom.png',
+          'atlas_cyborg.png',
+          'atlas_alien.png',
+          'atlas_gaia.png',
+          'atlas_virus.png',
+          'atlas_valley_env.png',
+        ]) {
+          atlasBytes[name] = File('assets/atlases/$name').readAsBytesSync();
+        }
+        await HdIsometricAtlasRenderer.instance.preloadFromRawData(
+          manifestJsonString: manifestStr,
+          atlasPngBytes: atlasBytes,
+        );
+      }
+    });
+    HdIsometricAtlasRenderer.instance.enabled = true;
+    expect(HdIsometricAtlasRenderer.instance.isLoaded, isTrue);
+
+    const morphStates = <(bool mounted, bool ult, String label)>[
+      (false, false, 'solo'),
+      (true, false, 'mounted'),
+      (true, true, 'supreme'),
+    ];
+    for (final fac in FactionId.playable) {
+      final heroSpec = catalog.byId(catalog.factionById(fac).heroSpecId);
+      for (final (mounted, ult, label) in morphStates) {
+        final phaseNotifier = ValueNotifier<double>(0.2);
+        final hdKey = GlobalKey();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              backgroundColor: Colors.black,
+              body: Center(
+                child: RepaintBoundary(
+                  key: hdKey,
+                  child: SizedBox(
+                    width: box.width,
+                    height: box.height,
+                    child: LiveSovereignPortraitWidget(
+                      heroSpec: heroSpec,
+                      width: box.width,
+                      height: box.height,
+                      phaseListenable: phaseNotifier,
+                      heroMounted: mounted,
+                      heroHasUltimate: ult,
+                      hpRatio: 0.94,
+                      shieldRatio: 0.88,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        final hdFrameA = await rasterizeBoundary(hdKey);
+
+        phaseNotifier.value = 1.4;
+        await tester.pump();
+        final hdFrameB = await rasterizeBoundary(hdKey);
+
+        final hdDiff = countChangedPixels(hdFrameA, hdFrameB);
+        expect(
+          hdDiff,
+          greaterThan(120),
+          reason:
+              'HD Skinned-Atlas LiveSovereignPortraitWidget (${fac.name}:$label) must exhibit real skeletal DP motion ($hdDiff px changed)',
+        );
+      }
     }
   });
 
@@ -389,10 +472,100 @@ void main() {
     await tester.pump();
     expect(game.pendingBuildSpecId, isNull);
 
-    // 6. Test Shift-deselect via `focusOrSelectSquadUnit` on squad mini-card
-    game.focusOrSelectSquadUnit(air2, removeFromSelection: true);
+    // 6. Verify all 4 Right-Wing Group Chips (`1..4`) exist & Escape-Proof 2-Page Squad Pagination + 6th-Card UI Focus/Shift-Deselect
+    for (final g in const <int>[1, 2, 3, 4]) {
+      expect(find.byKey(Key('right_wing_group_chip_$g')), findsOneWidget);
+    }
+
+    // Tapping the body (bottom-left) of the 6th card (`squad_mini_card_5`, `air1`) focuses `air_solar` (does NOT swallow tap into page cycle!)
+    final card5Rect = tester.getRect(find.byKey(const Key('squad_mini_card_5')));
+    await tester.tapAt(Offset(card5Rect.left + 8.0, card5Rect.bottom - 8.0));
+    await tester.pump();
+    expect(game.hudNotifier.value.rightPanelSpecId, equals('air_solar'));
+    expect(game.hudNotifier.value.squadCards.length, equals(6));
+
+    // Tapping `+1` (`squad_overflow_page_badge`) advances to Page 2 (`1` card), and `+1` badge remains clickable on Page 2 to return to Page 1!
+    await tester.tap(find.byKey(const Key('squad_overflow_page_badge')));
+    await tester.pump();
+    expect(game.hudNotifier.value.squadCards.length, equals(1));
+    expect(find.byKey(const Key('squad_overflow_page_badge')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('squad_overflow_page_badge')));
+    await tester.pump();
+    expect(game.hudNotifier.value.squadCards.length, equals(6));
+
+    // Real UI Shift + Tap on 6th card (`squad_mini_card_5`) removes 6th unit from selection (7 -> 6)!
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.tapAt(Offset(card5Rect.left + 8.0, card5Rect.bottom - 8.0));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.pump();
     expect(game.selectedEntityIds.length, equals(6));
+    expect(find.byKey(const Key('squad_overflow_page_badge')), findsNothing);
+
+    // 7. Mixed Selection (`Sovereign + Troops`) [TAB] Cycling NEVER duplicates Sovereign in Right Wing,
+    // and Subgroup Focus stays stable if an earlier subgroup dies mid-combat!
+    game.selectedEntityIds
+      ..clear()
+      ..addAll(<int>[heroId, mac1, mon1]);
+    game.update(0.06);
+    await tester.pump();
+    expect(game.hudNotifier.value.rightPanelSpecId, equals('mac_solar'));
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(game.hudNotifier.value.rightPanelSpecId, equals('mon_solar'));
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(
+      game.hudNotifier.value.rightPanelSpecId,
+      equals('mac_solar'),
+      reason: 'Right Wing must cycle non-commander subgroups only and never duplicate hero_solar',
+    );
+    expect(find.byKey(const Key('troop_ability_btn_0')), findsOneWidget);
+
+    // Focus `mon_solar` in `[mac1, mon1, air2]`, then eliminate `mac1` -> focus MUST stay on `mon_solar`!
+    game.selectedEntityIds
+      ..clear()
+      ..addAll(<int>[mac1, mon1, air2]);
+    game.update(0.06);
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(game.hudNotifier.value.rightPanelSpecId, equals('mon_solar'));
+
+    game.simWorld.active[mac1Slot] = 0;
+    game.update(0.06);
+    await tester.pump();
+    expect(
+      game.hudNotifier.value.rightPanelSpecId,
+      equals('mon_solar'),
+      reason: 'Eliminating an earlier subgroup must not jump focus away from mon_solar',
+    );
+
+    // 8. Multi-Unit Minimum Cooldown Readiness: if `mac2` is on [R] cooldown (`240t`) while `mac3` has [R] ready (`0t`),
+    // Right Wing `[R]` button MUST stay enabled (`rightAbilityCd1 == 0`) and fire on `mac3`!
+    final mac2Slot = game.simWorld.findSlotByEntityId(mac2);
+    final mac3Slot = game.simWorld.findSlotByEntityId(mac3);
+    game.simWorld.troopAbilityCd1[mac2Slot] = 240;
+    game.simWorld.troopAbilityCd1[mac3Slot] = 0;
+    game.selectedEntityIds
+      ..clear()
+      ..addAll(<int>[mac2, mac3]);
+    game.update(0.06);
+    await tester.pump();
+    expect(game.hudNotifier.value.rightAbilityCd1, equals(0));
+    await tester.tap(find.byKey(const Key('troop_ability_btn_1')));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(game.simWorld.troopAbilityCd1[mac3Slot], greaterThan(0));
+
+    // 9. Zero-Latency (`0 ms`) Tap on `LiveSovereignPortraitWidget` selects Sovereign immediately with zero 300ms timer!
+    await tester.tap(find.byKey(const Key('live_sovereign_portrait')));
+    await tester.pump();
+    expect(game.selectedEntityIds, equals(<int>{heroId}));
     expect(tester.takeException(), isNull);
   });
 
@@ -448,6 +621,18 @@ void main() {
           expect(find.text('VIRE O CELULAR NA HORIZONTAL'), findsNothing);
           expect(find.byType(TacticalCommandDeckHud), findsOneWidget);
           expect(find.byType(TacticalMinimap), findsOneWidget);
+          // Also verify zero overflow when Build Popover (`Construir (B)`) is open at 800x360 + TextScaler 2.0x!
+          if (sz == const Size(800, 360)) {
+            await tester.tap(find.byKey(const Key('deck_cmd_build_b')));
+            await tester.pump(const Duration(milliseconds: 40));
+            expect(
+              tester.takeException(),
+              isNull,
+              reason:
+                  'Overflow with Build Popover open for ${fac.name} at 800x360 @ 2.0x',
+            );
+            expect(find.byKey(const Key('tactical_build_popover')), findsOneWidget);
+          }
         }
       }
     }
@@ -551,6 +736,14 @@ void main() {
 
       final hx = Fix32.fromRaw(game.simWorld.posXRaw[heroSlot]);
       final hy = Fix32.fromRaw(game.simWorld.posYRaw[heroSlot]);
+      for (var c = 0; c < 3; c++) {
+        game.simWorld.spawnEntity(
+          specId: 'str_crystal_solar',
+          teamId: SimulationWorld.team0,
+          x: hx - Fix32.fromInt(8 + c * 4),
+          y: hy,
+        );
+      }
       final squadIds = <int>[];
       for (var k = 0; k < 3; k++) {
         squadIds.add(
@@ -636,5 +829,68 @@ void main() {
             .writeAsBytesSync(cropPng.buffer.asUint8List());
       }
     }
+
+    // Also render a 6×3 (18-panel) HD Sovereign Portrait Contact Sheet across all 6 factions × 3 morph states!
+    tester.view.physicalSize = const Size(720, 480);
+    final sheetKey = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: RepaintBoundary(
+          key: sheetKey,
+          child: ColoredBox(
+            color: const Color(0xFF050B14),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (mounted, ult) in const <(bool, bool)>[
+                    (false, false),
+                    (true, false),
+                    (true, true),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4.0),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final fac in FactionId.playable)
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 5.0),
+                              child: LiveSovereignPortraitWidget(
+                                heroSpec: catalog
+                                    .byId(catalog.factionById(fac).heroSpecId),
+                                width: 94.0,
+                                height: 138.0,
+                                phase: 0.75,
+                                heroMounted: mounted,
+                                heroHasUltimate: ult,
+                                hpRatio: 0.96,
+                                shieldRatio: 0.90,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final sheetBoundary =
+        sheetKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final sheetImg = (await tester.runAsync<ui.Image>(
+      () => sheetBoundary.toImage(pixelRatio: 1.5),
+    ))!;
+    final sheetPng = (await tester.runAsync<ByteData?>(
+      () => sheetImg.toByteData(format: ui.ImageByteFormat.png),
+    ))!;
+    sheetImg.dispose();
+    File('${outDir.path}/sovereigns_6x3_hd_portraits.png')
+        .writeAsBytesSync(sheetPng.buffer.asUint8List());
   });
 }

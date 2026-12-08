@@ -191,9 +191,10 @@ class _CommandDeckFramePainter extends CustomPainter {
     required this.chamfer,
   });
 
-  static Path _octPath(Rect r, double c) {
+  static void _fillOctPath(Path dst, Rect r, double c) {
     final cut = math.min(c, math.min(r.width, r.height) * 0.42);
-    return Path()
+    dst
+      ..reset()
       ..moveTo(r.left + cut, r.top)
       ..lineTo(r.right - cut, r.top)
       ..lineTo(r.right, r.top + cut)
@@ -203,6 +204,12 @@ class _CommandDeckFramePainter extends CustomPainter {
       ..lineTo(r.left, r.bottom - cut)
       ..lineTo(r.left, r.top + cut)
       ..close();
+  }
+
+  static Path _octPath(Rect r, double c) {
+    final p = Path();
+    _fillOctPath(p, r, c);
+    return p;
   }
 
   static ui.Picture _ensureFramePicture(Size size, FactionId faction, double chamfer) {
@@ -1755,20 +1762,26 @@ class _RightTroopSquadWing extends StatelessWidget {
                       ),
                     ],
                     if (!compact) ...[
-                      const SizedBox(width: 4.0),
-                      for (final g in const <int>[1, 2, 3])
+                      const SizedBox(width: 3.0),
+                      for (final g in const <int>[1, 2, 3, 4])
                         Padding(
-                          padding: const EdgeInsets.only(left: 2.0),
+                          padding: const EdgeInsets.only(left: 1.8),
                           child: GestureDetector(
+                            key: Key('right_wing_group_chip_$g'),
                             onTap: () {
-                              if ((hud.controlGroupCounts[g] ?? 0) > 0) {
+                              final reassign = HardwareKeyboard
+                                      .instance.isControlPressed ||
+                                  HardwareKeyboard.instance.isShiftPressed;
+                              final count = hud.controlGroupCounts[g] ?? 0;
+                              if (!reassign && count > 0) {
                                 game.selectControlGroup(g);
                               } else {
                                 game.assignControlGroup(g);
                               }
                             },
+                            onLongPress: () => game.assignControlGroup(g),
                             child: Container(
-                              width: 15.5,
+                              width: 14.5,
                               height: 18.0,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
@@ -1787,7 +1800,7 @@ class _RightTroopSquadWing extends StatelessWidget {
                               child: Text(
                                 '$g',
                                 style: AppConfig.monoStyle(
-                                  fontSize: 8.2,
+                                  fontSize: 8.0,
                                   fontWeight: FontWeight.w700,
                                   height: 1.0,
                                   color: (hud.controlGroupCounts[g] ?? 0) > 0
@@ -1806,44 +1819,54 @@ class _RightTroopSquadWing extends StatelessWidget {
               // 6. Bottom Grid of 6 Live Squad Mini-Portraits
               SizedBox(
                 height: compact ? 30.0 : 42.0,
-                child: Row(
-                  children: [
-                    for (var slot = 0; slot < 6; slot++) ...[
-                      if (slot > 0) SizedBox(width: compact ? 2.5 : 4.0),
-                      Expanded(
-                        child: slot < hud.squadCards.length
-                            ? _SquadMiniPortraitCard(
-                                key: Key('squad_mini_card_$slot'),
-                                item: hud.squadCards[slot],
-                                spec: catalog.byId(hud.squadCards[slot].specId),
-                                phaseListenable: game.portraitPhaseNotifier,
-                                compact: compact,
-                                overflowCount:
-                                    slot == 5 ? hud.squadOverflowCount : 0,
-                                onOverflowTap: game.cycleSquadPage,
-                                onTap: () {
-                                  final card = hud.squadCards[slot];
-                                  final shift = HardwareKeyboard
-                                      .instance.isShiftPressed;
-                                  game.focusOrSelectSquadUnit(
-                                    card.entityId,
-                                    removeFromSelection: shift,
-                                  );
-                                },
-                              )
-                            : Container(
-                                decoration: BoxDecoration(
-                                  color: const Color(0x6606101B),
-                                  borderRadius: BorderRadius.circular(4.5),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.08),
-                                    width: 0.75,
+                child: Builder(
+                  builder: (_) {
+                    final badgeSlot = hud.squadCards.isEmpty
+                        ? -1
+                        : math.min(5, hud.squadCards.length - 1);
+                    return Row(
+                      children: [
+                        for (var slot = 0; slot < 6; slot++) ...[
+                          if (slot > 0) SizedBox(width: compact ? 2.5 : 4.0),
+                          Expanded(
+                            child: slot < hud.squadCards.length
+                                ? _SquadMiniPortraitCard(
+                                    key: Key('squad_mini_card_$slot'),
+                                    item: hud.squadCards[slot],
+                                    spec: catalog
+                                        .byId(hud.squadCards[slot].specId),
+                                    phaseListenable: game.portraitPhaseNotifier,
+                                    compact: compact,
+                                    overflowCount: slot == badgeSlot
+                                        ? hud.squadOverflowCount
+                                        : 0,
+                                    onOverflowTap: game.cycleSquadPage,
+                                    onTap: () {
+                                      final card = hud.squadCards[slot];
+                                      final shift = HardwareKeyboard
+                                          .instance.isShiftPressed;
+                                      game.focusOrSelectSquadUnit(
+                                        card.entityId,
+                                        removeFromSelection: shift,
+                                      );
+                                    },
+                                  )
+                                : Container(
+                                    decoration: BoxDecoration(
+                                      color: const Color(0x6606101B),
+                                      borderRadius: BorderRadius.circular(4.5),
+                                      border: Border.all(
+                                        color:
+                                            Colors.white.withValues(alpha: 0.08),
+                                        width: 0.75,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
-                      ),
-                    ],
-                  ],
+                          ),
+                        ],
+                      ],
+                    );
+                  },
                 ),
               ),
             ],
@@ -1928,22 +1951,40 @@ class _TroopAbilityButton extends StatelessWidget {
                   ),
                 Padding(
                   padding:
-                      EdgeInsets.symmetric(horizontal: compact ? 2.0 : 4.5),
+                      EdgeInsets.symmetric(horizontal: compact ? 1.8 : 2.8),
                   child: Center(
-                    child: Text(
-                      cooldownLeft > 0
-                          ? '[${spec.keyLabel}] ${remSec}s'
-                          : (ultraNarrow
-                              ? spec.keyLabel
-                              : '[${spec.keyLabel}] ${spec.shortNamePtBr.toUpperCase()}'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppConfig.uiStyle(
-                        fontSize: compact ? 7.2 : 8.3,
-                        fontWeight: FontWeight.w700,
-                        height: 1.0,
-                        color:
-                            ready ? AppConfig.textPrimary : AppConfig.textMuted,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (!compact && !ultraNarrow) ...[
+                            CustomPaint(
+                              size: const Size.square(8.0),
+                              painter: _TroopAbilityVectorIconPainter(
+                                vfxTag: spec.vfxTag,
+                                color: ready ? accent : AppConfig.textMuted,
+                              ),
+                            ),
+                            const SizedBox(width: 2.2),
+                          ],
+                          Text(
+                            cooldownLeft > 0
+                                ? '[${spec.keyLabel}] ${remSec}s'
+                                : (ultraNarrow
+                                    ? spec.keyLabel
+                                    : '[${spec.keyLabel}] ${spec.shortNamePtBr.toUpperCase()}'),
+                            maxLines: 1,
+                            style: AppConfig.uiStyle(
+                              fontSize: compact ? 7.1 : 7.8,
+                              fontWeight: FontWeight.w700,
+                              height: 1.0,
+                              color: ready
+                                  ? AppConfig.textPrimary
+                                  : AppConfig.textMuted,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -1954,6 +1995,89 @@ class _TroopAbilityButton extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _TroopAbilityVectorIconPainter extends CustomPainter {
+  static final Paint _iconPaint = Paint();
+
+  final String vfxTag;
+  final Color color;
+
+  const _TroopAbilityVectorIconPainter({
+    required this.vfxTag,
+    required this.color,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width * 0.5;
+    final cy = size.height * 0.5;
+    final r = size.shortestSide * 0.45;
+
+    switch (vfxTag) {
+      case 'troop_burst':
+        // Tactical lightning / salvo burst vector
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(cx + r * 0.22, cy - r)
+          ..lineTo(cx - r * 0.72, cy + r * 0.12)
+          ..lineTo(cx - r * 0.06, cy + r * 0.12)
+          ..lineTo(cx - r * 0.28, cy + r)
+          ..lineTo(cx + r * 0.72, cy - r * 0.12)
+          ..lineTo(cx + r * 0.06, cy - r * 0.12)
+          ..close();
+        _iconPaint
+          ..style = PaintingStyle.fill
+          ..color = color;
+        canvas.drawPath(Iso3D.scratchPath, _iconPaint);
+
+      case 'troop_repair':
+        // Nano-repair crisp tactical cross vector
+        final arm = r * 0.36;
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(cx - arm, cy - r)
+          ..lineTo(cx + arm, cy - r)
+          ..lineTo(cx + arm, cy - arm)
+          ..lineTo(cx + r, cy - arm)
+          ..lineTo(cx + r, cy + arm)
+          ..lineTo(cx + arm, cy + arm)
+          ..lineTo(cx + arm, cy + r)
+          ..lineTo(cx - arm, cy + r)
+          ..lineTo(cx - arm, cy + arm)
+          ..lineTo(cx - r, cy + arm)
+          ..lineTo(cx - r, cy - arm)
+          ..lineTo(cx - arm, cy - arm)
+          ..close();
+        _iconPaint
+          ..style = PaintingStyle.fill
+          ..color = color;
+        canvas.drawPath(Iso3D.scratchPath, _iconPaint);
+
+      default:
+        // Overdrive / reactive shield double-chevron vector
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(cx - r * 0.78, cy - r * 0.72)
+          ..lineTo(cx - r * 0.08, cy)
+          ..lineTo(cx - r * 0.78, cy + r * 0.72)
+          ..moveTo(cx + r * 0.04, cy - r * 0.72)
+          ..lineTo(cx + r * 0.78, cy)
+          ..lineTo(cx + r * 0.04, cy + r * 0.72);
+        _iconPaint
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.35
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..color = color;
+        canvas.drawPath(Iso3D.scratchPath, _iconPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TroopAbilityVectorIconPainter oldDelegate) {
+    return oldDelegate.vfxTag != vfxTag || oldDelegate.color != color;
   }
 }
 
@@ -1986,7 +2110,7 @@ class _SquadMiniPortraitCard extends StatelessWidget {
             : Colors.white24);
 
     return GestureDetector(
-      onTap: overflowCount > 0 ? onOverflowTap : onTap,
+      onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
           color: const Color(0xFF071525),
@@ -2036,28 +2160,39 @@ class _SquadMiniPortraitCard extends StatelessWidget {
             ),
             if (overflowCount > 0)
               Positioned(
-                right: 1.5,
-                top: 1.5,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 3.0,
-                    vertical: 1.0,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xE6061322),
-                    borderRadius: BorderRadius.circular(3.0),
-                    border: Border.all(
-                      color: AppConfig.amberCore,
-                      width: 0.7,
+                right: 1.0,
+                top: 1.0,
+                child: GestureDetector(
+                  key: const Key('squad_overflow_page_badge'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (HardwareKeyboard.instance.isShiftPressed) {
+                      onTap();
+                    } else {
+                      onOverflowTap();
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 3.5,
+                      vertical: 1.5,
                     ),
-                  ),
-                  child: Text(
-                    '+$overflowCount',
-                    style: AppConfig.monoStyle(
-                      fontSize: compact ? 6.8 : 7.6,
-                      fontWeight: FontWeight.w700,
-                      height: 1.0,
-                      color: AppConfig.amberCore,
+                    decoration: BoxDecoration(
+                      color: const Color(0xF0061322),
+                      borderRadius: BorderRadius.circular(3.0),
+                      border: Border.all(
+                        color: AppConfig.amberCore,
+                        width: 0.75,
+                      ),
+                    ),
+                    child: Text(
+                      '+$overflowCount',
+                      style: AppConfig.monoStyle(
+                        fontSize: compact ? 6.8 : 7.6,
+                        fontWeight: FontWeight.w700,
+                        height: 1.0,
+                        color: AppConfig.amberCore,
+                      ),
                     ),
                   ),
                 ),
@@ -2145,7 +2280,7 @@ class _SquadMiniHoloPainter extends CustomPainter {
 /// Combines HD sculpted atlas deformation (`HdIsometricAtlasRenderer`) or 3D procedural fallback
 /// (`Units3DModels`) with faction-bespoke orbiting 3D Halo / 4D Tesseract / Gyroscopic Quasar Rings,
 /// rising energy motes, shield shimmer, and crimson Regicide damage pulse.
-class LiveSovereignPortraitWidget extends StatelessWidget {
+class LiveSovereignPortraitWidget extends StatefulWidget {
   final GameObjectSpec heroSpec;
   final double width;
   final double height;
@@ -2176,25 +2311,48 @@ class LiveSovereignPortraitWidget extends StatelessWidget {
   });
 
   @override
+  State<LiveSovereignPortraitWidget> createState() =>
+      _LiveSovereignPortraitWidgetState();
+}
+
+class _LiveSovereignPortraitWidgetState
+    extends State<LiveSovereignPortraitWidget> {
+  int _lastTapEpochMs = 0;
+
+  void _handleZeroLatencyTap() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final isDouble =
+        widget.onDoubleTap != null && (now - _lastTapEpochMs) <= 320;
+    if (isDouble) {
+      _lastTapEpochMs = 0;
+      widget.onDoubleTap!.call();
+    } else {
+      _lastTapEpochMs = now;
+      widget.onTap?.call();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onTap,
-      onDoubleTap: onDoubleTap,
+      onTap: (widget.onTap != null || widget.onDoubleTap != null)
+          ? _handleZeroLatencyTap
+          : null,
       child: SizedBox(
-        width: width,
-        height: height,
+        width: widget.width,
+        height: widget.height,
         child: RepaintBoundary(
           child: CustomPaint(
-            size: Size(width, height),
+            size: Size(widget.width, widget.height),
             painter: _LiveSovereignPortraitPainter(
-              heroSpec: heroSpec,
-              phase: phase,
-              phaseListenable: phaseListenable,
-              heroMounted: heroMounted,
-              heroHasUltimate: heroHasUltimate,
-              hpRatio: hpRatio,
-              shieldRatio: shieldRatio,
-              damageFlash: damageFlash,
+              heroSpec: widget.heroSpec,
+              phase: widget.phase,
+              phaseListenable: widget.phaseListenable,
+              heroMounted: widget.heroMounted,
+              heroHasUltimate: widget.heroHasUltimate,
+              hpRatio: widget.hpRatio,
+              shieldRatio: widget.shieldRatio,
+              damageFlash: widget.damageFlash,
             ),
           ),
         ),
@@ -2207,6 +2365,8 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
   static final List<Shader?> _chamberShaders =
       List<Shader?>.filled(FactionId.values.length, null, growable: false);
   static const Rect _unitRect = Rect.fromLTWH(0, 0, 100, 140);
+  static final Path _clipPathScratch = Path();
+  static final Path _shieldRimScratch = Path();
   static final Paint _bgPaint = Paint();
   static final Paint _strokePaint = Paint()..style = PaintingStyle.stroke;
   static final Paint _fillPaint = Paint();
@@ -2258,10 +2418,14 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
     final accent = AppConfig.factionAccentColor(faction);
     final rect = Offset.zero & size;
     final chamfer = math.min(9.0, size.shortestSide * 0.12);
-    final clipPath = _CommandDeckFramePainter._octPath(rect.deflate(0.6), chamfer);
+    _CommandDeckFramePainter._fillOctPath(
+      _clipPathScratch,
+      rect.deflate(0.6),
+      chamfer,
+    );
 
     canvas.save();
-    canvas.clipPath(clipPath);
+    canvas.clipPath(_clipPathScratch);
 
     // 1. O(1) Cached Volumetric Portrait Chamber Backdrop
     canvas.save();
@@ -2270,63 +2434,38 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
     canvas.drawRect(_unitRect, _bgPaint);
     canvas.restore();
 
-    // 2. Bespoke Faction Orbital Halo / 4D Tesseract / Quasar Rings behind & above head
-    final headCx = size.width * 0.50;
-    final headCy = size.height * 0.20 + math.sin(t * 2.2) * 1.5;
-    _drawSovereignHeadCrownOrbits(
-      canvas,
-      faction: faction,
-      cx: headCx,
-      cy: headCy,
-      radius: size.width * 0.31,
-      t: t,
-      primary: primary,
-      accent: accent,
-    );
-
-    // 3. Animated 60–144 FPS Sovereign Figure (HD Skinned Atlas DP mesh or Procedural 3D Rig)
-    final breathBob = math.sin(t * 2.35) * (size.height * 0.014);
-    final yaw = math.pi * 0.18 + math.sin(t * 1.15) * 0.34;
-    final isFlyingMount = heroMounted &&
-        (faction == FactionId.solarHuman ||
-            faction == FactionId.axiomMachine ||
-            faction == FactionId.astralAlien ||
-            faction == FactionId.phageVirus);
-    final hdLoaded = HdIsometricAtlasRenderer.instance.isLoaded;
-    final figCx = size.width * (heroHasUltimate && !hdLoaded ? 0.48 : 0.50);
-    final figCy = (hdLoaded
-            ? size.height * (isFlyingMount ? 0.85 : 0.80)
-            : size.height * (isFlyingMount ? 0.78 : 0.74)) +
-        breathBob;
-    final figRadius = hdLoaded
-        ? size.width * (heroMounted || heroHasUltimate ? 0.34 : 0.37)
-        : size.width * (heroMounted || heroHasUltimate ? 0.24 : 0.27);
-
-    final drewHd = HdIsometricAtlasRenderer.instance.renderUnitOrWeapon(
+    // 2. Animated 60–144 FPS Sovereign Figure (Dedicated Portrait HD Skinned Atlas DP mesh or Procedural 3D Rig)
+    final hdCrownY =
+        HdIsometricAtlasRenderer.instance.renderSovereignPortraitDeformed(
       canvas,
       spec: heroSpec,
       faction: faction,
-      cx: figCx,
-      cy: figCy,
-      radius: figRadius,
-      yaw: yaw,
-      turretYaw: yaw,
-      primary: primary,
-      accent: accent,
+      boxWidth: size.width,
+      boxHeight: size.height,
       visualTime: t,
-      isMoving: true,
       heroMounted: heroMounted,
       heroHasUltimate: heroHasUltimate,
-      abilityReady: true,
-      shieldRatio: shieldRatio,
       hpRatio: hpRatio,
-      seedSlot: 0,
-      drawGroundShadow: !isFlyingMount,
-      isFiring: false,
-      recoilProgress: 0.0,
     );
 
-    if (!drewHd) {
+    final double headCy;
+    if (hdCrownY > 0.0) {
+      headCy = hdCrownY;
+    } else {
+      final breathBob = math.sin(t * 2.35) * (size.height * 0.014);
+      final yaw = math.pi * 0.18 + math.sin(t * 1.15) * 0.34;
+      final isFlyingMount = heroMounted &&
+          (faction == FactionId.solarHuman ||
+              faction == FactionId.axiomMachine ||
+              faction == FactionId.astralAlien ||
+              faction == FactionId.phageVirus);
+      final figCx = size.width * (heroHasUltimate ? 0.48 : 0.50);
+      final figCy =
+          size.height * (isFlyingMount ? 0.78 : 0.74) + breathBob;
+      final figRadius =
+          size.width * (heroMounted || heroHasUltimate ? 0.24 : 0.27);
+      headCy = size.height * 0.20 + math.sin(t * 2.2) * 1.5;
+
       Units3DModels.renderUnitOrWeapon3D(
         canvas,
         spec: heroSpec,
@@ -2344,10 +2483,23 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
         heroHasUltimate: heroHasUltimate,
         abilityReady: true,
         hpRatio: hpRatio,
-        shieldRatio: shieldRatio,
+        shieldRatio: 0.0,
         drawGroundShadow: !isFlyingMount,
       );
     }
+
+    // 3. Bespoke Faction Orbital Halo / 4D Tesseract / Quasar Rings directly above Sovereign's Crown
+    final headCx = size.width * 0.50 + math.sin(t * 1.55) * (size.width * 0.015);
+    _drawSovereignHeadCrownOrbits(
+      canvas,
+      faction: faction,
+      cx: headCx,
+      cy: headCy,
+      radius: size.width * 0.28,
+      t: t,
+      primary: primary,
+      accent: accent,
+    );
 
     // 4. Rising Faction Energy Motes (8 analytical Zero-GC particles)
     for (var i = 0; i < 8; i++) {
@@ -2362,23 +2514,22 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
       canvas.drawCircle(Offset(px, py), i % 3 == 0 ? 1.6 : 1.1, _fillPaint);
     }
 
-    // 5. Reactive Shield Shimmer when `shieldRatio > 0`
+    // 5. Sleek Chamfered Energy Shield Rim & Shimmer Wave when `shieldRatio > 0`
     if (shieldRatio > 0.02) {
       final shimmerY = size.height * ((t * 0.42) % 1.0);
-      _strokePaint
-        ..color = AppConfig.cyanTactical
-            .withValues(alpha: (0.16 + 0.18 * shieldRatio).clamp(0.0, 0.42))
-        ..strokeWidth = 1.4;
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(size.width * 0.5, size.height * 0.54),
-          width: size.width * 0.86,
-          height: size.height * 0.82,
-        ),
-        _strokePaint,
+      _CommandDeckFramePainter._fillOctPath(
+        _shieldRimScratch,
+        rect.deflate(2.6),
+        math.max(3.0, chamfer - 1.8),
       );
       _strokePaint
-        ..color = AppConfig.cyanTactical.withValues(alpha: 0.22)
+        ..color = AppConfig.cyanTactical
+            .withValues(alpha: (0.18 + 0.24 * shieldRatio).clamp(0.0, 0.46))
+        ..strokeWidth = 1.25;
+      canvas.drawPath(_shieldRimScratch, _strokePaint);
+      _strokePaint
+        ..color = AppConfig.cyanTactical
+            .withValues(alpha: (0.14 + 0.14 * shieldRatio).clamp(0.0, 0.30))
         ..strokeWidth = 1.0;
       canvas.drawLine(
         Offset(4.0, shimmerY),
@@ -2404,17 +2555,22 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
         ..color = AppConfig.synapseCrimson
             .withValues(alpha: (0.65 * redIntensity).clamp(0.0, 0.85))
         ..strokeWidth = 3.5;
-      canvas.drawPath(clipPath, _strokePaint);
+      canvas.drawPath(_clipPathScratch, _strokePaint);
     }
 
     canvas.restore();
 
-    // Outer Chamfered Portrait Bezel
+    // Outer Chamfered Portrait Bezel (`_clipPathScratch` re-populated cleanly after any nested `Iso3D` draws)
+    _CommandDeckFramePainter._fillOctPath(
+      _clipPathScratch,
+      rect.deflate(0.6),
+      chamfer,
+    );
     _strokePaint
       ..color = (redIntensity > 0.15 ? AppConfig.synapseCrimson : primary)
           .withValues(alpha: 0.78)
       ..strokeWidth = 1.3;
-    canvas.drawPath(clipPath, _strokePaint);
+    canvas.drawPath(_clipPathScratch, _strokePaint);
   }
 
   static void _drawSovereignHeadCrownOrbits(
@@ -2632,6 +2788,24 @@ class _LiveTroopHoloPortraitPainter extends CustomPainter {
 
   static final Paint _bgPaint = Paint();
   static final Paint _strokePaint = Paint()..style = PaintingStyle.stroke;
+  static final List<Color> _holoPrimaryByFaction = List<Color>.generate(
+    FactionId.values.length,
+    (i) => Color.lerp(
+      AppConfig.cyanTactical,
+      AppConfig.factionPrimaryColor(FactionId.values[i]),
+      0.35,
+    )!,
+    growable: false,
+  );
+  static final List<Color> _holoAccentByFaction = List<Color>.generate(
+    FactionId.values.length,
+    (i) => Color.lerp(
+      const Color(0xFF7DD3FC),
+      AppConfig.factionAccentColor(FactionId.values[i]),
+      0.38,
+    )!,
+    growable: false,
+  );
 
   final GameObjectSpec spec;
   final double phase;
@@ -2659,11 +2833,9 @@ class _LiveTroopHoloPortraitPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.width <= 4 || size.height <= 4) return;
     final t = phaseListenable?.value ?? phase;
-    final holoCyan = AppConfig.cyanTactical;
-    final facPrimary = AppConfig.factionPrimaryColor(spec.faction);
-    final holoPrimary = Color.lerp(holoCyan, facPrimary, 0.35)!;
-    final holoAccent =
-        Color.lerp(const Color(0xFF7DD3FC), AppConfig.factionAccentColor(spec.faction), 0.38)!;
+    const holoCyan = AppConfig.cyanTactical;
+    final holoPrimary = _holoPrimaryByFaction[spec.faction.index];
+    final holoAccent = _holoAccentByFaction[spec.faction.index];
 
     final rect = Offset.zero & size;
     final rrect = RRect.fromRectAndRadius(

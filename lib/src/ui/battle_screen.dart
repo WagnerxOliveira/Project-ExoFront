@@ -274,6 +274,17 @@ class _BattleScreenState extends State<BattleScreen>
         ScreenOrientationService.instance.toggleFullscreen();
         return KeyEventResult.handled;
       }
+      if (event.logicalKey == LogicalKeyboardKey.keyM) {
+        setState(() => _game.audio.muted = !_game.audio.muted);
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.keyP &&
+          _activeConfig.lockstepService == null &&
+          !_showCampaignBriefing &&
+          _game.simWorld.matchStatus == MatchStatus.ongoing) {
+        setState(() => _userPaused = !_userPaused);
+        return KeyEventResult.handled;
+      }
       if (event.logicalKey == LogicalKeyboardKey.escape) {
         setState(() {
           _game.cancelBuildingPlacement();
@@ -281,7 +292,21 @@ class _BattleScreenState extends State<BattleScreen>
           _touchMode = TacticalTouchMode.select;
         });
         _syncContextualCursor();
-      } else if (event.logicalKey == LogicalKeyboardKey.space ||
+        return KeyEventResult.handled;
+      }
+
+      // Block gameplay command/HUD-mode hotkeys during Replay, Campaign Briefing, or after Match End
+      if (_game.isReplayMode ||
+          _showCampaignBriefing ||
+          _game.simWorld.matchStatus != MatchStatus.ongoing) {
+        if (event.logicalKey == LogicalKeyboardKey.space ||
+            event.logicalKey == LogicalKeyboardKey.keyH) {
+          _game.selectSovereignHero(centerCamera: true);
+        }
+        return KeyEventResult.handled;
+      }
+
+      if (event.logicalKey == LogicalKeyboardKey.space ||
           event.logicalKey == LogicalKeyboardKey.keyH) {
         _game.selectSovereignHero(centerCamera: true);
       } else if (event.logicalKey == LogicalKeyboardKey.keyF ||
@@ -337,11 +362,6 @@ class _BattleScreenState extends State<BattleScreen>
             _syncContextualCursor();
           }
         }
-      } else if (event.logicalKey == LogicalKeyboardKey.keyM) {
-        setState(() => _game.audio.muted = !_game.audio.muted);
-      } else if (event.logicalKey == LogicalKeyboardKey.keyP &&
-          _activeConfig.lockstepService == null) {
-        setState(() => _userPaused = !_userPaused);
       } else {
         final slotNum = switch (event.logicalKey) {
           LogicalKeyboardKey.digit1 => 1,
@@ -355,7 +375,8 @@ class _BattleScreenState extends State<BattleScreen>
         if (slotNum > 0) {
           if (ctrlHeld && slotNum <= 4) {
             _game.assignControlGroup(slotNum);
-          } else if (slotNum <= 4 &&
+          } else if (!altHeld &&
+              slotNum <= 4 &&
               (_game.controlGroups[slotNum]?.isNotEmpty ?? false)) {
             _game.selectControlGroup(slotNum);
           } else {
