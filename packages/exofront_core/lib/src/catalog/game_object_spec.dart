@@ -454,6 +454,11 @@ class GameCatalog {
 
   bool containsId(String id) => _indexById.containsKey(id);
 
+  GameObjectSpec? tryById(String id) {
+    final idx = _indexById[id];
+    return idx == null ? null : objects[idx];
+  }
+
   GameObjectSpec byId(String id) => objects[indexOfId(id)];
 
   GameObjectSpec byIndex(int index) => objects[index];

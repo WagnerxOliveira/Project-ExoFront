@@ -282,7 +282,9 @@ class _MainMenuScreenState extends State<MainMenuScreen>
       _ArsenalPreviewSlot.hero => widget.catalog.byId(fSpec.heroSpecId),
       _ArsenalPreviewSlot.base => widget.catalog.byId(fSpec.baseSpecId),
       _ArsenalPreviewSlot.reactor => widget.catalog.byId(fSpec.reactorSpecId),
-      _ArsenalPreviewSlot.wall => widget.catalog.byId(fSpec.wallSpecId),
+      _ArsenalPreviewSlot.wall =>
+        widget.catalog.tryById(fSpec.wallSpecId) ??
+            widget.catalog.byId(fSpec.baseSpecId),
       _ArsenalPreviewSlot.crystal => widget.catalog.byId(fSpec.crystalSpecId),
       _ArsenalPreviewSlot.builder => widget.catalog.byId(fSpec.builderSpecId),
       _ArsenalPreviewSlot.mount => widget.catalog.byId(fSpec.mountSpecId),
@@ -1287,7 +1289,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
     final activeMount = widget.catalog.byId(activeSpec.mountSpecId);
     final activeBase = widget.catalog.byId(activeSpec.baseSpecId);
     final activeReactor = widget.catalog.byId(activeSpec.reactorSpecId);
-    final activeWall = widget.catalog.byId(activeSpec.wallSpecId);
+    final activeWall = widget.catalog.tryById(activeSpec.wallSpecId);
     final activeMonster = widget.catalog.byId(activeSpec.monsterSpecId);
     final activeMachine = widget.catalog.byId(activeSpec.machineSpecId);
     final activeAircraft = widget.catalog.byId(activeSpec.aircraftSpecId);
@@ -1312,7 +1314,9 @@ class _MainMenuScreenState extends State<MainMenuScreen>
       _TacticalAttributeSpec(
         icon: TerraVeinIconKind.citadelReactor,
         label: 'CONSTRUÇÕES 3D',
-        value: '${activeBase.name} • ${activeReactor.name} • ${activeWall.name}',
+        value: activeWall != null
+            ? '${activeBase.name} • ${activeReactor.name} • ${activeWall.name}'
+            : '${activeBase.name} • ${activeReactor.name}',
       ),
       _TacticalAttributeSpec(
         icon: TerraVeinIconKind.bioTitanMonster,

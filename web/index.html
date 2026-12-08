@@ -188,8 +188,97 @@
   </div>
 
   <script>
-    // Prevent browser right-click menu (capture phase on both window & document) from blocking RTS commands
+    // v5.7.1+35 Atomic Asset Cache-Buster & Stale-SW Cleaner:
+    // Bypasses any legacy browser 1-year `immutable` disk cache on `/assets/*` (e.g., 83-entity game_objects.json
+    // or legacy PBR textures) automatically on the first normal page load without requiring Ctrl+Shift+R.
     (function () {
+      var ASSET_VER = '5.7.1-35';
+      window.__TERRAVEIN_ASSET_VERSION = ASSET_VER;
+
+      var isVersionUpgrade = false;
+      try {
+        if (window.localStorage.getItem('terravein_web_build') !== ASSET_VER) {
+          isVersionUpgrade = true;
+          window.localStorage.setItem('terravein_web_build', ASSET_VER);
+        }
+      } catch (_) {}
+
+      // Purge any legacy Flutter Service Workers & CacheStorage buckets left from older builds
+      if (isVersionUpgrade) {
+        try {
+          if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              for (var i = 0; i < regs.length; i++) {
+                regs[i].unregister();
+              }
+            }).catch(function () {});
+          }
+          if ('caches' in window && window.caches.keys) {
+            window.caches.keys().then(function (keys) {
+              for (var i = 0; i < keys.length; i++) {
+                window.caches.delete(keys[i]);
+              }
+            }).catch(function () {});
+          }
+        } catch (_) {}
+      }
+
+      function versionAssetUrl(rawUrl) {
+        try {
+          var resolved = new URL(rawUrl, window.location.href);
+          if (resolved.origin === window.location.origin) {
+            var p = resolved.pathname;
+            if (
+              p.indexOf('/assets/') === 0 ||
+              p.indexOf('/cursors/') === 0 ||
+              p === '/version.json' ||
+              p === '/AssetManifest.bin.json' ||
+              p === '/FontManifest.json'
+            ) {
+              if (!resolved.searchParams.has('v')) {
+                resolved.searchParams.set('v', ASSET_VER);
+              }
+              return resolved.toString();
+            }
+          }
+        } catch (_) {}
+        return null;
+      }
+
+      // Rewrite same-origin Flutter asset fetches (`fetch` + `XHR`) to include `?v=5.7.1-35` (O(1) path check)
+      var origFetch = window.fetch;
+      if (typeof origFetch === 'function') {
+        window.fetch = function (input, init) {
+          try {
+            var rawUrl = typeof input === 'string'
+              ? input
+              : (input instanceof URL ? input.href : (input && input.url ? input.url : null));
+            var nextUrl = rawUrl ? versionAssetUrl(rawUrl) : null;
+            if (nextUrl) {
+              if (typeof input === 'string' || input instanceof URL) {
+                input = nextUrl;
+              } else if (typeof Request !== 'undefined' && input instanceof Request) {
+                input = new Request(nextUrl, input);
+              }
+            }
+          } catch (_) {}
+          return origFetch.call(this, input, init);
+        };
+      }
+      if (typeof XMLHttpRequest !== 'undefined' && XMLHttpRequest.prototype && XMLHttpRequest.prototype.open) {
+        var origXhrOpen = XMLHttpRequest.prototype.open;
+        XMLHttpRequest.prototype.open = function (method, url) {
+          if (typeof url === 'string') {
+            var nextUrl = versionAssetUrl(url);
+            if (nextUrl) {
+              arguments[1] = nextUrl;
+            }
+          }
+          return origXhrOpen.apply(this, arguments);
+        };
+      }
+
+      // Prevent browser right-click menu (capture phase on both window & document) from blocking RTS commands
       function blockRtsContextMenu(e) {
         e.preventDefault();
       }
@@ -197,6 +286,6 @@
       document.addEventListener('contextmenu', blockRtsContextMenu, { capture: true });
     })();
   </script>
-  <script src="flutter_bootstrap.js" async></script>
+  <script src="flutter_bootstrap.js?v=5.7.1-35" async></script>
 </body>
 </html>

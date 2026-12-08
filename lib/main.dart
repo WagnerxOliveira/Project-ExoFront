@@ -14,6 +14,28 @@ import 'src/ui/opening_intro_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Never show Flutter's raw grey release ErrorWidget box; render a clean tactical recovery panel instead.
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xEE07111F),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF00E5FF), width: 1.2),
+      ),
+      child: Center(
+        child: Text(
+          'TERRAVEIN 3021 — Sincronize a página (Ctrl+F5) para atualizar os recursos (${AppConfig.currentVersion}+${AppConfig.currentBuildNumber}).',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: Color(0xFFE2E8F0),
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  };
   TacticalCursorService.instance.initDefault();
   await ScreenOrientationService.instance.enforceLandscapeGameMode();
 

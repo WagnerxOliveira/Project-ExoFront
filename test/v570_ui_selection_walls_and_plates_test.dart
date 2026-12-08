@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -245,6 +246,40 @@ void main() {
     expect(find.byType(BespokeAbilityIconWidget), findsWidgets);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'v5.7.1 Regression: MainMenuScreen never crashes into grey ErrorWidget even with legacy catalog lacking wallSpecId',
+    (WidgetTester tester) async {
+      final raw = File('assets/data/game_objects.json').readAsStringSync();
+      // Simulate stale browser-cached legacy catalog where wallSpecId is omitted
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      for (final f in (decoded['factions'] as List<dynamic>)) {
+        (f as Map<String, dynamic>).remove('wallSpecId');
+      }
+      final legacyCatalog = GameCatalog.fromJsonString(jsonEncode(decoded));
+      expect(legacyCatalog.factionById(FactionId.solarHuman).wallSpecId, isEmpty);
+      expect(legacyCatalog.tryById(''), isNull);
+
+      tester.view.physicalSize = const Size(1280, 720);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppConfig.buildTheme(),
+          home: MainMenuScreen(
+            catalog: legacyCatalog,
+            updateController: UpdateController(),
+            commanderService: CommanderService(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.byKey(const Key('sovereign_central_console')), findsOneWidget);
+      expect(find.byType(ErrorWidget), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   test('Generate official v5.7.0 Wall Showcase PNGs (docs/assets/) + RGBA visual audit plates', () async {
     // 1. Official Plate A: All 6 Sovereign Unique Defensive Walls (`docs/assets/sovereign_walls_v570.png`)
