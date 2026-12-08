@@ -143,6 +143,7 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
     );
 
     _ticker = createTicker(_onTick)..start();
+    _audio.ensureStudioVoicesLoaded();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       widget.updateController.checkForUpdates();
       _audio.play(TacticalSfx.introTelemetry);
@@ -199,6 +200,7 @@ class _OpeningIntroScreenState extends State<OpeningIntroScreen>
     if (_navigatingToMenu) return;
     _navigatingToMenu = true;
     ScreenOrientationService.instance.enterBattleLandscapeFromGesture();
+    _audio.stopVoiceClip();
     _audio.play(TacticalSfx.startEngage);
 
     await Navigator.of(context).pushReplacement(

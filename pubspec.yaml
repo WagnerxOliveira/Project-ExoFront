@@ -1,7 +1,7 @@
 name: exofront
 description: "TERRAVEIN: SOVEREIGNS OF 3021 — Estratégia em Tempo Real (RTS) na Terra Pós-Singularidade (Android, iOS e WebAssembly)."
 publish_to: 'none'
-version: 5.4.0+31
+version: 5.5.0+32
 
 environment:
   sdk: ^3.13.4
@@ -40,6 +40,18 @@ flutter:
   assets:
     - assets/data/game_objects.json
     - assets/audio/voices/aurelio_vance_battle_cry.mp3
+    - assets/audio/voices/aurelio_0_veias_solares.mp3
+    - assets/audio/voices/aurelio_1_cupula_refrativa.mp3
+    - assets/audio/voices/aurelio_2_domos_acesos.mp3
+    - assets/audio/voices/aurelio_3_tres_correntes.mp3
+    - assets/audio/voices/axiom_0_calculo_concluido.mp3
+    - assets/audio/voices/axiom_1_entropia_anulada.mp3
+    - assets/audio/voices/axiom_2_frequencia_cardiaca.mp3
+    - assets/audio/voices/axiom_3_horizonte_eventos.mp3
+    - assets/audio/voices/valeria_0_sangue_quente.mp3
+    - assets/audio/voices/valeria_1_forjas_ascensao.mp3
+    - assets/audio/voices/valeria_2_nem_carne_fragil.mp3
+    - assets/audio/voices/valeria_3_reator_no_limite.mp3
     - assets/branding/terravein_crest_1024.png
     - assets/branding/terravein_panorama_1024.png
     - assets/intro/earth_3021_equirect.png

@@ -12,18 +12,42 @@ import '../../game/render3d/render3d.dart';
 import 'tactical_minimap.dart';
 import 'terravein_icons.dart';
 
-/// Compact Chamfered Holographic Battle Console (`v5.4.0+31`):
-/// `[ Left Wing (width W): Permanent Live Sovereign | Center Core: Tactical Minimap + G1..G4 | Right Wing (width W): Live Troop Holo-3D + [E][R][T] + 6 Squad Mini-Portraits ]`
+/// Compact Chamfered Holographic Battle Console (`v5.5.0+32`):
+/// `[ Left Wing: Top [A][S][B]|[1..6] + [Q] Power + Sovereign + HP/Shield + Bottom ATK|ARMOR|RANGE | Center Core: Tactical Minimap (X = 50%) + G1..G4 | Right Wing: Top 6 HD Troop Squares + [W][E][R] 1..4 + Troop Header + HP/Shield + Bottom ATK|ARMOR|RANGE ]`
 ///
 /// Guarantees:
+/// - Interactive command/build/forge/squad tiles sit at the **TOP** of the console (away from bottom screen edge);
 /// - Exact horizontal symmetry (`minimapCenter.dx == screenWidth * 0.50` across all landscape viewports);
 /// - Compact desktop footprint (`maxWidth: 980px`, freeing bottom-left, bottom-right, and top-left corners);
-/// - Zero-GC `60–144 FPS` live portraits via `CustomPainter(repaint: game.portraitPhaseNotifier)` inside `RepaintBoundary` (zero `setState` per frame);
+/// - Zero-GC `60–144 FPS` live portraits & 6 HD troop mini-squares via `CustomPainter(repaint: game.portraitPhaseNotifier)` inside `RepaintBoundary` (zero `setState` per frame);
 /// - Zero `RenderFlex` overflow across `1920×1080` down to `800×360` (even under `TextScaler 2.0x`).
 class TacticalCommandDeckHud extends StatelessWidget {
   static const double maxConsoleWidth = 980.0;
-  static const List<String> buildHotkeys = <String>['Z', 'C', 'V', 'G'];
+  static const List<String> buildHotkeys = <String>['Z', 'X', 'C', 'V'];
   static int get frameCacheHits => _CommandDeckFramePainter._cacheHits;
+
+  /// Computes in `O(1)` the exact screen-space bounding rectangle occupied by the bottom-center
+  /// `TacticalCommandDeckHud` (including optional `_BuildStructuresPopover` height and [inflatePx] safety margin)
+  /// so `BattleScreen._updateMouseEdgePan` suppresses accidental downward edge-scroll over the HUD!
+  static Rect computeHudSafeZoneRect(
+    Size screenSize, {
+    required bool showBuildMenu,
+    double inflatePx = 10.0,
+  }) {
+    final screenW = screenSize.width;
+    final screenH = screenSize.height;
+    final isCompactLandscape = screenH < 460;
+    final compact = screenH < 460 || screenW < 920;
+    final totalWidth =
+        math.min(maxConsoleWidth, math.max(280.0, screenW - 12.0));
+    final deckHeight = compact ? 112.0 : 154.0;
+    final popoverExtra = showBuildMenu ? (compact ? 34.0 : 42.0) : 0.0;
+    final bottomPad = isCompactLandscape ? 3.0 : 6.0;
+    final totalH = deckHeight + popoverExtra + bottomPad;
+    final left = (screenW - totalWidth) * 0.5;
+    final top = screenH - totalH;
+    return Rect.fromLTWH(left, top, totalWidth, totalH).inflate(inflatePx);
+  }
 
   final ExoFrontFlameGame game;
   final GameCatalog catalog;
@@ -60,7 +84,7 @@ class TacticalCommandDeckHud extends StatelessWidget {
 
     final totalWidth =
         math.min(maxConsoleWidth, math.max(280.0, screenW - 12.0));
-    final deckHeight = compact ? 110.0 : 152.0;
+    final deckHeight = compact ? 112.0 : 154.0;
     final centerWidth = ultraNarrow ? 88.0 : (compact ? 118.0 : 156.0);
     final wingWidth = math.max(80.0, (totalWidth - centerWidth - 2.0) * 0.5);
 
@@ -99,7 +123,7 @@ class TacticalCommandDeckHud extends StatelessWidget {
                       child: Padding(
                         padding: EdgeInsets.symmetric(
                           horizontal: compact ? 5.0 : 8.0,
-                          vertical: compact ? 4.0 : 7.0,
+                          vertical: compact ? 4.0 : 6.5,
                         ),
                         child: _LeftSovereignWing(
                           game: game,
@@ -131,7 +155,7 @@ class TacticalCommandDeckHud extends StatelessWidget {
                       child: Padding(
                         padding: EdgeInsets.symmetric(
                           horizontal: compact ? 5.0 : 8.0,
-                          vertical: compact ? 4.0 : 7.0,
+                          vertical: compact ? 4.0 : 6.5,
                         ),
                         child: _RightTroopSquadWing(
                           game: game,
@@ -212,7 +236,11 @@ class _CommandDeckFramePainter extends CustomPainter {
     return p;
   }
 
-  static ui.Picture _ensureFramePicture(Size size, FactionId faction, double chamfer) {
+  static ui.Picture _ensureFramePicture(
+    Size size,
+    FactionId faction,
+    double chamfer,
+  ) {
     final wQ = size.width.round().clamp(32, 2047);
     final hQ = size.height.round().clamp(32, 511);
     final cQ = (chamfer * 2.0).round().clamp(4, 63);
@@ -344,7 +372,7 @@ class _CommandDeckFramePainter extends CustomPainter {
 }
 
 /// Compact popover anchored directly above the Left Wing listing the 4 faction structures
-/// with keyboard shortcuts `Z`, `C`, `V`, `G` and direct click placement.
+/// with keyboard shortcuts `Z`, `X`, `C`, `V` (`Shift+1..4`) and direct click placement.
 class _BuildStructuresPopover extends StatelessWidget {
   final ExoFrontFlameGame game;
   final GameCatalog catalog;
@@ -404,9 +432,10 @@ class _BuildStructuresPopover extends StatelessWidget {
                   final reqTag = sSpec.requiredCrystals > 0
                       ? ' [${sSpec.requiredCrystals}💎]'
                       : '';
-                  final hotkey = idx < TacticalCommandDeckHud.buildHotkeys.length
-                      ? TacticalCommandDeckHud.buildHotkeys[idx]
-                      : '';
+                  final hotkey =
+                      idx < TacticalCommandDeckHud.buildHotkeys.length
+                          ? TacticalCommandDeckHud.buildHotkeys[idx]
+                          : '';
                   final borderCol = sSpec.isEnergyCrystal
                       ? AppConfig.amberCore
                       : AppConfig.emeraldOk;
@@ -496,7 +525,8 @@ class _BuildStructuresPopover extends StatelessWidget {
   }
 }
 
-/// Central Core of the Compact Deck: Chamfered Sci-Fi Minimap Radar + `G1..G4` Control Group Pills.
+/// Central Core of the Compact Deck (`X = 50%` exact bottom-center):
+/// Chamfered Sci-Fi Minimap Radar + `G1..G4` Control Group Pills.
 class _CenterMinimapCore extends StatelessWidget {
   final ExoFrontFlameGame game;
   final HudTelemetry hud;
@@ -630,8 +660,12 @@ class _CenterMinimapCore extends StatelessWidget {
   }
 }
 
-/// Left Wing of the Compact Deck: Permanent Live Sovereign Monitor, HP/Shield/Stats,
-/// Golden `[Q]` Active Power Bar, and Square Command/Forge Keys (`[F][X][B] | [1..6]`).
+/// Left Wing of the Compact Deck (`v5.5.0+32` Vertical Ergonomic Order — Top to Bottom):
+/// 1. Top Row: `[A] ATACAR` • `[S] PARAR` • `[B] Construir (B)` | `[1] MNT` • `[2] CONSTR` • `[3] MON` • `[4] TANK` • `[5] AIR` • `[6] ULT ❖`
+/// 2. 2nd Row: Illuminated Golden `[Q]` Sovereign Active Power Bar + Radiant Faction Medallion + `⚡`
+/// 3. 3rd Row: `SOBERANO: <NOME> [H]` + `ESTADO: ...` + Radiant Vector Passive Skill Emblem (right)
+/// 4. 4th Row: Live Rectangular Green `VIDA` & Cyan `ESCUDO` Bars
+/// 5. Bottom Row: Sculpted Holographic `TacticalCombatStatsBar` (`ATK / DMG` | `ARMOR` | `RANGE`)
 class _LeftSovereignWing extends StatelessWidget {
   final ExoFrontFlameGame game;
   final GameCatalog catalog;
@@ -680,7 +714,7 @@ class _LeftSovereignWing extends StatelessWidget {
         : 0.0;
 
     final portraitW = ultraNarrow ? 40.0 : (compact ? 66.0 : 94.0);
-    final portraitH = compact ? 102.0 : 138.0;
+    final portraitH = compact ? 104.0 : 141.0;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -706,187 +740,9 @@ class _LeftSovereignWing extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 1. Sovereign Header + [H] Key Badge
+              // 1. TOP ROW: Square/Chamfered Command & Forge Keys (`[A][S][B] | [1..6]`)
               SizedBox(
-                height: compact ? 13.0 : 16.0,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () =>
-                            game.selectSovereignHero(centerCamera: true),
-                        child: Text(
-                          'SOBERANO: $heroName',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppConfig.displayStyle(
-                            fontSize: compact ? 8.5 : 10.4,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.6,
-                            height: 1.1,
-                            color: AppConfig.textPrimary,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4.0),
-                    GestureDetector(
-                      onTap: () => game.selectSovereignHero(centerCamera: true),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4.0,
-                          vertical: 1.0,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppConfig.cyanTactical.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(3.5),
-                          border: Border.all(
-                            color:
-                                AppConfig.cyanTactical.withValues(alpha: 0.60),
-                            width: 0.8,
-                          ),
-                        ),
-                        child: Text(
-                          '[H]',
-                          style: AppConfig.monoStyle(
-                            fontSize: compact ? 7.6 : 8.8,
-                            fontWeight: FontWeight.w700,
-                            height: 1.0,
-                            color: AppConfig.cyanTactical,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // 2. Dynamic Morphological State + Passive Ability Tooltip Badge
-              SizedBox(
-                height: compact ? 11.5 : 13.5,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _morphStateLabel(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppConfig.uiStyle(
-                          fontSize: compact ? 8.0 : 9.6,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.35,
-                          height: 1.05,
-                          color: hud.heroHasUltimateWeapon
-                              ? AppConfig.amberCore
-                              : const Color(0xFF94A3B8),
-                        ),
-                      ),
-                    ),
-                    if (hud.commanderPassiveName.isNotEmpty && !ultraNarrow)
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: compact ? 96.0 : 124.0,
-                        ),
-                        child: Tooltip(
-                        message:
-                            'Passiva — ${hud.commanderPassiveName}: ${hud.commanderPassiveSummary}',
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4.5,
-                            vertical: 1.0,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppConfig.factionPrimaryColor(
-                              hud.localFaction,
-                            ).withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(3.5),
-                            border: Border.all(
-                              color: AppConfig.factionPrimaryColor(
-                                hud.localFaction,
-                              ).withValues(alpha: 0.55),
-                              width: 0.75,
-                            ),
-                          ),
-                          child: Text(
-                            hud.commanderPassiveName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppConfig.uiStyle(
-                              fontSize: compact ? 7.2 : 8.4,
-                              fontWeight: FontWeight.w700,
-                              height: 1.0,
-                              color: AppConfig.factionPrimaryColor(
-                                hud.localFaction,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // 3. Live Rectangular Green HP Bar
-              _TacticalVitalBar(
-                height: compact ? 11.5 : 14.5,
-                ratio: hpRatio,
-                fillStart: const Color(0xFF10B981),
-                fillEnd: const Color(0xFF34D399),
-                trackColor: const Color(0xFF071E1A),
-                borderColor: const Color(0xFF10B981),
-                label:
-                    'VIDA: ${hud.commanderHp} / ${hud.commanderMaxHp} (+${hud.commanderHpRegenPerSec}/s)',
-                fontSize: compact ? 7.6 : 8.9,
-              ),
-
-              // 4. Live Rectangular Cyan Shield Bar
-              _TacticalVitalBar(
-                height: compact ? 11.5 : 14.5,
-                ratio: shieldRatio,
-                fillStart: const Color(0xFF0284C7),
-                fillEnd: const Color(0xFF38BDF8),
-                trackColor: const Color(0xFF061929),
-                borderColor: const Color(0xFF00E5FF),
-                label:
-                    'ESCUDO: ${hud.commanderShield} / ${hud.commanderMaxShield} (+${hud.commanderShieldRegenPerSec}/s)',
-                fontSize: compact ? 7.6 : 8.9,
-              ),
-
-              // 5. Sovereign Real-Time Combat Stats Row
-              SizedBox(
-                height: compact ? 11.0 : 13.5,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'DANO: ${hud.commanderAttackDamage} (${hud.commanderDps} DPS)  |  BLIND: ${hud.commanderArmor}  |  ALC: ${hud.commanderRangeCells.toStringAsFixed(1)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppConfig.monoStyle(
-                      fontSize: compact ? 7.4 : 8.8,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.25,
-                      height: 1.05,
-                      color: const Color(0xFFCBD5E1),
-                    ),
-                  ),
-                ),
-              ),
-
-              // 6. Illuminated Golden Active Power Bar (`[Q]`)
-              _GoldenSovereignPowerBar(
-                key: const Key('sovereign_active_power_button'),
-                abilityName: hud.commanderAbilityName ?? 'Poder Soberano',
-                cooldownTicks: hud.commanderCooldownTicks,
-                maxCooldownTicks: hud.commanderMaxCooldownTicks,
-                heroAlive: hud.commanderEntityId != null,
-                compact: compact,
-                phaseListenable: game.portraitPhaseNotifier,
-                onTrigger: game.triggerCommanderAbility,
-              ),
-
-              // 7. Compact Row of Square/Chamfered Command & Forge Keys (`[F][X][B] | [1..6]`)
-              SizedBox(
+                key: const Key('left_wing_top_command_row'),
                 height: compact ? 19.0 : 27.0,
                 child: ultraNarrow
                     ? SingleChildScrollView(
@@ -894,6 +750,187 @@ class _LeftSovereignWing extends StatelessWidget {
                         child: _buildCommandAndForgeRow(useFlex: false),
                       )
                     : _buildCommandAndForgeRow(useFlex: true),
+              ),
+
+              // 2. 2ND ROW: Illuminated Golden Active Power Bar (`[Q]`)
+              _GoldenSovereignPowerBar(
+                key: const Key('sovereign_active_power_button'),
+                faction: hud.localFaction,
+                abilityName: hud.commanderAbilityName ?? 'Poder Soberano',
+                cooldownTicks: hud.commanderCooldownTicks,
+                maxCooldownTicks: hud.commanderMaxCooldownTicks,
+                heroAlive: hud.commanderEntityId != null,
+                compact: compact,
+                phaseListenable: game.portraitPhaseNotifier,
+                hotkeyFlashListenable: game.activeHotkeyFlashNotifier,
+                onTrigger: game.triggerCommanderAbility,
+              ),
+
+              // 3. 3RD ROW: Sovereign Header `[H]` + State Subtitle + Radiant Vector Passive Emblem
+              SizedBox(
+                height: compact ? 21.0 : 27.0,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            height: compact ? 11.0 : 14.5,
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: GestureDetector(
+                                    onTap: () => game.selectSovereignHero(
+                                      centerCamera: true,
+                                    ),
+                                    child: Text(
+                                      'SOBERANO: $heroName',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppConfig.displayStyle(
+                                        fontSize: compact ? 8.3 : 10.2,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 0.55,
+                                        height: 1.05,
+                                        color: AppConfig.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4.0),
+                                ValueListenableBuilder<String?>(
+                                  valueListenable:
+                                      game.activeHotkeyFlashNotifier,
+                                  builder: (_, flashKey, _) {
+                                    final flashed = flashKey == 'H';
+                                    return GestureDetector(
+                                      onTap: () => game.selectSovereignHero(
+                                        centerCamera: true,
+                                      ),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 3.8,
+                                          vertical: 1.0,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppConfig.cyanTactical
+                                              .withValues(
+                                            alpha: flashed ? 0.36 : 0.16,
+                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(3.5),
+                                          border: Border.all(
+                                            color: flashed
+                                                ? Colors.white
+                                                : AppConfig.cyanTactical
+                                                    .withValues(alpha: 0.65),
+                                            width: flashed ? 1.1 : 0.8,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '[H]',
+                                          style: AppConfig.monoStyle(
+                                            fontSize: compact ? 7.4 : 8.5,
+                                            fontWeight: FontWeight.w700,
+                                            height: 1.0,
+                                            color: flashed
+                                                ? Colors.white
+                                                : AppConfig.cyanTactical,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(
+                            height: compact ? 9.5 : 12.0,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                _morphStateLabel(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppConfig.uiStyle(
+                                  fontSize: compact ? 7.8 : 9.4,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.35,
+                                  height: 1.0,
+                                  color: hud.heroHasUltimateWeapon
+                                      ? AppConfig.amberCore
+                                      : const Color(0xFF94A3B8),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (hud.commanderPassiveName.isNotEmpty && !ultraNarrow) ...[
+                      const SizedBox(width: 4.0),
+                      Tooltip(
+                        message:
+                            'Passiva — ${hud.commanderPassiveName}: ${hud.commanderPassiveSummary}',
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            key: const Key('sovereign_passive_insignia'),
+                            size: Size.square(compact ? 18.0 : 25.0),
+                            painter: _SovereignPassiveEmblemPainter(
+                              faction: hud.localFaction,
+                              phaseListenable: game.portraitPhaseNotifier,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+
+              // 4. 4TH ROW: Live Rectangular Green HP & Cyan Shield Bars
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _TacticalVitalBar(
+                    height: compact ? 10.5 : 13.5,
+                    ratio: hpRatio,
+                    fillStart: const Color(0xFF10B981),
+                    fillEnd: const Color(0xFF34D399),
+                    trackColor: const Color(0xFF071E1A),
+                    borderColor: const Color(0xFF10B981),
+                    label:
+                        'VIDA: ${hud.commanderHp} / ${hud.commanderMaxHp} (+${hud.commanderHpRegenPerSec}/s)',
+                    fontSize: compact ? 7.4 : 8.7,
+                  ),
+                  SizedBox(height: compact ? 1.5 : 2.0),
+                  _TacticalVitalBar(
+                    height: compact ? 10.5 : 13.5,
+                    ratio: shieldRatio,
+                    fillStart: const Color(0xFF0284C7),
+                    fillEnd: const Color(0xFF38BDF8),
+                    trackColor: const Color(0xFF061929),
+                    borderColor: const Color(0xFF00E5FF),
+                    label:
+                        'ESCUDO: ${hud.commanderShield} / ${hud.commanderMaxShield} (+${hud.commanderShieldRegenPerSec}/s)',
+                    fontSize: compact ? 7.4 : 8.7,
+                  ),
+                ],
+              ),
+
+              // 5. BOTTOM ROW: AAA Sculpted Combat Stats Bar (`ATK` | `ARMOR` | `RANGE`)
+              TacticalCombatStatsBar.combat(
+                key: const Key('left_wing_combat_stats_bar'),
+                attackDamage: hud.commanderAttackDamage,
+                dps: hud.commanderDps,
+                splashCells: 0.0,
+                armor: hud.commanderArmor,
+                rangeCells: hud.commanderRangeCells,
+                compact: compact,
               ),
             ],
           ),
@@ -907,22 +944,24 @@ class _LeftSovereignWing extends StatelessWidget {
       mainAxisSize: useFlex ? MainAxisSize.max : MainAxisSize.min,
       children: [
         _DeckSquareCommandKey(
-          key: const Key('deck_cmd_attack_f'),
-          keyBadge: 'F',
-          subLabel: 'ATAC',
+          key: const Key('deck_cmd_attack_a'),
+          keyBadge: 'A',
+          subLabel: 'ATACAR',
           compact: compact,
           active: touchMode == TacticalTouchMode.attackMove,
           accentColor: AppConfig.synapseCrimson,
+          hotkeyFlashListenable: game.activeHotkeyFlashNotifier,
           onTap: onToggleAttackMove,
         ),
         SizedBox(width: compact ? 2.0 : 2.5),
         _DeckSquareCommandKey(
-          key: const Key('deck_cmd_stop_x'),
-          keyBadge: 'X',
+          key: const Key('deck_cmd_stop_s'),
+          keyBadge: 'S',
           subLabel: 'PARAR',
           compact: compact,
           active: false,
           accentColor: AppConfig.cyanTactical,
+          hotkeyFlashListenable: game.activeHotkeyFlashNotifier,
           onTap: game.issueStopSelected,
         ),
         SizedBox(width: compact ? 2.0 : 2.5),
@@ -930,16 +969,17 @@ class _LeftSovereignWing extends StatelessWidget {
           key: const Key('deck_cmd_build_b'),
           compact: compact,
           active: showBuildMenu,
+          hotkeyFlashListenable: game.activeHotkeyFlashNotifier,
           onTap: onToggleBuildMenu,
         ),
         Container(
           width: 1.0,
           height: compact ? 13.5 : 19.0,
-          margin: EdgeInsets.symmetric(horizontal: compact ? 2.5 : 3.5),
+          margin: EdgeInsets.symmetric(horizontal: compact ? 2.2 : 3.2),
           color: Colors.white24,
         ),
         for (var sIdx = 0; sIdx < craftAndTrainIds.length; sIdx++) ...[
-          if (sIdx > 0) SizedBox(width: compact ? 1.8 : 2.2),
+          if (sIdx > 0) SizedBox(width: compact ? 1.6 : 2.0),
           if (useFlex)
             Expanded(
               child: _DeckForgeSlotKey(
@@ -963,6 +1003,67 @@ class _LeftSovereignWing extends StatelessWidget {
         ],
       ],
     );
+  }
+}
+
+/// Radiant Zero-GC Vector Passive Emblem matching the golden/faction insignia in the reference HUD.
+class _SovereignPassiveEmblemPainter extends CustomPainter {
+  static final Paint _stroke = Paint()..style = PaintingStyle.stroke;
+  static final Paint _fill = Paint();
+
+  final FactionId faction;
+  final ValueListenable<double> phaseListenable;
+
+  _SovereignPassiveEmblemPainter({
+    required this.faction,
+    required this.phaseListenable,
+  }) : super(repaint: phaseListenable);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width * 0.5;
+    final cy = size.height * 0.5;
+    final r = size.shortestSide * 0.46;
+    final t = phaseListenable.value;
+    final primary = AppConfig.factionPrimaryColor(faction);
+    final accent = AppConfig.factionAccentColor(faction);
+    final starCol = Color.lerp(AppConfig.amberCore, accent, 0.38)!;
+
+    // Subtle outer aura ring
+    _fill.color = starCol.withValues(alpha: 0.14);
+    canvas.drawCircle(Offset(cx, cy), r, _fill);
+    _stroke
+      ..color = starCol.withValues(alpha: 0.62)
+      ..strokeWidth = 0.9;
+    canvas.drawCircle(Offset(cx, cy), r * 0.68, _stroke);
+
+    // Rotating 8-point radiant star rays (matches reference golden sun crest!)
+    Iso3D.scratchPath.reset();
+    const points = 8;
+    final rot = t * 0.45;
+    for (var i = 0; i < points * 2; i++) {
+      final a = rot + i * (math.pi / points);
+      final rad = i.isEven ? r : r * 0.42;
+      final px = cx + math.cos(a) * rad;
+      final py = cy + math.sin(a) * rad;
+      if (i == 0) {
+        Iso3D.scratchPath.moveTo(px, py);
+      } else {
+        Iso3D.scratchPath.lineTo(px, py);
+      }
+    }
+    Iso3D.scratchPath.close();
+    _fill.color = starCol.withValues(alpha: 0.88);
+    canvas.drawPath(Iso3D.scratchPath, _fill);
+
+    // Luminous inner core jewel
+    _fill.color = Color.lerp(Colors.white, primary, 0.25)!;
+    canvas.drawCircle(Offset(cx, cy), r * 0.26, _fill);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SovereignPassiveEmblemPainter oldDelegate) {
+    return oldDelegate.faction != faction;
   }
 }
 
@@ -996,7 +1097,7 @@ class _TacticalVitalBar extends StatelessWidget {
         color: trackColor,
         borderRadius: BorderRadius.circular(3.0),
         border: Border.all(
-          color: borderColor.withValues(alpha: 0.55),
+          color: borderColor.withValues(alpha: 0.58),
           width: 0.8,
         ),
       ),
@@ -1044,22 +1145,26 @@ class _TacticalVitalBar extends StatelessWidget {
 }
 
 class _GoldenSovereignPowerBar extends StatelessWidget {
+  final FactionId faction;
   final String abilityName;
   final int cooldownTicks;
   final int maxCooldownTicks;
   final bool heroAlive;
   final bool compact;
   final ValueListenable<double> phaseListenable;
+  final ValueListenable<String?> hotkeyFlashListenable;
   final VoidCallback onTrigger;
 
   const _GoldenSovereignPowerBar({
     super.key,
+    required this.faction,
     required this.abilityName,
     required this.cooldownTicks,
     required this.maxCooldownTicks,
     required this.heroAlive,
     required this.compact,
     required this.phaseListenable,
+    required this.hotkeyFlashListenable,
     required this.onTrigger,
   });
 
@@ -1077,88 +1182,135 @@ class _GoldenSovereignPowerBar extends StatelessWidget {
         ? '⚡ $abilityName (Q)'
         : (heroAlive ? 'Poder ${remSec}s' : 'Soberano Abatido');
 
-    return SizedBox(
-      height: compact ? 18.0 : 25.0,
-      child: Opacity(
-        opacity: heroAlive ? 1.0 : 0.45,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(5.0),
-          onTap: ready ? onTrigger : null,
-          child: Container(
-            padding: EdgeInsets.symmetric(horizontal: compact ? 6.0 : 8.5),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: ready
-                    ? const <Color>[
-                        Color(0x42FACC15),
-                        Color(0x26CA8A04),
-                        Color(0x48FACC15),
-                      ]
-                    : const <Color>[
-                        Color(0xFF0E1B2B),
-                        Color(0xFF132438),
-                      ],
-              ),
+    return ValueListenableBuilder<String?>(
+      valueListenable: hotkeyFlashListenable,
+      builder: (_, flashKey, _) {
+        final flashed = flashKey == 'Q';
+        return SizedBox(
+          height: compact ? 18.0 : 25.0,
+          child: Opacity(
+            opacity: heroAlive ? 1.0 : 0.45,
+            child: InkWell(
               borderRadius: BorderRadius.circular(5.0),
-              border: Border.all(
-                color: ready
-                    ? AppConfig.amberCore
-                    : AppConfig.amberCore.withValues(alpha: 0.42),
-                width: ready ? 1.25 : 0.9,
-              ),
-              boxShadow: ready
-                  ? <BoxShadow>[
-                      BoxShadow(
-                        color: AppConfig.amberCore.withValues(alpha: 0.22),
-                        blurRadius: 7.0,
+              onTap: ready ? onTrigger : null,
+              child: Container(
+                padding: EdgeInsets.only(
+                  left: compact ? 5.0 : 7.0,
+                  right: compact ? 3.5 : 5.0,
+                ),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: ready
+                        ? const <Color>[
+                            Color(0x4CFACC15),
+                            Color(0x2CCA8A04),
+                            Color(0x54FACC15),
+                          ]
+                        : const <Color>[
+                            Color(0xFF0E1B2B),
+                            Color(0xFF132438),
+                          ],
+                  ),
+                  borderRadius: BorderRadius.circular(5.0),
+                  border: Border.all(
+                    color: flashed
+                        ? Colors.white
+                        : (ready
+                            ? AppConfig.amberCore
+                            : AppConfig.amberCore.withValues(alpha: 0.42)),
+                    width: flashed ? 1.6 : (ready ? 1.25 : 0.9),
+                  ),
+                  boxShadow: (ready || flashed)
+                      ? <BoxShadow>[
+                          BoxShadow(
+                            color: AppConfig.amberCore.withValues(
+                              alpha: flashed ? 0.50 : 0.25,
+                            ),
+                            blurRadius: flashed ? 10.0 : 7.0,
+                          ),
+                        ]
+                      : null,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: compact ? 2.5 : 3.5,
+                        vertical: 1.0,
                       ),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    displayLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppConfig.uiStyle(
-                      fontSize: compact ? 8.8 : 10.8,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.35,
-                      height: 1.05,
-                      color: ready
-                          ? const Color(0xFFFEF08A)
-                          : const Color(0xFFE2E8F0),
+                      decoration: BoxDecoration(
+                        color: const Color(0x44000000),
+                        borderRadius: BorderRadius.circular(3.0),
+                        border: Border.all(
+                          color: AppConfig.amberCore.withValues(alpha: 0.70),
+                          width: 0.75,
+                        ),
+                      ),
+                      child: Text(
+                        '[Q]',
+                        style: AppConfig.monoStyle(
+                          fontSize: compact ? 7.2 : 8.5,
+                          fontWeight: FontWeight.w700,
+                          height: 1.0,
+                          color: const Color(0xFFFEF08A),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 5.0),
-                RepaintBoundary(
-                  child: CustomPaint(
-                    size: Size.square(compact ? 13.5 : 18.5),
-                    painter: _GoldenPowerRingPainter(
-                      phaseListenable: phaseListenable,
-                      progress: progress,
-                      ready: ready,
+                    SizedBox(width: compact ? 4.0 : 5.5),
+                    Expanded(
+                      child: Text(
+                        displayLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppConfig.uiStyle(
+                          fontSize: compact ? 8.6 : 10.6,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.35,
+                          height: 1.05,
+                          color: ready
+                              ? const Color(0xFFFEF08A)
+                              : const Color(0xFFE2E8F0),
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 4.0),
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        size: Size.square(compact ? 14.0 : 19.5),
+                        painter: _GoldenPowerMedallionPainter(
+                          faction: faction,
+                          phaseListenable: phaseListenable,
+                          progress: progress,
+                          ready: ready,
+                        ),
+                      ),
+                    ),
+                    if (!compact) ...[
+                      const SizedBox(width: 3.5),
+                      CustomPaint(
+                        size: const Size(12.0, 15.0),
+                        painter: _GoldenPowerBoltBadgePainter(ready: ready),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-class _GoldenPowerRingPainter extends CustomPainter {
+class _GoldenPowerMedallionPainter extends CustomPainter {
+  final FactionId faction;
   final ValueListenable<double> phaseListenable;
   final double progress;
   final bool ready;
 
-  _GoldenPowerRingPainter({
+  _GoldenPowerMedallionPainter({
+    required this.faction,
     required this.phaseListenable,
     required this.progress,
     required this.ready,
@@ -1167,25 +1319,28 @@ class _GoldenPowerRingPainter extends CustomPainter {
   static final Paint _trackPaint = Paint()
     ..color = const Color(0x38FACC15)
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.6;
+    ..strokeWidth = 1.5;
   static final Paint _arcPaint = Paint()
     ..color = const Color(0xFFFACC15)
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round
     ..strokeWidth = 2.0;
-  static final Paint _boltPaint = Paint()..color = const Color(0xFFFEF08A);
+  static final Paint _fillPaint = Paint();
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width * 0.5, size.height * 0.5);
-    final r = size.shortestSide * 0.44;
+    final r = size.shortestSide * 0.45;
+    _fillPaint.color = const Color(0x440A1420);
+    canvas.drawCircle(center, r, _fillPaint);
     canvas.drawCircle(center, r, _trackPaint);
 
     final t = phaseListenable.value;
-    final startAngle = ready ? (t * 2.1) : (-math.pi * 0.5);
+    final startAngle = ready ? (t * 2.0) : (-math.pi * 0.5);
     final sweepAngle =
-        ready ? (math.pi * 1.45) : (2.0 * math.pi * progress.clamp(0.0, 1.0));
-    _arcPaint.color = ready ? const Color(0xFFFACC15) : const Color(0xFF38BDF8);
+        ready ? (math.pi * 1.50) : (2.0 * math.pi * progress.clamp(0.0, 1.0));
+    _arcPaint.color =
+        ready ? const Color(0xFFFACC15) : const Color(0xFF38BDF8);
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: r),
       startAngle,
@@ -1194,26 +1349,63 @@ class _GoldenPowerRingPainter extends CustomPainter {
       _arcPaint,
     );
 
-    // Crisp inner lightning bolt vector
-    final s = size.shortestSide * 0.24;
+    // Radiant inner sun/crest medallion matching reference image
+    final rayCol = ready
+        ? const Color(0xFFFEF08A)
+        : AppConfig.factionAccentColor(faction).withValues(alpha: 0.55);
+    _fillPaint.color = rayCol;
+    Iso3D.scratchPath.reset();
+    for (var i = 0; i < 16; i++) {
+      final a = -t * 1.1 + i * (math.pi / 8.0);
+      final rad = i.isEven ? r * 0.66 : r * 0.30;
+      final px = center.dx + math.cos(a) * rad;
+      final py = center.dy + math.sin(a) * rad;
+      if (i == 0) {
+        Iso3D.scratchPath.moveTo(px, py);
+      } else {
+        Iso3D.scratchPath.lineTo(px, py);
+      }
+    }
+    Iso3D.scratchPath.close();
+    canvas.drawPath(Iso3D.scratchPath, _fillPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _GoldenPowerMedallionPainter oldDelegate) {
+    return oldDelegate.ready != ready ||
+        oldDelegate.faction != faction ||
+        (oldDelegate.progress - progress).abs() > 0.01;
+  }
+}
+
+class _GoldenPowerBoltBadgePainter extends CustomPainter {
+  static final Paint _boltPaint = Paint();
+
+  final bool ready;
+  const _GoldenPowerBoltBadgePainter({required this.ready});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width * 0.5;
+    final cy = size.height * 0.5;
+    final s = size.shortestSide * 0.44;
     Iso3D.scratchPath
       ..reset()
-      ..moveTo(center.dx + s * 0.25, center.dy - s * 1.05)
-      ..lineTo(center.dx - s * 0.72, center.dy + s * 0.12)
-      ..lineTo(center.dx - s * 0.05, center.dy + s * 0.12)
-      ..lineTo(center.dx - s * 0.30, center.dy + s * 1.05)
-      ..lineTo(center.dx + s * 0.72, center.dy - s * 0.12)
-      ..lineTo(center.dx + s * 0.05, center.dy - s * 0.12)
+      ..moveTo(cx + s * 0.26, cy - s * 1.08)
+      ..lineTo(cx - s * 0.74, cy + s * 0.12)
+      ..lineTo(cx - s * 0.06, cy + s * 0.12)
+      ..lineTo(cx - s * 0.30, cy + s * 1.08)
+      ..lineTo(cx + s * 0.74, cy - s * 0.12)
+      ..lineTo(cx + s * 0.06, cy - s * 0.12)
       ..close();
     _boltPaint.color =
-        ready ? const Color(0xFFFEF08A) : const Color(0x99CBD5E1);
+        ready ? const Color(0xFFFEF08A) : const Color(0x8894A3B8);
     canvas.drawPath(Iso3D.scratchPath, _boltPaint);
   }
 
   @override
-  bool shouldRepaint(covariant _GoldenPowerRingPainter oldDelegate) {
-    return oldDelegate.ready != ready ||
-        (oldDelegate.progress - progress).abs() > 0.01;
+  bool shouldRepaint(covariant _GoldenPowerBoltBadgePainter oldDelegate) {
+    return oldDelegate.ready != ready;
   }
 }
 
@@ -1223,6 +1415,7 @@ class _DeckSquareCommandKey extends StatelessWidget {
   final bool compact;
   final bool active;
   final Color accentColor;
+  final ValueListenable<String?> hotkeyFlashListenable;
   final VoidCallback onTap;
 
   const _DeckSquareCommandKey({
@@ -1232,58 +1425,76 @@ class _DeckSquareCommandKey extends StatelessWidget {
     required this.compact,
     required this.active,
     required this.accentColor,
+    required this.hotkeyFlashListenable,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(4.5),
-      onTap: onTap,
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 3.5 : 4.5,
-          vertical: compact ? 1.5 : 2.0,
-        ),
-        decoration: BoxDecoration(
-          color: active
-              ? accentColor.withValues(alpha: 0.24)
-              : const Color(0xFF0D1C2E),
+    return ValueListenableBuilder<String?>(
+      valueListenable: hotkeyFlashListenable,
+      builder: (_, flashKey, _) {
+        final flashed = flashKey == keyBadge;
+        final lit = active || flashed;
+        return InkWell(
           borderRadius: BorderRadius.circular(4.5),
-          border: Border.all(
-            color: active
-                ? accentColor
-                : const Color(0xFF475569).withValues(alpha: 0.65),
-            width: active ? 1.2 : 0.85,
-          ),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              '[$keyBadge]',
-              style: AppConfig.monoStyle(
-                fontSize: compact ? 7.2 : 8.4,
-                fontWeight: FontWeight.w700,
-                height: 1.0,
-                color: active ? accentColor : AppConfig.textPrimary,
-              ),
+          onTap: onTap,
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 3.2 : 4.2,
+              vertical: compact ? 1.5 : 2.0,
             ),
-            if (!compact) ...[
-              const SizedBox(height: 1.5),
-              Text(
-                subLabel,
-                style: AppConfig.uiStyle(
-                  fontSize: 6.8,
-                  fontWeight: FontWeight.w700,
-                  height: 1.0,
-                  color: active ? accentColor : AppConfig.textMuted,
-                ),
+            decoration: BoxDecoration(
+              color: lit
+                  ? accentColor.withValues(alpha: flashed ? 0.36 : 0.24)
+                  : const Color(0xFF0D1C2E),
+              borderRadius: BorderRadius.circular(4.5),
+              border: Border.all(
+                color: flashed
+                    ? Colors.white
+                    : (active
+                        ? accentColor
+                        : const Color(0xFF475569).withValues(alpha: 0.70)),
+                width: lit ? 1.25 : 0.85,
               ),
-            ],
-          ],
-        ),
-      ),
+              boxShadow: flashed
+                  ? <BoxShadow>[
+                      BoxShadow(
+                        color: accentColor.withValues(alpha: 0.45),
+                        blurRadius: 6.0,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '[$keyBadge]',
+                  style: AppConfig.monoStyle(
+                    fontSize: compact ? 7.2 : 8.2,
+                    fontWeight: FontWeight.w700,
+                    height: 1.0,
+                    color: lit ? accentColor : AppConfig.textPrimary,
+                  ),
+                ),
+                if (!compact) ...[
+                  const SizedBox(height: 1.5),
+                  Text(
+                    subLabel,
+                    style: AppConfig.uiStyle(
+                      fontSize: 6.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.0,
+                      color: lit ? accentColor : AppConfig.textMuted,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -1291,49 +1502,90 @@ class _DeckSquareCommandKey extends StatelessWidget {
 class _DeckBuildMenuKey extends StatelessWidget {
   final bool compact;
   final bool active;
+  final ValueListenable<String?> hotkeyFlashListenable;
   final VoidCallback onTap;
 
   const _DeckBuildMenuKey({
     super.key,
     required this.compact,
     required this.active,
+    required this.hotkeyFlashListenable,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(4.5),
-      onTap: onTap,
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 4.0 : 5.0,
-          vertical: compact ? 2.0 : 3.0,
-        ),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: active
-              ? AppConfig.emeraldOk.withValues(alpha: 0.24)
-              : const Color(0xFF0D1C2E),
+    return ValueListenableBuilder<String?>(
+      valueListenable: hotkeyFlashListenable,
+      builder: (_, flashKey, _) {
+        final flashed = flashKey == 'B';
+        final lit = active || flashed;
+        return InkWell(
           borderRadius: BorderRadius.circular(4.5),
-          border: Border.all(
-            color: active
-                ? AppConfig.emeraldOk
-                : AppConfig.emeraldOk.withValues(alpha: 0.55),
-            width: active ? 1.2 : 0.85,
+          onTap: onTap,
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 3.6 : 4.6,
+              vertical: compact ? 1.5 : 2.0,
+            ),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: lit
+                  ? AppConfig.emeraldOk.withValues(alpha: flashed ? 0.36 : 0.24)
+                  : const Color(0xFF0E2233),
+              borderRadius: BorderRadius.circular(4.5),
+              border: Border.all(
+                color: flashed
+                    ? Colors.white
+                    : (active
+                        ? AppConfig.emeraldOk
+                        : AppConfig.cyanTactical.withValues(alpha: 0.72)),
+                width: lit ? 1.25 : 0.95,
+              ),
+              boxShadow: lit
+                  ? <BoxShadow>[
+                      BoxShadow(
+                        color: AppConfig.emeraldOk.withValues(alpha: 0.35),
+                        blurRadius: 5.5,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (!compact) ...[
+                    Text(
+                      '[B]',
+                      style: AppConfig.monoStyle(
+                        fontSize: 8.0,
+                        fontWeight: FontWeight.w700,
+                        height: 1.0,
+                        color: lit
+                            ? AppConfig.emeraldOk
+                            : AppConfig.cyanTactical,
+                      ),
+                    ),
+                    const SizedBox(height: 1.2),
+                  ],
+                  Text(
+                    'Construir (B)',
+                    maxLines: 1,
+                    style: AppConfig.uiStyle(
+                      fontSize: compact ? 7.0 : 6.7,
+                      fontWeight: FontWeight.w700,
+                      height: 1.0,
+                      color: lit ? AppConfig.emeraldOk : AppConfig.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-        child: Text(
-          'Construir (B)',
-          maxLines: 1,
-          style: AppConfig.uiStyle(
-            fontSize: compact ? 7.1 : 8.0,
-            fontWeight: FontWeight.w700,
-            height: 1.0,
-            color: active ? AppConfig.emeraldOk : AppConfig.textPrimary,
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -1355,12 +1607,12 @@ class _DeckForgeSlotKey extends StatelessWidget {
   });
 
   String _shortRoleCode() {
-    if (spec.isUltimateWeapon) return 'SUP Ω';
+    if (spec.isUltimateWeapon) return 'ULT';
     if (spec.isMount) return 'MNT';
-    if (spec.isHarvester) return 'OBR';
+    if (spec.isHarvester) return 'CONSTR';
     if (spec.isMonster) return 'MON';
     if (spec.isMachine) return 'TANK';
-    if (spec.isAircraft) return 'NAVE';
+    if (spec.isAircraft) return 'AIR';
     return 'UND';
   }
 
@@ -1378,12 +1630,12 @@ class _DeckForgeSlotKey extends StatelessWidget {
     if (isUlt) {
       borderCol = alreadyHasUlt
           ? AppConfig.emeraldOk
-          : (unlocked ? const Color(0xFFC084FC) : const Color(0xFF7E22CE));
-      bgCol = const Color(0xFF1F1235);
+          : (unlocked ? const Color(0xFFC084FC) : const Color(0xFF9333EA));
+      bgCol = const Color(0xFF23113D);
     } else {
       borderCol = unlocked
           ? (canAfford
-              ? AppConfig.cyanTactical.withValues(alpha: 0.55)
+              ? AppConfig.cyanTactical.withValues(alpha: 0.58)
               : Colors.white24)
           : Colors.white12;
       bgCol = const Color(0xFF0D1C2E);
@@ -1395,74 +1647,125 @@ class _DeckForgeSlotKey extends StatelessWidget {
             ? '[$slotNumber] ${spec.name} (${spec.manaCost} Mana)'
             : '[$slotNumber] ${spec.name} — Requer ${spec.requiredCrystals}💎 (${spec.manaCost} Mana)');
 
-    return Tooltip(
-      message: tooltipMsg,
-      child: Opacity(
-        opacity: (enabled || alreadyHasUlt) ? 1.0 : 0.50,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(4.5),
-          onTap: enabled ? () => game.queueUnitProduction(spec.id) : null,
-          child: Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? 1.5 : 2.0,
-              vertical: compact ? 1.5 : 2.0,
-            ),
-            decoration: BoxDecoration(
-              color: bgCol,
+    return ValueListenableBuilder<String?>(
+      valueListenable: game.activeHotkeyFlashNotifier,
+      builder: (_, flashKey, _) {
+        final flashed = flashKey == '$slotNumber';
+        return Tooltip(
+          message: tooltipMsg,
+          child: Opacity(
+            opacity: (enabled || alreadyHasUlt || flashed) ? 1.0 : 0.52,
+            child: InkWell(
               borderRadius: BorderRadius.circular(4.5),
-              border: Border.all(
-                color: borderCol,
-                width: isUlt ? 1.2 : 0.85,
-              ),
-            ),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    '[$slotNumber]',
-                    maxLines: 1,
-                    style: AppConfig.monoStyle(
-                      fontSize: compact ? 6.8 : 7.8,
-                      fontWeight: FontWeight.w700,
-                      height: 1.0,
-                      color: isUlt
-                          ? const Color(0xFFE9D5FF)
-                          : (unlocked
-                              ? AppConfig.textPrimary
-                              : AppConfig.amberCore),
-                    ),
+              onTap: enabled ? () => game.queueUnitProduction(spec.id) : null,
+              child: Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 1.5 : 2.0,
+                  vertical: compact ? 1.5 : 2.0,
+                ),
+                decoration: BoxDecoration(
+                  color: flashed
+                      ? (isUlt
+                          ? const Color(0xFF3B1A6B)
+                          : AppConfig.cyanTactical.withValues(alpha: 0.28))
+                      : bgCol,
+                  borderRadius: BorderRadius.circular(4.5),
+                  border: Border.all(
+                    color: flashed ? Colors.white : borderCol,
+                    width: (isUlt || flashed) ? 1.25 : 0.85,
                   ),
-                  if (!compact) ...[
-                    const SizedBox(height: 1.5),
-                    Text(
-                      alreadyHasUlt ? 'ATIVO' : _shortRoleCode(),
-                      maxLines: 1,
-                      overflow: TextOverflow.clip,
-                      style: AppConfig.uiStyle(
-                        fontSize: 6.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.0,
-                        color: isUlt
-                            ? AppConfig.amberCore
-                            : AppConfig.textMuted,
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        '[$slotNumber]',
+                        maxLines: 1,
+                        style: AppConfig.monoStyle(
+                          fontSize: compact ? 6.8 : 7.8,
+                          fontWeight: FontWeight.w700,
+                          height: 1.0,
+                          color: isUlt
+                              ? const Color(0xFFE9D5FF)
+                              : (unlocked
+                                  ? AppConfig.textPrimary
+                                  : AppConfig.amberCore),
+                        ),
                       ),
-                    ),
-                  ],
-                ],
+                      if (!compact) ...[
+                        const SizedBox(height: 1.5),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              alreadyHasUlt ? 'ATIVO' : _shortRoleCode(),
+                              maxLines: 1,
+                              overflow: TextOverflow.clip,
+                              style: AppConfig.uiStyle(
+                                fontSize: 6.4,
+                                fontWeight: FontWeight.w700,
+                                height: 1.0,
+                                color: isUlt
+                                    ? const Color(0xFFD8B4FE)
+                                    : AppConfig.textMuted,
+                              ),
+                            ),
+                            if (isUlt && !alreadyHasUlt) ...[
+                              const SizedBox(width: 1.8),
+                              const CustomPaint(
+                                size: Size.square(6.2),
+                                painter: _AmethystDiamondPainter(),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-/// Right Wing of the Compact Deck: Live Holo-3D Troop/Structure Portrait, HP/Shield/Technical Stats,
-/// Keyboard-Triggered Tactical Abilities (`[E]`, `[R]`, `[T]`) + Group Chips `1..4`,
-/// and 6-Slot Live Squad Mini-Portrait Grid.
+class _AmethystDiamondPainter extends CustomPainter {
+  static final Paint _fill = Paint()..color = const Color(0xFFD8B4FE);
+  static final Paint _core = Paint()..color = const Color(0xFFF5D0FE);
+
+  const _AmethystDiamondPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width * 0.5;
+    final cy = size.height * 0.5;
+    final r = size.shortestSide * 0.48;
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(cx, cy - r)
+      ..lineTo(cx + r, cy)
+      ..lineTo(cx, cy + r)
+      ..lineTo(cx - r, cy)
+      ..close();
+    canvas.drawPath(Iso3D.scratchPath, _fill);
+    canvas.drawCircle(Offset(cx, cy), r * 0.34, _core);
+  }
+
+  @override
+  bool shouldRepaint(covariant _AmethystDiamondPainter oldDelegate) => false;
+}
+
+/// Right Wing of the Compact Deck (`v5.5.0+32` Mirrored Vertical Order — Top to Bottom):
+/// 1. Top Row: Grid of 6 Live Animated HD Troop Squares (`_SquadMiniPortraitCard` + `+N` pagination)
+/// 2. 2nd Row: Keyboard-Triggered Troop Abilities (`[W]`, `[E]`, `[R]`) + Group Chips `1 2 3 4`
+/// 3. 3rd Row: Troop/Structure Header + `[TAB]`
+/// 4. 4th Row: Live Rectangular Green `VIDA` & Cyan `ESCUDO` Bars
+/// 5. Bottom Row: Sculpted Holographic `TacticalCombatStatsBar` (`ATK` | `ARMOR` | `RANGE` or Structure Stats)
 class _RightTroopSquadWing extends StatelessWidget {
   final ExoFrontFlameGame game;
   final GameCatalog catalog;
@@ -1478,19 +1781,6 @@ class _RightTroopSquadWing extends StatelessWidget {
     this.ultraNarrow = false,
   });
 
-  String _technicalStatsLine(GameObjectSpec spec) {
-    if (spec.isStructure && (!spec.canAttack || hud.rightPanelUnderConstruction)) {
-      final stateTag = hud.rightPanelUnderConstruction
-          ? 'OBRA ${hud.rightPanelConstructionPct}%'
-          : 'FILA: ${hud.rightPanelProdQueueCount}';
-      return '+${hud.rightPanelManaPerSec} MANA/S  |  SUPR: +${hud.rightPanelSupplyProvided}  |  $stateTag';
-    }
-    final dmgDetail = hud.rightPanelSplashCells > 0.05
-        ? 'SPLASH ${hud.rightPanelSplashCells.toStringAsFixed(1)}'
-        : '${hud.rightPanelDps} DPS';
-    return 'DANO: ${hud.rightPanelAttackDamage} ($dmgDetail)  |  BLIND: ${hud.rightPanelArmor}  |  ALC: ${hud.rightPanelRangeCells.toStringAsFixed(1)}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final fSpec = catalog.factionById(hud.localFaction);
@@ -1504,15 +1794,20 @@ class _RightTroopSquadWing extends StatelessWidget {
         ? (hud.rightPanelShield / hud.rightPanelMaxShield).clamp(0.0, 1.0)
         : 0.0;
 
-    final countSuffix = hud.rightPanelCount > 1 ? ' ×${hud.rightPanelCount}' : '';
-    final headerTitle = '${(hud.rightPanelName ?? spec.name).toUpperCase()}$countSuffix';
+    final countSuffix =
+        hud.rightPanelCount > 1 ? ' ×${hud.rightPanelCount}' : '';
+    final headerTitle =
+        '${(hud.rightPanelName ?? spec.name).toUpperCase()}$countSuffix';
 
     final ab0 = TroopTacticalAbilitySpec.resolveForSpec(spec, 0);
     final ab1 = TroopTacticalAbilitySpec.resolveForSpec(spec, 1);
     final ab2 = TroopTacticalAbilitySpec.resolveForSpec(spec, 2);
 
     final portraitW = ultraNarrow ? 38.0 : (compact ? 64.0 : 94.0);
-    final portraitH = compact ? 102.0 : 138.0;
+    final portraitH = compact ? 104.0 : 141.0;
+
+    final isNonCombatStructure =
+        spec.isStructure && (!spec.canAttack || hud.rightPanelUnderConstruction);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1547,167 +1842,65 @@ class _RightTroopSquadWing extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 1. Troop/Structure Header + [TAB] Subgroup Switcher + Quick Action
+              // 1. TOP ROW: Grid of 6 Live Animated HD Troop Squares (`_SquadMiniPortraitCard`)
               SizedBox(
-                height: compact ? 13.0 : 16.0,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        headerTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppConfig.displayStyle(
-                          fontSize: compact ? 8.3 : 10.2,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.55,
-                          height: 1.1,
-                          color: AppConfig.textPrimary,
-                        ),
-                      ),
-                    ),
-                    if (hud.selectedProdQueueCount > 0 && spec.isStructure) ...[
-                      const SizedBox(width: 3.0),
-                      GestureDetector(
-                        onTap: game.cancelSelectedProduction,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4.0,
-                            vertical: 1.0,
+                key: const Key('right_wing_top_squad_grid'),
+                height: compact ? 30.0 : 43.0,
+                child: Builder(
+                  builder: (_) {
+                    final badgeSlot = hud.squadCards.isEmpty
+                        ? -1
+                        : math.min(5, hud.squadCards.length - 1);
+                    return Row(
+                      children: [
+                        for (var slot = 0; slot < 6; slot++) ...[
+                          if (slot > 0) SizedBox(width: compact ? 2.5 : 4.0),
+                          Expanded(
+                            child: slot < hud.squadCards.length
+                                ? _SquadMiniPortraitCard(
+                                    key: Key('squad_mini_card_$slot'),
+                                    slotIndex: slot,
+                                    item: hud.squadCards[slot],
+                                    spec: catalog
+                                        .byId(hud.squadCards[slot].specId),
+                                    phaseListenable: game.portraitPhaseNotifier,
+                                    compact: compact,
+                                    overflowCount: slot == badgeSlot
+                                        ? hud.squadOverflowCount
+                                        : 0,
+                                    onOverflowTap: game.cycleSquadPage,
+                                    onTap: () {
+                                      final card = hud.squadCards[slot];
+                                      final shift = HardwareKeyboard
+                                          .instance.isShiftPressed;
+                                      game.focusOrSelectSquadUnit(
+                                        card.entityId,
+                                        removeFromSelection: shift,
+                                      );
+                                    },
+                                  )
+                                : Container(
+                                    decoration: BoxDecoration(
+                                      color: const Color(0x6606101B),
+                                      borderRadius: BorderRadius.circular(4.5),
+                                      border: Border.all(
+                                        color:
+                                            Colors.white.withValues(alpha: 0.10),
+                                        width: 0.75,
+                                      ),
+                                    ),
+                                  ),
                           ),
-                          decoration: BoxDecoration(
-                            color: AppConfig.synapseCrimson
-                                .withValues(alpha: 0.20),
-                            borderRadius: BorderRadius.circular(3.5),
-                            border: Border.all(
-                              color: AppConfig.synapseCrimson
-                                  .withValues(alpha: 0.70),
-                              width: 0.75,
-                            ),
-                          ),
-                          child: Text(
-                            'Fila (${hud.selectedProdQueueCount}) ×',
-                            style: AppConfig.uiStyle(
-                              fontSize: compact ? 7.2 : 8.2,
-                              fontWeight: FontWeight.w700,
-                              height: 1.0,
-                              color: AppConfig.synapseCrimson,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ] else if (hud.rightPanelIsEscortPreview && !ultraNarrow) ...[
-                      const SizedBox(width: 3.0),
-                      GestureDetector(
-                        onTap: game.selectAllCombatUnits,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4.5,
-                            vertical: 1.0,
-                          ),
-                          decoration: BoxDecoration(
-                            color:
-                                AppConfig.emeraldOk.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(3.5),
-                            border: Border.all(
-                              color:
-                                  AppConfig.emeraldOk.withValues(alpha: 0.55),
-                              width: 0.75,
-                            ),
-                          ),
-                          child: Text(
-                            'Exército',
-                            style: AppConfig.uiStyle(
-                              fontSize: compact ? 7.2 : 8.4,
-                              fontWeight: FontWeight.w700,
-                              height: 1.0,
-                              color: AppConfig.emeraldOk,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(width: 3.5),
-                    GestureDetector(
-                      key: const Key('troop_subgroup_tab_button'),
-                      onTap: game.cycleSelectedSubgroup,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4.0,
-                          vertical: 1.0,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppConfig.cyanTactical.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(3.5),
-                          border: Border.all(
-                            color:
-                                AppConfig.cyanTactical.withValues(alpha: 0.60),
-                            width: 0.8,
-                          ),
-                        ),
-                        child: Text(
-                          '[TAB]',
-                          style: AppConfig.monoStyle(
-                            fontSize: compact ? 7.4 : 8.6,
-                            fontWeight: FontWeight.w700,
-                            height: 1.0,
-                            color: AppConfig.cyanTactical,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                        ],
+                      ],
+                    );
+                  },
                 ),
               ),
 
-              // 2. Live Rectangular Green HP Bar
-              _TacticalVitalBar(
-                height: compact ? 11.0 : 13.5,
-                ratio: hpRatio,
-                fillStart: const Color(0xFF10B981),
-                fillEnd: const Color(0xFF34D399),
-                trackColor: const Color(0xFF071E1A),
-                borderColor: const Color(0xFF10B981),
-                label: 'VIDA: ${hud.rightPanelHp} / ${hud.rightPanelMaxHp}',
-                fontSize: compact ? 7.5 : 8.7,
-              ),
-
-              // 3. Live Rectangular Cyan Shield Bar
-              _TacticalVitalBar(
-                height: compact ? 11.0 : 13.5,
-                ratio: shieldRatio,
-                fillStart: const Color(0xFF0284C7),
-                fillEnd: const Color(0xFF38BDF8),
-                trackColor: const Color(0xFF061929),
-                borderColor: const Color(0xFF00E5FF),
-                label:
-                    'ESCUDO: ${hud.rightPanelShield} / ${hud.rightPanelMaxShield}',
-                fontSize: compact ? 7.5 : 8.7,
-              ),
-
-              // 4. Technical Line (Damage/Splash/Armor/Range or Structure Telemetry)
+              // 2. 2ND ROW: Keyboard-Triggered Tactical Abilities (`[W]`, `[E]`, `[R]`) + Group Chips `1..4`
               SizedBox(
-                height: compact ? 11.0 : 13.5,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    _technicalStatsLine(spec),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppConfig.monoStyle(
-                      fontSize: compact ? 7.3 : 8.6,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.22,
-                      height: 1.05,
-                      color: const Color(0xFFCBD5E1),
-                    ),
-                  ),
-                ),
-              ),
-
-              // 5. Keyboard-Triggered Tactical Abilities (`[E]`, `[R]`, `[T]`) + Group Chips `1..4`
-              SizedBox(
-                height: compact ? 16.5 : 21.0,
+                height: compact ? 16.0 : 21.0,
                 child: Row(
                   children: [
                     if (ab0 != null)
@@ -1723,6 +1916,7 @@ class _RightTroopSquadWing extends StatelessWidget {
                               !hud.rightPanelUnderConstruction,
                           compact: compact,
                           ultraNarrow: ultraNarrow,
+                          hotkeyFlashListenable: game.activeHotkeyFlashNotifier,
                           onTap: () => game.triggerSelectedTroopAbility(0),
                         ),
                       ),
@@ -1740,6 +1934,7 @@ class _RightTroopSquadWing extends StatelessWidget {
                               !hud.rightPanelUnderConstruction,
                           compact: compact,
                           ultraNarrow: ultraNarrow,
+                          hotkeyFlashListenable: game.activeHotkeyFlashNotifier,
                           onTap: () => game.triggerSelectedTroopAbility(1),
                         ),
                       ),
@@ -1757,6 +1952,7 @@ class _RightTroopSquadWing extends StatelessWidget {
                               !hud.rightPanelUnderConstruction,
                           compact: compact,
                           ultraNarrow: ultraNarrow,
+                          hotkeyFlashListenable: game.activeHotkeyFlashNotifier,
                           onTap: () => game.triggerSelectedTroopAbility(2),
                         ),
                       ),
@@ -1816,64 +2012,554 @@ class _RightTroopSquadWing extends StatelessWidget {
                 ),
               ),
 
-              // 6. Bottom Grid of 6 Live Squad Mini-Portraits
+              // 3. 3RD ROW: Troop/Structure Header + [TAB] Subgroup/Sovereign Switcher
               SizedBox(
-                height: compact ? 30.0 : 42.0,
-                child: Builder(
-                  builder: (_) {
-                    final badgeSlot = hud.squadCards.isEmpty
-                        ? -1
-                        : math.min(5, hud.squadCards.length - 1);
-                    return Row(
-                      children: [
-                        for (var slot = 0; slot < 6; slot++) ...[
-                          if (slot > 0) SizedBox(width: compact ? 2.5 : 4.0),
-                          Expanded(
-                            child: slot < hud.squadCards.length
-                                ? _SquadMiniPortraitCard(
-                                    key: Key('squad_mini_card_$slot'),
-                                    item: hud.squadCards[slot],
-                                    spec: catalog
-                                        .byId(hud.squadCards[slot].specId),
-                                    phaseListenable: game.portraitPhaseNotifier,
-                                    compact: compact,
-                                    overflowCount: slot == badgeSlot
-                                        ? hud.squadOverflowCount
-                                        : 0,
-                                    onOverflowTap: game.cycleSquadPage,
-                                    onTap: () {
-                                      final card = hud.squadCards[slot];
-                                      final shift = HardwareKeyboard
-                                          .instance.isShiftPressed;
-                                      game.focusOrSelectSquadUnit(
-                                        card.entityId,
-                                        removeFromSelection: shift,
-                                      );
-                                    },
-                                  )
-                                : Container(
-                                    decoration: BoxDecoration(
-                                      color: const Color(0x6606101B),
-                                      borderRadius: BorderRadius.circular(4.5),
-                                      border: Border.all(
-                                        color:
-                                            Colors.white.withValues(alpha: 0.08),
-                                        width: 0.75,
-                                      ),
-                                    ),
-                                  ),
+                height: compact ? 12.5 : 16.0,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        headerTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppConfig.displayStyle(
+                          fontSize: compact ? 8.2 : 10.2,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.55,
+                          height: 1.05,
+                          color: AppConfig.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (hud.selectedProdQueueCount > 0 && spec.isStructure) ...[
+                      const SizedBox(width: 3.0),
+                      GestureDetector(
+                        onTap: game.cancelSelectedProduction,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4.0,
+                            vertical: 1.0,
                           ),
-                        ],
-                      ],
-                    );
-                  },
+                          decoration: BoxDecoration(
+                            color: AppConfig.synapseCrimson
+                                .withValues(alpha: 0.20),
+                            borderRadius: BorderRadius.circular(3.5),
+                            border: Border.all(
+                              color: AppConfig.synapseCrimson
+                                  .withValues(alpha: 0.70),
+                              width: 0.75,
+                            ),
+                          ),
+                          child: Text(
+                            'Fila (${hud.selectedProdQueueCount}) ×',
+                            style: AppConfig.uiStyle(
+                              fontSize: compact ? 7.0 : 8.2,
+                              fontWeight: FontWeight.w700,
+                              height: 1.0,
+                              color: AppConfig.synapseCrimson,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ] else if (hud.rightPanelIsEscortPreview &&
+                        !ultraNarrow) ...[
+                      const SizedBox(width: 3.0),
+                      GestureDetector(
+                        onTap: game.selectAllCombatUnits,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4.5,
+                            vertical: 1.0,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppConfig.emeraldOk.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(3.5),
+                            border: Border.all(
+                              color:
+                                  AppConfig.emeraldOk.withValues(alpha: 0.55),
+                              width: 0.75,
+                            ),
+                          ),
+                          child: Text(
+                            'Exército',
+                            style: AppConfig.uiStyle(
+                              fontSize: compact ? 7.0 : 8.4,
+                              fontWeight: FontWeight.w700,
+                              height: 1.0,
+                              color: AppConfig.emeraldOk,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 3.5),
+                    ValueListenableBuilder<String?>(
+                      valueListenable: game.activeHotkeyFlashNotifier,
+                      builder: (_, flashKey, _) {
+                        final flashed = flashKey == 'TAB';
+                        return GestureDetector(
+                          key: const Key('troop_subgroup_tab_button'),
+                          onTap: game.cycleSelectedSubgroup,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4.0,
+                              vertical: 1.0,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppConfig.cyanTactical.withValues(
+                                alpha: flashed ? 0.36 : 0.16,
+                              ),
+                              borderRadius: BorderRadius.circular(3.5),
+                              border: Border.all(
+                                color: flashed
+                                    ? Colors.white
+                                    : AppConfig.cyanTactical
+                                        .withValues(alpha: 0.60),
+                                width: flashed ? 1.1 : 0.8,
+                              ),
+                            ),
+                            child: Text(
+                              '[TAB]',
+                              style: AppConfig.monoStyle(
+                                fontSize: compact ? 7.2 : 8.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.0,
+                                color: flashed
+                                    ? Colors.white
+                                    : AppConfig.cyanTactical,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
               ),
+
+              // 4. 4TH ROW: Live Rectangular Green HP & Cyan Shield Bars
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _TacticalVitalBar(
+                    height: compact ? 10.5 : 13.5,
+                    ratio: hpRatio,
+                    fillStart: const Color(0xFF10B981),
+                    fillEnd: const Color(0xFF34D399),
+                    trackColor: const Color(0xFF071E1A),
+                    borderColor: const Color(0xFF10B981),
+                    label:
+                        'VIDA: ${hud.rightPanelHp} / ${hud.rightPanelMaxHp}',
+                    fontSize: compact ? 7.4 : 8.7,
+                  ),
+                  SizedBox(height: compact ? 1.5 : 2.0),
+                  _TacticalVitalBar(
+                    height: compact ? 10.5 : 13.5,
+                    ratio: shieldRatio,
+                    fillStart: const Color(0xFF0284C7),
+                    fillEnd: const Color(0xFF38BDF8),
+                    trackColor: const Color(0xFF061929),
+                    borderColor: const Color(0xFF00E5FF),
+                    label:
+                        'ESCUDO: ${hud.rightPanelShield} / ${hud.rightPanelMaxShield}',
+                    fontSize: compact ? 7.4 : 8.7,
+                  ),
+                ],
+              ),
+
+              // 5. BOTTOM ROW: AAA Sculpted Combat or Structure Stats Bar
+              isNonCombatStructure
+                  ? TacticalCombatStatsBar.structure(
+                      key: const Key('right_wing_combat_stats_bar'),
+                      manaPerSec: hud.rightPanelManaPerSec,
+                      supplyProvided: hud.rightPanelSupplyProvided,
+                      underConstruction: hud.rightPanelUnderConstruction,
+                      constructionPct: hud.rightPanelConstructionPct,
+                      prodQueueCount: hud.rightPanelProdQueueCount,
+                      compact: compact,
+                    )
+                  : TacticalCombatStatsBar.combat(
+                      key: const Key('right_wing_combat_stats_bar'),
+                      attackDamage: hud.rightPanelAttackDamage,
+                      dps: hud.rightPanelDps,
+                      splashCells: hud.rightPanelSplashCells,
+                      armor: hud.rightPanelArmor,
+                      rangeCells: hud.rightPanelRangeCells,
+                      compact: compact,
+                    ),
             ],
           ),
         ),
       ],
     );
+  }
+}
+
+enum _StatIconKind {
+  atk,
+  armor,
+  range,
+  mana,
+  supply,
+  queue,
+}
+
+/// Module 4: AAA Sculpted Holographic Combat & Structure Telemetry Capsules (`ATK / DMG / DPS / SPLASH`, `ARMOR`, `RANGE`).
+/// Zero-GC vector micro-icons + high-contrast chamfered metallic pills with zero overflow down to `800×360`.
+class TacticalCombatStatsBar extends StatelessWidget {
+  final bool isStructureMode;
+  final int attackDamage;
+  final int dps;
+  final double splashCells;
+  final int armor;
+  final double rangeCells;
+  final int manaPerSec;
+  final int supplyProvided;
+  final bool underConstruction;
+  final int constructionPct;
+  final int prodQueueCount;
+  final bool compact;
+
+  const TacticalCombatStatsBar.combat({
+    super.key,
+    required this.attackDamage,
+    required this.dps,
+    required this.splashCells,
+    required this.armor,
+    required this.rangeCells,
+    required this.compact,
+  })  : isStructureMode = false,
+        manaPerSec = 0,
+        supplyProvided = 0,
+        underConstruction = false,
+        constructionPct = 100,
+        prodQueueCount = 0;
+
+  const TacticalCombatStatsBar.structure({
+    super.key,
+    required this.manaPerSec,
+    required this.supplyProvided,
+    required this.underConstruction,
+    required this.constructionPct,
+    required this.prodQueueCount,
+    required this.compact,
+  })  : isStructureMode = true,
+        attackDamage = 0,
+        dps = 0,
+        splashCells = 0.0,
+        armor = 0,
+        rangeCells = 0.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = compact ? 15.5 : 21.0;
+
+    if (isStructureMode) {
+      final stateValue = underConstruction
+          ? '$constructionPct%'
+          : '$prodQueueCount';
+      final stateLabel = underConstruction ? 'OBRA' : 'FILA';
+      return SizedBox(
+        height: h,
+        child: Row(
+          children: [
+            Expanded(
+              flex: 4,
+              child: _StatHoloCapsule(
+                iconKind: _StatIconKind.mana,
+                accentColor: AppConfig.amberCore,
+                label: 'MANA',
+                primaryValue: '+$manaPerSec/s',
+                compact: compact,
+              ),
+            ),
+            SizedBox(width: compact ? 2.5 : 3.5),
+            Expanded(
+              flex: 3,
+              child: _StatHoloCapsule(
+                iconKind: _StatIconKind.supply,
+                accentColor: AppConfig.emeraldOk,
+                label: 'SUP',
+                primaryValue: '+$supplyProvided',
+                compact: compact,
+              ),
+            ),
+            SizedBox(width: compact ? 2.5 : 3.5),
+            Expanded(
+              flex: 3,
+              child: _StatHoloCapsule(
+                iconKind: _StatIconKind.queue,
+                accentColor: const Color(0xFF38BDF8),
+                label: stateLabel,
+                primaryValue: stateValue,
+                compact: compact,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final hasSplash = splashCells > 0.05;
+    final subBadgeText = hasSplash
+        ? 'SPLASH ${splashCells.toStringAsFixed(1)}'
+        : '$dps DPS';
+    final subBadgeColor =
+        hasSplash ? const Color(0xFFFB923C) : const Color(0xFFFDE047);
+
+    return SizedBox(
+      height: h,
+      child: Row(
+        children: [
+          Expanded(
+            flex: 6,
+            child: _StatHoloCapsule(
+              iconKind: _StatIconKind.atk,
+              accentColor: const Color(0xFFFACC15),
+              label: 'ATK',
+              primaryValue: '$attackDamage DMG',
+              subPillText: subBadgeText,
+              subPillColor: subBadgeColor,
+              compact: compact,
+            ),
+          ),
+          SizedBox(width: compact ? 2.5 : 3.5),
+          Expanded(
+            flex: 3,
+            child: _StatHoloCapsule(
+              iconKind: _StatIconKind.armor,
+              accentColor: const Color(0xFF38BDF8),
+              label: 'ARMOR',
+              primaryValue: '$armor',
+              compact: compact,
+            ),
+          ),
+          SizedBox(width: compact ? 2.5 : 3.5),
+          Expanded(
+            flex: 3,
+            child: _StatHoloCapsule(
+              iconKind: _StatIconKind.range,
+              accentColor: const Color(0xFF2DD4BF),
+              label: 'RANGE',
+              primaryValue: rangeCells.toStringAsFixed(1),
+              compact: compact,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatHoloCapsule extends StatelessWidget {
+  final _StatIconKind iconKind;
+  final Color accentColor;
+  final String label;
+  final String primaryValue;
+  final String? subPillText;
+  final Color? subPillColor;
+  final bool compact;
+
+  const _StatHoloCapsule({
+    required this.iconKind,
+    required this.accentColor,
+    required this.label,
+    required this.primaryValue,
+    this.subPillText,
+    this.subPillColor,
+    required this.compact,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 3.5 : 5.0,
+        vertical: compact ? 1.0 : 1.8,
+      ),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            accentColor.withValues(alpha: 0.16),
+            const Color(0xFF091625),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(4.0),
+        border: Border.all(
+          color: accentColor.withValues(alpha: 0.55),
+          width: 0.85,
+        ),
+      ),
+      alignment: Alignment.centerLeft,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CustomPaint(
+              size: Size.square(compact ? 8.0 : 10.0),
+              painter: _StatMicroIconPainter(
+                kind: iconKind,
+                color: accentColor,
+              ),
+            ),
+            SizedBox(width: compact ? 2.5 : 3.5),
+            Text(
+              '$label:',
+              style: AppConfig.uiStyle(
+                fontSize: compact ? 7.2 : 8.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.3,
+                height: 1.0,
+                color: accentColor,
+              ),
+            ),
+            SizedBox(width: compact ? 2.0 : 3.0),
+            Text(
+              primaryValue,
+              style: AppConfig.monoStyle(
+                fontSize: compact ? 7.6 : 9.2,
+                fontWeight: FontWeight.w700,
+                height: 1.0,
+                color: Colors.white,
+              ),
+            ),
+            if (subPillText != null && subPillColor != null) ...[
+              SizedBox(width: compact ? 2.5 : 3.5),
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 2.5 : 3.5,
+                  vertical: 1.0,
+                ),
+                decoration: BoxDecoration(
+                  color: subPillColor!.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(3.0),
+                  border: Border.all(
+                    color: subPillColor!.withValues(alpha: 0.55),
+                    width: 0.7,
+                  ),
+                ),
+                child: Text(
+                  subPillText!,
+                  style: AppConfig.monoStyle(
+                    fontSize: compact ? 6.6 : 7.8,
+                    fontWeight: FontWeight.w700,
+                    height: 1.0,
+                    color: subPillColor!,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatMicroIconPainter extends CustomPainter {
+  static final Paint _fill = Paint();
+  static final Paint _stroke = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+
+  final _StatIconKind kind;
+  final Color color;
+
+  const _StatMicroIconPainter({
+    required this.kind,
+    required this.color,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width * 0.5;
+    final cy = size.height * 0.5;
+    final r = size.shortestSide * 0.44;
+    _fill.color = color;
+    _stroke
+      ..color = color
+      ..strokeWidth = 1.25;
+
+    switch (kind) {
+      case _StatIconKind.atk:
+        // Precision Diagonal Impact Blade + Spark Crossbar
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(cx + r * 0.92, cy - r * 0.92)
+          ..lineTo(cx + r * 0.22, cy - r * 0.68)
+          ..lineTo(cx - r * 0.65, cy + r * 0.20)
+          ..lineTo(cx - r * 0.20, cy + r * 0.65)
+          ..lineTo(cx + r * 0.68, cy - r * 0.22)
+          ..close();
+        canvas.drawPath(Iso3D.scratchPath, _fill);
+        canvas.drawLine(
+          Offset(cx - r * 0.88, cy + r * 0.88),
+          Offset(cx - r * 0.35, cy + r * 0.35),
+          _stroke,
+        );
+
+      case _StatIconKind.armor:
+        // Sculpted Sci-Fi Armored Crest Shield
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(cx, cy - r * 0.96)
+          ..lineTo(cx + r * 0.84, cy - r * 0.54)
+          ..lineTo(cx + r * 0.68, cy + r * 0.32)
+          ..lineTo(cx, cy + r * 0.96)
+          ..lineTo(cx - r * 0.68, cy + r * 0.32)
+          ..lineTo(cx - r * 0.84, cy - r * 0.54)
+          ..close();
+        canvas.drawPath(Iso3D.scratchPath, _stroke);
+        canvas.drawCircle(Offset(cx, cy - r * 0.05), r * 0.30, _fill);
+
+      case _StatIconKind.range:
+        // Radar Target Reticle + 4 Cardinal Notches
+        canvas.drawCircle(Offset(cx, cy), r * 0.72, _stroke);
+        canvas.drawCircle(Offset(cx, cy), r * 0.22, _fill);
+        canvas.drawLine(Offset(cx - r, cy), Offset(cx - r * 0.45, cy), _stroke);
+        canvas.drawLine(Offset(cx + r * 0.45, cy), Offset(cx + r, cy), _stroke);
+        canvas.drawLine(Offset(cx, cy - r), Offset(cx, cy - r * 0.45), _stroke);
+        canvas.drawLine(Offset(cx, cy + r * 0.45), Offset(cx, cy + r), _stroke);
+
+      case _StatIconKind.mana:
+        // Faceted Energy Crystal Diamond
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(cx, cy - r)
+          ..lineTo(cx + r * 0.76, cy)
+          ..lineTo(cx, cy + r)
+          ..lineTo(cx - r * 0.76, cy)
+          ..close();
+        canvas.drawPath(Iso3D.scratchPath, _fill);
+
+      case _StatIconKind.supply:
+        // Dual Chevron Squad Emblem
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(cx - r * 0.75, cy + r * 0.15)
+          ..lineTo(cx, cy - r * 0.72)
+          ..lineTo(cx + r * 0.75, cy + r * 0.15)
+          ..moveTo(cx - r * 0.75, cy + r * 0.78)
+          ..lineTo(cx, cy - r * 0.08)
+          ..lineTo(cx + r * 0.75, cy + r * 0.78);
+        canvas.drawPath(Iso3D.scratchPath, _stroke);
+
+      case _StatIconKind.queue:
+        // Build / Production Gear Ring
+        canvas.drawCircle(Offset(cx, cy), r * 0.74, _stroke);
+        canvas.drawLine(Offset(cx, cy), Offset(cx, cy - r * 0.48), _stroke);
+        canvas.drawLine(Offset(cx, cy), Offset(cx + r * 0.42, cy), _stroke);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _StatMicroIconPainter oldDelegate) {
+    return oldDelegate.kind != kind || oldDelegate.color != color;
   }
 }
 
@@ -1885,6 +2571,7 @@ class _TroopAbilityButton extends StatelessWidget {
   final bool hasTargetEntity;
   final bool compact;
   final bool ultraNarrow;
+  final ValueListenable<String?> hotkeyFlashListenable;
   final VoidCallback onTap;
 
   const _TroopAbilityButton({
@@ -1896,6 +2583,7 @@ class _TroopAbilityButton extends StatelessWidget {
     required this.hasTargetEntity,
     required this.compact,
     this.ultraNarrow = false,
+    required this.hotkeyFlashListenable,
     required this.onTap,
   });
 
@@ -1913,87 +2601,99 @@ class _TroopAbilityButton extends StatelessWidget {
       _ => AppConfig.cyanTactical,
     };
 
-    return Tooltip(
-      message: '[${spec.keyLabel}] ${spec.fullTitlePtBr}: ${spec.summaryPtBr}',
-      child: Opacity(
-        opacity: hasTargetEntity ? 1.0 : 0.45,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(4.0),
-          onTap: ready ? onTap : null,
-          child: Container(
-            decoration: BoxDecoration(
-              color: const Color(0xFF0A1727),
+    return ValueListenableBuilder<String?>(
+      valueListenable: hotkeyFlashListenable,
+      builder: (_, flashKey, _) {
+        final flashed = flashKey == spec.keyLabel;
+        return Tooltip(
+          message:
+              '[${spec.keyLabel}] ${spec.fullTitlePtBr}: ${spec.summaryPtBr}',
+          child: Opacity(
+            opacity: (hasTargetEntity || flashed) ? 1.0 : 0.45,
+            child: InkWell(
               borderRadius: BorderRadius.circular(4.0),
-              border: Border.all(
-                color: buffActive
-                    ? AppConfig.amberCore
-                    : (ready
-                        ? accent.withValues(alpha: 0.72)
-                        : Colors.white24),
-                width: buffActive ? 1.25 : 0.85,
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (cooldownLeft > 0)
-                  FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: cdProgress,
-                    child: ColoredBox(
-                      color: accent.withValues(alpha: 0.22),
-                    ),
-                  )
-                else if (ready)
-                  ColoredBox(
-                    color: accent.withValues(alpha: buffActive ? 0.26 : 0.12),
-                  ),
-                Padding(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: compact ? 1.8 : 2.8),
-                  child: Center(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (!compact && !ultraNarrow) ...[
-                            CustomPaint(
-                              size: const Size.square(8.0),
-                              painter: _TroopAbilityVectorIconPainter(
-                                vfxTag: spec.vfxTag,
-                                color: ready ? accent : AppConfig.textMuted,
-                              ),
-                            ),
-                            const SizedBox(width: 2.2),
-                          ],
-                          Text(
-                            cooldownLeft > 0
-                                ? '[${spec.keyLabel}] ${remSec}s'
-                                : (ultraNarrow
-                                    ? spec.keyLabel
-                                    : '[${spec.keyLabel}] ${spec.shortNamePtBr.toUpperCase()}'),
-                            maxLines: 1,
-                            style: AppConfig.uiStyle(
-                              fontSize: compact ? 7.1 : 7.8,
-                              fontWeight: FontWeight.w700,
-                              height: 1.0,
-                              color: ready
-                                  ? AppConfig.textPrimary
-                                  : AppConfig.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+              onTap: ready ? onTap : null,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0A1727),
+                  borderRadius: BorderRadius.circular(4.0),
+                  border: Border.all(
+                    color: flashed
+                        ? Colors.white
+                        : (buffActive
+                            ? AppConfig.amberCore
+                            : (ready
+                                ? accent.withValues(alpha: 0.72)
+                                : Colors.white24)),
+                    width: (buffActive || flashed) ? 1.3 : 0.85,
                   ),
                 ),
-              ],
+                clipBehavior: Clip.antiAlias,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (cooldownLeft > 0)
+                      FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: cdProgress,
+                        child: ColoredBox(
+                          color: accent.withValues(alpha: 0.22),
+                        ),
+                      )
+                    else if (ready || flashed)
+                      ColoredBox(
+                        color: accent.withValues(
+                          alpha: flashed ? 0.36 : (buffActive ? 0.26 : 0.12),
+                        ),
+                      ),
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: compact ? 1.8 : 2.8,
+                      ),
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!compact && !ultraNarrow) ...[
+                                CustomPaint(
+                                  size: const Size.square(8.0),
+                                  painter: _TroopAbilityVectorIconPainter(
+                                    vfxTag: spec.vfxTag,
+                                    color: ready ? accent : AppConfig.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(width: 2.2),
+                              ],
+                              Text(
+                                cooldownLeft > 0
+                                    ? '[${spec.keyLabel}] ${remSec}s'
+                                    : (ultraNarrow
+                                        ? spec.keyLabel
+                                        : '[${spec.keyLabel}] ${spec.shortNamePtBr.toUpperCase()}'),
+                                maxLines: 1,
+                                style: AppConfig.uiStyle(
+                                  fontSize: compact ? 7.1 : 7.8,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.0,
+                                  color: (ready || flashed)
+                                      ? AppConfig.textPrimary
+                                      : AppConfig.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -2017,7 +2717,6 @@ class _TroopAbilityVectorIconPainter extends CustomPainter {
 
     switch (vfxTag) {
       case 'troop_burst':
-        // Tactical lightning / salvo burst vector
         Iso3D.scratchPath
           ..reset()
           ..moveTo(cx + r * 0.22, cy - r)
@@ -2033,7 +2732,6 @@ class _TroopAbilityVectorIconPainter extends CustomPainter {
         canvas.drawPath(Iso3D.scratchPath, _iconPaint);
 
       case 'troop_repair':
-        // Nano-repair crisp tactical cross vector
         final arm = r * 0.36;
         Iso3D.scratchPath
           ..reset()
@@ -2056,7 +2754,6 @@ class _TroopAbilityVectorIconPainter extends CustomPainter {
         canvas.drawPath(Iso3D.scratchPath, _iconPaint);
 
       default:
-        // Overdrive / reactive shield double-chevron vector
         Iso3D.scratchPath
           ..reset()
           ..moveTo(cx - r * 0.78, cy - r * 0.72)
@@ -2082,6 +2779,7 @@ class _TroopAbilityVectorIconPainter extends CustomPainter {
 }
 
 class _SquadMiniPortraitCard extends StatelessWidget {
+  final int slotIndex;
   final HudSquadCardItem item;
   final GameObjectSpec spec;
   final ValueListenable<double> phaseListenable;
@@ -2092,6 +2790,7 @@ class _SquadMiniPortraitCard extends StatelessWidget {
 
   const _SquadMiniPortraitCard({
     super.key,
+    required this.slotIndex,
     required this.item,
     required this.spec,
     required this.phaseListenable,
@@ -2106,19 +2805,34 @@ class _SquadMiniPortraitCard extends StatelessWidget {
     final borderCol = item.isFocused
         ? AppConfig.cyanTactical
         : (item.isSelected
-            ? AppConfig.emeraldOk.withValues(alpha: 0.60)
-            : Colors.white24);
+            ? AppConfig.emeraldOk.withValues(alpha: 0.62)
+            : Colors.white30);
 
     return GestureDetector(
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          color: const Color(0xFF071525),
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[
+              Color(0xFF0C2136),
+              Color(0xFF071322),
+            ],
+          ),
           borderRadius: BorderRadius.circular(4.5),
           border: Border.all(
             color: borderCol,
-            width: item.isFocused ? 1.25 : 0.8,
+            width: item.isFocused ? 1.3 : 0.85,
           ),
+          boxShadow: item.isFocused
+              ? <BoxShadow>[
+                  BoxShadow(
+                    color: AppConfig.cyanTactical.withValues(alpha: 0.22),
+                    blurRadius: 5.0,
+                  ),
+                ]
+              : null,
         ),
         clipBehavior: Clip.antiAlias,
         child: Stack(
@@ -2131,6 +2845,7 @@ class _SquadMiniPortraitCard extends StatelessWidget {
                   child: RepaintBoundary(
                     child: CustomPaint(
                       painter: _SquadMiniHoloPainter(
+                        slotIndex: slotIndex,
                         spec: spec,
                         item: item,
                         phaseListenable: phaseListenable,
@@ -2138,22 +2853,23 @@ class _SquadMiniPortraitCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                // Mini Cyan Shield Bar
-                SizedBox(
-                  height: compact ? 2.0 : 2.5,
+                // Dual Vital Mini-Bars matching reference image (Emerald HP + Cyan Shield)
+                Container(
+                  height: compact ? 2.4 : 3.0,
+                  color: const Color(0xFF061B17),
+                  alignment: Alignment.centerLeft,
                   child: FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: item.shieldRatio.clamp(0.0, 1.0),
-                    child: const ColoredBox(color: Color(0xFF38BDF8)),
+                    widthFactor: item.hpRatio.clamp(0.0, 1.0),
+                    child: const ColoredBox(color: Color(0xFF34D399)),
                   ),
                 ),
-                // Mini Green HP Bar
-                SizedBox(
-                  height: compact ? 2.5 : 3.0,
+                Container(
+                  height: compact ? 2.0 : 2.4,
+                  color: const Color(0xFF051523),
+                  alignment: Alignment.centerLeft,
                   child: FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: item.hpRatio.clamp(0.0, 1.0),
-                    child: const ColoredBox(color: Color(0xFF22C55E)),
+                    widthFactor: item.shieldRatio.clamp(0.0, 1.0),
+                    child: const ColoredBox(color: Color(0xFF38BDF8)),
                   ),
                 ),
               ],
@@ -2205,11 +2921,15 @@ class _SquadMiniPortraitCard extends StatelessWidget {
 }
 
 class _SquadMiniHoloPainter extends CustomPainter {
+  static final Paint _ringPaint = Paint()..style = PaintingStyle.stroke;
+
+  final int slotIndex;
   final GameObjectSpec spec;
   final HudSquadCardItem item;
   final ValueListenable<double> phaseListenable;
 
   _SquadMiniHoloPainter({
+    required this.slotIndex,
     required this.spec,
     required this.item,
     required this.phaseListenable,
@@ -2218,15 +2938,46 @@ class _SquadMiniHoloPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.width <= 4 || size.height <= 4) return;
-    final t = phaseListenable.value + (item.entityId & 7) * 0.37;
+    // Individualized phase per square (`visualTime + slot * 0.55`) so every troop animates distinctly!
+    final t = phaseListenable.value +
+        slotIndex * 0.55 +
+        (item.entityId & 3) * 0.21;
     final primary = AppConfig.factionPrimaryColor(spec.faction);
     final accent = AppConfig.factionAccentColor(spec.faction);
+
+    // Subtle miniature holo-emitter base ring
+    _ringPaint
+      ..color = primary.withValues(alpha: item.isFocused ? 0.42 : 0.22)
+      ..strokeWidth = 0.85;
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(size.width * 0.5, size.height * 0.80),
+        width: size.width * 0.74,
+        height: size.width * 0.24,
+      ),
+      _ringPaint,
+    );
+
+    // 1. Primary path: Bespoke Animated HD Troop Art from Faction Atlas (`O(1)` Zero-GC 4×4 DP mesh!)
+    final drewHd =
+        HdIsometricAtlasRenderer.instance.renderTroopPortraitDeformed(
+      canvas,
+      spec: spec,
+      faction: spec.faction,
+      boxWidth: size.width,
+      boxHeight: size.height,
+      visualTime: t,
+      hpRatio: item.hpRatio,
+      miniCard: true,
+    );
+    if (drewHd) return;
+
+    // 2. Fallback path (isolated headless unit tests without loaded PNG atlases): Procedural 3D Rig
     final cx = size.width * 0.5;
-    final cy = size.height * (spec.isFlying ? 0.78 : 0.70);
+    final cy = size.height * (spec.isFlying ? 0.76 : 0.70);
     final radius = size.shortestSide * 0.25;
     final yaw = math.pi * 0.22 + math.sin(t * 0.95) * 0.32;
-    final turretYaw =
-        spec.isMachine ? yaw + math.sin(t * 1.85) * 0.48 : yaw;
+    final turretYaw = spec.isMachine ? yaw + math.sin(t * 1.85) * 0.48 : yaw;
 
     if (spec.isStructure) {
       Structures3DModels.renderFactionStructure3D(
@@ -2270,6 +3021,7 @@ class _SquadMiniHoloPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _SquadMiniHoloPainter oldDelegate) {
     return oldDelegate.spec.id != spec.id ||
+        oldDelegate.slotIndex != slotIndex ||
         oldDelegate.item.entityId != item.entityId ||
         (oldDelegate.item.hpRatio - item.hpRatio).abs() > 0.02 ||
         (oldDelegate.item.shieldRatio - item.shieldRatio).abs() > 0.02;
@@ -2298,7 +3050,7 @@ class LiveSovereignPortraitWidget extends StatefulWidget {
     super.key,
     required this.heroSpec,
     this.width = 94.0,
-    this.height = 138.0,
+    this.height = 141.0,
     this.phase = 0.0,
     this.phaseListenable,
     this.heroMounted = false,
@@ -2460,8 +3212,7 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
               faction == FactionId.astralAlien ||
               faction == FactionId.phageVirus);
       final figCx = size.width * (heroHasUltimate ? 0.48 : 0.50);
-      final figCy =
-          size.height * (isFlyingMount ? 0.78 : 0.74) + breathBob;
+      final figCy = size.height * (isFlyingMount ? 0.78 : 0.74) + breathBob;
       final figRadius =
           size.width * (heroMounted || heroHasUltimate ? 0.24 : 0.27);
       headCy = size.height * 0.20 + math.sin(t * 2.2) * 1.5;
@@ -2489,7 +3240,8 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
     }
 
     // 3. Bespoke Faction Orbital Halo / 4D Tesseract / Quasar Rings directly above Sovereign's Crown
-    final headCx = size.width * 0.50 + math.sin(t * 1.55) * (size.width * 0.015);
+    final headCx =
+        size.width * 0.50 + math.sin(t * 1.55) * (size.width * 0.015);
     _drawSovereignHeadCrownOrbits(
       canvas,
       faction: faction,
@@ -2509,8 +3261,8 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
       final px = size.width * (0.14 + ((i * 37) % 72) / 100.0) +
           math.sin(t * 2.6 + i * 1.3) * 3.5;
       final alpha = math.sin(prog * math.pi) * 0.72;
-      _fillPaint.color =
-          (i.isEven ? primary : accent).withValues(alpha: alpha.clamp(0.0, 1.0));
+      _fillPaint.color = (i.isEven ? primary : accent)
+          .withValues(alpha: alpha.clamp(0.0, 1.0));
       canvas.drawCircle(Offset(px, py), i % 3 == 0 ? 1.6 : 1.1, _fillPaint);
     }
 
@@ -2548,7 +3300,8 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
     }
 
     // 7. Reactive Crimson Regicide Damage Pulse
-    final critPulse = hpRatio < 0.32 ? (0.28 + 0.22 * math.sin(t * 8.0).abs()) : 0.0;
+    final critPulse =
+        hpRatio < 0.32 ? (0.28 + 0.22 * math.sin(t * 8.0).abs()) : 0.0;
     final redIntensity = math.max(damageFlash, critPulse).clamp(0.0, 1.0);
     if (redIntensity > 0.02) {
       _strokePaint
@@ -2560,7 +3313,7 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
 
     canvas.restore();
 
-    // Outer Chamfered Portrait Bezel (`_clipPathScratch` re-populated cleanly after any nested `Iso3D` draws)
+    // Outer Chamfered Portrait Bezel
     _CommandDeckFramePainter._fillOctPath(
       _clipPathScratch,
       rect.deflate(0.6),
@@ -2585,7 +3338,6 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
   }) {
     switch (faction) {
       case FactionId.solarHuman:
-        // Luminous Helioprism Halo Ring + Orbiting Photonic Nodes (matches reference image!)
         _strokePaint
           ..color = AppConfig.cyanTactical.withValues(alpha: 0.78)
           ..strokeWidth = 2.0;
@@ -2606,7 +3358,6 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
         }
 
       case FactionId.axiomMachine:
-        // Rotating 4D Tesseract Hypercube Wireframe above AXIOM-0
         final rOut = radius * 0.56;
         final rIn = rOut * 0.52;
         _strokePaint
@@ -2626,7 +3377,6 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
         }
 
       case FactionId.chromeCyborg:
-        // Sweeping Valkyrie Tactical HUD Arc & Thermal Reactor Glow
         _strokePaint
           ..color = accent.withValues(alpha: 0.72)
           ..strokeWidth = 1.6;
@@ -2654,11 +3404,12 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
         );
 
       case FactionId.astralAlien:
-        // Triple Gyroscopic Veyr Quasar Rings
         for (var ring = 0; ring < 2; ring++) {
           canvas.save();
           canvas.translate(cx, cy + 2.0);
-          canvas.rotate((ring == 0 ? 1 : -1) * (0.35 + math.sin(t * 1.5) * 0.28));
+          canvas.rotate(
+            (ring == 0 ? 1 : -1) * (0.35 + math.sin(t * 1.5) * 0.28),
+          );
           _strokePaint
             ..color = (ring == 0 ? accent : primary).withValues(alpha: 0.70)
             ..strokeWidth = 1.3;
@@ -2674,7 +3425,6 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
         }
 
       case FactionId.gaiaMonster:
-        // Pulsing Emerald Bio-Telepathic Crown & Triad Spores
         for (var k = 0; k < 4; k++) {
           final a = t * 1.9 + k * (math.pi * 0.5);
           final sx = cx + math.cos(a) * radius * 0.88;
@@ -2686,7 +3436,6 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
 
       case FactionId.phageVirus:
       case FactionId.neutral:
-        // Quantum Double-Helix Capsid Orbit
         for (var k = 0; k < 5; k++) {
           final a = t * 2.3 + k * (2.0 * math.pi / 5.0);
           final sx = cx + math.cos(a) * radius * 0.92;
@@ -2711,10 +3460,10 @@ class _LiveSovereignPortraitPainter extends CustomPainter {
   }
 }
 
-/// Real-Time `60–144 FPS` Zero-GC *Holo-Lit 3D* Troop / Structure Portrait (`RepaintBoundary` + `CustomPainter`).
-/// Renders an articulated 3D isometric unit or structure on an oscillating holographic turntable
-/// with independent sweeping turret, rotating tracks/rotors/wings/legs, battle-damage sparks/smoke,
-/// active `[E]`/`[R]` tactical buff rings, and sci-fi cyan/faction scanlines.
+/// Real-Time `60–144 FPS` Zero-GC *Holo-Lit HD* Troop / Structure Chamber (`RepaintBoundary` + `CustomPainter`).
+/// Renders the sculpted HD articulated troop/structure sprite (`HdIsometricAtlasRenderer.renderTroopPortraitDeformed`,
+/// with 3D procedural fallback) over a gently rotating isometric **`N • E • S • W` compass ring**,
+/// holographic blueprint callout leader lines, active `[W]`/`[E]` buff rings, and sci-fi scanlines.
 class LiveTroopHoloPortraitWidget extends StatelessWidget {
   final GameObjectSpec spec;
   final double width;
@@ -2733,7 +3482,7 @@ class LiveTroopHoloPortraitWidget extends StatelessWidget {
     super.key,
     required this.spec,
     this.width = 94.0,
-    this.height = 138.0,
+    this.height = 141.0,
     this.phase = 0.0,
     this.phaseListenable,
     this.hpRatio = 1.0,
@@ -2776,10 +3525,10 @@ class LiveTroopHoloPortraitWidget extends StatelessWidget {
 class _LiveTroopHoloPortraitPainter extends CustomPainter {
   static const Rect _unitRect = Rect.fromLTWH(0, 0, 100, 140);
   static final Shader _holoChamberShader = const RadialGradient(
-    center: Alignment(0.0, 0.10),
+    center: Alignment(0.0, 0.12),
     radius: 0.92,
     colors: <Color>[
-      Color(0xFF10314A),
+      Color(0xFF10324C),
       Color(0xFF08192A),
       Color(0xFF050D18),
     ],
@@ -2788,6 +3537,64 @@ class _LiveTroopHoloPortraitPainter extends CustomPainter {
 
   static final Paint _bgPaint = Paint();
   static final Paint _strokePaint = Paint()..style = PaintingStyle.stroke;
+  static final Paint _fillPaint = Paint();
+  static final Paint _letterPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.05
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+
+  /// Draws razor-sharp Zero-GC vector glyphs for `N` (`0`), `E` (`1`), `S` (`2`), `W` (`3`)
+  /// independent of font-loading state (`0` Ahem boxes, `0` TextPainter allocations).
+  static void _drawVectorCardinalLetter(
+    Canvas canvas,
+    int cardinalIdx,
+    Offset center,
+    double halfH,
+    Color color,
+  ) {
+    final hw = halfH * 0.76;
+    final l = center.dx - hw;
+    final r = center.dx + hw;
+    final t = center.dy - halfH;
+    final b = center.dy + halfH;
+    final m = center.dy;
+    _letterPaint.color = color;
+    Iso3D.scratchPath.reset();
+    switch (cardinalIdx) {
+      case 0: // N
+        Iso3D.scratchPath
+          ..moveTo(l, b)
+          ..lineTo(l, t)
+          ..lineTo(r, b)
+          ..lineTo(r, t);
+      case 1: // E
+        Iso3D.scratchPath
+          ..moveTo(r, t)
+          ..lineTo(l, t)
+          ..lineTo(l, b)
+          ..lineTo(r, b)
+          ..moveTo(l, m)
+          ..lineTo(r - hw * 0.25, m);
+      case 2: // S
+        Iso3D.scratchPath
+          ..moveTo(r, t)
+          ..lineTo(l, t)
+          ..lineTo(l, m)
+          ..lineTo(r, m)
+          ..lineTo(r, b)
+          ..lineTo(l, b);
+      default: // W
+        Iso3D.scratchPath
+          ..moveTo(l - hw * 0.15, t)
+          ..lineTo(center.dx - hw * 0.45, b)
+          ..lineTo(center.dx, m - halfH * 0.12)
+          ..lineTo(center.dx + hw * 0.45, b)
+          ..lineTo(r + hw * 0.15, t);
+    }
+    canvas.drawPath(Iso3D.scratchPath, _letterPaint);
+  }
+
   static final List<Color> _holoPrimaryByFaction = List<Color>.generate(
     FactionId.values.length,
     (i) => Color.lerp(
@@ -2829,6 +3636,126 @@ class _LiveTroopHoloPortraitPainter extends CustomPainter {
     required this.speedBuffActive,
   }) : super(repaint: phaseListenable);
 
+  static void _drawHoloIsometricCompass(
+    Canvas canvas,
+    Size size, {
+    required Offset center,
+    required double rx,
+    required double ry,
+    required double rotAngle,
+    required Color holoCyan,
+    required Color holoPrimary,
+  }) {
+    final outerRect =
+        Rect.fromCenter(center: center, width: rx * 2.0, height: ry * 2.0);
+    final innerRect = Rect.fromCenter(
+      center: center,
+      width: rx * 1.44,
+      height: ry * 1.44,
+    );
+
+    _strokePaint
+      ..color = holoPrimary.withValues(alpha: 0.44)
+      ..strokeWidth = 1.05;
+    canvas.drawOval(outerRect, _strokePaint);
+
+    _strokePaint
+      ..color = holoCyan.withValues(alpha: 0.24)
+      ..strokeWidth = 0.75;
+    canvas.drawOval(innerRect, _strokePaint);
+
+    // Sweeping outer telemetry arcs
+    _strokePaint
+      ..color = holoCyan.withValues(alpha: 0.78)
+      ..strokeWidth = 1.45;
+    canvas.drawArc(
+      outerRect,
+      rotAngle * 1.6,
+      math.pi * 0.52,
+      false,
+      _strokePaint,
+    );
+    canvas.drawArc(
+      outerRect,
+      rotAngle * 1.6 + math.pi,
+      math.pi * 0.52,
+      false,
+      _strokePaint,
+    );
+
+    // 16 perimeter degree tick marks + 4 rotating N-E-S-W cardinal axes
+    _strokePaint.strokeWidth = 0.85;
+    for (var k = 0; k < 16; k++) {
+      final a = rotAngle + k * (math.pi / 8.0);
+      final isCardinal = (k & 3) == 0;
+      final r0 = isCardinal ? 0.80 : 0.90;
+      final r1 = isCardinal ? 1.05 : 1.00;
+      _strokePaint.color = holoCyan.withValues(alpha: isCardinal ? 0.75 : 0.35);
+      canvas.drawLine(
+        Offset(center.dx + math.cos(a) * rx * r0, center.dy + math.sin(a) * ry * r0),
+        Offset(center.dx + math.cos(a) * rx * r1, center.dy + math.sin(a) * ry * r1),
+        _strokePaint,
+      );
+    }
+
+    // Subtle crosshair inside compass floor
+    _strokePaint
+      ..color = holoCyan.withValues(alpha: 0.18)
+      ..strokeWidth = 0.7;
+    canvas.drawLine(
+      Offset(center.dx - rx * 0.65, center.dy),
+      Offset(center.dx + rx * 0.65, center.dy),
+      _strokePaint,
+    );
+    canvas.drawLine(
+      Offset(center.dx, center.dy - ry * 0.65),
+      Offset(center.dx, center.dy + ry * 0.65),
+      _strokePaint,
+    );
+
+    // Crisp Vector N • E • S • W labels around compass perimeter (drawn when chamber width >= 56px)
+    if (size.width >= 56.0) {
+      const baseAngles = <double>[
+        -math.pi * 0.5, // N (top)
+        0.0, // E (right)
+        math.pi * 0.5, // S (bottom)
+        math.pi, // W (left)
+      ];
+      final glyphCol = holoCyan.withValues(alpha: 0.84);
+      for (var cIdx = 0; cIdx < 4; cIdx++) {
+        final a = baseAngles[cIdx] + math.sin(rotAngle) * 0.22;
+        final lx = center.dx + math.cos(a) * (rx * 1.14);
+        final ly = center.dy + math.sin(a) * (ry * 1.22);
+        _drawVectorCardinalLetter(canvas, cIdx, Offset(lx, ly), 2.35, glyphCol);
+      }
+    }
+  }
+
+  static void _drawHoloTechnicalCallouts(
+    Canvas canvas,
+    Size size,
+    Color holoCyan,
+  ) {
+    if (size.width < 56.0) return;
+    // Top-left micro telemetry spec bars (matching reference hologram corner!)
+    _fillPaint.color = holoCyan.withValues(alpha: 0.36);
+    canvas.drawRect(Rect.fromLTWH(6.0, 6.5, size.width * 0.22, 1.4), _fillPaint);
+    _fillPaint.color = holoCyan.withValues(alpha: 0.22);
+    canvas.drawRect(Rect.fromLTWH(6.0, 9.5, size.width * 0.15, 1.1), _fillPaint);
+
+    // Upper-right 45° elbow callout line pointing to unit turret/crown
+    final pTarget = Offset(size.width * 0.60, size.height * 0.30);
+    final pElbow = Offset(size.width * 0.72, size.height * 0.18);
+    final pEnd = Offset(size.width * 0.90, size.height * 0.18);
+    _strokePaint
+      ..color = holoCyan.withValues(alpha: 0.46)
+      ..strokeWidth = 0.85;
+    canvas.drawLine(pTarget, pElbow, _strokePaint);
+    canvas.drawLine(pElbow, pEnd, _strokePaint);
+    _fillPaint.color = holoCyan.withValues(alpha: 0.82);
+    canvas.drawCircle(pTarget, 1.5, _fillPaint);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.width <= 4 || size.height <= 4) return;
@@ -2853,121 +3780,140 @@ class _LiveTroopHoloPortraitPainter extends CustomPainter {
     canvas.drawRect(_unitRect, _bgPaint);
     canvas.restore();
 
-    // 2. Rotating Isometric Holographic Turntable Emitter Platform + Holo-Cone
-    final platCenter = Offset(size.width * 0.5, size.height * 0.72);
-    final platRect = Rect.fromCenter(
-      center: platCenter,
-      width: size.width * 0.82,
-      height: size.width * 0.82 * Iso3D.tiltY * 0.68,
-    );
+    // 2. Rotating Isometric `N • E • S • W` Holographic Compass Floor + Holo-Cone
+    final platCenter = Offset(size.width * 0.5, size.height * 0.74);
+    final rx = size.width * 0.38;
+    final ry = rx * Iso3D.tiltY * 0.72;
     Iso3D.scratchPath
       ..reset()
-      ..moveTo(platRect.left, platCenter.dy)
-      ..lineTo(size.width * 0.18, size.height * 0.12)
-      ..lineTo(size.width * 0.82, size.height * 0.12)
-      ..lineTo(platRect.right, platCenter.dy)
+      ..moveTo(platCenter.dx - rx, platCenter.dy)
+      ..lineTo(size.width * 0.16, size.height * 0.10)
+      ..lineTo(size.width * 0.84, size.height * 0.10)
+      ..lineTo(platCenter.dx + rx, platCenter.dy)
       ..close();
-    Iso3D.fillPath(canvas, Iso3D.scratchPath, const Color(0x1400E5FF));
+    Iso3D.fillPath(canvas, Iso3D.scratchPath, const Color(0x1200E5FF));
 
-    _strokePaint
-      ..color = holoPrimary.withValues(alpha: 0.38)
-      ..strokeWidth = 1.15;
-    canvas.drawOval(platRect, _strokePaint);
-
-    _strokePaint
-      ..color = holoCyan.withValues(alpha: 0.78)
-      ..strokeWidth = 1.7;
-    canvas.drawArc(platRect, t * 1.45, math.pi * 0.65, false, _strokePaint);
-    canvas.drawArc(
-      platRect,
-      t * 1.45 + math.pi,
-      math.pi * 0.65,
-      false,
-      _strokePaint,
+    _drawHoloIsometricCompass(
+      canvas,
+      size,
+      center: platCenter,
+      rx: rx,
+      ry: ry,
+      rotAngle: t * 0.55,
+      holoCyan: holoCyan,
+      holoPrimary: holoPrimary,
     );
 
-    // Active Tactical Buff Rings on Turntable (`[E]` Burst Fire / `[R]` Overdrive)
+    // Active Tactical Buff Rings (`[W]` Burst Fire / `[E]` Overdrive)
     if (fireBuffActive || speedBuffActive) {
       _strokePaint
         ..color = (fireBuffActive ? AppConfig.amberCore : holoCyan)
-            .withValues(alpha: 0.82)
+            .withValues(alpha: 0.85)
         ..strokeWidth = 1.85;
-      canvas.drawOval(platRect.inflate(3.0), _strokePaint);
-    }
-
-    // 3. Articulated 3D Isometric Model (`60–144 FPS` continuous yaw + turret sweep + skeletal gait)
-    final yaw = math.pi * 0.22 + math.sin(t * 1.12) * 0.45;
-    final turretYaw = (spec.isMachine || spec.canAttack)
-        ? yaw + math.sin(t * 2.15) * 0.62
-        : yaw;
-    final cx = size.width * 0.50;
-    final isAir = spec.isFlying;
-    final radius = size.width * (spec.isStructure ? 0.28 : 0.285);
-    final cy = isAir
-        ? (size.height * 0.52 + 11.0 + math.sin(t * 2.6) * 2.2)
-            .clamp(size.height * 0.54, size.height * 0.80)
-        : size.height * (spec.isStructure ? 0.68 : 0.62);
-
-    if (spec.isStructure) {
-      Structures3DModels.renderFactionStructure3D(
-        canvas,
-        spec: spec,
-        faction: spec.faction,
-        cx: cx,
-        cy: cy,
-        radius: radius,
-        turretYaw: turretYaw,
-        primary: holoPrimary,
-        accent: holoAccent,
-        visualTime: t,
-        underConstruction: underConstruction,
-        constructionProgress: constructionProgress,
-        hpRatio: hpRatio,
-      );
-    } else {
-      Units3DModels.renderUnitOrWeapon3D(
-        canvas,
-        spec: spec,
-        faction: spec.faction,
-        cx: cx,
-        cy: cy,
-        radius: radius,
-        yaw: yaw,
-        turretYaw: turretYaw,
-        primary: holoPrimary,
-        accent: holoAccent,
-        visualTime: t,
-        isMoving: true,
-        heroMounted: false,
-        heroHasUltimate: false,
-        abilityReady: true,
-        hpRatio: hpRatio,
-        shieldRatio: shieldRatio,
-        drawGroundShadow: !isAir,
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: platCenter,
+          width: rx * 2.15,
+          height: ry * 2.15,
+        ),
+        _strokePaint,
       );
     }
 
-    // 4. Holo-Lit Scanlines & Sweeping Projection Beam
+    // 3. Technical Callout Leader Lines
+    _drawHoloTechnicalCallouts(canvas, size, holoCyan);
+
+    // 4. Primary HD Skinned-Atlas Articulated Troop/Structure (`60–144 FPS`), with Procedural 3D fallback
+    final drewHd =
+        HdIsometricAtlasRenderer.instance.renderTroopPortraitDeformed(
+      canvas,
+      spec: spec,
+      faction: spec.faction,
+      boxWidth: size.width,
+      boxHeight: size.height * 0.96,
+      visualTime: t,
+      hpRatio: hpRatio,
+      underConstruction: underConstruction,
+      constructionProgress: constructionProgress,
+      miniCard: false,
+    );
+
+    if (!drewHd) {
+      final yaw = math.pi * 0.22 + math.sin(t * 1.12) * 0.45;
+      final turretYaw = (spec.isMachine || spec.canAttack)
+          ? yaw + math.sin(t * 2.15) * 0.62
+          : yaw;
+      final cx = size.width * 0.50;
+      final isAir = spec.isFlying;
+      final radius = size.width * (spec.isStructure ? 0.28 : 0.285);
+      final cy = isAir
+          ? (size.height * 0.50 + 9.0 + math.sin(t * 2.6) * 2.2)
+              .clamp(size.height * 0.50, size.height * 0.76)
+          : size.height * (spec.isStructure ? 0.66 : 0.60);
+
+      if (spec.isStructure) {
+        Structures3DModels.renderFactionStructure3D(
+          canvas,
+          spec: spec,
+          faction: spec.faction,
+          cx: cx,
+          cy: cy,
+          radius: radius,
+          turretYaw: turretYaw,
+          primary: holoPrimary,
+          accent: holoAccent,
+          visualTime: t,
+          underConstruction: underConstruction,
+          constructionProgress: constructionProgress,
+          hpRatio: hpRatio,
+        );
+      } else {
+        Units3DModels.renderUnitOrWeapon3D(
+          canvas,
+          spec: spec,
+          faction: spec.faction,
+          cx: cx,
+          cy: cy,
+          radius: radius,
+          yaw: yaw,
+          turretYaw: turretYaw,
+          primary: holoPrimary,
+          accent: holoAccent,
+          visualTime: t,
+          isMoving: true,
+          heroMounted: false,
+          heroHasUltimate: false,
+          abilityReady: true,
+          hpRatio: hpRatio,
+          shieldRatio: shieldRatio,
+          drawGroundShadow: !isAir,
+        );
+      }
+    }
+
+    // 5. Holo-Lit Scanlines & Sweeping Projection Beam
     _strokePaint
-      ..color = const Color(0x1C00E5FF)
-      ..strokeWidth = 0.85;
+      ..color = const Color(0x1A00E5FF)
+      ..strokeWidth = 0.8;
     final scanOffset = (t * 18.0) % 3.5;
     for (var sy = scanOffset; sy < size.height; sy += 3.5) {
       canvas.drawLine(Offset(0, sy), Offset(size.width, sy), _strokePaint);
     }
     final sweepY = size.height * ((1.0 - (t * 0.35) % 1.0));
     _strokePaint
-      ..color = holoCyan.withValues(alpha: 0.26)
-      ..strokeWidth = 1.4;
-    canvas.drawLine(Offset(0, sweepY), Offset(size.width, sweepY), _strokePaint);
+      ..color = holoCyan.withValues(alpha: 0.24)
+      ..strokeWidth = 1.3;
+    canvas.drawLine(
+      Offset(0, sweepY),
+      Offset(size.width, sweepY),
+      _strokePaint,
+    );
 
     canvas.restore();
 
-    // Outer Holo-Frame Border
+    // Outer Holo-Frame Border + Corner Brackets
     _strokePaint
-      ..color = (fireBuffActive
-              ? AppConfig.amberCore
-              : holoCyan)
+      ..color = (fireBuffActive ? AppConfig.amberCore : holoCyan)
           .withValues(alpha: 0.62)
       ..strokeWidth = 1.25;
     canvas.drawRRect(rrect, _strokePaint);

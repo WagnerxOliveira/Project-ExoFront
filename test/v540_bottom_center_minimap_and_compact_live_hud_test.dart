@@ -423,23 +423,23 @@ void main() {
     expect(game.simWorld.abilityCooldownLeft[heroSlot], greaterThan(0));
     expect(find.textContaining('Poder '), findsOneWidget);
 
-    // 3. Press `E`, `R`, `T` -> fires Burst Fire, Overdrive, and Field Repair on focused `mac_solar` tanks!
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyE);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyE);
+    // 3. Press `W`, `E`, `R` -> fires Burst Fire (slot 0), Overdrive (slot 1), and Field Repair (slot 2) on focused `mac_solar` tanks!
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyW);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyW);
     await tester.pump(const Duration(milliseconds: 120));
     expect(game.simWorld.troopFireBuffTicks[mac1Slot], greaterThan(0));
     expect(game.simWorld.troopAbilityCd0[mac1Slot], greaterThan(0));
     expect(game.hudNotifier.value.rightAbilityCd0, greaterThan(0));
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyR);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyR);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyE);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyE);
     await tester.pump(const Duration(milliseconds: 120));
     expect(game.simWorld.troopSpeedBuffTicks[mac1Slot], greaterThan(0));
     expect(game.simWorld.troopAbilityCd1[mac1Slot], greaterThan(0));
     expect(game.hudNotifier.value.rightAbilityCd1, greaterThan(0));
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyT);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyT);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyR);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyR);
     await tester.pump(const Duration(milliseconds: 120));
     expect(game.simWorld.hp[mac1Slot], greaterThan(hpBeforeRepair));
     expect(game.simWorld.troopAbilityCd2[mac1Slot], greaterThan(0));

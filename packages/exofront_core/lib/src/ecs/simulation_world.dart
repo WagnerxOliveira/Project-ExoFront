@@ -387,7 +387,7 @@ class CastTroopAbilityCommand extends CommandIntent {
       };
 }
 
-/// Immutable `O(1)` descriptor for a Troop/Structure Tactical Keyboard Ability (`[E]`, `[R]`, `[T]`).
+/// Immutable `O(1)` descriptor for a Troop/Structure Tactical Keyboard Ability (`[W]`, `[E]`, `[R]`).
 class TroopTacticalAbilitySpec {
   final int slot;
   final String keyLabel;
@@ -459,7 +459,7 @@ class TroopTacticalAbilitySpec {
       <TroopTacticalAbilitySpec>[
     TroopTacticalAbilitySpec(
       slot: 0,
-      keyLabel: 'E',
+      keyLabel: 'W',
       shortNamePtBr: 'Rajada',
       fullTitlePtBr: 'Rajada Concentrada',
       summaryPtBr: 'Disparo imediato e -35% intervalo de tiro por 5.0s (CD 16s).',
@@ -470,7 +470,7 @@ class TroopTacticalAbilitySpec {
     ),
     TroopTacticalAbilitySpec(
       slot: 1,
-      keyLabel: 'R',
+      keyLabel: 'E',
       shortNamePtBr: 'Sobrecarga',
       fullTitlePtBr: 'Sobrecarga Motora',
       summaryPtBr: '+35% velocidade por 5.0s e +140 Escudo imediato (CD 18s).',
@@ -481,7 +481,7 @@ class TroopTacticalAbilitySpec {
     ),
     TroopTacticalAbilitySpec(
       slot: 2,
-      keyLabel: 'T',
+      keyLabel: 'R',
       shortNamePtBr: 'Reparo',
       fullTitlePtBr: 'Nano-Reparo',
       summaryPtBr: 'Restaura +240 Vida e +120 Escudo imediatamente (CD 21s).',
@@ -496,7 +496,7 @@ class TroopTacticalAbilitySpec {
       <TroopTacticalAbilitySpec>[
     TroopTacticalAbilitySpec(
       slot: 0,
-      keyLabel: 'E',
+      keyLabel: 'W',
       shortNamePtBr: 'Surto',
       fullTitlePtBr: 'Surto de Assalto',
       summaryPtBr: '+35% cadência de ataque e +30% velocidade por 4.5s (CD 14s).',
@@ -507,7 +507,7 @@ class TroopTacticalAbilitySpec {
     ),
     TroopTacticalAbilitySpec(
       slot: 1,
-      keyLabel: 'R',
+      keyLabel: 'E',
       shortNamePtBr: 'Égide',
       fullTitlePtBr: 'Égide Reativa',
       summaryPtBr: 'Projeta e restaura +180 Escudo imediato (CD 16s).',
@@ -517,7 +517,7 @@ class TroopTacticalAbilitySpec {
     ),
     TroopTacticalAbilitySpec(
       slot: 2,
-      keyLabel: 'T',
+      keyLabel: 'R',
       shortNamePtBr: 'Regenerar',
       fullTitlePtBr: 'Regeneração Vital',
       summaryPtBr: 'Restaura +200 Vida imediatamente (CD 19s).',
@@ -531,7 +531,7 @@ class TroopTacticalAbilitySpec {
       <TroopTacticalAbilitySpec>[
     TroopTacticalAbilitySpec(
       slot: 0,
-      keyLabel: 'E',
+      keyLabel: 'W',
       shortNamePtBr: 'Salva',
       fullTitlePtBr: 'Salva de Precisão',
       summaryPtBr: 'Disparo imediato e -35% recarga de ataque por 4.0s (CD 15s).',
@@ -542,7 +542,7 @@ class TroopTacticalAbilitySpec {
     ),
     TroopTacticalAbilitySpec(
       slot: 1,
-      keyLabel: 'R',
+      keyLabel: 'E',
       shortNamePtBr: 'Pós-Comb.',
       fullTitlePtBr: 'Pós-Combustor',
       summaryPtBr: '+45% velocidade aérea por 4.5s e +130 Escudo (CD 17s).',
@@ -553,7 +553,7 @@ class TroopTacticalAbilitySpec {
     ),
     TroopTacticalAbilitySpec(
       slot: 2,
-      keyLabel: 'T',
+      keyLabel: 'R',
       shortNamePtBr: 'Contramed.',
       fullTitlePtBr: 'Contramedidas',
       summaryPtBr: 'Restaura +180 Escudo e +120 Vida imediatamente (CD 19s).',
@@ -568,7 +568,7 @@ class TroopTacticalAbilitySpec {
       <TroopTacticalAbilitySpec>[
     TroopTacticalAbilitySpec(
       slot: 0,
-      keyLabel: 'E',
+      keyLabel: 'W',
       shortNamePtBr: 'Arrancada',
       fullTitlePtBr: 'Arrancada de Vanguarda',
       summaryPtBr: '+45% velocidade e -25% recarga de ataque por 4.5s (CD 15s).',
@@ -579,7 +579,7 @@ class TroopTacticalAbilitySpec {
     ),
     TroopTacticalAbilitySpec(
       slot: 1,
-      keyLabel: 'R',
+      keyLabel: 'E',
       shortNamePtBr: 'Defletor',
       fullTitlePtBr: 'Pulso Defletor',
       summaryPtBr: 'Restaura +200 Escudo imediatamente (CD 16s).',
@@ -589,7 +589,7 @@ class TroopTacticalAbilitySpec {
     ),
     TroopTacticalAbilitySpec(
       slot: 2,
-      keyLabel: 'T',
+      keyLabel: 'R',
       shortNamePtBr: 'Revitalizar',
       fullTitlePtBr: 'Revitalizar',
       summaryPtBr: 'Restaura +180 Vida imediatamente (CD 18s).',
@@ -603,7 +603,7 @@ class TroopTacticalAbilitySpec {
       <TroopTacticalAbilitySpec>[
     TroopTacticalAbilitySpec(
       slot: 0,
-      keyLabel: 'E',
+      keyLabel: 'W',
       shortNamePtBr: 'Solda Turbo',
       fullTitlePtBr: 'Solda Turbo',
       summaryPtBr: '+45% velocidade por 5.0s e +12 ticks de obra adjacente (CD 16s).',
@@ -614,7 +614,7 @@ class TroopTacticalAbilitySpec {
     ),
     TroopTacticalAbilitySpec(
       slot: 1,
-      keyLabel: 'R',
+      keyLabel: 'E',
       shortNamePtBr: 'Campo Prot.',
       fullTitlePtBr: 'Campo Protetor',
       summaryPtBr: 'Restaura +160 Escudo imediatamente (CD 16s).',
@@ -624,7 +624,7 @@ class TroopTacticalAbilitySpec {
     ),
     TroopTacticalAbilitySpec(
       slot: 2,
-      keyLabel: 'T',
+      keyLabel: 'R',
       shortNamePtBr: 'Manutenção',
       fullTitlePtBr: 'Auto-Manutenção',
       summaryPtBr: 'Restaura +160 Vida imediatamente (CD 18s).',
@@ -637,7 +637,7 @@ class TroopTacticalAbilitySpec {
   static const TroopTacticalAbilitySpec _turretOverloadSlot0 =
       TroopTacticalAbilitySpec(
     slot: 0,
-    keyLabel: 'E',
+    keyLabel: 'W',
     shortNamePtBr: 'Sobrecarga',
     fullTitlePtBr: 'Sobrecarga Defensiva',
     summaryPtBr: 'Zera recarga de tiro e -35% recarga por 6.0s (CD 18s).',
@@ -651,7 +651,7 @@ class TroopTacticalAbilitySpec {
       <TroopTacticalAbilitySpec>[
     TroopTacticalAbilitySpec(
       slot: 0,
-      keyLabel: 'E',
+      keyLabel: 'W',
       shortNamePtBr: 'Sobrecarga',
       fullTitlePtBr: 'Sobrecarga Defensiva',
       summaryPtBr: 'Projeta +260 Escudo imediato na estrutura (CD 18s).',
@@ -661,7 +661,7 @@ class TroopTacticalAbilitySpec {
     ),
     TroopTacticalAbilitySpec(
       slot: 1,
-      keyLabel: 'R',
+      keyLabel: 'E',
       shortNamePtBr: 'Barreira',
       fullTitlePtBr: 'Barreira Harmônica',
       summaryPtBr: 'Restaura +220 Escudo na estrutura concluída (CD 17s).',
@@ -671,7 +671,7 @@ class TroopTacticalAbilitySpec {
     ),
     TroopTacticalAbilitySpec(
       slot: 2,
-      keyLabel: 'T',
+      keyLabel: 'R',
       shortNamePtBr: 'Fortificar',
       fullTitlePtBr: 'Protocolo de Fortificação',
       summaryPtBr: 'Restaura +280 Vida e +140 Escudo na estrutura concluída (CD 22s).',

@@ -52,3 +52,6 @@ key.properties
 .vercel/
 supabase/.temp/
 supabase/.branches/
+
+# Raw uncompressed studio WAV source masters (mastered MP3s live in assets/audio/voices/)
+/audios/

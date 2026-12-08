@@ -6,7 +6,7 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.4.0%2B31-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.5.0%2B32-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v5.4.0+31`):**
-  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v5.4.0`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.4.0+31`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v5.5.0+32`):**
+  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v5.5.0`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.5.0+32`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,15 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.4.0+31`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.5.0+32`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **🎛️ Console Tático Invertido Ergonomicamente (Botões & 6 Quadradinhos HD no Topo), Escudo `O(1)` Anti-Edge-Scroll, Cápsulas `ATK | ARMOR | RANGE` & Vozes Multi-Clipe `pt-BR` (`v5.5.0+32`):**
+  - **⬆️ Hierarquia Vertical Ergonômica & Escudo `O(1)` de *Edge-Scroll* sobre o HUD:** Os botões **`[A] ATACAR` • `[S] PARAR` • `[B] Construir (B)` | `[1] MNT` • `[2] CONSTR` • `[3] MON` • `[4] TANK` • `[5] AIR` • `[6] ULT ❖`** e os **6 quadradinhos vivos das tropas** ficam **no topo** do `TacticalCommandDeckHud` (`maxWidth: 980px`), enquanto `BattleScreen._updateMouseEdgePan` bloqueia em `O(1)` qualquer *scroll* para baixo quando o ponteiro está sobre o HUD ou o Popover de Construção (mantendo *edge-scroll* livre nas bordas abertas).
+  - **⌨️ Teclado Desktop/Navegador Fluido (`A, S, B, 1..6, Q, W, E, R, H, Tab`) + Flash Tátil Zero-GC:** Câmera no teclado dedicada às **Setas Direcionais (`↑ ↓ ← →`)** e `Alt+WASD`; `[1]..[6]` sempre enfileiram produção/forja instantaneamente (`Ctrl+1..4` grava grupo, `Alt+1..4` / `F1..F4` seleciona grupo); **`[W]`, `[E]`, `[R]`** disparam as 3 habilidades táticas das tropas em `Fix32`; `[Tab]` cicla subgrupos ou alterna rapidamente **Soberano ↔ Tropas**; e cada tecla acende um halo tátil de `180 ms` no console sem `Timer` nem GC.
+  - **🎨 Artes HD Articuladas nos 6 Quadradinhos das Tropas, Bússola Holográfica `N • E • S • W` & `TacticalCombatStatsBar`:** `HdIsometricAtlasRenderer.renderTroopPortraitDeformed` anima em `60–144 FPS` (`4×4` DP Zero-GC) os sprites oficiais esculpidos das tropas de todas as 6 facções dentro dos 6 quadradinhos superiores e sobre a plataforma holográfica `N • E • S • W`, acompanhados na base pelas cápsulas chanfradas de alto contraste **`ATK (<dmg> DMG + DPS / SPLASH)` | `ARMOR` | `RANGE`**.
+  - **🎙️ Sistema Multi-Áudio de Estúdio (`12` Clipes Masterizados de `audios/personagens/` + `24` Falas Round-Robin `O(1)`):** Pipeline `tool/build_character_voices.py` (`ffmpeg` EBU R128 `-16 LUFS`) com **4 vozes de estúdio** cada para **Aurélio Vance**, **AXIOM-0** e **Valéria Kross** (mais 4 falas exclusivas cada para **Zha'Kael**, **Krag'Mora** e **Nyx-Phage**), alternando estritamente sem repetição e com corte limpo imediato a cada troca de personagem no Menu Inicial e a cada alternância **Soberano ↔ Tropa** em partida!
 
 - **🎛️ Console Holográfico Retangular Compacto (`maxWidth: 980px`), Minimapa no Centro Inferior, Retratos Vivos `60–144 FPS` & Poderes de Teclado das Tropas (`v5.4.0+31`):**
   - **🧭 Minimapa Simétrico no Centro Inferior (`Alignment.bottomCenter`, `X = 50%`):** Quadrante superior esquerdo e cantos inferiores 100% livres! O `TacticalMinimap` + pílulas `G1..G4` formam o **Núcleo Central** entre duas alas simétricas de mesma largura (`TacticalCommandDeckHud`, `maxWidth: 980px`).

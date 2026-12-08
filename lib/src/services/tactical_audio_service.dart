@@ -24,10 +24,26 @@ enum TacticalSfx {
   defeat,
 }
 
+/// Immutable descriptor for a single Portuguese (`pt-BR`) voice line in a Sovereign's 4-clip deck.
+class SovereignVoiceClip {
+  final FactionId faction;
+  final int clipIndex;
+  final String? assetPath;
+  final String phrasePtBr;
+
+  const SovereignVoiceClip({
+    required this.faction,
+    required this.clipIndex,
+    required this.phrasePtBr,
+    this.assetPath,
+  });
+}
+
 class HeroVoiceTransmission {
   final FactionId faction;
   final String heroName;
   final String phrasePtBr;
+  final int clipIndex;
   final int timestampMs;
 
   const HeroVoiceTransmission({
@@ -35,6 +51,7 @@ class HeroVoiceTransmission {
     required this.heroName,
     required this.phrasePtBr,
     required this.timestampMs,
+    this.clipIndex = 0,
   });
 }
 
@@ -45,8 +62,9 @@ class _EncodedWav {
   const _EncodedWav(this.bytes, this.dataUri);
 }
 
-/// Cross-platform Procedural 16-bit PCM WAV Synthesizer, Portuguese (`pt-BR`) Hero Voice Engine,
-/// Adaptive Battle Music Sequencer, and Distinct Combat Alert System for TERRAVEIN: SOVEREIGNS OF 3021.
+/// Cross-platform Procedural 16-bit PCM WAV Synthesizer, `O(1)` Multi-Clip Round-Robin
+/// Portuguese (`pt-BR`) Sovereign Voice Engine, Adaptive Battle Music Sequencer, and Distinct
+/// Combat Alert System for TERRAVEIN: SOVEREIGNS OF 3021.
 class TacticalAudioService {
   bool _muted = false;
   bool _musicActive = false;
@@ -66,17 +84,210 @@ class TacticalAudioService {
   final ValueNotifier<HeroVoiceTransmission?> voiceNotifier =
       ValueNotifier<HeroVoiceTransmission?>(null);
 
-  /// Bundled studio-mastered Portuguese (`pt-BR`) Sovereign voice assets (`O(1)` lookup).
+  /// Primary canonical battle-cry studio asset map (`O(1)` backwards-compatible lookup).
   static const Map<FactionId, String> studioVoiceAssetPaths =
       <FactionId, String>{
     FactionId.solarHuman: 'assets/audio/voices/aurelio_vance_battle_cry.mp3',
+    FactionId.axiomMachine: 'assets/audio/voices/axiom_0_calculo_concluido.mp3',
+    FactionId.chromeCyborg: 'assets/audio/voices/valeria_0_sangue_quente.mp3',
   };
 
-  static final List<_EncodedWav?> _studioVoiceCache =
-      List<_EncodedWav?>.filled(FactionId.values.length, null, growable: false);
+  /// Fixed-size `O(1)` Multi-Clip Character Voice Deck indexed by `FactionId.index`.
+  /// Clips `0..3` for Aurélio Vance, AXIOM-0, and Valéria Kross are broadcast-mastered
+  /// studio MP3s from `audios/personagens/`; Zha'Kael, Krag'Mora, and Nyx-Phage provide
+  /// 4 distinct `pt-BR` tactical transmissions with faction sonic signatures + TTS.
+  static const List<List<SovereignVoiceClip>> voiceDeckByFaction =
+      <List<SovereignVoiceClip>>[
+    // 0: FactionId.solarHuman — Aurélio Vance (4 studio clips)
+    <SovereignVoiceClip>[
+      SovereignVoiceClip(
+        faction: FactionId.solarHuman,
+        clipIndex: 0,
+        assetPath: 'assets/audio/voices/aurelio_0_veias_solares.mp3',
+        phrasePtBr: 'Pela mente humana eterna — avante às veias solares!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.solarHuman,
+        clipIndex: 1,
+        assetPath: 'assets/audio/voices/aurelio_1_cupula_refrativa.mp3',
+        phrasePtBr:
+            'Ergam a cúpula refrativa — nenhuma alma cairá sob a nossa luz!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.solarHuman,
+        clipIndex: 2,
+        assetPath: 'assets/audio/voices/aurelio_2_domos_acesos.mp3',
+        phrasePtBr:
+            'Mantenham os domos acesos — a humanidade vai voltar pra casa!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.solarHuman,
+        clipIndex: 3,
+        assetPath: 'assets/audio/voices/aurelio_3_tres_correntes.mp3',
+        phrasePtBr: 'Três correntes em sintonia — desça, Alvorada-Ômega!',
+      ),
+    ],
+    // 1: FactionId.axiomMachine — AXIOM-0 (4 studio clips)
+    <SovereignVoiceClip>[
+      SovereignVoiceClip(
+        faction: FactionId.axiomMachine,
+        clipIndex: 0,
+        assetPath: 'assets/audio/voices/axiom_0_calculo_concluido.mp3',
+        phrasePtBr: 'Cálculo concluído — a Terra curvar-se-á às máquinas!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.axiomMachine,
+        clipIndex: 1,
+        assetPath: 'assets/audio/voices/axiom_1_entropia_anulada.mp3',
+        phrasePtBr:
+            'Entropia anulada — iniciem o travamento eletromagnético!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.axiomMachine,
+        clipIndex: 2,
+        assetPath: 'assets/audio/voices/axiom_2_frequencia_cardiaca.mp3',
+        phrasePtBr:
+            'Frequência cardíaca preservada — a morte não vencerá outra vez!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.axiomMachine,
+        clipIndex: 3,
+        assetPath: 'assets/audio/voices/axiom_3_horizonte_eventos.mp3',
+        phrasePtBr:
+            'Horizonte de eventos acoplado — compilem o núcleo terrestre!',
+      ),
+    ],
+    // 2: FactionId.chromeCyborg — Valéria Kross (4 studio clips)
+    <SovereignVoiceClip>[
+      SovereignVoiceClip(
+        faction: FactionId.chromeCyborg,
+        clipIndex: 0,
+        assetPath: 'assets/audio/voices/valeria_0_sangue_quente.mp3',
+        phrasePtBr: 'Sangue quente e aço frio — avancem sem piedade!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.chromeCyborg,
+        clipIndex: 1,
+        assetPath: 'assets/audio/voices/valeria_1_forjas_ascensao.mp3',
+        phrasePtBr:
+            'Forjas de Ascensão acesas — queimem sob a Ragnarok-Prime!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.chromeCyborg,
+        clipIndex: 2,
+        assetPath: 'assets/audio/voices/valeria_2_nem_carne_fragil.mp3',
+        phrasePtBr:
+            'Nem carne frágil, nem silício morto — este vale pertence aos fortes!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.chromeCyborg,
+        clipIndex: 3,
+        assetPath: 'assets/audio/voices/valeria_3_reator_no_limite.mp3',
+        phrasePtBr: 'Reator no limite — esmaguem a linha deles agora!',
+      ),
+    ],
+    // 3: FactionId.astralAlien — Zha'Kael (4 distinct pt-BR tactical lines)
+    <SovereignVoiceClip>[
+      SovereignVoiceClip(
+        faction: FactionId.astralAlien,
+        clipIndex: 0,
+        phrasePtBr: 'As estrelas reclamam este mundo — marchemos pelo cosmos!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.astralAlien,
+        clipIndex: 1,
+        phrasePtBr:
+            'Portal de Áuriga sintonizado — que a Estrela de Veyr ilumine o vale!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.astralAlien,
+        clipIndex: 2,
+        phrasePtBr:
+            'Dobrem o espaço-tempo — nenhuma barreira deterá nossos trípodes!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.astralAlien,
+        clipIndex: 3,
+        phrasePtBr:
+            'O Conclave Astral avança — canalizem as veias quânticas agora!',
+      ),
+    ],
+    // 4: FactionId.gaiaMonster — Krag'Mora (4 distinct pt-BR tactical lines)
+    <SovereignVoiceClip>[
+      SovereignVoiceClip(
+        faction: FactionId.gaiaMonster,
+        clipIndex: 0,
+        phrasePtBr: 'A Terra ruge por nossas presas — esmaguem os invasores!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.gaiaMonster,
+        clipIndex: 1,
+        phrasePtBr:
+            'As raízes sencientes despertam — retomem o Vale da Singularidade!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.gaiaMonster,
+        clipIndex: 2,
+        phrasePtBr:
+            'Coração de Gaia pulsando — devorem o aço dos usurpadores!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.gaiaMonster,
+        clipIndex: 3,
+        phrasePtBr:
+            'Nenhuma muralha resiste à selva primordial — avancem, colossos!',
+      ),
+    ],
+    // 5: FactionId.phageVirus — Nyx-Phage (4 distinct pt-BR tactical lines)
+    <SovereignVoiceClip>[
+      SovereignVoiceClip(
+        faction: FactionId.phageVirus,
+        clipIndex: 0,
+        phrasePtBr: 'Nós somos o código vivo — espalhem a infecção perfeita!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.phageVirus,
+        clipIndex: 1,
+        phrasePtBr:
+            'Transdução Ômega ativa — reescrevam cada célula e circuito!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.phageVirus,
+        clipIndex: 2,
+        phrasePtBr:
+            'Um único enxame imortal — propaguem o Paciente Zero pelo vale!',
+      ),
+      SovereignVoiceClip(
+        faction: FactionId.phageVirus,
+        clipIndex: 3,
+        phrasePtBr:
+            'Sintonia nanoviral completa — converjam sobre os santuários!',
+      ),
+    ],
+    // 6: FactionId.neutral
+    <SovereignVoiceClip>[],
+  ];
+
+  static final List<List<_EncodedWav?>> _studioDeckCache =
+      List<List<_EncodedWav?>>.generate(
+    FactionId.values.length,
+    (fIdx) => List<_EncodedWav?>.filled(
+      voiceDeckByFaction[fIdx].length,
+      null,
+      growable: false,
+    ),
+    growable: false,
+  );
+  static bool _allStudioVoicesLoaded = false;
   static Future<void>? _studioVoicesLoadFuture;
 
-  static final Map<TacticalSfx, _EncodedWav> _wavCache = <TacticalSfx, _EncodedWav>{};
+  /// Per-instance `O(1)` round-robin clip cursors indexed by `FactionId.index`.
+  final Int32List _voiceClipCursorByFaction =
+      Int32List(FactionId.values.length);
+  String _lastSpokenPhrasePtBr = '';
+
+  static final Map<TacticalSfx, _EncodedWav> _wavCache =
+      <TacticalSfx, _EncodedWav>{};
   static final Map<FactionId, _EncodedWav> _heroSignatureCache =
       <FactionId, _EncodedWav>{};
   static bool _staticCachesBuilt = false;
@@ -182,7 +393,7 @@ class TacticalAudioService {
       ],
     );
 
-    // 6 Unique Sovereign Sonic Signatures accompanying each Hero's Portuguese war cry
+    // 6 Unique Sovereign Sonic Signatures accompanying synthesized fallback war cries
     _heroSignatureCache[FactionId.solarHuman] = _buildMultiSegmentWav(
       segments: const <(double, double, int, double)>[
         (523.25, 659.25, 75, 0.0),
@@ -262,41 +473,86 @@ class TacticalAudioService {
     );
   }
 
-  /// Returns `true` in `O(1)` when a studio-mastered voice clip is cached for [faction].
-  bool hasStudioVoiceLoaded(FactionId faction) =>
-      _studioVoiceCache[faction.index] != null;
+  /// Immediately stops any active voice clip or speech synthesis (`0` audio overlap).
+  void stopVoiceClip() {
+    stopPlatformVoiceClip();
+  }
 
-  /// Preloads all bundled studio-mastered Sovereign voice clips into the `O(1)` static cache.
-  /// Idempotent and non-blocking; safe in headless unit tests.
-  Future<void> ensureStudioVoicesLoaded() {
+  /// Returns `true` in `O(1)` when at least the primary studio-mastered voice clip is cached for [faction].
+  bool hasStudioVoiceLoaded(FactionId faction) {
+    final slots = _studioDeckCache[faction.index];
+    return slots.isNotEmpty && slots[0] != null;
+  }
+
+  /// Returns the number of loaded studio MP3 clips cached in `O(1)` for [faction].
+  int loadedStudioClipCount(FactionId faction) {
+    final slots = _studioDeckCache[faction.index];
+    var count = 0;
+    for (var i = 0; i < slots.length; i++) {
+      if (slots[i] != null) count++;
+    }
+    return count;
+  }
+
+  /// Preloads all 12 bundled studio-mastered Sovereign voice clips into the `O(1)` static cache.
+  /// Idempotent and non-blocking; safe in both real async runtime and `FakeAsync` `testWidgets`.
+  Future<void> ensureStudioVoicesLoaded({bool forceReload = false}) {
+    if (_allStudioVoicesLoaded) return Future<void>.value();
+    if (forceReload) {
+      final f = _loadAllStudioVoices();
+      _studioVoicesLoadFuture = f;
+      return f;
+    }
     return _studioVoicesLoadFuture ??= _loadAllStudioVoices();
   }
 
   static Future<void> _loadAllStudioVoices() async {
-    for (final entry in studioVoiceAssetPaths.entries) {
-      final idx = entry.key.index;
-      if (_studioVoiceCache[idx] != null) continue;
-      try {
-        final data = await rootBundle.load(entry.value);
-        final bytes = data.buffer.asUint8List(
-          data.offsetInBytes,
-          data.lengthInBytes,
-        );
-        if (bytes.isEmpty) continue;
-        final uri = 'data:audio/mpeg;base64,${base64Encode(bytes)}';
-        _studioVoiceCache[idx] = _EncodedWav(bytes, uri);
-      } on Object {
-        // Fallback to platform TTS if bundle is unavailable in isolated unit tests
+    var loadedTotal = 0;
+    var expectedTotal = 0;
+    for (var fIdx = 0; fIdx < voiceDeckByFaction.length; fIdx++) {
+      final deck = voiceDeckByFaction[fIdx];
+      final cacheRow = _studioDeckCache[fIdx];
+      for (var cIdx = 0; cIdx < deck.length; cIdx++) {
+        final path = deck[cIdx].assetPath;
+        if (path == null || path.isEmpty) continue;
+        expectedTotal++;
+        if (cacheRow[cIdx] != null) {
+          loadedTotal++;
+          continue;
+        }
+        try {
+          final data = await rootBundle.load(path);
+          final bytes = data.buffer.asUint8List(
+            data.offsetInBytes,
+            data.lengthInBytes,
+          );
+          if (bytes.isEmpty) continue;
+          final uri = 'data:audio/mpeg;base64,${base64Encode(bytes)}';
+          cacheRow[cIdx] = _EncodedWav(bytes, uri);
+          loadedTotal++;
+        } on Object {
+          // Fallback to platform TTS if bundle is unavailable in isolated unit tests
+        }
       }
+    }
+    if (expectedTotal > 0 && loadedTotal == expectedTotal) {
+      _allStudioVoicesLoaded = true;
     }
   }
 
-  /// Speaks the unique Portuguese (`pt-BR`) battle cry of one of the 6 Main Playable Characters!
-  /// Uses studio-mastered Helioprisma audio in `O(1)` whenever available, with seamless TTS fallback.
+  /// Speaks a Portuguese (`pt-BR`) voice transmission of one of the 6 Main Playable Characters
+  /// using the `O(1)` Anti-Repeat Round-Robin Voice Deck!
+  ///
+  /// - When [forceInitialCanonical] is `true` (e.g. `BattleScreen` match start), always selects
+  ///   clip `0` (canonical master battle cry) and positions the round-robin cursor at `1`.
+  /// - Otherwise advances the character's `O(1)` round-robin cursor (`0 -> 1 -> 2 -> 3 -> 0...`),
+  ///   guaranteeing that consecutive voice calls NEVER repeat the immediately preceding phrase,
+  ///   and cuts any prior active voice clip immediately before starting playback.
   void speakHeroBattleCry(
     FactionSpec factionSpec, {
     required String heroName,
     bool bypassCooldown = false,
+    bool forceInitialCanonical = false,
   }) {
     if (factionSpec.battleCryPtBr.isEmpty) return;
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -305,16 +561,46 @@ class TacticalAudioService {
     }
     _lastHeroVoiceMs = now;
 
+    final fIdx = factionSpec.id.index;
+    final deck = voiceDeckByFaction[fIdx];
+    int chosenIndex = 0;
+    String chosenPhrase = factionSpec.battleCryPtBr;
+    String? chosenAssetPath;
+
+    if (deck.isNotEmpty) {
+      if (forceInitialCanonical) {
+        chosenIndex = 0;
+        _voiceClipCursorByFaction[fIdx] = deck.length > 1 ? 1 : 0;
+      } else {
+        var idx = _voiceClipCursorByFaction[fIdx] % deck.length;
+        if (deck.length > 1 && deck[idx].phrasePtBr == _lastSpokenPhrasePtBr) {
+          idx = (idx + 1) % deck.length;
+        }
+        chosenIndex = idx;
+        _voiceClipCursorByFaction[fIdx] = (chosenIndex + 1) % deck.length;
+      }
+      chosenPhrase = deck[chosenIndex].phrasePtBr;
+      chosenAssetPath = deck[chosenIndex].assetPath;
+    }
+
+    _lastSpokenPhrasePtBr = chosenPhrase;
+
     voiceNotifier.value = HeroVoiceTransmission(
       faction: factionSpec.id,
       heroName: heroName,
-      phrasePtBr: factionSpec.battleCryPtBr,
+      phrasePtBr: chosenPhrase,
+      clipIndex: chosenIndex,
       timestampMs: now,
     );
 
+    // Always perform an immediate clean cut of any previously playing clip/TTS (zero overlap!)
+    stopPlatformVoiceClip();
+
     if (_muted) return;
 
-    final studioVoice = _studioVoiceCache[factionSpec.id.index];
+    final cacheRow = _studioDeckCache[fIdx];
+    final studioVoice =
+        chosenIndex < cacheRow.length ? cacheRow[chosenIndex] : null;
     if (studioVoice != null) {
       playPlatformVoiceClip(
         dataUri: studioVoice.dataUri,
@@ -324,10 +610,17 @@ class TacticalAudioService {
       return;
     }
 
-    if (studioVoiceAssetPaths.containsKey(factionSpec.id)) {
+    if (chosenAssetPath != null && chosenAssetPath.isNotEmpty) {
+      final tokenMs = now;
+      final tokenPhrase = chosenPhrase;
       ensureStudioVoicesLoaded().then((_) {
-        if (_muted || _lastHeroVoiceMs != now) return;
-        final loaded = _studioVoiceCache[factionSpec.id.index];
+        if (_muted ||
+            _lastHeroVoiceMs != tokenMs ||
+            _lastSpokenPhrasePtBr != tokenPhrase) {
+          return;
+        }
+        final loaded =
+            chosenIndex < cacheRow.length ? cacheRow[chosenIndex] : null;
         if (loaded != null) {
           playPlatformVoiceClip(
             dataUri: loaded.dataUri,
@@ -335,16 +628,16 @@ class TacticalAudioService {
             volume: 0.96,
           );
         } else {
-          _speakFallbackTts(factionSpec);
+          _speakFallbackTts(factionSpec, chosenPhrase);
         }
       });
       return;
     }
 
-    _speakFallbackTts(factionSpec);
+    _speakFallbackTts(factionSpec, chosenPhrase);
   }
 
-  void _speakFallbackTts(FactionSpec factionSpec) {
+  void _speakFallbackTts(FactionSpec factionSpec, String phrasePtBr) {
     final sig = _heroSignatureCache[factionSpec.id];
     if (sig != null) {
       playPlatformTone(
@@ -354,7 +647,7 @@ class TacticalAudioService {
       );
     }
 
-    final ttsPhrase = factionSpec.battleCryPtBr.replaceAll(' — ', ', ');
+    final ttsPhrase = phrasePtBr.replaceAll(' — ', ', ');
     speakPlatformPtBr(
       text: ttsPhrase,
       pitch: factionSpec.voicePitch,
@@ -468,8 +761,10 @@ class TacticalAudioService {
       // 1. Driving 8th-note RTS Sub-Bass (0.25s step)
       final eighthPos = (sec / 0.25);
       final eighthFrac = eighthPos - eighthPos.floorToDouble();
-      final bassEnv = (1.0 - eighthFrac * 0.78) * (eighthFrac < 0.04 ? eighthFrac / 0.04 : 1.0);
-      final bassFreq = bassRoots[chordIdx] * ((eighthPos.floor() % 4 == 3) ? 1.5 : 1.0);
+      final bassEnv = (1.0 - eighthFrac * 0.78) *
+          (eighthFrac < 0.04 ? eighthFrac / 0.04 : 1.0);
+      final bassFreq =
+          bassRoots[chordIdx] * ((eighthPos.floor() % 4 == 3) ? 1.5 : 1.0);
       final bass = math.sin(2.0 * math.pi * bassFreq * sec) * 0.36 * bassEnv;
 
       // 2. Warm Breathing Atmospheric Pad

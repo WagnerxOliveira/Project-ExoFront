@@ -110,15 +110,24 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
       initialFaction: _selectedFaction,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.updateController.value.phase == UpdatePhase.idle) {
+      if (!mounted) return;
+      if (widget.updateController.value.phase == UpdatePhase.idle) {
         widget.updateController.checkForUpdates();
       }
+      final fSpec = widget.catalog.factionById(_selectedFaction);
+      final hero = widget.catalog.byId(fSpec.heroSpecId);
+      _menuAudio.speakHeroBattleCry(
+        fSpec,
+        heroName: hero.name,
+        bypassCooldown: true,
+      );
     });
     _refreshAllState();
   }
 
   @override
   void dispose() {
+    _menuAudio.stopVoiceClip();
     _showcaseController.dispose();
     _deckFocusNode.dispose();
     super.dispose();
@@ -252,6 +261,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   }
 
   Future<void> _launchBattle(BattleLaunchConfig config) async {
+    _menuAudio.stopVoiceClip();
     ScreenOrientationService.instance.enterBattleLandscapeFromGesture();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -476,12 +486,20 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                               '${widget.catalog.byId(f.heroSpecId).name} (${f.classTitle.split('(').first.trim()})',
                             ),
                             selected: playerFac == f.id,
-                            onSelected: (_) => setModalState(() {
-                              playerFac = f.id;
-                              if (enemyFac == playerFac) {
-                                enemyFac = _defaultRivalFor(playerFac);
-                              }
-                            }),
+                            onSelected: (_) {
+                              setModalState(() {
+                                playerFac = f.id;
+                                if (enemyFac == playerFac) {
+                                  enemyFac = _defaultRivalFor(playerFac);
+                                }
+                              });
+                              final mHero = widget.catalog.byId(f.heroSpecId);
+                              _menuAudio.speakHeroBattleCry(
+                                f,
+                                heroName: mHero.name,
+                                bypassCooldown: true,
+                              );
+                            },
                           ),
                       ],
                     ),
@@ -1391,18 +1409,33 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                       ),
                     ),
                     SizedBox(height: ultraCompact ? 1.0 : 2.5),
-                    Text(
-                      '"${activeSpec.battleCryPtBr}"  •  Rival Ao Vivo: ${rivalHero.name}',
-                      softWrap: true,
-                      style: AppConfig.uiStyle(
-                        fontSize: (ultraCompact || narrowHeader)
-                            ? 10.6
-                            : (compact ? 11.8 : 13.6),
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.38,
-                        height: compact || ultraCompact ? 1.22 : 1.35,
-                        color: Color.lerp(primary, AppConfig.amberCore, 0.32)!,
-                      ),
+                    ValueListenableBuilder<HeroVoiceTransmission?>(
+                      valueListenable: _menuAudio.voiceNotifier,
+                      builder: (_, tx, _) {
+                        final livePhrase =
+                            (tx != null && tx.faction == _selectedFaction)
+                                ? tx.phrasePtBr
+                                : activeSpec.battleCryPtBr;
+                        return Text(
+                          '"$livePhrase"  •  Rival Ao Vivo: ${rivalHero.name}',
+                          softWrap: true,
+                          maxLines: (compact || ultraCompact) ? 1 : 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppConfig.uiStyle(
+                            fontSize: (ultraCompact || narrowHeader)
+                                ? 10.6
+                                : (compact ? 11.8 : 13.6),
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.38,
+                            height: compact || ultraCompact ? 1.22 : 1.35,
+                            color: Color.lerp(
+                              primary,
+                              AppConfig.amberCore,
+                              0.32,
+                            )!,
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),

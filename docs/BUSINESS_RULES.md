@@ -1,6 +1,6 @@
-# Regras de Negócio e Regras Operacionais — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.4.0+31`)
+# Regras de Negócio e Regras Operacionais — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.5.0+32`)
 
-> Este documento define de forma clara, objetiva e numerada **todas as regras de negócio, mecânicas táticas 3D (`360°`), poderes táticos de teclado (`[Q]` + `[E]`, `[R]`, `[T]`) em `Fix32` determinístico, colisão física sólida `Fix32`, regra de Regicídio, construção fiel exclusiva por Construtores/Soberano, curva de dificuldade e IA estratégica em 3 Fases, mega-mapa `512×336`, regras de segurança, distribuição Web/Mobile e governança** de **TERRAVEIN: SOVEREIGNS OF 3021**.
+> Este documento define de forma clara, objetiva e numerada **todas as regras de negócio, mecânicas táticas 3D (`360°`), poderes táticos de teclado (`[Q]` + `[W]`, `[E]`, `[R]`) em `Fix32` determinístico, sistema multi-áudio Round-Robin `O(1)` (`12` clipes de estúdio + `24` falas em `pt-BR`), colisão física sólida `Fix32`, regra de Regicídio, construção fiel exclusiva por Construtores/Soberano, curva de dificuldade e IA estratégica em 3 Fases, mega-mapa `512×336`, regras de segurança, distribuição Web/Mobile e governança** de **TERRAVEIN: SOVEREIGNS OF 3021**.
 
 **Navegação rápida:** [Voltar ao README](../README.md) • [Dossiê do Vale (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md) • [Objetos 3D & Destruição (`MAP_OBJECTS_AND_DESTRUCTION.md`)](./MAP_OBJECTS_AND_DESTRUCTION.md) • [Construções & Cristais (`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`)](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md) • [Dossiê AXIOM-0 (`AXIOM_0_DOSSIER_AND_TROOPS.md`)](./AXIOM_0_DOSSIER_AND_TROOPS.md) • [Esqueleto & DP AXIOM-0 (`AXIOM_0_SKELETON_AND_MOVEMENT.md`)](./AXIOM_0_SKELETON_AND_MOVEMENT.md) • [Catálogo 3D (83 Entidades)](./GAME_OBJECTS_CATALOG.md) • [Segurança e Supabase](./SECURITY_AND_SUPABASE.md) • [Bíblia da Terra 3021](./EARTH_3021_LORE.md)
 
@@ -59,15 +59,15 @@
 
 ## 2. Soberanos, Contas, Multiplayer Lockstep e Anti-Cheat
 
-### `RN-008` — 6 Classes Jogáveis, Poderes Volumétricos `[Q]`, Habilidades Táticas de Tropas `[E][R][T]` e Vozes em `pt-BR`
-- Cada Soberano é único (máximo 1 ativo/em fila por equipe), possui poder ativo volumétrico **`[Q]`** disparável a qualquer instante (mesmo com tropas selecionadas), passiva de facção e grito de guerra falado em português (`pt-BR`), monitorado permanentemente na Ala Esquerda do Console Tático Compacto (`TacticalCommandDeckHud`).
-- Todas as 6 categorias táticas de tropas e estruturas concluídas de todas as 6 facções possuem **habilidades determinísticas em `Fix32` (`CastTroopAbilityCommand` `'cast_troop_ability'`, arrays SoA `troopAbilityCd0..2`, `troopFireBuffTicks`, `troopSpeedBuffTicks` incluídos em `computeStateHash()` e `MatchReplay`)** acionadas pelas teclas **`[E]`**, **`[R]`** e **`[T]`**:
-  - **`machine` (Tanks/Mechas):** `[E]` *Rajada Concentrada* (tiro imediato + `-35%` intervalo por `5.0s`, CD `16s`) • `[R]` *Sobrecarga Motora* (`+35%` velocidade por `5.0s` + `+140` Escudo, CD `18s`) • `[T]` *Nano-Reparo* (`+240` Vida + `+120` Escudo, CD `21s`).
-  - **`monster` (Tropas de Choque):** `[E]` *Surto de Assalto* (`-35%` recarga + `+30%` velocidade por `4.5s`, CD `14s`) • `[R]` *Égide Reativa* (`+180` Escudo, CD `16s`) • `[T]` *Regeneração Vital* (`+200` Vida, CD `19s`).
-  - **`aircraft` (Naves Aéreas):** `[E]` *Salva de Precisão* (tiro imediato + `-35%` recarga por `4.0s`, CD `15s`) • `[R]` *Pós-Combustor* (`+45%` velocidade + `+130` Escudo, CD `17s`) • `[T]` *Contramedidas* (`+180` Escudo + `+120` Vida, CD `19s`).
-  - **`mount` (Montarias em Campo):** `[E]` *Arrancada de Vanguarda* (`+45%` velocidade + `-25%` recarga por `4.5s`, CD `15s`) • `[R]` *Pulso Defletor* (`+200` Escudo, CD `16s`) • `[T]` *Revitalizar* (`+180` Vida, CD `18s`).
-  - **`harvester` (Construtores):** `[E]` *Solda Turbo* (`+45%` velocidade por `5.0s` + `+12` ticks imediatos de obra adjacente, CD `16s`) • `[R]` *Campo Protetor* (`+160` Escudo, CD `16s`) • `[T]` *Auto-Manutenção* (`+160` Vida, CD `18s`).
-  - **`structure` (Estruturas Concluídas):** `[E]` *Sobrecarga Defensiva* (`wep_*`: tiro imediato + `-35%` recarga por `6.0s`; demais: `+260` Escudo, CD `18s`) • `[R]` *Barreira Harmônica* (`+220` Escudo, CD `17s`) • `[T]` *Protocolo de Fortificação* (`+280` Vida + `+140` Escudo, CD `22s`).
+### `RN-008` — 6 Classes Jogáveis, Poderes Volumétricos `[Q]`, Habilidades Táticas de Tropas `[W][E][R]` e Vozes Multi-Clipe Round-Robin em `pt-BR`
+- Cada Soberano é único (máximo 1 ativo/em fila por equipe), possui poder ativo volumétrico **`[Q]`** disparável a qualquer instante (mesmo com tropas selecionadas), passiva de facção e deck multi-clipe de 4 falas em português (`pt-BR`) com alternância Round-Robin `O(1)` anti-repetição (incluindo 12 gravações de estúdio masterizadas de `audios/personagens/` para Aurélio Vance, AXIOM-0 e Valéria Kross), alternando automaticamente a cada troca de personagem no Menu Inicial e a cada alternância **Soberano ↔ Tropa** em partida.
+- Todas as 6 categorias táticas de tropas e estruturas concluídas de todas as 6 facções possuem **habilidades determinísticas em `Fix32` (`CastTroopAbilityCommand` `'cast_troop_ability'`, arrays SoA `troopAbilityCd0..2`, `troopFireBuffTicks`, `troopSpeedBuffTicks` incluídos em `computeStateHash()` e `MatchReplay`)** acionadas pelas teclas **`[W]`**, **`[E]`** e **`[R]`** (com `T` mantido como alias opcional para o slot `2`):
+  - **`machine` (Tanks/Mechas):** `[W]` *Rajada Concentrada* (tiro imediato + `-35%` intervalo por `5.0s`, CD `16s`) • `[E]` *Sobrecarga Motora* (`+35%` velocidade por `5.0s` + `+140` Escudo, CD `18s`) • `[R]` *Nano-Reparo* (`+240` Vida + `+120` Escudo, CD `21s`).
+  - **`monster` (Tropas de Choque):** `[W]` *Surto de Assalto* (`-35%` recarga + `+30%` velocidade por `4.5s`, CD `14s`) • `[E]` *Égide Reativa* (`+180` Escudo, CD `16s`) • `[R]` *Regeneração Vital* (`+200` Vida, CD `19s`).
+  - **`aircraft` (Naves Aéreas):** `[W]` *Salva de Precisão* (tiro imediato + `-35%` recarga por `4.0s`, CD `15s`) • `[E]` *Pós-Combustor* (`+45%` velocidade + `+130` Escudo, CD `17s`) • `[R]` *Contramedidas* (`+180` Escudo + `+120` Vida, CD `19s`).
+  - **`mount` (Montarias em Campo):** `[W]` *Arrancada de Vanguarda* (`+45%` velocidade + `-25%` recarga por `4.5s`, CD `15s`) • `[E]` *Pulso Defletor* (`+200` Escudo, CD `16s`) • `[R]` *Revitalizar* (`+180` Vida, CD `18s`).
+  - **`harvester` (Construtores):** `[W]` *Solda Turbo* (`+45%` velocidade por `5.0s` + `+12` ticks imediatos de obra adjacente, CD `16s`) • `[E]` *Campo Protetor* (`+160` Escudo, CD `16s`) • `[R]` *Auto-Manutenção* (`+160` Vida, CD `18s`).
+  - **`structure` (Estruturas Concluídas):** `[W]` *Sobrecarga Defensiva* (`wep_*`: tiro imediato + `-35%` recarga por `6.0s`; demais: `+260` Escudo, CD `18s`) • `[E]` *Barreira Harmônica* (`+220` Escudo, CD `17s`) • `[R]` *Protocolo de Fortificação* (`+280` Vida + `+140` Escudo, CD `22s`).
 
 ### `RN-009` — Ranking ELO Autoritativo e Catálogo Verificado (`cee1f8ec`)
 - Clientes jamais editam `elo_rating`, `matches_played` ou `matches_won` diretamente.
@@ -84,7 +84,7 @@
 
 ## 3. Distribuição Web (Vercel), Mobile OTA em 1 Toque e Ergonomia
 
-### `RN-013` a `RN-015` — Link Web na Vercel & Atualização Mobile `SHA-256` (`v5.4.0+31`)
+### `RN-013` a `RN-015` — Link Web na Vercel & Atualização Mobile `SHA-256` (`v5.5.0+32`)
 - O jogo está disponível instantaneamente na Web em **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)** (em destaque no `README.md`).
 - No celular, o botão discreto no canto superior direito do Menu Principal consulta `public.app_releases` e GitHub Releases, baixa o APK assinado e aplica validação criptográfica *fail-closed* **`SHA-256`** de 64 caracteres antes de abrir o instalador nativo do Android.
 

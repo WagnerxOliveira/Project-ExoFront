@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:exofront_core/exofront_core.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/gestures.dart';
@@ -237,36 +239,58 @@ class _BattleScreenState extends State<BattleScreen>
     ];
   }
 
+  bool _trySelectBuildStructureByIndex(int bIdx) {
+    final structs = _factionBuildStructures;
+    if (bIdx < 0 || bIdx >= structs.length) return false;
+    final sId = structs[bIdx];
+    final sSpec = widget.catalog.byId(sId);
+    final unlocked = _game.simWorld.isSpecUnlockedForTeam(
+      _game.localTeam,
+      sSpec,
+    );
+    final canAfford =
+        _game.simWorld.teamMinerals[_game.localTeam] >= sSpec.manaCost;
+    if (!unlocked || !canAfford) return false;
+    setState(() {
+      _game.startBuildingPlacement(sId);
+      _touchMode = TacticalTouchMode.buildPlace;
+      _showBuildMenu = false;
+    });
+    _syncContextualCursor();
+    return true;
+  }
+
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     final pressed = HardwareKeyboard.instance.logicalKeysPressed;
     final ctrlHeld = pressed.contains(LogicalKeyboardKey.controlLeft) ||
         pressed.contains(LogicalKeyboardKey.controlRight);
     final shiftHeld = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
         pressed.contains(LogicalKeyboardKey.shiftRight);
+    final altHeld = pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
 
+    // Camera keyboard pan dedicated to Arrow Keys (and optional Alt + WASD) so plain A/S/W never pan accidentally!
     var dx = 0.0;
     var dy = 0.0;
     if (pressed.contains(LogicalKeyboardKey.arrowLeft) ||
-        (!ctrlHeld && !shiftHeld && pressed.contains(LogicalKeyboardKey.keyA))) {
+        (altHeld && pressed.contains(LogicalKeyboardKey.keyA))) {
       dx -= 1;
     }
     if (pressed.contains(LogicalKeyboardKey.arrowRight) ||
-        (!ctrlHeld && !shiftHeld && pressed.contains(LogicalKeyboardKey.keyD))) {
+        (altHeld && pressed.contains(LogicalKeyboardKey.keyD))) {
       dx += 1;
     }
     if (pressed.contains(LogicalKeyboardKey.arrowUp) ||
-        (!ctrlHeld && !shiftHeld && pressed.contains(LogicalKeyboardKey.keyW))) {
+        (altHeld && pressed.contains(LogicalKeyboardKey.keyW))) {
       dy -= 1;
     }
     if (pressed.contains(LogicalKeyboardKey.arrowDown) ||
-        (!ctrlHeld && !shiftHeld && pressed.contains(LogicalKeyboardKey.keyS))) {
+        (altHeld && pressed.contains(LogicalKeyboardKey.keyS))) {
       dy += 1;
     }
     _game.keyboardPanDir = Offset(dx, dy);
 
     if (event is KeyDownEvent) {
-      final altHeld = pressed.contains(LogicalKeyboardKey.altLeft) ||
-          pressed.contains(LogicalKeyboardKey.altRight);
       if (event.logicalKey == LogicalKeyboardKey.f11 ||
           (altHeld &&
               (event.logicalKey == LogicalKeyboardKey.enter ||
@@ -301,85 +325,102 @@ class _BattleScreenState extends State<BattleScreen>
           _game.simWorld.matchStatus != MatchStatus.ongoing) {
         if (event.logicalKey == LogicalKeyboardKey.space ||
             event.logicalKey == LogicalKeyboardKey.keyH) {
+          _game.pulseHotkeyFlash('H');
           _game.selectSovereignHero(centerCamera: true);
+        }
+        return KeyEventResult.handled;
+      }
+
+      final fGroup = switch (event.logicalKey) {
+        LogicalKeyboardKey.f1 => 1,
+        LogicalKeyboardKey.f2 => 2,
+        LogicalKeyboardKey.f3 => 3,
+        LogicalKeyboardKey.f4 => 4,
+        _ => 0,
+      };
+      if (fGroup > 0) {
+        if (ctrlHeld) {
+          _game.assignControlGroup(fGroup);
+        } else {
+          _game.selectControlGroup(fGroup);
         }
         return KeyEventResult.handled;
       }
 
       if (event.logicalKey == LogicalKeyboardKey.space ||
           event.logicalKey == LogicalKeyboardKey.keyH) {
+        _game.pulseHotkeyFlash('H');
         _game.selectSovereignHero(centerCamera: true);
-      } else if (event.logicalKey == LogicalKeyboardKey.keyF ||
-          (shiftHeld && event.logicalKey == LogicalKeyboardKey.keyA)) {
-        setState(() => _touchMode = TacticalTouchMode.attackMove);
-        _syncContextualCursor();
-      } else if (event.logicalKey == LogicalKeyboardKey.keyX) {
-        _game.issueStopSelected();
-      } else if (event.logicalKey == LogicalKeyboardKey.keyB) {
-        setState(() => _showBuildMenu = !_showBuildMenu);
-      } else if (event.logicalKey == LogicalKeyboardKey.keyQ) {
-        _game.triggerCommanderAbility();
-      } else if (event.logicalKey == LogicalKeyboardKey.keyE) {
-        _game.triggerSelectedTroopAbility(0);
-      } else if (event.logicalKey == LogicalKeyboardKey.keyR) {
-        _game.triggerSelectedTroopAbility(1);
-      } else if (event.logicalKey == LogicalKeyboardKey.keyT) {
-        _game.triggerSelectedTroopAbility(2);
-      } else if (event.logicalKey == LogicalKeyboardKey.tab) {
-        if (shiftHeld) {
-          _game.selectIdleOrAnyWorker();
-        } else {
-          _game.cycleSelectedSubgroup();
-        }
       } else if (_showBuildMenu &&
           (event.logicalKey == LogicalKeyboardKey.keyZ ||
+              event.logicalKey == LogicalKeyboardKey.keyX ||
               event.logicalKey == LogicalKeyboardKey.keyC ||
               event.logicalKey == LogicalKeyboardKey.keyV ||
               event.logicalKey == LogicalKeyboardKey.keyG)) {
         final bIdx = switch (event.logicalKey) {
           LogicalKeyboardKey.keyZ => 0,
-          LogicalKeyboardKey.keyC => 1,
-          LogicalKeyboardKey.keyV => 2,
+          LogicalKeyboardKey.keyX => 1,
+          LogicalKeyboardKey.keyC => 2,
+          LogicalKeyboardKey.keyV => 3,
           LogicalKeyboardKey.keyG => 3,
           _ => -1,
         };
-        final structs = _factionBuildStructures;
-        if (bIdx >= 0 && bIdx < structs.length) {
-          final sId = structs[bIdx];
-          final sSpec = widget.catalog.byId(sId);
-          final unlocked = _game.simWorld.isSpecUnlockedForTeam(
-            _game.localTeam,
-            sSpec,
-          );
-          final canAfford =
-              _game.simWorld.teamMinerals[_game.localTeam] >= sSpec.manaCost;
-          if (unlocked && canAfford) {
-            setState(() {
-              _game.startBuildingPlacement(sId);
-              _touchMode = TacticalTouchMode.buildPlace;
-              _showBuildMenu = false;
-            });
-            _syncContextualCursor();
-          }
+        _trySelectBuildStructureByIndex(bIdx);
+      } else if ((!altHeld && event.logicalKey == LogicalKeyboardKey.keyA) ||
+          event.logicalKey == LogicalKeyboardKey.keyF) {
+        _game.pulseHotkeyFlash('A');
+        setState(() {
+          _touchMode = _touchMode == TacticalTouchMode.attackMove
+              ? TacticalTouchMode.select
+              : TacticalTouchMode.attackMove;
+        });
+        _syncContextualCursor();
+      } else if ((!altHeld && event.logicalKey == LogicalKeyboardKey.keyS) ||
+          event.logicalKey == LogicalKeyboardKey.keyX) {
+        _game.pulseHotkeyFlash('S');
+        _game.issueStopSelected();
+      } else if (event.logicalKey == LogicalKeyboardKey.keyB) {
+        _game.pulseHotkeyFlash('B');
+        setState(() => _showBuildMenu = !_showBuildMenu);
+      } else if (event.logicalKey == LogicalKeyboardKey.keyQ) {
+        _game.pulseHotkeyFlash('Q');
+        _game.triggerCommanderAbility();
+      } else if (!altHeld && event.logicalKey == LogicalKeyboardKey.keyW) {
+        _game.pulseHotkeyFlash('W');
+        _game.triggerSelectedTroopAbility(0);
+      } else if (event.logicalKey == LogicalKeyboardKey.keyE) {
+        _game.pulseHotkeyFlash('E');
+        _game.triggerSelectedTroopAbility(1);
+      } else if (event.logicalKey == LogicalKeyboardKey.keyR ||
+          event.logicalKey == LogicalKeyboardKey.keyT) {
+        _game.pulseHotkeyFlash('R');
+        _game.triggerSelectedTroopAbility(2);
+      } else if (event.logicalKey == LogicalKeyboardKey.tab) {
+        _game.pulseHotkeyFlash('TAB');
+        if (shiftHeld) {
+          _game.selectIdleOrAnyWorker();
+        } else {
+          _game.cycleSelectedSubgroup();
         }
       } else {
         final slotNum = switch (event.logicalKey) {
-          LogicalKeyboardKey.digit1 => 1,
-          LogicalKeyboardKey.digit2 => 2,
-          LogicalKeyboardKey.digit3 => 3,
-          LogicalKeyboardKey.digit4 => 4,
-          LogicalKeyboardKey.digit5 => 5,
-          LogicalKeyboardKey.digit6 => 6,
+          LogicalKeyboardKey.digit1 || LogicalKeyboardKey.numpad1 => 1,
+          LogicalKeyboardKey.digit2 || LogicalKeyboardKey.numpad2 => 2,
+          LogicalKeyboardKey.digit3 || LogicalKeyboardKey.numpad3 => 3,
+          LogicalKeyboardKey.digit4 || LogicalKeyboardKey.numpad4 => 4,
+          LogicalKeyboardKey.digit5 || LogicalKeyboardKey.numpad5 => 5,
+          LogicalKeyboardKey.digit6 || LogicalKeyboardKey.numpad6 => 6,
           _ => 0,
         };
         if (slotNum > 0) {
-          if (ctrlHeld && slotNum <= 4) {
+          if (_showBuildMenu && shiftHeld && slotNum <= 4) {
+            _trySelectBuildStructureByIndex(slotNum - 1);
+          } else if (ctrlHeld && slotNum <= 4) {
             _game.assignControlGroup(slotNum);
-          } else if (!altHeld &&
-              slotNum <= 4 &&
-              (_game.controlGroups[slotNum]?.isNotEmpty ?? false)) {
+          } else if (altHeld && slotNum <= 4) {
             _game.selectControlGroup(slotNum);
           } else {
+            _game.pulseHotkeyFlash('$slotNum');
             final units = _factionCraftAndTrainIds;
             if (slotNum - 1 < units.length) {
               _game.queueUnitProduction(units[slotNum - 1]);
@@ -391,7 +432,42 @@ class _BattleScreenState extends State<BattleScreen>
     return KeyEventResult.handled;
   }
 
-  void _syncContextualCursor([Offset? screenPos]) {
+  /// Evaluates in strict `O(1)` (`<= 8` float comparisons, zero allocations) whether [localPos]
+  /// sits over the bottom-center `TacticalCommandDeckHud` (+ `10px` safety margin), the open
+  /// `_BuildStructuresPopover`, or the top tactical resource bar.
+  bool _isOverHudSafeZone(Offset localPos, Size screenSize) {
+    final topBarW = math.min(920.0, math.max(240.0, screenSize.width - 20.0));
+    final topBarH = screenSize.height < 460 ? 48.0 : 56.0;
+    final topBarLeft = (screenSize.width - topBarW) * 0.5;
+    if (localPos.dx >= topBarLeft &&
+        localPos.dx <= topBarLeft + topBarW &&
+        localPos.dy >= 0.0 &&
+        localPos.dy <= topBarH) {
+      return true;
+    }
+
+    if (_game.isReplayMode) {
+      final mapW = (screenSize.height < 460 ? 120.0 : 164.0) + 20.0;
+      final mapH = (screenSize.height < 460 ? 86.0 : 118.0) + 12.0;
+      final mapLeft = (screenSize.width - mapW) * 0.5;
+      if (localPos.dx >= mapLeft &&
+          localPos.dx <= mapLeft + mapW &&
+          localPos.dy >= screenSize.height - mapH &&
+          localPos.dy <= screenSize.height) {
+        return true;
+      }
+      return false;
+    }
+
+    final hudSafeRect = TacticalCommandDeckHud.computeHudSafeZoneRect(
+      screenSize,
+      showBuildMenu: _showBuildMenu,
+      inflatePx: 10.0,
+    );
+    return hudSafeRect.contains(localPos);
+  }
+
+  void _syncContextualCursor([Offset? screenPos, Size? screenSize]) {
     if (_game.simWorld.matchStatus != MatchStatus.ongoing) {
       TacticalCursorService.instance.resetToDefault();
       return;
@@ -411,6 +487,12 @@ class _BattleScreenState extends State<BattleScreen>
       }
       return;
     }
+    if (screenSize != null &&
+        !_middleDown &&
+        _isOverHudSafeZone(pos, screenSize)) {
+      TacticalCursorService.instance.resetToDefault();
+      return;
+    }
     TacticalCursorService.instance.setCursor(
       _game.resolveContextualCursorAt(
         pos,
@@ -425,10 +507,15 @@ class _BattleScreenState extends State<BattleScreen>
       _game.mouseEdgePanVelocityPx = Offset.zero;
       return;
     }
+    // O(1) HUD Safe-Zone Shield: never scroll map downward/upward when hovering HUD buttons!
+    if (_isOverHudSafeZone(localPos, screenSize)) {
+      _game.mouseEdgePanVelocityPx = Offset.zero;
+      return;
+    }
     double axisSpeed(double distFromEdge) {
       if (distFromEdge >= _edgePanMarginPx) return 0.0;
-      final t =
-          ((_edgePanMarginPx - distFromEdge) / _edgePanMarginPx).clamp(0.0, 1.0);
+      final t = ((_edgePanMarginPx - distFromEdge) / _edgePanMarginPx)
+          .clamp(0.0, 1.0);
       return _edgePanMinSpeedPx +
           (_edgePanMaxSpeedPx - _edgePanMinSpeedPx) * t * t;
     }
@@ -548,7 +635,7 @@ class _BattleScreenState extends State<BattleScreen>
             if (!showPortraitGuard &&
                 _game.simWorld.matchStatus == MatchStatus.ongoing) {
               _updateMouseEdgePan(hover.localPosition, screenSize);
-              _syncContextualCursor(hover.localPosition);
+              _syncContextualCursor(hover.localPosition, screenSize);
             } else {
               _game.mouseEdgePanVelocityPx = Offset.zero;
               TacticalCursorService.instance.resetToDefault();

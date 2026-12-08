@@ -768,6 +768,229 @@ class HdIsometricAtlasRenderer {
     return (top + headOffset).clamp(boxHeight * 0.11, boxHeight * 0.40);
   }
 
+  /// Dedicated `60–144 FPS` Zero-GC HUD Portrait & Mini-Square renderer for ALL 6 Factions'
+  /// Troops, Mounts, Builders, Monsters, Siege Tanks, Aircraft, Ultimate Weapons, and Structures.
+  ///
+  /// Frames the sculpted HD sprite from `atlas_{solar,axiom,cyborg,alien,gaia,virus}.png` with
+  /// strict `fit-contain` margins (zero clipping!) and drives continuous `O(1)` 4×4 DP skeletal
+  /// mesh deformation (turret barrel sweep & engine suspension on tanks, wingbeat/banking on
+  /// aircraft & seraphs, alternating leg gait on walkers/monsters, crystal levitation on structures).
+  /// Returns `true` when rendered from the HD atlas, or `false` if atlases are unloaded in headless unit tests.
+  bool renderTroopPortraitDeformed(
+    Canvas canvas, {
+    required GameObjectSpec spec,
+    required FactionId faction,
+    required double boxWidth,
+    required double boxHeight,
+    required double visualTime,
+    double hpRatio = 1.0,
+    bool underConstruction = false,
+    double constructionProgress = 1.0,
+    bool miniCard = false,
+  }) {
+    if (!isLoaded) return false;
+    final key = resolveManifestKey(spec);
+    final entry = _sprites[key];
+    if (entry == null) return false;
+    final shader = _atlasShaders[entry.atlasName];
+    if (shader == null) return false;
+
+    final t = visualTime;
+    final dpWalkCycle = SolarDpKinematics.lookupPeriodicLerpO1(
+      SolarDpKinematics.chStrideFootX,
+      t * 2.55,
+    );
+    final dpSecondaryWave = SolarDpKinematics.lookupPeriodicLerpO1(
+      SolarDpKinematics.chCapeMidWave,
+      t * 2.35,
+    );
+    final dpPhaseQ = AxiomSkeletalRig.lookupPhaseIndex(t * 2.4) & 63;
+    final factionPulse = _sampleFactionArchetypeDpPulse(
+      spec: spec,
+      faction: faction,
+      t: t,
+      dpPhaseQ: dpPhaseQ,
+      isMoving: true,
+      heroMounted: false,
+      heroHasUltimate: false,
+    );
+
+    final padW = miniCard ? 0.88 : 0.84;
+    final padH = miniCard ? 0.84 : 0.72;
+    final maxW = boxWidth * padW;
+    final maxH = boxHeight * padH;
+    final scale = math.min(
+      maxW / math.max(1, entry.w),
+      maxH / math.max(1, entry.h),
+    );
+    final drawW = entry.w * scale;
+    final drawH = entry.h * scale;
+
+    final isAir = spec.isFlying || spec.isAircraft;
+    final isStructure = spec.isStructure;
+    final isTurretStructure = isStructure &&
+        !spec.isMainBase &&
+        !spec.isEnergyCrystal &&
+        !spec.id.startsWith('rea_');
+    final hasWings = spec.id == 'mnt_solar' ||
+        spec.id == 'mon_solar' ||
+        spec.id == 'air_gaia' ||
+        isAir;
+    final hasFluidTendrils = spec.id == 'mnt_alien' ||
+        spec.id == 'mon_alien' ||
+        spec.id == 'mnt_virus' ||
+        spec.id == 'mon_virus' ||
+        spec.isUltimateWeapon;
+
+    final hoverBob = isAir
+        ? math.sin(t * 2.85) * (boxHeight * 0.030)
+        : (spec.isMachine
+            ? math.sin(t * 5.2) * (boxHeight * 0.010)
+            : math.sin(t * 2.4) * (boxHeight * 0.014));
+    final turntableSwayX =
+        isStructure ? 0.0 : math.sin(t * 1.45) * (boxWidth * 0.024);
+
+    final cx = boxWidth * 0.50 + turntableSwayX;
+    final cy =
+        boxHeight * (miniCard ? 0.50 : (isAir ? 0.46 : 0.54)) + hoverBob;
+    final left = cx - drawW * 0.50;
+    final top = cy - drawH * 0.50;
+
+    final breathScale = 0.022 * factionPulse;
+    final turretSweepX = (spec.isMachine || isTurretStructure)
+        ? math.sin(t * 2.05) * drawW * 0.048
+        : 0.0;
+    final bankRoll = isAir ? math.cos(t * 1.95) * drawH * 0.058 : 0.0;
+    final crystalHover =
+        spec.isEnergyCrystal ? math.sin(t * 3.1) * drawH * 0.050 : 0.0;
+    final walkerStride =
+        (!isAir && !isStructure && !spec.isMachine && !spec.isUltimateWeapon)
+            ? drawW * 0.038
+            : 0.0;
+
+    // Face right in portrait cards (matching reference tank canon facing right-downward!)
+    final flipHorizontal = entry.facesLeftByDefault;
+    final uStart =
+        flipHorizontal ? (entry.x + entry.w).toDouble() : entry.x.toDouble();
+    final uEnd =
+        flipHorizontal ? entry.x.toDouble() : (entry.x + entry.w).toDouble();
+    final vStart = entry.y.toDouble();
+    final vEnd = (entry.y + entry.h).toDouble();
+
+    var vi = 0;
+    for (var r = 0; r < _gridRows; r++) {
+      final fy = r / (_gridRows - 1);
+      final upperWeight = 1.0 - fy;
+      final midWeight = math.sin(fy * math.pi);
+
+      for (var c = 0; c < _gridCols; c++) {
+        final fx = c / (_gridCols - 1);
+        final edgeDist = (fx - 0.5).abs() * 2.0;
+
+        var px = left + fx * drawW;
+        var py = top + fy * drawH;
+
+        // 1. Archetype DP breathing / engine hum
+        px += (fx - 0.5) * drawW * breathScale * midWeight;
+        py -= drawH * breathScale * 0.58 * upperWeight;
+
+        // 2. Independent Tank / Defense Turret Head & Barrel Sweep (`r = 0, 1`)
+        if (turretSweepX != 0.0 && r <= 1) {
+          px += turretSweepX * (r == 0 ? 1.0 : 0.55);
+          py -= turretSweepX.abs() * 0.14 * upperWeight;
+        }
+
+        // 3. Tank Track Suspension Wave (`r >= 2`)
+        if (spec.isMachine && r >= 2) {
+          final trackWave = math.sin(t * 4.8 + fx * 3.1) * (drawH * 0.016);
+          py += trackWave;
+        }
+
+        // 4. Walker / Monster / Builder Alternating Leg Gait (`r >= 2`)
+        if (walkerStride > 0.0 && r >= 2) {
+          final legSign = c < 2 ? 1.0 : -1.0;
+          final footWeight = r == 3 ? 1.0 : 0.45;
+          px += dpWalkCycle * walkerStride * legSign * footWeight;
+          py -= math.max(0.0, dpWalkCycle * legSign) *
+              (drawH * 0.022) *
+              footWeight;
+        }
+
+        // 5. Aircraft Banking & Articulated Wingbeat
+        if (isAir) {
+          py += (fx - 0.5) * bankRoll;
+        }
+        if (hasWings && edgeDist > 0.28 && r <= 2) {
+          final flapWave = SolarDpKinematics.lookupPeriodicLerpO1(
+            SolarDpKinematics.chWingShoulder,
+            t * 3.8,
+          );
+          final wingWeight = edgeDist * (1.0 - fy * 0.48);
+          py += flapWave * drawH * 0.058 * wingWeight;
+        }
+
+        // 6. Tendril / Bio-Helix / Ultimate Weapon Energy Undulation
+        if (hasFluidTendrils && (edgeDist > 0.24 || r >= 2)) {
+          final wave = math.sin(t * 2.5 + fx * 2.3 + fy * 1.8) * drawW * 0.030;
+          px += wave * (0.35 + 0.65 * fy);
+          py += dpSecondaryWave * drawH * 0.018 * edgeDist;
+        }
+
+        // 7. Energy Crystal Floating Crown Levitation (`r <= 1`)
+        if (crystalHover != 0.0 && r <= 1) {
+          py -= crystalHover * (1.0 - fy * 0.5);
+        }
+
+        _posVerts[vi] = px;
+        _posVerts[vi + 1] = py;
+        _uvVerts[vi] = uStart + (uEnd - uStart) * fx;
+        _uvVerts[vi + 1] = vStart + (vEnd - vStart) * fy;
+        vi += 2;
+      }
+    }
+
+    if (underConstruction && constructionProgress < 0.99) {
+      final revealFrac = constructionProgress.clamp(0.18, 1.0);
+      canvas.save();
+      canvas.clipRect(
+        Rect.fromLTWH(
+          0,
+          boxHeight * (1.0 - revealFrac),
+          boxWidth,
+          boxHeight * revealFrac,
+        ),
+      );
+    }
+
+    _meshPaint.shader = shader;
+    _meshPaint.color = const Color(0xFFFFFFFF);
+    final verts = ui.Vertices.raw(
+      ui.VertexMode.triangles,
+      _posVerts,
+      textureCoordinates: _uvVerts,
+      indices: _triIndices,
+    );
+    canvas.drawVertices(verts, BlendMode.srcOver, _meshPaint);
+    verts.dispose();
+
+    if (underConstruction && constructionProgress < 0.99) {
+      canvas.restore();
+    }
+
+    if (!miniCard && hpRatio < 0.65) {
+      _renderProgressiveDamageSmokeAndFire(
+        canvas,
+        cx: cx,
+        cy: cy - drawH * 0.10,
+        radius: boxWidth * 0.24,
+        hpRatio: hpRatio,
+        visualTime: t,
+      );
+    }
+
+    return true;
+  }
+
   /// Renders any Faction Citadel (`bas_*`), Usina-Hangar (`rea_*`), Energy Crystal (`str_crystal_*`),
   /// or Stationary Defense Turret (`wep_*`) using the HD Skinned Atlas + 3D volumetric accents.
   bool renderStructure(

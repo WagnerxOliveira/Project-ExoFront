@@ -19,6 +19,13 @@ enum TacticalTouchMode {
   buildPlace,
 }
 
+/// Active player selection focus driving `O(1)` Sovereign ↔ Troop alternating voice responses.
+enum SelectionVoiceFocus {
+  none,
+  sovereign,
+  troop,
+}
+
 class OrderPing {
   final Offset worldCell;
   final Color color;
@@ -299,9 +306,15 @@ class ExoFrontFlameGame extends FlameGame {
   /// `CustomPainter(repaint: portraitPhaseNotifier)` with zero widget `setState` rebuilds!
   final ValueNotifier<double> portraitPhaseNotifier = ValueNotifier<double>(0.0);
 
+  /// Zero-GC `O(1)` tactile key-press halo notifier (`180 ms` decay ticked in `update`, zero `Timer` allocations).
+  final ValueNotifier<String?> activeHotkeyFlashNotifier =
+      ValueNotifier<String?>(null);
+  double _hotkeyFlashRemainingSec = 0.0;
+
+  SelectionVoiceFocus _activeVoiceFocus = SelectionVoiceFocus.none;
   int _focusedSubgroupIndex = 0;
   String? _focusedSubgroupSpecId;
-  int _focusedEscortIndex = 0;
+  final int _focusedEscortIndex = 0;
   final Set<int> _prevHudSelectedIds = <int>{};
   int _squadPageOffset = 0;
   int _lastSquadTotalCount = 0;
@@ -556,17 +569,30 @@ class ExoFrontFlameGame extends FlameGame {
 
   double get visualTime => _visualTime;
 
+  /// Pulses an `O(1)` Zero-GC `180 ms` tactile halo on the HUD tile matching [keyBadge]
+  /// (`'A'`, `'S'`, `'B'`, `'1'`..`'6'`, `'Q'`, `'W'`, `'E'`, `'R'`, `'H'`, `'TAB'`).
+  void pulseHotkeyFlash(String keyBadge, {double durationSec = 0.18}) {
+    _hotkeyFlashRemainingSec = durationSec;
+    activeHotkeyFlashNotifier.value = keyBadge;
+  }
+
   @override
   void onMount() {
     super.onMount();
     if (!_isPaused && !isReplayMode) {
       audio.startBattleMusic();
-      _speakLocalSovereignVoice(bypassCooldown: true);
+      _speakLocalSovereignVoice(
+        bypassCooldown: true,
+        forceInitialCanonical: true,
+      );
     }
     _publishHudTelemetry();
   }
 
-  void _speakLocalSovereignVoice({required bool bypassCooldown}) {
+  void _speakLocalSovereignVoice({
+    required bool bypassCooldown,
+    bool forceInitialCanonical = false,
+  }) {
     if (isReplayMode) return;
     final fac = simWorld.factionOfTeam(localTeam);
     if (!fac.isPlayable) return;
@@ -576,7 +602,41 @@ class ExoFrontFlameGame extends FlameGame {
       fSpec,
       heroName: heroName,
       bypassCooldown: bypassCooldown,
+      forceInitialCanonical: forceInitialCanonical,
     );
+  }
+
+  SelectionVoiceFocus _classifyCurrentSelectionFocus() {
+    if (selectedEntityIds.isEmpty) return SelectionVoiceFocus.none;
+    var hasCommander = false;
+    var hasTroopOrStructure = false;
+    for (final id in selectedEntityIds) {
+      final s = simWorld.findSlotByEntityId(id);
+      if (s < 0 || simWorld.teamIds[s] != localTeam) continue;
+      final spec = catalog.byIndex(simWorld.specIndices[s]);
+      if (spec.isCommander) {
+        hasCommander = true;
+      } else {
+        hasTroopOrStructure = true;
+      }
+    }
+    if (hasTroopOrStructure) return SelectionVoiceFocus.troop;
+    if (hasCommander) return SelectionVoiceFocus.sovereign;
+    return SelectionVoiceFocus.none;
+  }
+
+  void _notifyPlayerSelectionChangedForVoice() {
+    final nextFocus = _classifyCurrentSelectionFocus();
+    if (nextFocus == SelectionVoiceFocus.none) return;
+    final prevFocus = _activeVoiceFocus;
+    _activeVoiceFocus = nextFocus;
+    if (isReplayMode || _isPaused) return;
+    if (prevFocus != SelectionVoiceFocus.none && prevFocus != nextFocus) {
+      _speakLocalSovereignVoice(
+        bypassCooldown: true,
+        forceInitialCanonical: false,
+      );
+    }
   }
 
   void _disposeTerrainChunks() {
@@ -607,6 +667,7 @@ class ExoFrontFlameGame extends FlameGame {
   @override
   void onRemove() {
     audio.stopBattleMusic();
+    audio.stopVoiceClip();
     _disposeTerrainChunks();
     super.onRemove();
   }
@@ -622,6 +683,7 @@ class ExoFrontFlameGame extends FlameGame {
         selectedEntityIds.add(simWorld.entityIds[i]);
       }
     }
+    _activeVoiceFocus = _classifyCurrentSelectionFocus();
   }
 
   void _dispatchLocalCommand(CommandIntent cmd) {
@@ -895,6 +957,7 @@ class ExoFrontFlameGame extends FlameGame {
     if (hitSlot >= 0 && simWorld.teamIds[hitSlot] == localTeam) {
       if (!additiveSelection) selectedEntityIds.clear();
       selectedEntityIds.add(simWorld.entityIds[hitSlot]);
+      _notifyPlayerSelectionChangedForVoice();
       _publishHudTelemetry();
       return;
     }
@@ -972,6 +1035,7 @@ class ExoFrontFlameGame extends FlameGame {
     } else if (foundStructures.isNotEmpty) {
       selectedEntityIds.add(foundStructures.first);
     }
+    _notifyPlayerSelectionChangedForVoice();
     _publishHudTelemetry();
   }
 
@@ -1231,6 +1295,7 @@ class ExoFrontFlameGame extends FlameGame {
             Fix32.fromRaw(simWorld.posYRaw[i]).toDouble(),
           );
         }
+        _notifyPlayerSelectionChangedForVoice();
         _publishHudTelemetry();
         return;
       }
@@ -1238,8 +1303,10 @@ class ExoFrontFlameGame extends FlameGame {
   }
 
   /// Cycles the focused troop/structure subgroup in the Right Wing (`Tab` key or `[TAB]` click).
-  /// Never focuses the Sovereign in the Right Wing (Sovereign is permanently monitored in Left Wing).
-  /// When 0 or 1 troop subgroup is selected, cycles living allied escort troop types in the field.
+  /// - When `2+` non-commander subgroups are selected: cycles cleanly across those subgroups.
+  /// - When `1` troop/structure subgroup is selected: toggles **Troop → Sovereign** (triggering voice alternation!).
+  /// - When `0` troop subgroups are selected (only Sovereign or empty): toggles **Sovereign → Allied Troops**
+  ///   (selecting active field troops and triggering voice alternation!).
   void cycleSelectedSubgroup() {
     final subgroups = _orderedTroopSubgroupSpecIds();
     if (subgroups.length >= 2) {
@@ -1256,24 +1323,36 @@ class ExoFrontFlameGame extends FlameGame {
       return;
     }
     if (subgroups.length == 1) {
-      _focusedSubgroupIndex = 0;
-      _focusedSubgroupSpecId = subgroups.first;
-      _publishHudTelemetry();
+      // Single troop subgroup selected -> toggle rapidly back to Sovereign!
+      selectSovereignHero(centerCamera: false);
       return;
     }
-    // Only Sovereign (or empty) is selected -> cycle across allied field mobile troop types
-    final fieldSpecs = <String>[];
+    // Only Sovereign (or empty) is selected -> toggle rapidly to Allied Field Troops!
+    final combatTroopIds = <int>[];
+    final workerTroopIds = <int>[];
     final maxSlot = simWorld.activeHighWaterSlot;
     for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) continue;
       final spec = catalog.byIndex(simWorld.specIndices[i]);
       if (spec.isCommander || spec.isObstacle || spec.isResource) continue;
-      if (spec.isMobile && !fieldSpecs.contains(spec.id)) {
-        fieldSpecs.add(spec.id);
+      if (spec.isMobile) {
+        if (spec.isHarvester) {
+          workerTroopIds.add(simWorld.entityIds[i]);
+        } else {
+          combatTroopIds.add(simWorld.entityIds[i]);
+        }
       }
     }
-    if (fieldSpecs.isNotEmpty) {
-      _focusedEscortIndex = (_focusedEscortIndex + 1) % fieldSpecs.length;
+    final targetTroops =
+        combatTroopIds.isNotEmpty ? combatTroopIds : workerTroopIds;
+    if (targetTroops.isNotEmpty) {
+      selectedEntityIds
+        ..clear()
+        ..addAll(targetTroops);
+      _focusedSubgroupIndex = 0;
+      _focusedSubgroupSpecId = null;
+      _squadPageOffset = 0;
+      _notifyPlayerSelectionChangedForVoice();
       _publishHudTelemetry();
     }
   }
@@ -1298,6 +1377,7 @@ class ExoFrontFlameGame extends FlameGame {
     if (slot < 0 || simWorld.teamIds[slot] != localTeam) return;
     if (removeFromSelection && selectedEntityIds.contains(entityId)) {
       selectedEntityIds.remove(entityId);
+      _notifyPlayerSelectionChangedForVoice();
       _publishHudTelemetry();
       return;
     }
@@ -1327,6 +1407,7 @@ class ExoFrontFlameGame extends FlameGame {
         Fix32.fromRaw(simWorld.posYRaw[slot]).toDouble(),
       );
     }
+    _notifyPlayerSelectionChangedForVoice();
     _publishHudTelemetry();
   }
 
@@ -1450,21 +1531,32 @@ class ExoFrontFlameGame extends FlameGame {
         centerCameraOnWorldCell(sx / count, sy / count);
       }
     }
+    _notifyPlayerSelectionChangedForVoice();
     _publishHudTelemetry();
   }
 
   void selectAllCombatUnits() {
     selectedEntityIds.clear();
+    final combatTroopIds = <int>[];
+    final fallbackIds = <int>[];
     final maxSlot = simWorld.activeHighWaterSlot;
     for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) {
         continue;
       }
       final spec = catalog.byIndex(simWorld.specIndices[i]);
-      if (spec.isMobile && !spec.isHarvester) {
-        selectedEntityIds.add(simWorld.entityIds[i]);
+      if (spec.isMobile && !spec.isCommander && !spec.isHarvester) {
+        combatTroopIds.add(simWorld.entityIds[i]);
+      } else if (spec.isMobile && !spec.isCommander) {
+        fallbackIds.add(simWorld.entityIds[i]);
       }
     }
+    if (combatTroopIds.isNotEmpty) {
+      selectedEntityIds.addAll(combatTroopIds);
+    } else if (fallbackIds.isNotEmpty) {
+      selectedEntityIds.addAll(fallbackIds);
+    }
+    _notifyPlayerSelectionChangedForVoice();
     _publishHudTelemetry();
   }
 
@@ -1492,6 +1584,7 @@ class ExoFrontFlameGame extends FlameGame {
           Fix32.fromRaw(simWorld.posYRaw[s]).toDouble(),
         );
       }
+      _notifyPlayerSelectionChangedForVoice();
       _publishHudTelemetry();
     }
   }
@@ -1695,6 +1788,13 @@ class ExoFrontFlameGame extends FlameGame {
     final clampedDt = dt.clamp(0.0, 0.1);
     _visualTime += clampedDt;
     portraitPhaseNotifier.value = _visualTime;
+    if (_hotkeyFlashRemainingSec > 0.0) {
+      _hotkeyFlashRemainingSec -= clampedDt;
+      if (_hotkeyFlashRemainingSec <= 0.0) {
+        _hotkeyFlashRemainingSec = 0.0;
+        activeHotkeyFlashNotifier.value = null;
+      }
+    }
     windField.stepFrame(clampedDt, _visualTime);
     groundCraters.stepThermalCoolingDP(clampedDt);
 
@@ -2474,7 +2574,7 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
 
-    // 3. Build 6-Slot Squad Mini-Portrait Cards (active selection, or field garrison when solo/empty)
+    // 3. Build 6-Slot Squad Mini-Portrait Cards (strictly non-commander troops/structures; Sovereign lives in Left Wing!)
     final allSquadSlots = <int>[];
     var cardsAreSelected = true;
     if (selectedEntityIds.length > 1 ||
@@ -2482,7 +2582,10 @@ class ExoFrontFlameGame extends FlameGame {
       for (final id in selectedEntityIds) {
         final s = simWorld.findSlotByEntityId(id);
         if (s >= 0 && simWorld.teamIds[s] == localTeam) {
-          allSquadSlots.add(s);
+          final sp = catalog.byIndex(simWorld.specIndices[s]);
+          if (!sp.isCommander) {
+            allSquadSlots.add(s);
+          }
         }
       }
     } else {
@@ -2492,7 +2595,7 @@ class ExoFrontFlameGame extends FlameGame {
           continue;
         }
         final spec = catalog.byIndex(simWorld.specIndices[i]);
-        if (spec.isMobile) {
+        if (spec.isMobile && !spec.isCommander) {
           allSquadSlots.add(i);
         }
       }
