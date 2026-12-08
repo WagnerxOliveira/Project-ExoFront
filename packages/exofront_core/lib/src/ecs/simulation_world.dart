@@ -420,31 +420,98 @@ class TroopTacticalAbilitySpec {
   });
 
   /// Direct `O(1)` table lookup for any [GameObjectSpec] and keyboard slot `0..2`.
+  /// Returns faction-unique Portuguese names, descriptions, and VFX tags across all 6 Sovereigns!
   static TroopTacticalAbilitySpec? resolveForSpec(
     GameObjectSpec spec,
     int abilitySlot,
   ) {
     if (abilitySlot < 0 || abilitySlot > 2) return null;
-    switch (spec.category) {
-      case ObjectCategory.machine:
-        return _machineSlots[abilitySlot];
-      case ObjectCategory.monster:
-        return _monsterSlots[abilitySlot];
-      case ObjectCategory.aircraft:
-        return _aircraftSlots[abilitySlot];
-      case ObjectCategory.mount:
-        return _mountSlots[abilitySlot];
-      case ObjectCategory.harvester:
-        return _harvesterSlots[abilitySlot];
-      case ObjectCategory.structure:
-        if (abilitySlot == 0 && spec.id.startsWith('wep_')) {
-          return _turretOverloadSlot0;
-        }
-        return _structureSlots[abilitySlot];
-      default:
-        return null;
-    }
+    final base = switch (spec.category) {
+      ObjectCategory.machine => _machineSlots[abilitySlot],
+      ObjectCategory.monster => _monsterSlots[abilitySlot],
+      ObjectCategory.aircraft => _aircraftSlots[abilitySlot],
+      ObjectCategory.mount => _mountSlots[abilitySlot],
+      ObjectCategory.harvester => _harvesterSlots[abilitySlot],
+      ObjectCategory.structure => (abilitySlot == 0 && spec.id.startsWith('wep_'))
+          ? _turretOverloadSlot0
+          : _structureSlots[abilitySlot],
+      _ => null,
+    };
+    if (base == null) return null;
+    final fIdx = spec.faction.index;
+    if (fIdx < 0 || fIdx >= _factionAbilityFlavor.length) return base;
+    final flavor = _factionAbilityFlavor[fIdx][abilitySlot];
+    final vfxKind = switch (abilitySlot) {
+      0 => 'burst',
+      1 => 'overdrive',
+      _ => 'repair',
+    };
+    final fTag = switch (spec.faction) {
+      FactionId.solarHuman => 'solar',
+      FactionId.axiomMachine => 'axiom',
+      FactionId.chromeCyborg => 'cyborg',
+      FactionId.astralAlien => 'alien',
+      FactionId.gaiaMonster => 'gaia',
+      FactionId.phageVirus => 'virus',
+      FactionId.neutral => 'troop',
+    };
+    return TroopTacticalAbilitySpec(
+      slot: base.slot,
+      keyLabel: base.keyLabel,
+      shortNamePtBr: flavor.$1,
+      fullTitlePtBr: flavor.$2,
+      summaryPtBr: '${flavor.$3} ${base.summaryPtBr}',
+      cooldownTicks: base.cooldownTicks,
+      fireBuffTicks: base.fireBuffTicks,
+      speedBuffTicks: base.speedBuffTicks,
+      instantResetFireCd: base.instantResetFireCd,
+      hpRestore: base.hpRestore,
+      shieldRestore: base.shieldRestore,
+      constructionPulseTicks: base.constructionPulseTicks,
+      vfxTag: '${fTag}_$vfxKind',
+    );
   }
+
+  /// `O(1)` faction-bespoke power identities (`[W]`, `[E]`, `[R]`) indexed by `FactionId.index`.
+  static const List<List<(String, String, String)>> _factionAbilityFlavor =
+      <List<(String, String, String)>>[
+    // 0: solarHuman (Aurélio Vance)
+    <(String, String, String)>[
+      ('Prisma', 'Foco Helioprisma', 'Disparo prismático solar concentrado.'),
+      ('Luz Solar', 'Égide Fotônica', 'Cúpula octogonal refrativa e impulso solar.'),
+      ('Noosfera', 'Harmonia Solar', 'Reconstrução fotônica de malha e blindagem.'),
+    ],
+    // 1: axiomMachine (AXIOM-0)
+    <(String, String, String)>[
+      ('Gauss-X', 'Salva Gauss Tesselada', 'Aceleração eletromagnética de trilho.'),
+      ('PEM-Core', 'Sobrecarga Tesseract', 'Onda hexagonal de sobreclock e defletor.'),
+      ('Nanomalha', 'Compilação Auto-Reparo', 'Recompilação geométrica de titânio.'),
+    ],
+    // 2: chromeCyborg (Valéria Kross)
+    <(String, String, String)>[
+      ('Termo-Fogo', 'Barragem Termobárica', 'Salva incendiária de alta cadência.'),
+      ('Nitro-V8', 'Turbo Adrenal Cromo', 'Pós-combustor de cromo e pico de escudo.'),
+      ('Forja', 'Sutura Biomecânica', 'Injeção de sangue sintético pressurizado.'),
+    ],
+    // 3: astralAlien (Zha'Kael)
+    <(String, String, String)>[
+      ('Quasar', 'Lança de Dobra Quasar', 'Focalização de antimatéria de Áuriga.'),
+      ('Véu Veyr', 'Dobra Gravitacional', 'Distorção espacial de velocidade e escudo.'),
+      ('Síntese', 'Convergência Astral', 'Restauração dimensional de campo e casco.'),
+    ],
+    // 4: gaiaMonster (Krag'Mora)
+    <(String, String, String)>[
+      ('Ácido', 'Frenesi Neuro-Ácido', 'Rajada orgânica corrosiva em alta cadência.'),
+      ('Rugido', 'Impulso da Selva', 'Avanço predatório com couraça bioelétrica.'),
+      ('Simbiose', 'Regeneração de Gaia', 'Crescimento celular acelerado de carapaça.'),
+    ],
+    // 5: phageVirus (Nyx-Phage)
+    <(String, String, String)>[
+      ('Mutação', 'Sobrecarga Helicoidal', 'Disparo rápido de filamentos nanovirais.'),
+      ('Enxame', 'Transdução Relâmpago', 'Aceleração polimórfica e capsídeo reativo.'),
+      ('Fagocit.', 'Homeostase Ômega', 'Replicação molecular de biomassa e escudo.'),
+    ],
+  ];
 
   static bool supportsCategory(ObjectCategory category) {
     return category == ObjectCategory.machine ||
@@ -811,6 +878,7 @@ class SimulationWorld {
   final Int32List targetXRaw = Int32List(maxEntities);
   final Int32List targetYRaw = Int32List(maxEntities);
   final Int32List flowSlots = Int32List(maxEntities);
+  final Uint8List _blockedMoveTicks = Uint8List(maxEntities);
   final Int32List cargoAmount = Int32List(maxEntities);
   final Uint8List cargoIsPlasma = Uint8List(maxEntities);
   final Int32List resourceRemaining = Int32List(maxEntities);
@@ -2452,6 +2520,7 @@ class SimulationWorld {
           orders[slot] = cmd.attackMove
               ? EntityOrder.attackMove.index
               : EntityOrder.move.index;
+          _blockedMoveTicks[slot] = 0;
           targetXRaw[slot] = goalX.raw;
           targetYRaw[slot] = goalY.raw;
           targetEntityIds[slot] = -1;
@@ -3358,18 +3427,53 @@ class SimulationWorld {
       }
     }
 
-    // 2. Build Usina-Hangar, Tactical Field Weapon, or second Base when Mana is abundant (never interrupts active build!)
-    if (idleBuilderId > 0 && crystals >= 1 && teamMinerals[team] >= 260) {
+    // 2. Build Usina-Hangar, Tactical Field Weapon, New Crystal-Tier Producer Structures, or second Base
+    if (idleBuilderId > 0 && crystals >= 1 && teamMinerals[team] >= 220) {
       final reaCount = _countStructuresOfSpec(team, fSpec.reactorSpecId);
+      final barCount = fSpec.barracksSpecId.isNotEmpty
+          ? _countStructuresOfSpec(team, fSpec.barracksSpecId)
+          : 1;
+      final facCount = fSpec.factorySpecId.isNotEmpty
+          ? _countStructuresOfSpec(team, fSpec.factorySpecId)
+          : 1;
+      final hngCount = fSpec.hangarSpecId.isNotEmpty
+          ? _countStructuresOfSpec(team, fSpec.hangarSpecId)
+          : 1;
       final wepCount = _countStructuresOfSpec(team, fSpec.tacticalWeaponSpecId);
       final baseCount = _countStructuresOfSpec(team, fSpec.baseSpecId);
-      if (reaCount < 1) {
-        final spot = _findBuildSpotNear(
-          fSpec.reactorSpecId,
-          team,
-          hqX,
-          hqY,
-        );
+
+      String? buildStructId;
+      if (reaCount < 1 && teamMinerals[team] >= catalog.byId(fSpec.reactorSpecId).manaCost) {
+        buildStructId = fSpec.reactorSpecId;
+      } else if (wepCount < 1 &&
+          teamMinerals[team] >= catalog.byId(fSpec.tacticalWeaponSpecId).manaCost) {
+        buildStructId = fSpec.tacticalWeaponSpecId;
+      } else if (barCount < 1 &&
+          fSpec.barracksSpecId.isNotEmpty &&
+          crystals >= 1 &&
+          teamMinerals[team] >= catalog.byId(fSpec.barracksSpecId).manaCost) {
+        buildStructId = fSpec.barracksSpecId;
+      } else if (facCount < 1 &&
+          fSpec.factorySpecId.isNotEmpty &&
+          crystals >= 2 &&
+          teamMinerals[team] >= catalog.byId(fSpec.factorySpecId).manaCost) {
+        buildStructId = fSpec.factorySpecId;
+      } else if (hngCount < 1 &&
+          fSpec.hangarSpecId.isNotEmpty &&
+          crystals >= 3 &&
+          teamMinerals[team] >= catalog.byId(fSpec.hangarSpecId).manaCost) {
+        buildStructId = fSpec.hangarSpecId;
+      } else if (wepCount < 2 &&
+          teamMinerals[team] >= catalog.byId(fSpec.tacticalWeaponSpecId).manaCost) {
+        buildStructId = fSpec.tacticalWeaponSpecId;
+      } else if (baseCount < 2 &&
+          !aiDifficulty.isPacifist &&
+          teamMinerals[team] >= 460) {
+        buildStructId = fSpec.baseSpecId;
+      }
+
+      if (buildStructId != null) {
+        final spot = _findBuildSpotNear(buildStructId, team, hqX, hqY);
         if (spot != null) {
           _applyCommand(
             BuildStructureCommand(
@@ -3377,44 +3481,7 @@ class SimulationWorld {
               teamId: team,
               sequence: 704,
               workerEntityId: idleBuilderId,
-              structureSpecId: fSpec.reactorSpecId,
-              cellX: spot.$1,
-              cellY: spot.$2,
-            ),
-          );
-        }
-      } else if (wepCount < 2) {
-        final spot = _findBuildSpotNear(
-          fSpec.tacticalWeaponSpecId,
-          team,
-          hqX,
-          hqY,
-        );
-        if (spot != null) {
-          _applyCommand(
-            BuildStructureCommand(
-              scheduledTick: currentTick,
-              teamId: team,
-              sequence: 705,
-              workerEntityId: idleBuilderId,
-              structureSpecId: fSpec.tacticalWeaponSpecId,
-              cellX: spot.$1,
-              cellY: spot.$2,
-            ),
-          );
-        }
-      } else if (baseCount < 2 &&
-          !aiDifficulty.isPacifist &&
-          teamMinerals[team] >= 460) {
-        final spot = _findBuildSpotNear(fSpec.baseSpecId, team, hqX, hqY);
-        if (spot != null) {
-          _applyCommand(
-            BuildStructureCommand(
-              scheduledTick: currentTick,
-              teamId: team,
-              sequence: 706,
-              workerEntityId: idleBuilderId,
-              structureSpecId: fSpec.baseSpecId,
+              structureSpecId: buildStructId,
               cellX: spot.$1,
               cellY: spot.$2,
             ),
@@ -4164,14 +4231,26 @@ class SimulationWorld {
         }
       }
 
-      // 2. Flow Field (ground) or Direct Vector (air) movement
+      // 2. Flow Field (ground) or Direct Vector (air) movement with O(1) Group Arrival Wake-Sleep
       if (spec.isMobile &&
           (order == EntityOrder.move || order == EntityOrder.attackMove)) {
         final myPos = FixVec2.fromRaw(posXRaw[i], posYRaw[i]);
         final goalPos = FixVec2.fromRaw(targetXRaw[i], targetYRaw[i]);
-        if (myPos.distanceTo(goalPos) <= Fix32.fromMilli(850)) {
+        final distToGoal = myPos.distanceTo(goalPos);
+        if (distToGoal <= Fix32.fromMilli(850)) {
           orders[i] = EntityOrder.idle.index;
           flowSlots[i] = -1;
+          _blockedMoveTicks[i] = 0;
+          continue;
+        }
+
+        // O(1) Group Arrival Propagation: if touching an already-idle ally tightly clustered
+        // around the goal, settle cleanly instead of ramming and trembling against the front rank!
+        if (distToGoal <= Fix32.fromMilli(1650) &&
+            _isTouchingIdleAllyNearGoal(i, spec, flying, goalPos)) {
+          orders[i] = EntityOrder.idle.index;
+          flowSlots[i] = -1;
+          _blockedMoveTicks[i] = 0;
           continue;
         }
 
@@ -4189,17 +4268,113 @@ class SimulationWorld {
             moveDir = (goalPos - myPos).normalized();
           }
         }
+        final beforeX = posXRaw[i];
+        final beforeY = posYRaw[i];
         _applyStepVelocityWithSeparation(
           i,
           moveDir,
           moveSpeed,
           isFlying: flying,
         );
+
+        // Stall-arrival guard near destination: if wedged in crowd within 3.2 cells for >= 4 ticks, settle calmly
+        final movedManhattan =
+            (posXRaw[i] - beforeX).abs() + (posYRaw[i] - beforeY).abs();
+        if (distToGoal <= Fix32.fromMilli(3200) && movedManhattan < 180) {
+          final nextBlocked = _blockedMoveTicks[i] + 1;
+          if (nextBlocked >= 4) {
+            orders[i] = EntityOrder.idle.index;
+            flowSlots[i] = -1;
+            _blockedMoveTicks[i] = 0;
+          } else {
+            _blockedMoveTicks[i] = nextBlocked;
+          }
+        } else {
+          _blockedMoveTicks[i] = 0;
+        }
       }
     }
 
-    // 3. Hard Deterministic Non-Penetration Pass (Unit-vs-Unit, Hero-vs-Unit, Unit/Hero-vs-Structure)
+    // 3. Hard Deterministic Non-Penetration Pass (Zero-Restitution PBD — Zero Trembling!)
     _resolveSolidUnitCollisions();
+  }
+
+  /// `O(1)` 3×3 neighborhood check: returns `true` when [slot] is contacting a settled allied unit
+  /// whose position is already in the destination crowd cluster, preventing endless pushing/trembling.
+  bool _isTouchingIdleAllyNearGoal(
+    int slot,
+    GameObjectSpec mySpec,
+    bool isFlying,
+    FixVec2 goalPos,
+  ) {
+    final myTeam = teamIds[slot];
+    final px = posXRaw[slot];
+    final py = posYRaw[slot];
+    final myR = mySpec.collisionRadiusMilliCells;
+    final cx = Fix32.fromRaw(px).toIntFloor().clamp(0, mapWidth - 1);
+    final cy = Fix32.fromRaw(py).toIntFloor().clamp(0, mapHeight - 1);
+    final minY = (cy - 1).clamp(0, mapHeight - 1);
+    final maxY = (cy + 1).clamp(0, mapHeight - 1);
+    final minX = (cx - 1).clamp(0, mapWidth - 1);
+    final maxX = (cx + 1).clamp(0, mapWidth - 1);
+
+    for (var gy = minY; gy <= maxY; gy++) {
+      final rowOff = gy * mapWidth;
+      for (var gx = minX; gx <= maxX; gx++) {
+        for (var j = _cellHead[rowOff + gx]; j >= 0; j = _cellNext[j]) {
+          if (j == slot || teamIds[j] != myTeam) continue;
+          if (orders[j] != EntityOrder.idle.index) continue;
+          final oSpec = catalog.byIndex(specIndices[j]);
+          if (!oSpec.isMobile || _isEntityFlying(j, oSpec) != isFlying) {
+            continue;
+          }
+          final touchDistRaw =
+              Fix32.fromMilli(myR + oSpec.collisionRadiusMilliCells + 160).raw;
+          if ((px - posXRaw[j]).abs() > touchDistRaw ||
+              (py - posYRaw[j]).abs() > touchDistRaw) {
+            continue;
+          }
+          if (FixVec2.distanceRaw(px, py, posXRaw[j], posYRaw[j]) <=
+              touchDistRaw) {
+            final allyPos = FixVec2.fromRaw(posXRaw[j], posYRaw[j]);
+            if (allyPos.distanceTo(goalPos) <= Fix32.fromMilli(1550)) {
+              return true;
+            }
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  /// `O(1)` count of how many instances of [unitSpecIndex] are currently in-progress or queued
+  /// on producer structure [structSlot].
+  int countQueuedSpecForStructure(int structSlot, int unitSpecIndex) {
+    if (structSlot < 0 || structSlot >= maxEntities || active[structSlot] == 0) {
+      return 0;
+    }
+    var total = producingSpecIndex[structSlot] == unitSpecIndex ? 1 : 0;
+    final qCount = prodQueueCount[structSlot];
+    final base = structSlot * maxProdQueue;
+    for (var k = 0; k < qCount; k++) {
+      if (prodQueueSpecs[base + k] == unitSpecIndex) {
+        total++;
+      }
+    }
+    return total;
+  }
+
+  /// `O(1)` normalized `[0.0 .. 1.0]` production progress of the currently training unit on [structSlot].
+  double productionProgressRatio(int structSlot) {
+    if (structSlot < 0 || structSlot >= maxEntities || active[structSlot] == 0) {
+      return 0.0;
+    }
+    final specIdx = producingSpecIndex[structSlot];
+    if (specIdx < 0) return 0.0;
+    final totalTicks = catalog.byIndex(specIdx).buildTicks;
+    if (totalTicks <= 0) return 1.0;
+    final left = productionTicksLeft[structSlot].clamp(0, totalTicks);
+    return (1.0 - left / totalTicks).clamp(0.0, 1.0);
   }
 
   /// Fast `O(1)` midpoint probe checking whether a direct ground segment crosses blocked terrain.
@@ -4419,7 +4594,8 @@ class SimulationWorld {
               if (distRaw >= minDistRaw) continue;
 
               anyPairOverlap = true;
-              final penRaw = (minDistRaw - distRaw) + 64;
+              // Zero-Restitution PBD: exact contact resolution (no artificial bounce overshoot!)
+              final penRaw = minDistRaw - distRaw;
               final int nxRaw;
               final int nyRaw;
               if (distRaw > 16) {
@@ -4431,10 +4607,21 @@ class SimulationWorld {
                 nyRaw = _tieBreakNy[tb];
               }
 
-              // Kinematic inverse-mass weights: Sovereign (`commander`) has higher stability,
-              // but BOTH entities yield proportionally so neither can EVER pass through the other!
-              final wI = specI.isCommander ? 1 : (specJ.isCommander ? 3 : 2);
-              final wJ = specJ.isCommander ? 1 : (specI.isCommander ? 3 : 2);
+              // Kinematic inverse-mass weights:
+              // - Stationary/idle units act as stable anchors (4:1) against moving passers-by so they NEVER shudder;
+              // - Sovereigns (`commander`) hold higher momentum stability, yet BOTH yield proportionally so
+              //   impenetrability (`dist >= r_i + r_j`) holds 100% deterministically!
+              final idleI = orders[i] == EntityOrder.idle.index;
+              final idleJ = orders[j] == EntityOrder.idle.index;
+              final int wI;
+              final int wJ;
+              if (idleI != idleJ) {
+                wI = idleI ? 1 : 4;
+                wJ = idleJ ? 1 : 4;
+              } else {
+                wI = specI.isCommander ? 1 : (specJ.isCommander ? 3 : 2);
+                wJ = specJ.isCommander ? 1 : (specI.isCommander ? 3 : 2);
+              }
               final wSum = wI + wJ;
               final pushI = (penRaw * wI) ~/ wSum;
               final pushJ = penRaw - pushI;
@@ -4477,9 +4664,12 @@ class SimulationWorld {
     final mySpec = catalog.byIndex(specIndices[slot]);
     final myRadMilli = mySpec.collisionRadiusMilliCells;
 
-    // Gentle predictive steering separation (avoids clumping before hard collision solver acts)
-    var sepX = Fix32.zero;
-    var sepY = Fix32.zero;
+    // Smooth contact-sliding steering:
+    // 1. Gently deflect around nearby neighbors (`softSep`) with low-gain tangential bias;
+    // 2. Project out any inward normal component against contacting neighbors (`<= r_i + r_j + 65milli`)
+    //    so troops GLIDE past each other cleanly instead of stepping in & bouncing back!
+    var steerX = desiredDir.x.raw;
+    var steerY = desiredDir.y.raw;
     final cx = myPos.x.toIntFloor().clamp(0, mapWidth - 1);
     final cy = myPos.y.toIntFloor().clamp(0, mapHeight - 1);
     final minY = (cy - 1).clamp(0, mapHeight - 1);
@@ -4496,28 +4686,53 @@ class SimulationWorld {
           if (!otherSpec.isMobile || _isEntityFlying(j, otherSpec) != isFlying) {
             continue;
           }
-          final softSep = Fix32.fromMilli(
-            myRadMilli + otherSpec.collisionRadiusMilliCells + 240,
+          final hardDistRaw =
+              Fix32.fromMilli(myRadMilli + otherSpec.collisionRadiusMilliCells).raw;
+          final contactDistRaw = hardDistRaw + Fix32.fromMilli(65).raw;
+          final softSepRaw = hardDistRaw + Fix32.fromMilli(220).raw;
+          final dxRaw = posXRaw[slot] - posXRaw[j];
+          final dyRaw = posYRaw[slot] - posYRaw[j];
+          if (dxRaw.abs() > softSepRaw || dyRaw.abs() > softSepRaw) continue;
+          final distRaw = FixVec2.distanceRaw(
+            posXRaw[slot],
+            posYRaw[slot],
+            posXRaw[j],
+            posYRaw[j],
           );
-          final dx = myPos.x - Fix32.fromRaw(posXRaw[j]);
-          final dy = myPos.y - Fix32.fromRaw(posYRaw[j]);
-          if (dx.abs() > softSep || dy.abs() > softSep) continue;
-          final diff = FixVec2(dx, dy);
-          final dist = diff.length();
-          if (dist > Fix32.zero && dist < softSep) {
-            final push = diff.normalized().scale(Fix32.fromMilli(380));
-            sepX = sepX + push.x;
-            sepY = sepY + push.y;
-          } else if (dist == Fix32.zero && slot < j) {
-            sepX = sepX + Fix32.fromMilli(220);
+          if (distRaw > 16 && distRaw < softSepRaw) {
+            // Unit outward normal from neighbor j -> slot
+            final nxRaw = (dxRaw << 16) ~/ distRaw;
+            final nyRaw = (dyRaw << 16) ~/ distRaw;
+            final dotInward = ((steerX * nxRaw) + (steerY * nyRaw)) >> 16;
+            if (distRaw <= contactDistRaw && dotInward < 0) {
+              // Remove inward normal velocity component (pure tangential slide, zero bounce!)
+              steerX -= (nxRaw * dotInward) >> 16;
+              steerY -= (nyRaw * dotInward) >> 16;
+              // Deterministic slight right-hand lane preference when dead-center head-on
+              final tangDot = ((steerX * (-nyRaw)) + (steerY * nxRaw)) >> 16;
+              if (tangDot.abs() < 12000) {
+                final side = ((slot & 1) == 0) ? 1 : -1;
+                steerX += (-nyRaw * side * 18000) >> 16;
+                steerY += (nxRaw * side * 18000) >> 16;
+              }
+            } else if (dotInward < 0) {
+              // Gentle proportional avoidance only while closing in
+              final weight = ((softSepRaw - distRaw) * 14000) ~/
+                  (softSepRaw - contactDistRaw + 1);
+              steerX += (nxRaw * weight) >> 16;
+              steerY += (nyRaw * weight) >> 16;
+            }
           }
         }
       }
     }
 
-    final combined =
-        FixVec2(desiredDir.x + sepX, desiredDir.y + sepY).normalized();
-    if (combined == FixVec2.zero) return;
+    final steerLenRaw = FixVec2.distanceRaw(0, 0, steerX, steerY);
+    if (steerLenRaw < 4096) return;
+    final combined = FixVec2.fromRaw(
+      (steerX << 16) ~/ steerLenRaw,
+      (steerY << 16) ~/ steerLenRaw,
+    );
 
     final prevXRaw = posXRaw[slot];
     final prevYRaw = posYRaw[slot];
@@ -4586,14 +4801,20 @@ class SimulationWorld {
     _syncEntitySpatialCell(slot);
     _enforceStaticRadialClearance(slot, myRadMilli);
 
-    // Jitter-free physical facing derived from actual movement displacement (or desired steering)
+    // Jitter-free physical facing derived from meaningful aligned displacement (deadband >= 384 raw)
     final moveDx = posXRaw[slot] - prevXRaw;
     final moveDy = posYRaw[slot] - prevYRaw;
-    if (moveDx.abs() + moveDy.abs() >= 128) {
+    if (moveDx.abs() + moveDy.abs() >= 384) {
       final actualDir = FixVec2.fromRaw(moveDx, moveDy).normalized();
       if (actualDir != FixVec2.zero) {
-        facingXRaw[slot] = actualDir.x.raw;
-        facingYRaw[slot] = actualDir.y.raw;
+        final alignedDot =
+            ((actualDir.x.raw * desiredDir.x.raw) +
+                (actualDir.y.raw * desiredDir.y.raw)) >>
+            16;
+        if (alignedDot >= -16384) {
+          facingXRaw[slot] = actualDir.x.raw;
+          facingYRaw[slot] = actualDir.y.raw;
+        }
       }
     } else if (desiredDir != FixVec2.zero) {
       facingXRaw[slot] = desiredDir.x.raw;
@@ -4614,6 +4835,7 @@ class SimulationWorld {
     final projId = weaponSpec.projectileId ?? 'prj_std_$fKey';
     final projIdx = catalog.indexOfId(projId);
 
+    final attackerBaseSpec = catalog.byIndex(specIndices[attackerSlot]);
     recentEvents.add(
       SimVfxEvent(
         type: SimEventType.weaponShot,
@@ -4622,7 +4844,7 @@ class SimulationWorld {
         x: Fix32.fromRaw(posXRaw[attackerSlot]),
         y: Fix32.fromRaw(posYRaw[attackerSlot]),
         radius: Fix32.half,
-        specId: projId,
+        specId: attackerBaseSpec.id,
       ),
     );
 
@@ -4645,7 +4867,6 @@ class SimulationWorld {
         projSplashMilli[p] = weaponSpec.splashRadiusMilliCells;
         projTotalTicks[p] = travelTicks;
         projTicksLeft[p] = travelTicks;
-        final attackerBaseSpec = catalog.byIndex(specIndices[attackerSlot]);
         projFromAir[p] = _isEntityFlying(attackerSlot, attackerBaseSpec) ? 1 : 0;
         projCategory[p] = attackerBaseSpec.category.index;
         return;

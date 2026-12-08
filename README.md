@@ -6,11 +6,11 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.5.0%2B32-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.6.0%2B33-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
-  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-83%20Entidades%20(v5.1.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
+  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-119%20Entidades%20(v5.6.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
 </div>
 
 ---
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v5.5.0+32`):**
-  - **Já tem o app instalado?** Basta abrir o jogo no celular e tocar no botão discreto **`Atualizar v5.5.0`** no canto superior direito do Menu Principal (download seguro com verificação criptográfica `SHA-256` *fail-closed* em 1 toque!).
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.5.0+32`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v5.6.0+33`):**
+  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v5.6.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.6.0+33`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,18 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.5.0+32`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.6.0+33`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **🔥 Física Zero-Tremor, Rodas Giratórias com Rastros de `30s`, Crateras Realistas PBR, Dano Progressivo por HP, Sangue/Peças Quebradas Permanentes, `[B]` Global & `+18` Novas Construções + `+18` Novas Tropas (`v5.6.0+33` • `5.6.0|394b9955|119`):**
+  - **🛡️ Zero Tremor no Contato (`Fix32` Contact-Sliding + Group Arrival Wake-Sleep + Zero-Restitution PBD) & Seleção Discreta:** Tropas e Soberanos jamais tremem ao se encostar; anel de seleção verde refinado e translúcido rente ao solo (`strokeWidth: 1.15–1.35`).
+  - **🛞 Rodas/Esteiras Girando em Tempo Real & Trilhas de `30s` (`GroundTreadTrailRingBuffer` `O(1)` Zero-GC):** Todos os tanques e tropas com rodas de todos os 6 Soberanos giram seus raios/lagartas proporcionalmente ao movimento e gravam rastros adaptados ao solo que desaparecem suavemente em `30.0 segundos`.
+  - **🕳️ Crateras 2.5D PBR por Bioma (`Grama`, `Terra`, `Pedra/Basalto`):** Substituição integral das antigas crateras por crateras côncavas realistas com relevo 3D e rachaduras discretas consultando o bioma em `O(1)`.
+  - **💥 Dano Progressivo em 4 Estágios de HP, Explosão Sonora & Sangue Seco / Destroços Permanentes (`PersistentBattlefieldAftermathLayer`):** `100%` → `<75%` chamuscado/faíscas → `<50%` fumaça + peça faltando → `<25%` pegando fogo; tanques, caças e máquinas desmontam e explodem com áudio dedicado (`TacticalSfx.mechanicalExplosion`); **AXIOM-0** deixa **peças quebradas permanentes** (zero sangue), **Humanos** sangue vermelho→seco, **Monstros** verde→musgo, **Vírus** roxo claro brilhante→ultravioleta, **Cyborgs** azul claro brilhante→cobalto, **Aliens** astral→índigo — **inclusive permanentemente dentro das crateras!**
+  - **🏗️ Tecla `[B]` Global Infalível, Painel de Fila Viva nas Construções Produtoras (`[1..6]`, `×N` FIFO & Mana) & `+18` Novas Construções (`+3` por Soberano) + `+18` Novas Tropas:** Pressionar `B` abre o menu completo de Construções e Arsenal de Tropas de qualquer Soberano; selecionar a `Cidadela Noosférica Lumina` ou qualquer das novas construções desbloqueadas por Cristais (`1+💎`, `2+💎`, `3+💎`) exibe todas as tropas geráveis com atalho, custo de Mana e contador vivo de fila!
+  - **⚡ Poderes `[W][E][R]` & `42 + 18` Sons Exclusivos por Facção/Tropa + 19 Pranchas `.png` Ilustradas:** Cada Soberano possui animações e timbres sonoros exclusivos de disparo e poder, com pranchas `.png` de HP/destruição em [`docs/MAP_OBJECTS_AND_DESTRUCTION.md`](./docs/MAP_OBJECTS_AND_DESTRUCTION.md) e fichas completas de cada tropa nos 6 Dossiês!
+  - **📲 Auto-Update Automático em Celulares:** Ao detectar nova versão no Supabase/GitHub Releases, o celular exibe automaticamente o modal de atualização 1-toque verificado via `SHA-256`.
 
 - **🎛️ Console Tático Invertido Ergonomicamente (Botões & 6 Quadradinhos HD no Topo), Escudo `O(1)` Anti-Edge-Scroll, Cápsulas `ATK | ARMOR | RANGE` & Vozes Multi-Clipe `pt-BR` (`v5.5.0+32`):**
   - **⬆️ Hierarquia Vertical Ergonômica & Escudo `O(1)` de *Edge-Scroll* sobre o HUD:** Os botões **`[A] ATACAR` • `[S] PARAR` • `[B] Construir (B)` | `[1] MNT` • `[2] CONSTR` • `[3] MON` • `[4] TANK` • `[5] AIR` • `[6] ULT ❖`** e os **6 quadradinhos vivos das tropas** ficam **no topo** do `TacticalCommandDeckHud` (`maxWidth: 980px`), enquanto `BattleScreen._updateMouseEdgePan` bloqueia em `O(1)` qualquer *scroll* para baixo quando o ponteiro está sobre o HUD ou o Popover de Construção (mantendo *edge-scroll* livre nas bordas abertas).

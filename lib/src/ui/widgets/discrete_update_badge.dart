@@ -18,6 +18,27 @@ class DiscreteUpdateBadge extends StatefulWidget {
     this.compact = false,
   });
 
+  /// Opens the verified 1-tap SHA-256 OTA update bottom sheet (used both by user tap
+  /// and automatically on mobile startup/resume when a newer release is published).
+  static Future<void> showUpdateDrawer(
+    BuildContext context,
+    UpdateController controller,
+  ) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppConfig.bgPanel,
+      constraints: BoxConstraints(
+        maxWidth: 640,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+      ),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (_) => _TacticalUpdateDrawer(controller: controller),
+    );
+  }
+
   @override
   State<DiscreteUpdateBadge> createState() => _DiscreteUpdateBadgeState();
 }
@@ -54,19 +75,7 @@ class _DiscreteUpdateBadgeState extends State<DiscreteUpdateBadge>
   }
 
   void _openUpdateDrawer(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppConfig.bgPanel,
-      constraints: BoxConstraints(
-        maxWidth: 640,
-        maxHeight: MediaQuery.sizeOf(context).height * 0.88,
-      ),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      builder: (_) => _TacticalUpdateDrawer(controller: widget.controller),
-    );
+    DiscreteUpdateBadge.showUpdateDrawer(context, widget.controller);
   }
 
   @override

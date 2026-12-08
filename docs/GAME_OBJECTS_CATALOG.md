@@ -1,6 +1,6 @@
-# 🧬 Catálogo Técnico Completo — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.1.0`)
+# 🧬 Catálogo Técnico Completo — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.6.0`)
 
-> Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), checksum FNV-1a `#cee1f8ec`) contendo **83 entidades modeladas em 3D** distribuídas entre as **6 Classes Jogáveis de Soberano** e o **Ecossistema da Terra 3021**.
+> Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), checksum FNV-1a `#394b9955`) contendo **119 entidades modeladas em 3D** distribuídas entre as **6 Classes Jogáveis de Soberano** e o **Ecossistema da Terra 3021**.
 
 ---
 
@@ -28,7 +28,7 @@
 
 ---
 
-## 📋 Lista Técnica Completa (83 Objetos • Checksum `#cee1f8ec`)
+## 📋 Lista Técnica Completa (119 Objetos • Checksum `#394b9955`)
 
 | ID | Nome | Facção | Categoria | Mana | Cristais Req. | HP / Escudo | Dano | Build Ticks |
 | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -115,6 +115,42 @@
 | `air_virus` | **Dispersor Aéreo Nuvem-Negra** | `phageVirus` | `aircraft` | 215 | 2 | 1040 / 500 | 53 | 70 |
 | `wep_virus` | **Torre Injetora de Nanovírus** | `phageVirus` | `structure` | 135 | 1 | 1100 / 340 | 40 | 240 |
 | `ult_virus` | **Foice Molecular "Paciente Zero-Ω"** | `phageVirus` | `ultimateWeapon` | 380 | 3 | 600 / 400 | 84 | 110 |
+| `bar_solar` | **Santuário dos Paladinos Solares** | `solarHuman` | `structure` | 180 | 1 | 1650 / 460 | 18 | 175 |
+| `fac_solar` | **Fundição Fotônica de Blindados** | `solarHuman` | `structure` | 245 | 2 | 2050 / 560 | 22 | 210 |
+| `hng_solar` | **Astrolábio Aeroespacial Lumina** | `solarHuman` | `structure` | 310 | 3 | 2250 / 680 | 28 | 245 |
+| `inf_solar` | **Templário Helioprisma** | `solarHuman` | `monster` | 125 | 1 | 640 / 360 | 29 | 95 |
+| `veh_solar` | **Blindado Solar Helion 6×6** | `solarHuman` | `machine` | 205 | 2 | 1240 / 520 | 56 | 140 |
+| `spc_solar` | **Arconte Serafim de Raios** | `solarHuman` | `aircraft` | 295 | 3 | 1380 / 780 | 74 | 185 |
+| `bar_axiom` | **Compilador de Autômatos** | `axiomMachine` | `structure` | 185 | 1 | 1780 / 440 | 20 | 175 |
+| `fac_axiom` | **Linha de Montagem Gauss-Cromo** | `axiomMachine` | `structure` | 250 | 2 | 2180 / 540 | 24 | 210 |
+| `hng_axiom` | **Docas de Gravidade Zero** | `axiomMachine` | `structure` | 315 | 3 | 2380 / 640 | 30 | 245 |
+| `inf_axiom` | **Executor Tesselado Mk-IV** | `axiomMachine` | `monster` | 130 | 1 | 720 / 320 | 31 | 95 |
+| `veh_axiom` | **Destruidor Sobre Esteiras Gauss-VIII** | `axiomMachine` | `machine` | 215 | 2 | 1380 / 480 | 62 | 145 |
+| `spc_axiom` | **Orbe Aniquilador Matrioshka** | `axiomMachine` | `aircraft` | 305 | 3 | 1520 / 720 | 78 | 190 |
+| `bar_cyborg` | **Caserna das Valquírias de Aço** | `chromeCyborg` | `structure` | 175 | 1 | 1720 / 380 | 22 | 170 |
+| `fac_cyborg` | **Usina Rodoviária Ragnar-Diesel** | `chromeCyborg` | `structure` | 240 | 2 | 2120 / 460 | 26 | 205 |
+| `hng_cyborg` | **Plataforma Rotor-Valhala** | `chromeCyborg` | `structure` | 305 | 3 | 2300 / 540 | 32 | 240 |
+| `inf_cyborg` | **Berserker Cromo-Valquíria** | `chromeCyborg` | `monster` | 125 | 1 | 740 / 260 | 34 | 90 |
+| `veh_cyborg` | **Blindado Termobárico Fenrir 8×8** | `chromeCyborg` | `machine` | 210 | 2 | 1360 / 420 | 64 | 138 |
+| `spc_cyborg` | **Valquíria Alada Hellfire** | `chromeCyborg` | `aircraft` | 295 | 3 | 1440 / 560 | 80 | 182 |
+| `bar_alien` | **Câmara dos Acólitos de Veyr** | `astralAlien` | `structure` | 180 | 1 | 1580 / 580 | 19 | 175 |
+| `fac_alien` | **Forja Gravitacional Estelar** | `astralAlien` | `structure` | 250 | 2 | 1940 / 720 | 24 | 210 |
+| `hng_alien` | **Pináculo de Dobra Quasar** | `astralAlien` | `structure` | 315 | 3 | 2150 / 860 | 30 | 245 |
+| `inf_alien` | **Zelote Dimensional de Áuriga** | `astralAlien` | `monster` | 130 | 1 | 580 / 460 | 32 | 95 |
+| `veh_alien` | **Carruagem Anelar de Antimatéria** | `astralAlien` | `machine` | 210 | 2 | 1120 / 700 | 60 | 142 |
+| `spc_alien` | **Arconte do Vácuo Estelar** | `astralAlien` | `aircraft` | 300 | 3 | 1260 / 960 | 76 | 188 |
+| `bar_gaia` | **Fosso de Eclosão Predatória** | `gaiaMonster` | `structure` | 175 | 1 | 1920 / 260 | 18 | 170 |
+| `fac_gaia` | **Caverna dos Colosso-Roladores** | `gaiaMonster` | `structure` | 240 | 2 | 2360 / 340 | 22 | 205 |
+| `hng_gaia` | **Ninho das Matriarcas Aladas** | `gaiaMonster` | `structure` | 300 | 3 | 2540 / 420 | 28 | 240 |
+| `inf_gaia` | **Raptor Espinhoso Alfa** | `gaiaMonster` | `monster` | 120 | 1 | 860 / 160 | 33 | 90 |
+| `veh_gaia` | **Tatu-Titã Couraçado Bio-Roda** | `gaiaMonster` | `machine` | 205 | 2 | 1620 / 240 | 58 | 138 |
+| `spc_gaia` | **Wyvern Neuro-Ácido Real** | `gaiaMonster` | `aircraft` | 290 | 3 | 1720 / 360 | 74 | 180 |
+| `bar_virus` | **Cisto de Vetores Mutagênicos** | `phageVirus` | `structure` | 170 | 1 | 1660 / 380 | 18 | 165 |
+| `fac_virus` | **Reator de Esporos Rolantes** | `phageVirus` | `structure` | 235 | 2 | 2020 / 480 | 22 | 200 |
+| `hng_virus` | **Torre de Aerossol Pandêmico** | `phageVirus` | `structure` | 295 | 3 | 2240 / 580 | 28 | 235 |
+| `inf_virus` | **Estripador Capsídeo-Ω** | `phageVirus` | `monster` | 115 | 1 | 660 / 280 | 31 | 86 |
+| `veh_virus` | **Transportador Peristáltico Bio-Roda** | `phageVirus` | `machine` | 198 | 2 | 1280 / 460 | 56 | 134 |
+| `spc_virus` | **Bacteriófago Soberano Aéreo** | `phageVirus` | `aircraft` | 285 | 3 | 1380 / 640 | 75 | 178 |
 
 ---
 

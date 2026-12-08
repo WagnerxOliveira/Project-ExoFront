@@ -1762,6 +1762,39 @@ class Structures3DModels {
         accent: accent,
         visualTime: animTime,
       );
+    } else if (spec.id.startsWith('bar_')) {
+      _renderVanguardBarracks3D(
+        canvas,
+        faction: faction,
+        cx: 0.0,
+        cy: 0.0,
+        r: r,
+        primary: primary,
+        accent: accent,
+        visualTime: animTime,
+      );
+    } else if (spec.id.startsWith('fac_')) {
+      _renderArmoredFoundry3D(
+        canvas,
+        faction: faction,
+        cx: 0.0,
+        cy: 0.0,
+        r: r,
+        primary: primary,
+        accent: accent,
+        visualTime: animTime,
+      );
+    } else if (spec.id.startsWith('hng_')) {
+      _renderOrbitalHangar3D(
+        canvas,
+        faction: faction,
+        cx: 0.0,
+        cy: 0.0,
+        r: r,
+        primary: primary,
+        accent: accent,
+        visualTime: animTime,
+      );
     } else {
       _renderTacticalTurret3D(
         canvas,
@@ -1776,6 +1809,284 @@ class Structures3DModels {
         recoilProgress: recoilProgress,
       );
     }
+  }
+
+  static (Color, Color, Color) _factionHullPalette(FactionId faction) {
+    return switch (faction) {
+      FactionId.solarHuman => (
+        const Color(0xFFE2E8F0),
+        const Color(0xFFF8FAFC),
+        const Color(0xFFFACC15),
+      ),
+      FactionId.axiomMachine => (
+        const Color(0xFF475569),
+        const Color(0xFF94A3B8),
+        const Color(0xFF38BDF8),
+      ),
+      FactionId.chromeCyborg => (
+        const Color(0xFF3F3F46),
+        const Color(0xFF71717A),
+        const Color(0xFFFF3D71),
+      ),
+      FactionId.astralAlien => (
+        const Color(0xFF3B1F5C),
+        const Color(0xFF6D28D9),
+        const Color(0xFF22D3EE),
+      ),
+      FactionId.gaiaMonster => (
+        const Color(0xFF1F4D36),
+        const Color(0xFF2F7A4D),
+        const Color(0xFF84CC16),
+      ),
+      FactionId.phageVirus => (
+        const Color(0xFF4A183B),
+        const Color(0xFF7E225C),
+        const Color(0xFF14B8A6),
+      ),
+      FactionId.neutral => (
+        const Color(0xFF475569),
+        const Color(0xFF94A3B8),
+        const Color(0xFF00E5FF),
+      ),
+    };
+  }
+
+  /// Tier 1+💎 Faction Vanguard Barracks / Hatchery / Sanctuary (`bar_*`).
+  static void _renderVanguardBarracks3D(
+    Canvas canvas, {
+    required FactionId faction,
+    required double cx,
+    required double cy,
+    required double r,
+    required Color primary,
+    required Color accent,
+    required double visualTime,
+  }) {
+    final (hull, roof, trim) = _factionHullPalette(faction);
+    final pulse = 0.55 + 0.45 * math.sin(visualTime * 1.8);
+    Iso3D.drawGroundShadow3D(canvas, cx: cx, cy: cy, width: r * 2.25, depth: r * 1.95, alpha: 0.42);
+    // Beveled octagonal tactical foundation
+    Iso3D.drawBox3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      yaw: 0.0,
+      bx: 0,
+      by: 0,
+      zBottom: 0,
+      zTop: r * 0.24,
+      halfLenX: r * 0.96,
+      halfWidY: r * 0.86,
+      baseColor: const Color(0xFF1E293B),
+      topColor: hull,
+    );
+    // Main fortified training hall
+    Iso3D.drawBox3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      yaw: 0.0,
+      bx: -r * 0.08,
+      by: 0,
+      zBottom: r * 0.22,
+      zTop: r * 0.82,
+      halfLenX: r * 0.66,
+      halfWidY: r * 0.62,
+      baseColor: hull,
+      topColor: roof,
+    );
+    // Twin forward gateway pylons framing the troop deployment ramp
+    for (final side in <double>[-r * 0.46, r * 0.46]) {
+      Iso3D.drawBox3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        yaw: 0.0,
+        bx: r * 0.52,
+        by: side,
+        zBottom: r * 0.20,
+        zTop: r * 0.98,
+        halfLenX: r * 0.20,
+        halfWidY: r * 0.16,
+        baseColor: hull,
+        topColor: trim,
+      );
+    }
+    // Illuminated troop exit portal bay
+    final bayCenter = Offset(cx + r * 0.46, cy + r * 0.14);
+    Iso3D.fillOval(
+      canvas,
+      Rect.fromCenter(center: bayCenter, width: r * 0.58, height: r * 0.34),
+      Iso3D.withAlpha(primary, 0.35 + 0.35 * pulse),
+    );
+    // Rooftop faction energy crest dome
+    Iso3D.drawDome3D(
+      canvas,
+      cx: cx - r * 0.08,
+      cy: cy,
+      zBase: r * 0.80,
+      radius: r * 0.34,
+      domeColor: primary,
+      collarColor: accent,
+    );
+  }
+
+  /// Tier 2+💎 Heavy Armored Vehicle & Bio-Roller Foundry (`fac_*`).
+  static void _renderArmoredFoundry3D(
+    Canvas canvas, {
+    required FactionId faction,
+    required double cx,
+    required double cy,
+    required double r,
+    required Color primary,
+    required Color accent,
+    required double visualTime,
+  }) {
+    final (hull, roof, trim) = _factionHullPalette(faction);
+    final pulse = 0.50 + 0.50 * math.sin(visualTime * 2.2);
+    Iso3D.drawGroundShadow3D(canvas, cx: cx, cy: cy, width: r * 2.45, depth: r * 2.1, alpha: 0.45);
+    // Wide armored ramp platform for heavy wheeled/tracked vehicles
+    Iso3D.drawBox3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      yaw: 0.0,
+      bx: 0,
+      by: 0,
+      zBottom: 0,
+      zTop: r * 0.26,
+      halfLenX: r * 1.06,
+      halfWidY: r * 0.92,
+      baseColor: const Color(0xFF0F172A),
+      topColor: const Color(0xFF334155),
+    );
+    // Twin industrial assembly bays
+    Iso3D.drawBox3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      yaw: 0.0,
+      bx: -r * 0.22,
+      by: -r * 0.22,
+      zBottom: r * 0.24,
+      zTop: r * 0.96,
+      halfLenX: r * 0.62,
+      halfWidY: r * 0.48,
+      baseColor: hull,
+      topColor: roof,
+    );
+    // Twin thermal / plasma cooling stacks
+    for (final oy in <double>[-r * 0.56, r * 0.48]) {
+      Iso3D.drawCoolingTowerOrCylinder3D(
+        canvas,
+        cx: cx - r * 0.46,
+        cy: cy + oy * Iso3D.tiltY,
+        radiusBottom: r * 0.22,
+        radiusTop: r * 0.16,
+        zBottom: r * 0.22,
+        zTop: r * 1.18,
+        waistScale: 0.88,
+        bodyColor: hull,
+        bandColor: trim,
+        innerCoreColor: Iso3D.withAlpha(accent, 0.72 + 0.25 * pulse),
+      );
+    }
+    // Overhead gantry crane beam + hazard-lit rollout bay
+    Iso3D.drawBox3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      yaw: 0.0,
+      bx: r * 0.36,
+      by: r * 0.16,
+      zBottom: r * 0.82,
+      zTop: r * 0.94,
+      halfLenX: r * 0.46,
+      halfWidY: r * 0.54,
+      baseColor: trim,
+      topColor: roof,
+    );
+    final padPt = Offset(cx + r * 0.42, cy + r * 0.18);
+    Iso3D.strokeOval(
+      canvas,
+      Rect.fromCenter(center: padPt, width: r * 0.76, height: r * 0.44),
+      Iso3D.withAlpha(accent, 0.65 + 0.30 * pulse),
+      1.7,
+    );
+    Iso3D.fillCircle(canvas, padPt, r * 0.14, Iso3D.withAlpha(primary, 0.55 + 0.35 * pulse));
+  }
+
+  /// Tier 3+💎 Orbital Aerospace Hangar & Elite Pinnacle (`hng_*`).
+  static void _renderOrbitalHangar3D(
+    Canvas canvas, {
+    required FactionId faction,
+    required double cx,
+    required double cy,
+    required double r,
+    required Color primary,
+    required Color accent,
+    required double visualTime,
+  }) {
+    final (hull, roof, trim) = _factionHullPalette(faction);
+    final pulse = 0.50 + 0.50 * math.sin(visualTime * 2.4);
+    Iso3D.drawGroundShadow3D(canvas, cx: cx, cy: cy, width: r * 2.55, depth: r * 2.15, alpha: 0.46);
+    // Elevated octagonal aerospace flight deck
+    Iso3D.drawBox3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      yaw: 0.0,
+      bx: 0,
+      by: 0,
+      zBottom: 0,
+      zTop: r * 0.34,
+      halfLenX: r * 1.08,
+      halfWidY: r * 0.96,
+      baseColor: const Color(0xFF0F172A),
+      topColor: hull,
+    );
+    // Glowing concentric orbital launch pad rings on top deck
+    final deckCenter = Offset(cx + r * 0.10, cy - r * 0.34 * Iso3D.zScale);
+    Iso3D.fillOval(
+      canvas,
+      Rect.fromCenter(center: deckCenter, width: r * 1.44, height: r * 1.44 * Iso3D.tiltY),
+      const Color(0xCC0A1628),
+    );
+    Iso3D.strokeOval(
+      canvas,
+      Rect.fromCenter(center: deckCenter, width: r * 1.32, height: r * 1.32 * Iso3D.tiltY),
+      Iso3D.withAlpha(primary, 0.72 + 0.24 * pulse),
+      2.1,
+    );
+    Iso3D.strokeOval(
+      canvas,
+      Rect.fromCenter(center: deckCenter, width: r * 0.78, height: r * 0.78 * Iso3D.tiltY),
+      Iso3D.withAlpha(accent, 0.78 + 0.20 * pulse),
+      1.6,
+    );
+    // Twin tall orbital telemetry control spires flanking the flight deck
+    for (final side in <double>[-r * 0.68, r * 0.68]) {
+      Iso3D.drawCoolingTowerOrCylinder3D(
+        canvas,
+        cx: cx - r * 0.54,
+        cy: cy + side * Iso3D.tiltY,
+        radiusBottom: r * 0.20,
+        radiusTop: r * 0.09,
+        zBottom: r * 0.32,
+        zTop: r * 1.42,
+        waistScale: 0.85,
+        bodyColor: roof,
+        bandColor: trim,
+        innerCoreColor: primary,
+      );
+      final beaconY = cy + side * Iso3D.tiltY - r * 1.46 * Iso3D.zScale;
+      Iso3D.fillCircle(canvas, Offset(cx - r * 0.54, beaconY), 3.0 + pulse * 1.2, accent);
+    }
+    // Floating rotating launch core crystal/gyro above pad
+    final coreY = deckCenter.dy - (r * 0.58 + math.sin(visualTime * 2.6) * 3.0) * Iso3D.zScale;
+    Iso3D.fillCircle(canvas, Offset(deckCenter.dx, coreY), r * 0.22, Iso3D.withAlpha(primary, 0.42));
+    Iso3D.fillCircle(canvas, Offset(deckCenter.dx, coreY), r * 0.12, accent);
+    Iso3D.fillCircle(canvas, Offset(deckCenter.dx, coreY), r * 0.06, Colors.white);
   }
 
   /// Main entry point for all playable Faction 3D Structures:

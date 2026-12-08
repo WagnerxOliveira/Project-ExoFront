@@ -8,6 +8,7 @@ import 'astral_skeletal_kinematics_dp.dart';
 import 'axiom_skeletal_kinematics.dart';
 import 'cyborg_skeletal_rig_3d.dart';
 import 'gaia_feral_skeleton_rig.dart';
+import 'hd_isometric_atlas_renderer.dart';
 import 'iso_volumetric_primitives.dart';
 import 'phage_omega_skeleton_rig.dart';
 import 'solar_skeletal_rig.dart';
@@ -213,6 +214,7 @@ class Units3DModels {
     bool drawGroundShadow = true,
     bool isFiring = false,
     double recoilProgress = 0.0,
+    double wheelPhase = 0.0,
   }) {
     if (radius <= 0.05) return;
     // Canonical 360° 32-angle Volumetric & Skeletal 3D Renderer (`Iso3D._modelPictureCache` O(1) Zero-GC):
@@ -255,7 +257,7 @@ class Units3DModels {
             faction == FactionId.gaiaMonster);
     final slotPhase = seedSlot & 3;
     // Staggered fractional phase prevents all 170+ units from missing cache on the same frame!
-    final animQ = (isMoving || animatesIdle || hpRatio < 0.60)
+    final animQ = (isMoving || animatesIdle || hpRatio < 0.75)
         ? (((visualTime * 5.0 + slotPhase * 4.25).floor()) & 15)
         : slotPhase;
 
@@ -274,7 +276,9 @@ class Units3DModels {
         ? 0
         : ((effRecoil * 3.0).ceil().clamp(1, 3));
     final packedShieldAndRecoil = (baseShieldQ & 3) | ((recoilQ & 3) << 2);
-    final dmgQ = hpRatio >= 0.65 ? 0 : (hpRatio >= 0.35 ? 1 : 2);
+    final dmgQ = hpRatio >= 0.75
+        ? 0
+        : (hpRatio >= 0.50 ? 1 : (hpRatio >= 0.25 ? 2 : 3));
 
     final packedKey = Iso3D.packModelKey(
       specCode: Iso3D.internSpecId(spec.id),
@@ -288,14 +292,31 @@ class Units3DModels {
       slotPhase: slotPhase,
       paletteCode: Iso3D.internPalette(faction.index, primary, accent),
     );
-    if (Iso3D.drawCachedHit3D(canvas, packedKey, cx, cy)) return;
+    final drawExtraLiveWheels = spec.leavesGroundWheelTrail && !spec.isFlying;
+    if (Iso3D.drawCachedHit3D(canvas, packedKey, cx, cy)) {
+      if (drawExtraLiveWheels) {
+        _drawSpinningWheelSpokesOverlay(
+          canvas,
+          cx: cx,
+          cy: cy,
+          radius: radius,
+          yaw: yaw,
+          wheelPhase: wheelPhase,
+          isTracked: spec.hasTankTreads,
+          accent: accent,
+        );
+      }
+      return;
+    }
 
     final cycleRad = (animQ / 16.0) * (2.0 * math.pi);
     final qYaw = yawQ * 2.0 * math.pi / 32.0;
     final qTurretYaw = hasTurret ? (turretQ * 2.0 * math.pi / 32.0) : qYaw;
+    final qHpRatio = dmgQ == 0
+        ? 1.0
+        : (dmgQ == 1 ? 0.62 : (dmgQ == 2 ? 0.38 : 0.16));
     final qShieldRatio =
         baseShieldQ == 0 ? 0.0 : (baseShieldQ == 1 ? 0.38 : 0.88);
-    final qHpRatio = dmgQ == 0 ? 1.0 : (dmgQ == 1 ? 0.50 : 0.20);
     final qRecoilProgress =
         recoilQ == 0 ? 0.0 : (recoilQ == 1 ? 0.12 : (recoilQ == 2 ? 0.38 : 0.72));
 
@@ -325,6 +346,18 @@ class Units3DModels {
         recoilProgress: qRecoilProgress,
       ),
     );
+    if (drawExtraLiveWheels) {
+      _drawSpinningWheelSpokesOverlay(
+        canvas,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        yaw: yaw,
+        wheelPhase: wheelPhase,
+        isTracked: spec.hasTankTreads,
+        accent: accent,
+      );
+    }
   }
 
   static void _recordUnitOrWeapon3DAtOrigin(
@@ -568,6 +601,53 @@ class Units3DModels {
       visualTime: visualTime,
       seedSlot: seedSlot,
     );
+    if (hpRatio < 0.75) {
+      HdIsometricAtlasRenderer.renderProgressiveDamage3D(
+        canvas,
+        cx: cx,
+        cy: cy - damageZRoof * 0.52 * Iso3D.zScale,
+        radius: radius,
+        hpRatio: hpRatio,
+        visualTime: visualTime,
+        faction: faction,
+        seedSlot: seedSlot,
+      );
+    }
+  }
+
+  static void _drawSpinningWheelSpokesOverlay(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double radius,
+    required double yaw,
+    required double wheelPhase,
+    required bool isTracked,
+    required Color accent,
+  }) {
+    final c = math.cos(yaw);
+    final s = math.sin(yaw);
+    final count = isTracked ? 4 : 3;
+    final wRad = (radius * (isTracked ? 0.16 : 0.21)).clamp(2.2, 6.8);
+    for (var k = 0; k < count; k++) {
+      final frac = count == 1 ? 0.0 : (k / (count - 1)) * 2.0 - 1.0;
+      final pt = Iso3D.project(cx, cy, frac * radius * 0.62, radius * 0.46, wRad * 0.6, c, s);
+      Iso3D.fillCircle(canvas, pt, wRad, const Color(0xCC090D14));
+      final col = isTracked ? const Color(0xFFE2E8F0) : accent;
+      for (var sp = 0; sp < 2; sp++) {
+        final a = wheelPhase + sp * (math.pi * 0.5);
+        final sx = math.cos(a) * wRad * 0.75;
+        final sy = math.sin(a) * wRad * 0.75;
+        Iso3D.drawLineRound(
+          canvas,
+          Offset(pt.dx - sx, pt.dy - sy),
+          Offset(pt.dx + sx, pt.dy + sy),
+          col,
+          1.1,
+        );
+      }
+      Iso3D.fillCircle(canvas, pt, wRad * 0.28, const Color(0xFF94A3B8));
+    }
   }
 
   /// Renders distinct 3D muzzle/slash/wing-pod/welding-arc attack choreography

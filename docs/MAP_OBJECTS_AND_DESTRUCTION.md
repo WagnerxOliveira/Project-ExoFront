@@ -1,6 +1,6 @@
 # Catálogo Anatômico 3D, Esqueletos de Colisão, Ventos DP, Crateras & Destruição — Vale da Singularidade Viva (`terra_3021_nexus`)
 
-> **Versão Canônica:** `v5.3.1+30` • **Mapa Oficial:** `terra_3021_nexus` (`512 × 336` células = `172.032` células determinísticas `Fix32` Q16.16 — expansão mega-continental `64×` com 5 pontes, 37 Santuários, 84 árvores botânicas 2.5D HD, 24 domos, 12 arcos, Shader GLSL de água e terreno PBR multi-camada em cache LRU `O(1)` `<= 28` de `176` chunks) • **Checksum do Catálogo:** `5.1.0|cee1f8ec|83`  
+> **Versão Canônica:** `v5.6.0+33` • **Mapa Oficial:** `terra_3021_nexus` (`512 × 336` células = `172.032` células determinísticas `Fix32` Q16.16) • **Checksum do Catálogo:** `5.6.0|394b9955|119`  
 > **Documentos Relacionados:** [`README.md`](../README.md) • [`SINGULARITY_VALLEY_NEXUS.md`](./SINGULARITY_VALLEY_NEXUS.md) • [`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md) • [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md) • [`ARCHITECTURE.md`](./ARCHITECTURE.md) • [`GAME_OBJECTS_CATALOG.md`](./GAME_OBJECTS_CATALOG.md)
 
 ---
@@ -166,3 +166,47 @@ Implementado em [`wind_field_dp.dart`](../lib/src/game/render3d/wind_field_dp.da
 | **Cratera Balística (`specCode: 960`)** | `GroundScarKind.ballisticCrater` | Borda chanfrada elevada + **iluminação côncava Lambertiana invertida** (parede interna NW em sombra, SE iluminada) + estilhaços radiais | Explosões de artilharia/máquinas (`splash`) e quedas pesadas; coalescência automática de salvas próximas |
 | **Cratera Termo-Quântica (`specCode: 961`)** | `GroundScarKind.quantumVeinCrater` | Anel vitrificado de obsidiana + **5 micro-fissuras sub-crustais das *TerraVeins*** brilhando na cor da facção atacante + brasas pulsantes | Armas Supremas (`ult_*`) e Poderes Soberanos (`abilityPulse`); resfriamento gradual por DP temporal (`stepThermalCoolingDP`) |
 | **Ruínas Ambientais & Impacto Hídrico (`962..967`)** | `treeStumpRuin`, `domeRubbleRuin`, `archPylonRuin`, `crystalSocketDischarge`, `structureFoundationRuin`, `waterImpactRipple` | Cepos com xilema, anéis octogonais de escombros, pilones partidos, descarga em soquetes e anéis de espuma na água | `GroundCraterRingBuffer(capacity: 96)` Zero-GC com cache `Iso3D` `ui.Picture` (`< 0.15 ms/frame`) |
+
+
+---
+
+## 4. Crateras Realistas 2.5D por Bioma (`Grama`, `Terra`, `Pedra`), Trilhas de Rodas (`30s`) & Sangue/Destroços Permanentes (`v5.6.0+33`)
+
+![Crateras Realistas por Bioma, Sangue Seco Permanente em Crateras e Trilhas de 30s](./assets/destruction/craters_and_treads_v560.png)
+
+- **Consulta de Superfície em `O(1)` (`BiomeTerrainRenderer.surfaceBiomeAtWorld`):** Cada impacto consulta em `1` leitura de `Uint8List` o bioma subjacente:
+  - **Grama (`grass`):** Cratera côncava de terra escavada com bordas de grama rasgada, relevo 3D e rachaduras discretas (zero círculo branco/preto chapado).
+  - **Terra (`dirt`):** Cratera terrosa compactada com sombreamento côncavo em 3 tons e rachaduras discretas.
+  - **Pedra / Basalto (`stone`):** Cratera mista de pedra fraturada e terra subjacente com lascas de basalto e fissuras discretas.
+- **Trilhas de Rodinhas e Esteiras de Tank (`GroundTreadTrailRingBuffer`, `O(1)` Zero-GC):** Todas as tropas com rodas e tanques de todos os 6 Soberanos giram suas rodas/esteiras proporcionalmente ao deslocamento (`wheelPhase += ds / r`) e deixam marcas no chão adaptadas ao bioma que **desaparecem suavemente em exatamente `30.0 segundos`**.
+- **Camada Permanente de Sangue & Peças Quebradas (`PersistentBattlefieldAftermathLayer`, Inclusive Dentro das Crateras):**
+  - **Humanos (`solarHuman`):** Sangue **vermelho vivo (`#DC2626`)** → seca em `~7s` para **carmesim seco permanente (`#581313`)** (tanques/caças explodem com som mecânico deixando destroços).
+  - **Monstros (`gaiaMonster`):** Sangue **verde intenso (`#22C55E`)** → seca em `~7s` para **verde-musgo permanente (`#14532D`)**.
+  - **Vírus (`phageVirus`):** Sangue **roxo claro brilhante (`#F0ABFC`)** → amadurece em `~7s` para **roxo ultravioleta permanente (`#6B21A8`)**.
+  - **Cyborgs (`chromeCyborg`):** Sangue sintético **azul claro brilhante (`#7DD3FC`)** → oxida em `~7s` para **azul-cobalto permanente (`#075985`)** (+ estilhaços cromados em veículos).
+  - **Alienígenas (`astralAlien`):** Fluido **astral luminoso (`#C084FC`)** → transiciona em `~7s` para **índigo cósmico permanente (`#3B0764`)**.
+  - **Máquinas (`axiomMachine` — ZERO Sangue!):** Nenhuma gota de sangue; tanques, caças e máquinas explodem com **desmontagem sonora (`TacticalSfx.mechanicalExplosion`)** deixando **peças metálicas quebradas permanentes** cuja tonalidade inicial aquecida (`#CBD5E1`/`#FB923C`) resfria em `~7s` para **titânio carbonizado permanente (`#334155`)** — inclusive dentro das crateras!
+
+---
+
+## 5. Matrizes de Níveis de HP & Destruição Permanente de Todas as Tropas (6 Soberanos)
+
+> Regenere todas as 19 pranchas `.png` com `$env:REGENERATE_V560_PLATES='true'; flutter test test/docs_v560_visual_plates_test.dart`.
+
+### 5.1. Ordem Noosférica Helioprisma (`solarHuman` — Aurélio Vance)
+![Matriz de Danos por HP e Destruição — Ordem Noosférica Helioprisma](./assets/destruction/hp_damage_matrix_solar.png)
+
+### 5.2. Domínio Soberano Axiom-Zero (`axiomMachine` — AXIOM-0 • Peças Quebradas Permanentes, Zero Sangue)
+![Matriz de Danos por HP e Peças Quebradas Permanentes — Domínio Soberano Axiom-Zero](./assets/destruction/hp_damage_matrix_axiom.png)
+
+### 5.3. Legião Cromo-Valquíria (`chromeCyborg` — Valéria Kross • Sangue Azul Claro Brilhante + Estilhaços)
+![Matriz de Danos por HP e Sangue Azul Claro — Legião Cromo-Valquíria](./assets/destruction/hp_damage_matrix_cyborg.png)
+
+### 5.4. Conclave Astral de Veyr (`astralAlien` — Zha'Kael)
+![Matriz de Danos por HP e Destruição — Conclave Astral de Veyr](./assets/destruction/hp_damage_matrix_alien.png)
+
+### 5.5. Prole Senciente Gaia-Feral (`gaiaMonster` — Krag'Mora • Sangue Verde Permanente)
+![Matriz de Danos por HP e Sangue Verde — Prole Senciente Gaia-Feral](./assets/destruction/hp_damage_matrix_gaia.png)
+
+### 5.6. Enxame Consciente Phage-Omega (`phageVirus` — Nyx-Phage • Sangue Roxo Claro Brilhante)
+![Matriz de Danos por HP e Sangue Roxo Claro — Enxame Consciente Phage-Omega](./assets/destruction/hp_damage_matrix_virus.png)

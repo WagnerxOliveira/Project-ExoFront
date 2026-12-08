@@ -340,3 +340,16 @@ Psicologicamente, Valéria Kross é uma **aristocrata marcial meritocrática**: 
 | **Tier 1** | `1+💎` | `bld_cyborg` (*Vulcano-7*), `mnt_cyborg` (*Fenrir-V8*), `mon_cyborg` (*Quimera*), `rea_cyborg` (*Heliporto*), `wep_cyborg` (*Vulcão-Cromo*) | Mobilidade terrestre suprema (`5.73–6.96 cél./s`), expansão com aura dupla `+6 HP/s` e bloqueio antiaéreo. |
 | **Tier 2** | `2+💎` | `mac_cyborg` (*Centurião-Valkyr*), `air_cyborg` (*Gunship Valquíria-H*) | Cerco termobárico móvel (`1.95 cél.` *splash*) e supremacia aérea coaxial sobre os rios e o `Cor-Nexus`. |
 | **Tier 3** | `3+💎` | `ult_cyborg` (*Alabarda "Ragnarok-Prime"*) | Ascensão ao **3º Estado Supremo** (`1670 HP`, `230–345 DPS`, `241` dano em área no poder ativo) para fechar a partida. |
+
+---
+
+## Expansão de Arsenal, +3 Novas Construções & Fichas Ilustradas (`v5.6.0+33`)
+
+### +3 Novas Construções Geradoras de Tropas Desbloqueadas por Cristais — Legião Cromo-Valquíria (Valéria Kross)
+![Novas Construções Geradoras de Tropas — Legião Cromo-Valquíria (Valéria Kross)](./assets/arsenal/structures_v560_cyborg.png)
+
+### Fichas Ilustradas de Todas as Tropas (HP, Escudo, Dano, Disparo & Poderes `[W][E][R]`)
+![Fichas Ilustradas das Tropas — Legião Cromo-Valquíria (Valéria Kross)](./assets/arsenal/troop_cards_v560_cyborg.png)
+
+### Progressão de Danos por HP & Estado Permanente no Mapa (`0 HP`)
+![Matriz de Danos por HP — Legião Cromo-Valquíria (Valéria Kross)](./assets/destruction/hp_damage_matrix_cyborg.png)

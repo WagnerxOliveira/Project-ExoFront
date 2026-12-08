@@ -95,6 +95,7 @@ class _BattleScreenState extends State<BattleScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_handleGlobalHardwareKey);
     ScreenOrientationService.instance.enforceLandscapeGameMode();
     _activeConfig = widget.config;
     _showCampaignBriefing = _activeConfig.campaignAct != null;
@@ -205,6 +206,7 @@ class _BattleScreenState extends State<BattleScreen>
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleGlobalHardwareKey);
     TacticalCursorService.instance.resetToDefault();
     WidgetsBinding.instance.removeObserver(this);
     _game.audio.stopBattleMusic();
@@ -214,18 +216,18 @@ class _BattleScreenState extends State<BattleScreen>
     super.dispose();
   }
 
+  bool _handleGlobalHardwareKey(KeyEvent event) {
+    if (!mounted) return false;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return false;
+    return _handleKeyEvent(_focusNode, event) == KeyEventResult.handled;
+  }
+
   FactionSpec get _localFactionSpec =>
       widget.catalog.factionById(_game.simWorld.factionOfTeam(_game.localTeam));
 
-  List<String> get _factionBuildStructures {
-    final f = _localFactionSpec;
-    return <String>[
-      f.crystalSpecId,
-      f.baseSpecId,
-      f.reactorSpecId,
-      f.tacticalWeaponSpecId,
-    ];
-  }
+  List<String> get _factionBuildStructures =>
+      _localFactionSpec.allBuildableStructureIds;
 
   List<String> get _factionCraftAndTrainIds {
     final f = _localFactionSpec;
@@ -356,13 +358,17 @@ class _BattleScreenState extends State<BattleScreen>
               event.logicalKey == LogicalKeyboardKey.keyX ||
               event.logicalKey == LogicalKeyboardKey.keyC ||
               event.logicalKey == LogicalKeyboardKey.keyV ||
-              event.logicalKey == LogicalKeyboardKey.keyG)) {
+              event.logicalKey == LogicalKeyboardKey.keyG ||
+              event.logicalKey == LogicalKeyboardKey.keyN ||
+              event.logicalKey == LogicalKeyboardKey.keyJ)) {
         final bIdx = switch (event.logicalKey) {
           LogicalKeyboardKey.keyZ => 0,
           LogicalKeyboardKey.keyX => 1,
           LogicalKeyboardKey.keyC => 2,
           LogicalKeyboardKey.keyV => 3,
-          LogicalKeyboardKey.keyG => 3,
+          LogicalKeyboardKey.keyG => 4,
+          LogicalKeyboardKey.keyN => 5,
+          LogicalKeyboardKey.keyJ => 6,
           _ => -1,
         };
         _trySelectBuildStructureByIndex(bIdx);
@@ -413,7 +419,7 @@ class _BattleScreenState extends State<BattleScreen>
           _ => 0,
         };
         if (slotNum > 0) {
-          if (_showBuildMenu && shiftHeld && slotNum <= 4) {
+          if (_showBuildMenu && shiftHeld && slotNum <= _factionBuildStructures.length) {
             _trySelectBuildStructureByIndex(slotNum - 1);
           } else if (ctrlHeld && slotNum <= 4) {
             _game.assignControlGroup(slotNum);
@@ -421,9 +427,24 @@ class _BattleScreenState extends State<BattleScreen>
             _game.selectControlGroup(slotNum);
           } else {
             _game.pulseHotkeyFlash('$slotNum');
-            final units = _factionCraftAndTrainIds;
-            if (slotNum - 1 < units.length) {
-              _game.queueUnitProduction(units[slotNum - 1]);
+            // Contextual Producer Structure Hotkeys: when a producer structure (Cidadela, Quartel,
+            // Fundição, Hangar) is selected, [1..6] queues THAT building's exact trainable troop!
+            final hud = _game.hudNotifier.value;
+            final selStructId = hud.selectedStructureEntityId;
+            if (selStructId != null &&
+                hud.producibleUnitIds.isNotEmpty &&
+                !hud.rightPanelUnderConstruction) {
+              if (slotNum - 1 < hud.producibleUnitIds.length) {
+                _game.queueUnitProductionOnStructure(
+                  selStructId,
+                  hud.producibleUnitIds[slotNum - 1],
+                );
+              }
+            } else {
+              final units = _factionCraftAndTrainIds;
+              if (slotNum - 1 < units.length) {
+                _game.queueUnitProduction(units[slotNum - 1]);
+              }
             }
           }
         }
@@ -628,7 +649,6 @@ class _BattleScreenState extends State<BattleScreen>
       body: Focus(
         focusNode: _focusNode,
         autofocus: true,
-        onKeyEvent: _handleKeyEvent,
         child: MouseRegion(
           onHover: (hover) {
             _lastHoverPos = hover.localPosition;

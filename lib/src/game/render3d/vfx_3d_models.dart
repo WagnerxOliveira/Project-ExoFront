@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:exofront_core/exofront_core.dart';
 import 'package:flutter/material.dart';
 
+import 'biome_terrain_renderer.dart';
 import 'iso_volumetric_primitives.dart';
 import 'phage_omega_skeleton_rig.dart';
 import 'wind_field_dp.dart';
@@ -30,13 +31,14 @@ class GroundCraterRingBuffer {
   final Uint8List kindIndex;
   final Uint8List factionIndex;
   final Uint8List variantIndex;
+  final Uint8List surfaceBiomeIndex;
   final Uint8List active;
 
   int _head = 0;
   int _count = 0;
   int _insertSeq = 0;
 
-  GroundCraterRingBuffer({this.capacity = 96})
+  GroundCraterRingBuffer({this.capacity = 192})
       : assert(capacity >= 8),
         worldX = Float32List(capacity),
         worldY = Float32List(capacity),
@@ -45,6 +47,7 @@ class GroundCraterRingBuffer {
         kindIndex = Uint8List(capacity),
         factionIndex = Uint8List(capacity),
         variantIndex = Uint8List(capacity),
+        surfaceBiomeIndex = Uint8List(capacity),
         active = Uint8List(capacity);
 
   int get count => _count;
@@ -65,6 +68,7 @@ class GroundCraterRingBuffer {
     required double wy,
     required double radius,
     FactionId faction = FactionId.neutral,
+    CraterBiomeSurface surfaceBiome = CraterBiomeSurface.grass,
     double initialHeat = 1.0,
     bool coalesceNearby = true,
   }) {
@@ -87,6 +91,7 @@ class GroundCraterRingBuffer {
           }
           heatLevel[idx] = initialHeat.clamp(0.0, 1.0);
           factionIndex[idx] = faction.index;
+          surfaceBiomeIndex[idx] = surfaceBiome.index;
           return idx;
         }
       }
@@ -106,7 +111,28 @@ class GroundCraterRingBuffer {
     kindIndex[slot] = kind.index;
     factionIndex[slot] = faction.index;
     variantIndex[slot] = ((wx.round() * 7 + wy.round() * 13 + seq) & 3);
+    surfaceBiomeIndex[slot] = surfaceBiome.index;
     return slot;
+  }
+
+  /// `O(1)` bounded check returning `true` if `(wx, wy)` lies inside any active crater depression,
+  /// enabling blood & broken wreckage to conform visually inside craters permanently.
+  bool isInsideAnyCrater(double wx, double wy) {
+    if (_count == 0) return false;
+    final limit = _count < capacity ? _count : capacity;
+    for (var i = 0; i < limit; i++) {
+      if (active[i] == 0) continue;
+      final k = kindIndex[i];
+      if (k != GroundScarKind.ballisticCrater.index &&
+          k != GroundScarKind.quantumVeinCrater.index) {
+        continue;
+      }
+      final dx = worldX[i] - wx;
+      final dy = worldY[i] - wy;
+      final rr = radiusCells[i] * 1.05;
+      if (dx * dx + dy * dy <= rr * rr) return true;
+    }
+    return false;
   }
 
   /// Temporal Dynamic Programming thermal cooling pass (`heat[t] = decay * heat[t-1]`) in `O(1)`.
@@ -244,12 +270,103 @@ class Vfx3DModels {
     );
   }
 
-  /// Instantiates a cached 3D tactical aura ring for keyboard troop/structure abilities (`[E]`, `[R]`, `[T]`).
+  /// Instantiates a creative faction-bespoke 3D volumetric power animation for keyboard troop
+  /// and structure abilities (`[W]`, `[E]`, `[R]`) across all 6 Sovereigns (`O(1)`).
   static VolumetricVfxInstance fromTroopAbilityTag({
     required String vfxTag,
     required Offset worldCell,
-    double radiusCells = 1.65,
+    double radiusCells = 1.75,
   }) {
+    final lower = vfxTag.toLowerCase();
+    final isRepair = lower.endsWith('repair');
+    final isOverdrive = lower.endsWith('overdrive');
+    final isBurst = lower.endsWith('burst');
+
+    if (lower.startsWith('solar_')) {
+      return VolumetricVfxInstance(
+        kind: isOverdrive
+            ? VolumetricVfxKind.photonicShieldDome
+            : (isRepair
+                ? VolumetricVfxKind.tacticalRepairSpiral
+                : VolumetricVfxKind.tacticalBurstAura),
+        worldCell: worldCell,
+        maxRadiusCells: radiusCells * 1.15,
+        primary: const Color(0xFF00E5FF),
+        accent: const Color(0xFFFACC15),
+        totalTtl: 0.84,
+      );
+    }
+    if (lower.startsWith('axiom_')) {
+      return VolumetricVfxInstance(
+        kind: isBurst
+            ? VolumetricVfxKind.empSparkRing
+            : (isOverdrive
+                ? VolumetricVfxKind.tacticalOverdriveAura
+                : VolumetricVfxKind.tacticalRepairSpiral),
+        worldCell: worldCell,
+        maxRadiusCells: radiusCells * 1.15,
+        primary: const Color(0xFF38BDF8),
+        accent: const Color(0xFFE2E8F0),
+        totalTtl: 0.86,
+      );
+    }
+    if (lower.startsWith('cyborg_')) {
+      return VolumetricVfxInstance(
+        kind: isBurst
+            ? VolumetricVfxKind.thermoAdrenalShockwave
+            : (isOverdrive
+                ? VolumetricVfxKind.tacticalBurstAura
+                : VolumetricVfxKind.tacticalRepairSpiral),
+        worldCell: worldCell,
+        maxRadiusCells: radiusCells * 1.18,
+        primary: const Color(0xFFFF3D71),
+        accent: const Color(0xFFFB923C),
+        totalTtl: 0.86,
+      );
+    }
+    if (lower.startsWith('alien_')) {
+      return VolumetricVfxInstance(
+        kind: isBurst
+            ? VolumetricVfxKind.quasarBeamStorm
+            : (isOverdrive
+                ? VolumetricVfxKind.tacticalOverdriveAura
+                : VolumetricVfxKind.tacticalRepairSpiral),
+        worldCell: worldCell,
+        maxRadiusCells: radiusCells * 1.18,
+        primary: const Color(0xFFA855F7),
+        accent: const Color(0xFF22D3EE),
+        totalTtl: 0.88,
+      );
+    }
+    if (lower.startsWith('gaia_')) {
+      return VolumetricVfxInstance(
+        kind: isBurst
+            ? VolumetricVfxKind.bioTectonicEruption
+            : (isRepair
+                ? VolumetricVfxKind.tacticalRepairSpiral
+                : VolumetricVfxKind.tacticalOverdriveAura),
+        worldCell: worldCell,
+        maxRadiusCells: radiusCells * 1.16,
+        primary: const Color(0xFF10B981),
+        accent: const Color(0xFF84CC16),
+        totalTtl: 0.88,
+      );
+    }
+    if (lower.startsWith('virus_')) {
+      return VolumetricVfxInstance(
+        kind: isBurst
+            ? VolumetricVfxKind.bioPandemicCloud
+            : (isOverdrive
+                ? VolumetricVfxKind.tacticalOverdriveAura
+                : VolumetricVfxKind.tacticalRepairSpiral),
+        worldCell: worldCell,
+        maxRadiusCells: radiusCells * 1.20,
+        primary: const Color(0xFFEC4899),
+        accent: const Color(0xFF14B8A6),
+        totalTtl: 0.92,
+      );
+    }
+
     switch (vfxTag) {
       case 'troop_burst':
         return VolumetricVfxInstance(
@@ -1201,7 +1318,7 @@ class Vfx3DModels {
             width: rOuter * 2.0,
             height: rOuter * 2.0 * Iso3D.tiltY,
           ),
-          Iso3D.withAlpha(const Color(0xFFFACC15), 0.90 * fade),
+          Iso3D.withAlpha(vfx.primary, 0.90 * fade),
           2.6,
         );
         Iso3D.strokeOval(
@@ -1211,7 +1328,7 @@ class Vfx3DModels {
             width: rInner * 2.0,
             height: rInner * 2.0 * Iso3D.tiltY,
           ),
-          Iso3D.withAlpha(const Color(0xFFFB923C), 0.78 * fade),
+          Iso3D.withAlpha(vfx.accent, 0.78 * fade),
           1.8,
         );
         Iso3D.scratchPath.reset();
@@ -1228,13 +1345,13 @@ class Vfx3DModels {
         Iso3D.strokePath(
           canvas,
           Iso3D.scratchPath,
-          Iso3D.withAlpha(const Color(0xFFFEF08A), 0.88 * fade),
+          Iso3D.withAlpha(vfx.accent, 0.88 * fade),
           1.5,
           round: true,
         );
 
       case VolumetricVfxKind.tacticalOverdriveAura:
-        // Cyan Supersonic Trail & Shield Ring (`[R]` Sobrecarga / Pós-Combustor / Égide / Solda Turbo)
+        // Faction-tinted Supersonic Trail & Shield Ring (`[E]`)
         for (var layer = 0; layer < 2; layer++) {
           final rRing = maxR * (0.42 + 0.56 * progress - layer * 0.16).clamp(0.18, 1.0);
           final lift = (layer * 8.0 + progress * 10.0) * Iso3D.zScale;
@@ -1246,7 +1363,7 @@ class Vfx3DModels {
               height: rRing * 2.0 * Iso3D.tiltY,
             ),
             Iso3D.withAlpha(
-              layer == 0 ? const Color(0xFF00E5FF) : const Color(0xFF7DD3FC),
+              layer == 0 ? vfx.primary : vfx.accent,
               (0.88 - layer * 0.18) * fade,
             ),
             layer == 0 ? 2.4 : 1.6,
@@ -1266,7 +1383,7 @@ class Vfx3DModels {
         }
 
       case VolumetricVfxKind.tacticalRepairSpiral:
-        // Emerald Nano-Repair Ascending Helix (`[T]` Nano-Reparo / Regeneração / Fortificação)
+        // Faction-tinted Nano-Repair / Bio-Regen Ascending Helix (`[R]`)
         final baseR = maxR * 0.68;
         Iso3D.strokeOval(
           canvas,
@@ -1275,7 +1392,7 @@ class Vfx3DModels {
             width: baseR * 2.0,
             height: baseR * 2.0 * Iso3D.tiltY,
           ),
-          Iso3D.withAlpha(const Color(0xFF10B981), 0.76 * fade),
+          Iso3D.withAlpha(vfx.primary, 0.76 * fade),
           2.0,
         );
         for (var s = 0; s < 10; s++) {
@@ -1290,7 +1407,7 @@ class Vfx3DModels {
             Offset(sx, sy),
             2.3 * fade + 0.7,
             Iso3D.withAlpha(
-              s.isEven ? const Color(0xFF34D399) : const Color(0xFFA7F3D0),
+              s.isEven ? vfx.primary : vfx.accent,
               0.92 * fade,
             ),
           );
@@ -2308,6 +2425,7 @@ class Vfx3DModels {
       final faction = FactionId.values[buffer.factionIndex[slot]];
       final heat = buffer.heatLevel[slot];
       final variant = buffer.variantIndex[slot];
+      final surface = CraterBiomeSurface.values[buffer.surfaceBiomeIndex[slot]];
       final windQ =
           windField != null ? windField.quantizedGustStateAtWorld(wx, wy) : 1;
 
@@ -2319,6 +2437,7 @@ class Vfx3DModels {
         radiusCells: rCells,
         cellSize: cellSize,
         faction: faction,
+        surfaceBiome: surface,
         heatLevel: heat,
         variant: variant,
         windQ: windQ,
@@ -2337,6 +2456,7 @@ class Vfx3DModels {
     required double radiusCells,
     required double cellSize,
     FactionId faction = FactionId.neutral,
+    CraterBiomeSurface surfaceBiome = CraterBiomeSurface.grass,
     double heatLevel = 0.85,
     int variant = 0,
     int windQ = 1,
@@ -2348,14 +2468,14 @@ class Vfx3DModels {
     final scale = (radiusCells * cellSize) / canonicalRPx;
     final heatQ = (heatLevel.clamp(0.0, 1.0) * 3.0).round().clamp(0, 3);
     final animQ =
-        (heatQ >= 2 || kind == GroundScarKind.waterImpactRipple)
+        (kind == GroundScarKind.waterImpactRipple)
             ? (((visualTime * 5.0 + variant * 3.0).floor()) & 7)
             : 0;
 
     final packedKey = Iso3D.packModelKey(
       specCode: 960 + kind.index,
       radiusPx: canonicalRPx,
-      yawQ: windQ & 3,
+      yawQ: (windQ & 3) | ((surfaceBiome.index & 3) << 2),
       animQ: animQ,
       dmgQ: heatQ,
       slotPhase: variant & 3,
@@ -2378,6 +2498,7 @@ class Vfx3DModels {
         kind: kind,
         r: canonicalRPx.toDouble(),
         faction: faction,
+        surfaceBiome: surfaceBiome,
         heatQ: heatQ,
         variant: variant & 3,
         windDx: WindFieldDP.windOffsetPxForState(windQ),
@@ -2391,6 +2512,7 @@ class Vfx3DModels {
     required GroundScarKind kind,
     required double r,
     required FactionId faction,
+    required CraterBiomeSurface surfaceBiome,
     required int heatQ,
     required int variant,
     required double windDx,
@@ -2441,161 +2563,194 @@ class Vfx3DModels {
         return;
 
       case GroundScarKind.ballisticCrater:
-        // 1. Outer scorched blast ejecta blanket
+      case GroundScarKind.quantumVeinCrater:
+        // Realistic 2.5D PBR Terrain-Aware Crater (`grass`, `dirt`, `stone`):
+        // Zero flat black ovals, zero white central dot, zero neon spokes!
+        final isStone = surfaceBiome == CraterBiomeSurface.stone;
+        final isGrass = surfaceBiome == CraterBiomeSurface.grass;
+        final isHeavy = kind == GroundScarKind.quantumVeinCrater;
+        final outerScale = isHeavy ? 1.12 : 1.0;
+        final cr = r * outerScale;
+
+        // 1. Soft organic ejecta transition into surrounding biome
+        final outerDust = isStone
+            ? const Color(0x52334155)
+            : (isGrass ? const Color(0x582E3A1C) : const Color(0x56593C21));
         Iso3D.fillOval(
           canvas,
           Rect.fromCenter(
-            center: Offset.zero,
-            width: r * 2.32,
-            height: r * 2.32 * Iso3D.tiltY,
+            center: const Offset(0.5, 0.8),
+            width: cr * 2.18,
+            height: cr * 2.18 * Iso3D.tiltY,
           ),
-          const Color(0x68090D14),
+          outerDust,
         );
-        // 2. Raised chamfered earth/basalt outer lip (lit NW outer slope, dark SE outer shadow)
-        Iso3D.fillOval(
-          canvas,
-          Rect.fromCenter(
-            center: const Offset(0.8, 1.1),
-            width: r * 1.92,
-            height: r * 1.92 * Iso3D.tiltY,
-          ),
-          const Color(0xCC1E242E),
-        );
-        Iso3D.strokeArc(
-          canvas,
-          Rect.fromCenter(
-            center: Offset.zero,
-            width: r * 1.88,
-            height: r * 1.88 * Iso3D.tiltY,
-          ),
-          math.pi * 0.85,
-          math.pi * 0.95,
-          const Color(0xAA64748B),
-          2.2,
-        );
-        // 3. Concave pit with INVERTED Lambertian shading (NW inner wall in shadow, SE inner wall lit!)
-        final pitRect = Rect.fromCenter(
-          center: const Offset(0.0, 1.2),
-          width: r * 1.44,
-          height: r * 1.44 * Iso3D.tiltY,
-        );
-        Iso3D.fillOval(canvas, pitRect, const Color(0xEE0B0F17));
-        // Sunlit SE inner concave slope
-        Iso3D.strokeArc(
-          canvas,
-          pitRect.deflate(1.4),
-          -math.pi * 0.12,
-          math.pi * 0.88,
-          const Color(0x99475569),
-          2.4,
-        );
-        // Deep NW inner shadow crescent
-        Iso3D.strokeArc(
-          canvas,
-          pitRect.deflate(1.2),
-          math.pi * 0.88,
-          math.pi * 0.92,
-          const Color(0xEE030712),
-          2.8,
-        );
-        // 4. Radial rock splinters & cooling central embers
-        for (var k = 0; k < 6; k++) {
-          final a = rotBase + k * (math.pi / 3.0);
-          final r0 = r * 0.72;
-          final r1 = r * (1.06 + (k % 2) * 0.22);
-          final p0 = Offset(math.cos(a) * r0, math.sin(a) * r0 * Iso3D.tiltY);
-          final p1 = Offset(math.cos(a) * r1, math.sin(a) * r1 * Iso3D.tiltY);
-          Iso3D.drawLineRound(canvas, p0, p1, const Color(0xBB334155), 1.8);
+
+        // 2. Irregular organic raised earthen / fractured-stone crater rim (subtle 3D relief!)
+        final rimLit = isStone
+            ? const Color(0xFF7B8794)
+            : (isGrass ? const Color(0xFF7C5A38) : const Color(0xFF9A6F45));
+        final rimMid = isStone
+            ? const Color(0xFF4B5563)
+            : (isGrass ? const Color(0xFF5A3F26) : const Color(0xFF704D2B));
+        final rimShadow = isStone
+            ? const Color(0xFF2B323C)
+            : (isGrass ? const Color(0xFF3A2716) : const Color(0xFF47301A));
+
+        Iso3D.scratchPath.reset();
+        const segs = 14;
+        for (var i = 0; i < segs; i++) {
+          final a = rotBase + i * (2.0 * math.pi / segs);
+          final wobble = 0.88 + 0.14 * math.sin(a * 3.0 + variant * 1.7) + 0.06 * math.cos(a * 5.0);
+          final px = math.cos(a) * cr * 0.96 * wobble;
+          final py = math.sin(a) * cr * 0.96 * wobble * Iso3D.tiltY;
+          if (i == 0) {
+            Iso3D.scratchPath.moveTo(px, py);
+          } else {
+            Iso3D.scratchPath.lineTo(px, py);
+          }
         }
-        if (heatQ > 0) {
+        Iso3D.scratchPath.close();
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, Iso3D.withAlpha(rimMid, 0.92));
+
+        // Torn grass turf tufts hugging the outer soil lip when impacted on grass
+        if (isGrass) {
+          for (var g = 0; g < 8; g++) {
+            final a = rotBase + g * (2.0 * math.pi / 8.0) + 0.25;
+            final gx = math.cos(a) * cr * 0.95;
+            final gy = math.sin(a) * cr * 0.95 * Iso3D.tiltY;
+            Iso3D.fillOval(
+              canvas,
+              Rect.fromCenter(center: Offset(gx, gy), width: cr * 0.34, height: cr * 0.22),
+              const Color(0x88365314),
+            );
+          }
+        }
+
+        // Raised outer lip lighting (zenith-NW lit outer slope, subtle SE drop shadow)
+        Iso3D.strokeArc(
+          canvas,
+          Rect.fromCenter(
+            center: const Offset(-0.4, -0.4),
+            width: cr * 1.82,
+            height: cr * 1.82 * Iso3D.tiltY,
+          ),
+          math.pi * 0.90,
+          math.pi * 0.88,
+          Iso3D.withAlpha(rimLit, 0.72),
+          (cr * 0.10).clamp(1.2, 2.8),
+        );
+        Iso3D.strokeArc(
+          canvas,
+          Rect.fromCenter(
+            center: const Offset(0.6, 0.8),
+            width: cr * 1.86,
+            height: cr * 1.86 * Iso3D.tiltY,
+          ),
+          -math.pi * 0.10,
+          math.pi * 0.88,
+          Iso3D.withAlpha(rimShadow, 0.74),
+          (cr * 0.10).clamp(1.2, 2.8),
+        );
+
+        // 3. Concave inner earthen (or fractured stone-and-earth) depression with inverted Lambert shading
+        final pitFloor = isStone
+            ? const Color(0xFF332D28) // Stone + exposed sub-soil earth
+            : (isGrass ? const Color(0xFF3B2818) : const Color(0xFF47301C));
+        final pitDeep = isStone
+            ? const Color(0xFF231F1D)
+            : const Color(0xFF2A1C10);
+        final pitLitWall = isStone
+            ? const Color(0xFF64748B)
+            : (isGrass ? const Color(0xFF6B4C30) : const Color(0xFF825B38));
+
+        final pitRect = Rect.fromCenter(
+          center: const Offset(0.0, 1.0),
+          width: cr * 1.36,
+          height: cr * 1.36 * Iso3D.tiltY,
+        );
+        Iso3D.fillOval(canvas, pitRect, Iso3D.withAlpha(pitFloor, 0.94));
+        // Deeper off-center concave shadow pocket (NW wall shaded)
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(-cr * 0.10, -cr * 0.04 + 1.0),
+            width: cr * 0.96,
+            height: cr * 0.94 * Iso3D.tiltY,
+          ),
+          Iso3D.withAlpha(pitDeep, 0.72),
+        );
+        // Sunlit SE concave inner slope
+        Iso3D.strokeArc(
+          canvas,
+          pitRect.deflate(1.6),
+          -math.pi * 0.12,
+          math.pi * 0.84,
+          Iso3D.withAlpha(pitLitWall, 0.76),
+          (cr * 0.11).clamp(1.2, 2.6),
+        );
+
+        // 4. Discreet natural branching cracks & subtle soil/stone pebbles
+        final crackCol = isStone
+            ? const Color(0xAA171B22)
+            : const Color(0x9A1F140B);
+        final crackCount = isStone ? 6 : 5;
+        for (var k = 0; k < crackCount; k++) {
+          final a = rotBase + k * (2.0 * math.pi / crackCount) + (k.isEven ? 0.18 : -0.14);
+          final p0 = Offset(
+            math.cos(a) * cr * 0.22,
+            math.sin(a) * cr * 0.22 * Iso3D.tiltY + 0.8,
+          );
+          final pMid = Offset(
+            math.cos(a + 0.14) * cr * 0.64,
+            math.sin(a + 0.14) * cr * 0.64 * Iso3D.tiltY + 0.4,
+          );
+          final pTip = Offset(
+            math.cos(a - 0.05) * cr * (1.02 + (k % 2) * 0.14),
+            math.sin(a - 0.05) * cr * (1.02 + (k % 2) * 0.14) * Iso3D.tiltY,
+          );
+          Iso3D.drawLineRound(canvas, p0, pMid, crackCol, 1.15);
+          Iso3D.drawLineRound(canvas, pMid, pTip, Iso3D.withAlpha(crackCol, 0.62), 0.85);
+          // Micro-branch crack for organic realism
+          if (k % 2 == 0) {
+            final pBranch = Offset(
+              pMid.dx + math.cos(a + 0.72) * cr * 0.24,
+              pMid.dy + math.sin(a + 0.72) * cr * 0.24 * Iso3D.tiltY,
+            );
+            Iso3D.drawLineRound(canvas, pMid, pBranch, Iso3D.withAlpha(crackCol, 0.50), 0.72);
+          }
+        }
+
+        // Small realistic clods / chipped stone fragments around the rim
+        for (var p = 0; p < (isStone ? 7 : 5); p++) {
+          final a = rotBase + p * 0.93 + 0.4;
+          final dist = cr * (0.72 + (p % 3) * 0.16);
+          final px = math.cos(a) * dist;
+          final py = math.sin(a) * dist * Iso3D.tiltY;
+          final sz = (cr * (isStone ? 0.10 : 0.075)).clamp(1.1, 3.8);
           Iso3D.fillOval(
             canvas,
-            Rect.fromCenter(
-              center: const Offset(0.0, 1.5),
-              width: r * 0.62,
-              height: r * 0.62 * Iso3D.tiltY,
-            ),
-            Iso3D.withAlpha(const Color(0xFFEA580C), 0.32 * heatFrac * pulse),
+            Rect.fromCenter(center: Offset(px, py), width: sz * 1.4, height: sz * 0.9),
+            p.isEven ? rimLit : rimShadow,
           );
         }
 
-      case GroundScarKind.quantumVeinCrater:
-        // Deep vitrified obsidian ring + sub-crustal glowing TerraVein micro-fissures (`ult_*` & `abilityPulse`)
-        Iso3D.fillOval(
-          canvas,
-          Rect.fromCenter(
-            center: Offset.zero,
-            width: r * 2.46,
-            height: r * 2.46 * Iso3D.tiltY,
-          ),
-          const Color(0x78050811),
-        );
-        // Vitrified glassy shock rim
-        final vitRect = Rect.fromCenter(
-          center: Offset.zero,
-          width: r * 1.98,
-          height: r * 1.98 * Iso3D.tiltY,
-        );
-        Iso3D.fillOval(canvas, vitRect, const Color(0xDD111827));
-        Iso3D.strokeOval(
-          canvas,
-          vitRect,
-          Iso3D.withAlpha(veinGlow, 0.32 + 0.36 * heatFrac),
-          1.8,
-        );
-        // Concave abyssal crater core
-        final coreRect = Rect.fromCenter(
-          center: const Offset(0.0, 1.4),
-          width: r * 1.48,
-          height: r * 1.48 * Iso3D.tiltY,
-        );
-        Iso3D.fillOval(canvas, coreRect, const Color(0xF2030712));
-        Iso3D.strokeArc(
-          canvas,
-          coreRect.deflate(1.5),
-          -0.2,
-          math.pi * 0.85,
-          const Color(0x88475569),
-          2.0,
-        );
-        // Sub-crustal *TerraVein* branching micro-fissures exposed at bottom & walls!
-        final fissureAlpha = (0.36 + 0.58 * heatFrac * pulse).clamp(0.25, 0.96);
-        for (var f = 0; f < 5; f++) {
-          final a = rotBase + f * (2.0 * math.pi / 5.0);
-          final midR = r * 0.54;
-          final tipR = r * 1.12;
-          final pMid = Offset(
-            math.cos(a + 0.18) * midR,
-            math.sin(a + 0.18) * midR * Iso3D.tiltY + 1.0,
-          );
-          final pTip = Offset(
-            math.cos(a) * tipR,
-            math.sin(a) * tipR * Iso3D.tiltY,
-          );
-          Iso3D.drawLineRound(
+        // Very subtle warm scorch ember glow only immediately after heavy blast (fades out completely!)
+        if (heatQ >= 2) {
+          final emberAlpha = (0.16 * heatFrac * pulse).clamp(0.0, 0.22);
+          Iso3D.fillOval(
             canvas,
-            const Offset(0.0, 1.2),
-            pMid,
-            Iso3D.withAlpha(veinGlow, fissureAlpha),
-            2.1,
-          );
-          Iso3D.drawLineRound(
-            canvas,
-            pMid,
-            pTip,
-            Iso3D.withAlpha(
-              f.isEven ? const Color(0xFF00E5FF) : const Color(0xFF10B981),
-              fissureAlpha * 0.82,
+            Rect.fromCenter(
+              center: const Offset(0.0, 1.0),
+              width: cr * 0.56,
+              height: cr * 0.56 * Iso3D.tiltY,
             ),
-            1.3,
+            Iso3D.withAlpha(
+              isHeavy ? Color.lerp(const Color(0xFFEA580C), veinGlow, 0.25)! : const Color(0xFFD97706),
+              emberAlpha,
+            ),
           );
         }
-        Iso3D.fillCircle(
-          canvas,
-          const Offset(0.0, 1.2),
-          r * 0.22,
-          Iso3D.withAlpha(Colors.white, 0.35 + 0.50 * heatFrac * pulse),
-        );
 
       case GroundScarKind.treeStumpRuin:
         // Charred bio-mineral stump with severed glowing emerald/cyan xylem roots (`obs_techno_tree`)

@@ -150,6 +150,9 @@ class HudTelemetry {
   final int rightPanelManaPerSec;
   final int rightPanelSupplyProvided;
   final int rightPanelProdQueueCount;
+  final String? rightPanelProducingSpecId;
+  final double rightPanelProdProgress;
+  final Map<String, int> rightPanelProdQueueBySpecId;
   final int rightAbilityCd0;
   final int rightAbilityMaxCd0;
   final int rightAbilityCd1;
@@ -237,6 +240,9 @@ class HudTelemetry {
     this.rightPanelManaPerSec = 0,
     this.rightPanelSupplyProvided = 0,
     this.rightPanelProdQueueCount = 0,
+    this.rightPanelProducingSpecId,
+    this.rightPanelProdProgress = 0.0,
+    this.rightPanelProdQueueBySpecId = const <String, int>{},
     this.rightAbilityCd0 = 0,
     this.rightAbilityMaxCd0 = 0,
     this.rightAbilityCd1 = 0,
@@ -337,7 +343,19 @@ class ExoFrontFlameGame extends FlameGame {
   final List<OrderPing> _pings = <OrderPing>[];
   final List<VolumetricVfxInstance> _volumetricVfxs = <VolumetricVfxInstance>[];
   final List<CombatLightningAlert> combatAlerts = <CombatLightningAlert>[];
-  final GroundCraterRingBuffer groundCraters = GroundCraterRingBuffer(capacity: 96);
+  final GroundCraterRingBuffer groundCraters = GroundCraterRingBuffer(capacity: 192);
+  final GroundTreadTrailRingBuffer treadTrails = GroundTreadTrailRingBuffer(capacity: 2048);
+  final PersistentBattlefieldAftermathLayer battlefieldAftermath =
+      PersistentBattlefieldAftermathLayer(capacity: 2048);
+  final DeathDisassemblyBurstPool deathBurstPool = DeathDisassemblyBurstPool();
+  final Int32List _wheelEntityId = Int32List(SimulationWorld.maxEntities);
+  final Float32List _wheelPhaseRad = Float32List(SimulationWorld.maxEntities);
+  final Float32List _lastTrackX = Float32List(SimulationWorld.maxEntities);
+  final Float32List _lastTrackY = Float32List(SimulationWorld.maxEntities);
+
+  /// Read-only `O(1)` wheel angular phase accessor (radians) for testing & telemetry.
+  double wheelPhaseForSlot(int slot) =>
+      (slot >= 0 && slot < _wheelPhaseRad.length) ? _wheelPhaseRad[slot] : 0.0;
   final WindFieldDP windField = WindFieldDP();
   static const int _yBuckets = 256;
   static const List<int> _ciuraGaps = <int>[132, 57, 23, 10, 4, 1];
@@ -443,9 +461,12 @@ class ExoFrontFlameGame extends FlameGame {
   final Paint _fogExploredPaint = Paint()..color = const Color(0x5E051218);
   final Paint _fogFeatheredRimPaint = Paint()..color = const Color(0x36051218);
   final Paint _selectRingPaint = Paint()
-    ..color = const Color(0xFF00FF9D)
+    ..color = const Color(0x6E34D399)
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 2.3;
+    ..strokeWidth = 1.25;
+  final Paint _selectRingInnerPaint = Paint()
+    ..color = const Color(0x1C34D399)
+    ..style = PaintingStyle.fill;
   final Paint _rallyLinePaint = Paint()
     ..color = const Color(0x88FACC15)
     ..strokeWidth = 1.5;
@@ -547,10 +568,12 @@ class ExoFrontFlameGame extends FlameGame {
       return curRaw / Fix32.scaleFactor;
     }
     final prevRaw = _prevPosXRaw[slot];
-    if ((curRaw - prevRaw).abs() > Fix32.scaleFactor * 3) {
+    final diff = curRaw - prevRaw;
+    // Sub-tick jitter deadband (< 96 raw Q16.16 = ~0.0015 cell): keeps contacting units rock-steady!
+    if (diff.abs() < 96 || diff.abs() > Fix32.scaleFactor * 3) {
       return curRaw / Fix32.scaleFactor;
     }
-    return (prevRaw + (curRaw - prevRaw) * alpha) / Fix32.scaleFactor;
+    return (prevRaw + diff * alpha) / Fix32.scaleFactor;
   }
 
   double _interpolatedWorldY(int slot, double alpha) {
@@ -559,10 +582,11 @@ class ExoFrontFlameGame extends FlameGame {
       return curRaw / Fix32.scaleFactor;
     }
     final prevRaw = _prevPosYRaw[slot];
-    if ((curRaw - prevRaw).abs() > Fix32.scaleFactor * 3) {
+    final diff = curRaw - prevRaw;
+    if (diff.abs() < 96 || diff.abs() > Fix32.scaleFactor * 3) {
       return curRaw / Fix32.scaleFactor;
     }
-    return (prevRaw + (curRaw - prevRaw) * alpha) / Fix32.scaleFactor;
+    return (prevRaw + diff * alpha) / Fix32.scaleFactor;
   }
 
   bool get isReplayMode => replay != null;
@@ -1189,6 +1213,20 @@ class ExoFrontFlameGame extends FlameGame {
     );
   }
 
+  void queueUnitProductionOnStructure(int structureEntityId, String unitSpecId) {
+    if (isReplayMode) return;
+    _dispatchLocalCommand(
+      ProduceUnitCommand(
+        scheduledTick: simWorld.currentTick + commandDelayTicks,
+        teamId: localTeam,
+        sequence: _commandSequence++,
+        structureEntityId: structureEntityId,
+        unitSpecId: unitSpecId,
+      ),
+    );
+    audio.play(TacticalSfx.orderAck);
+  }
+
   void queueUnitProduction(String unitSpecId) {
     if (isReplayMode) return;
     int? targetProducerId;
@@ -1797,6 +1835,9 @@ class ExoFrontFlameGame extends FlameGame {
     }
     windField.stepFrame(clampedDt, _visualTime);
     groundCraters.stepThermalCoolingDP(clampedDt);
+    treadTrails.stepAge(clampedDt);
+    battlefieldAftermath.stepMaturation(clampedDt);
+    deathBurstPool.step(clampedDt);
 
     var cameraMoved = false;
     if (keyboardPanDir != Offset.zero) {
@@ -1854,6 +1895,7 @@ class ExoFrontFlameGame extends FlameGame {
     while (_accumulator >= fixedStepSeconds) {
       _snapshotPrevPositions();
       simWorld.stepTick();
+      _stepWheelsAndGroundTrails();
       _consumeSimEventsForVfxAndAudio();
       _accumulator -= fixedStepSeconds;
       stepped = true;
@@ -1959,6 +2001,60 @@ class ExoFrontFlameGame extends FlameGame {
     );
   }
 
+  /// Updates real wheel/caterpillar angular rotation (`theta += ds / r`) and stamps `30.0s`
+  /// ground tread trails for all moving wheeled/tracked tanks & troops across all 6 Sovereigns (`O(E)` Zero-GC).
+  void _stepWheelsAndGroundTrails() {
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
+      if (simWorld.active[i] == 0) continue;
+      final spec = catalog.byIndex(simWorld.specIndices[i]);
+      if (!spec.leavesGroundWheelTrail) continue;
+      final eid = simWorld.entityIds[i];
+      final wx = simWorld.posXRaw[i] / Fix32.scaleFactor;
+      final wy = simWorld.posYRaw[i] / Fix32.scaleFactor;
+      if (_wheelEntityId[i] != eid) {
+        _wheelEntityId[i] = eid;
+        _wheelPhaseRad[i] = 0.0;
+        _lastTrackX[i] = wx;
+        _lastTrackY[i] = wy;
+        continue;
+      }
+      final prevX = _prevPosXRaw[i] / Fix32.scaleFactor;
+      final prevY = _prevPosYRaw[i] / Fix32.scaleFactor;
+      final dx = wx - prevX;
+      final dy = wy - prevY;
+      final stepDist = math.sqrt(dx * dx + dy * dy);
+      if (stepDist > 0.004) {
+        final wheelRadiusCells = spec.hasTankTreads ? 0.16 : 0.13;
+        _wheelPhaseRad[i] =
+            (_wheelPhaseRad[i] + stepDist / wheelRadiusCells) % (math.pi * 200.0);
+
+        final tdx = wx - _lastTrackX[i];
+        final tdy = wy - _lastTrackY[i];
+        if (tdx * tdx + tdy * tdy >= 0.0484) {
+          // >= 0.22 cells traveled -> stamp paired left/right tire or caterpillar track marks!
+          final yaw = math.atan2(dy, dx);
+          final surface = BiomeTerrainRenderer.instance.surfaceBiomeAtWorld(
+            wx,
+            wy,
+            mapWidth: simWorld.mapWidth,
+            mapHeight: simWorld.mapHeight,
+          );
+          treadTrails.recordTrackMark(
+            wx: wx,
+            wy: wy,
+            yawRad: yaw,
+            halfGauge: (spec.collisionRadiusMilliCells / 1000.0) * 0.44,
+            tankTread: spec.hasTankTreads,
+            surface: surface,
+          );
+          _lastTrackX[i] = wx;
+          _lastTrackY[i] = wy;
+        }
+      }
+    }
+  }
+
   void _consumeSimEventsForVfxAndAudio() {
     for (final ev in simWorld.recentEvents) {
       final cx = ev.x.toIntFloor();
@@ -1997,7 +2093,13 @@ class ExoFrontFlameGame extends FlameGame {
           }
 
         case SimEventType.weaponShot:
-          if (isVisible) audio.play(TacticalSfx.weaponShot);
+          if (isVisible) {
+            if (catalog.containsId(ev.specId)) {
+              audio.playTroopWeaponShot(catalog.byId(ev.specId));
+            } else {
+              audio.play(TacticalSfx.weaponShot);
+            }
+          }
 
         case SimEventType.explosion:
           final ex = ev.x.toDouble();
@@ -2010,8 +2112,15 @@ class ExoFrontFlameGame extends FlameGame {
             impulse: radCells >= 2.0 ? 1.25 : 0.75,
           );
           final attackerFac = simWorld.factionOfTeam(ev.teamId);
+          final expSurface = BiomeTerrainRenderer.instance.surfaceBiomeAtWorld(
+            ex,
+            ey,
+            mapWidth: simWorld.mapWidth,
+            mapHeight: simWorld.mapHeight,
+          );
           groundCraters.recordImpact(
-            kind: _isHydroCanyonOrWater(ex, ey)
+            kind: (_isHydroCanyonOrWater(ex, ey) ||
+                    expSurface == CraterBiomeSurface.water)
                 ? GroundScarKind.waterImpactRipple
                 : (radCells >= 2.2
                     ? GroundScarKind.quantumVeinCrater
@@ -2020,6 +2129,7 @@ class ExoFrontFlameGame extends FlameGame {
             wy: ey,
             radius: (radCells * 0.72).clamp(0.65, 2.4),
             faction: attackerFac,
+            surfaceBiome: expSurface,
           );
           if (!isVisible) break;
           audio.play(TacticalSfx.explosion);
@@ -2055,14 +2165,22 @@ class ExoFrontFlameGame extends FlameGame {
             radiusCells: aRad,
             impulse: 1.5,
           );
+          final abSurface = BiomeTerrainRenderer.instance.surfaceBiomeAtWorld(
+            ax,
+            ay,
+            mapWidth: simWorld.mapWidth,
+            mapHeight: simWorld.mapHeight,
+          );
           groundCraters.recordImpact(
-            kind: _isHydroCanyonOrWater(ax, ay)
+            kind: (_isHydroCanyonOrWater(ax, ay) ||
+                    abSurface == CraterBiomeSurface.water)
                 ? GroundScarKind.waterImpactRipple
                 : GroundScarKind.quantumVeinCrater,
             wx: ax,
             wy: ay,
             radius: (aRad * 0.44).clamp(1.05, 2.5),
             faction: fac,
+            surfaceBiome: abSurface,
           );
           if (ev.teamId == localTeam && !isReplayMode) {
             _speakLocalSovereignVoice(bypassCooldown: false);
@@ -2085,7 +2203,7 @@ class ExoFrontFlameGame extends FlameGame {
 
         case SimEventType.troopTacticalAbility:
           if (!isVisible) break;
-          audio.play(TacticalSfx.tacticalAbility);
+          audio.playTroopPowerSfx(ev.specId);
           if (_volumetricVfxs.length >= 24) _volumetricVfxs.removeAt(0);
           _volumetricVfxs.add(
             Vfx3DModels.fromTroopAbilityTag(
@@ -2139,6 +2257,17 @@ class ExoFrontFlameGame extends FlameGame {
             radiusCells: dRadius * 1.2,
             impulse: dRadius >= 1.6 ? 1.35 : 0.65,
           );
+          final destSurface = BiomeTerrainRenderer.instance.surfaceBiomeAtWorld(
+            dx,
+            dy,
+            mapWidth: simWorld.mapWidth,
+            mapHeight: simWorld.mapHeight,
+          );
+          final isWaterDest =
+              _isHydroCanyonOrWater(dx, dy) || destSurface == CraterBiomeSurface.water;
+          final destroyedSpec =
+              catalog.containsId(ev.specId) ? catalog.byId(ev.specId) : null;
+
           GroundScarKind? destroyScar;
           if (ev.specId == 'obs_techno_tree') {
             destroyScar = GroundScarKind.treeStumpRuin;
@@ -2148,12 +2277,12 @@ class ExoFrontFlameGame extends FlameGame {
             destroyScar = GroundScarKind.archPylonRuin;
           } else if (ev.specId.startsWith('str_crystal_')) {
             destroyScar = GroundScarKind.crystalSocketDischarge;
-          } else if (catalog.containsId(ev.specId) &&
-              catalog.byId(ev.specId).isStructure) {
+          } else if (destroyedSpec != null && destroyedSpec.isStructure) {
             destroyScar = GroundScarKind.structureFoundationRuin;
-          } else if (_isHydroCanyonOrWater(dx, dy)) {
+          } else if (isWaterDest) {
             destroyScar = GroundScarKind.waterImpactRipple;
-          } else if (dRadius >= 1.4) {
+          } else if (dRadius >= 1.15 ||
+              (destroyedSpec != null && destroyedSpec.isMechanicalExplosiveUnit)) {
             destroyScar = GroundScarKind.ballisticCrater;
           }
           if (destroyScar != null) {
@@ -2161,21 +2290,68 @@ class ExoFrontFlameGame extends FlameGame {
               kind: destroyScar,
               wx: dx,
               wy: dy,
-              radius: (dRadius * 0.72).clamp(0.85, 2.2),
+              radius: (dRadius * 0.72).clamp(0.75, 2.2),
               faction: vFac,
+              surfaceBiome: destSurface,
               coalesceNearby: destroyScar == GroundScarKind.ballisticCrater ||
                   destroyScar == GroundScarKind.waterImpactRipple,
             );
           }
+
+          // Permanent Faction Blood & Broken Machine Parts Aftermath (matures ~7s -> permanent forever,
+          // including inside craters!) + Mechanical Tank/Aircraft/Machine Disassembly Explosion & Audio SFX!
+          if (!isWaterDest &&
+              destroyedSpec != null &&
+              destroyedSpec.isMobile &&
+              !destroyedSpec.isUltimateWeapon) {
+            final aftermathKind =
+                PersistentBattlefieldAftermathLayer.resolveKindForSpec(destroyedSpec);
+            final insideCrater = groundCraters.isInsideAnyCrater(dx, dy);
+            battlefieldAftermath.recordAftermath(
+              kind: aftermathKind,
+              wx: dx,
+              wy: dy,
+              radius: (destroyedSpec.collisionRadiusMilliCells / 1000.0 * 1.15)
+                  .clamp(0.45, 1.45),
+              inCrater: insideCrater,
+            );
+            // Cyborg heavy vehicles leave BOTH bright-blue synthetic blood AND broken chrome debris
+            if (destroyedSpec.faction == FactionId.chromeCyborg &&
+                destroyedSpec.isMechanicalExplosiveUnit) {
+              battlefieldAftermath.recordAftermath(
+                kind: AftermathKind.machineBrokenParts,
+                wx: dx + 0.14,
+                wy: dy + 0.08,
+                radius: 0.62,
+                inCrater: insideCrater,
+              );
+            }
+            final (freshCol, driedCol) =
+                PersistentBattlefieldAftermathLayer.paletteForKind(aftermathKind);
+            final mechBoom = destroyedSpec.isMechanicalExplosiveUnit;
+            deathBurstPool.spawnDeathBurst(
+              wx: dx,
+              wy: dy,
+              mechanicalExplosion: mechBoom,
+              primaryColor: mechBoom ? const Color(0xFFCBD5E1) : freshCol,
+              secondaryColor: mechBoom ? const Color(0xFFFB923C) : driedCol,
+              seed: simWorld.currentTick ^ (dx.round() * 31),
+            );
+            if (isVisible && mechBoom) {
+              audio.play(TacticalSfx.mechanicalExplosion);
+            }
+          }
+
           if (isVisible) {
-            if (dRadius >= 1.6) {
+            if (dRadius >= 1.4 ||
+                (destroyedSpec != null && destroyedSpec.isMechanicalExplosiveUnit)) {
               if (_volumetricVfxs.length >= 24) _volumetricVfxs.removeAt(0);
               _volumetricVfxs.add(
                 VolumetricVfxInstance(
                   kind: VolumetricVfxKind.mushroomExplosion,
                   worldCell: Offset(dx, dy),
-                  maxRadiusCells: dRadius * 1.15,
-                  primary: const Color(0xFFFF3D71),
+                  maxRadiusCells: math.max(1.25, dRadius * 1.15),
+                  primary: const Color(0xFFF97316),
                   accent: const Color(0xFFFEF08A),
                   totalTtl: 1.05,
                 ),
@@ -2504,6 +2680,9 @@ class ExoFrontFlameGame extends FlameGame {
     int rightManaRate = 0;
     int rightSupplyProv = 0;
     int rightQueueCount = 0;
+    String? rightProducingSpecId;
+    double rightProdProgress = 0.0;
+    final rightProdQueueBySpecId = <String, int>{};
     int rightCd0 = 0;
     int rightMaxCd0 = 0;
     int rightCd1 = 0;
@@ -2544,6 +2723,22 @@ class ExoFrontFlameGame extends FlameGame {
         rightQueueCount =
             (simWorld.producingSpecIndex[rightSlot] >= 0 ? 1 : 0) +
                 simWorld.prodQueueCount[rightSlot];
+        if (rSpec.producesIds.isNotEmpty) {
+          final activeProdIdx = simWorld.producingSpecIndex[rightSlot];
+          if (activeProdIdx >= 0) {
+            rightProducingSpecId = catalog.byIndex(activeProdIdx).id;
+            rightProdProgress = simWorld.productionProgressRatio(rightSlot);
+          }
+          for (final prodId in rSpec.producesIds) {
+            final cnt = simWorld.countQueuedSpecForStructure(
+              rightSlot,
+              catalog.indexOfId(prodId),
+            );
+            if (cnt > 0) {
+              rightProdQueueBySpecId[prodId] = cnt;
+            }
+          }
+        }
         rightCd0 = aggMinCd0 ?? simWorld.troopAbilityCd0[rightSlot];
         rightCd1 = aggMinCd1 ?? simWorld.troopAbilityCd1[rightSlot];
         rightCd2 = aggMinCd2 ?? simWorld.troopAbilityCd2[rightSlot];
@@ -2706,6 +2901,9 @@ class ExoFrontFlameGame extends FlameGame {
       rightPanelManaPerSec: rightManaRate,
       rightPanelSupplyProvided: rightSupplyProv,
       rightPanelProdQueueCount: rightQueueCount,
+      rightPanelProducingSpecId: rightProducingSpecId,
+      rightPanelProdProgress: rightProdProgress,
+      rightPanelProdQueueBySpecId: rightProdQueueBySpecId,
       rightAbilityCd0: rightCd0,
       rightAbilityMaxCd0: rightMaxCd0,
       rightAbilityCd1: rightCd1,
@@ -2776,7 +2974,7 @@ class ExoFrontFlameGame extends FlameGame {
     // 2. Discreet Animated Veins of Technology (Blue, Green & Yellow Electric Currents)
     _renderTerraVeins(canvas, mapW, mapH, cullLeft, cullRight, cullTop, cullBottom);
 
-    // 2.5. Persistent 3D Ground Craters, Vitrified TerraVein Scars & Environmental Ruins (`O(1)` Zero-GC)
+    // 2.5. Persistent 2.5D PBR Ground Craters (`grass`, `dirt`, `stone`) & Environmental Ruins (`O(1)` Zero-GC)
     Vfx3DModels.renderGroundCraterBuffer3D(
       canvas,
       buffer: groundCraters,
@@ -2787,6 +2985,32 @@ class ExoFrontFlameGame extends FlameGame {
       cullBottom: cullBottom,
       visualTime: _visualTime,
       windField: windField,
+      fogWorld: simWorld,
+      viewerTeam: localTeam,
+      revealAllFog: revealAllFog,
+    );
+
+    // 2.6. Permanent Faction Blood (Fresh -> Dried) & Broken Machine Wreckage (Rendered Over Terrain & Inside Craters!)
+    battlefieldAftermath.renderVisible(
+      canvas,
+      cellSize: cellSize,
+      cullLeft: cullLeft,
+      cullRight: cullRight,
+      cullTop: cullTop,
+      cullBottom: cullBottom,
+      fogWorld: simWorld,
+      viewerTeam: localTeam,
+      revealAllFog: revealAllFog,
+    );
+
+    // 2.7. 30-Second Fading Wheel & Tank Caterpillar Tread Trails (`O(1)` Ring Buffer)
+    treadTrails.renderVisible(
+      canvas,
+      cellSize: cellSize,
+      cullLeft: cullLeft,
+      cullRight: cullRight,
+      cullTop: cullTop,
+      cullBottom: cullBottom,
       fogWorld: simWorld,
       viewerTeam: localTeam,
       revealAllFog: revealAllFog,
@@ -2900,6 +3124,14 @@ class ExoFrontFlameGame extends FlameGame {
     _renderProjectiles(canvas, cullLeft, cullRight, cullTop, cullBottom);
 
     // 5. Render Volumetric 3D Powers (EMP Spark Rings, Bio-Pandemic Clouds, Mushroom Blasts)
+    deathBurstPool.renderVisible(
+      canvas,
+      cellSize: cellSize,
+      cullLeft: cullLeft,
+      cullRight: cullRight,
+      cullTop: cullTop,
+      cullBottom: cullBottom,
+    );
     for (final vfx in _volumetricVfxs) {
       final vx = vfx.worldCell.dx * cellSize;
       final vy = vfx.worldCell.dy * cellSize;
@@ -3899,16 +4131,16 @@ class ExoFrontFlameGame extends FlameGame {
     final isGroundMountedHero =
         !isAir && spec.isCommander && simWorld.heroMounted[i] != 0;
     if (isSelected) {
-      // Isometric foreshortened selection ring on ground plane (`Z = 0`)
-      final ringPad = isGroundMountedHero ? 8.5 : 6.5;
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(px, py),
-          width: (radius + ringPad) * 2.0,
-          height: (radius + ringPad) * 2.0 * Iso3D.tiltY,
-        ),
-        _selectRingPaint,
+      // Discreet, thin, translucent isometric selection ring hugging the ground plane (`Z = 0`)
+      final ringPad = isGroundMountedHero ? 5.2 : 3.8;
+      final ringRect = Rect.fromCenter(
+        center: Offset(px, py),
+        width: (radius + ringPad) * 2.0,
+        height: (radius + ringPad) * 2.0 * Iso3D.tiltY,
       );
+      _selectRingPaint.strokeWidth = spec.isCommander ? 1.35 : 1.15;
+      canvas.drawOval(ringRect, _selectRingInnerPaint);
+      canvas.drawOval(ringRect, _selectRingPaint);
     }
 
     final faction = simWorld.factionOfTeam(team);
@@ -4040,6 +4272,7 @@ class ExoFrontFlameGame extends FlameGame {
         drawGroundShadow: !isAir,
         isFiring: isFiring,
         recoilProgress: recoilProgress,
+        wheelPhase: _wheelPhaseRad[i],
       );
 
       // Active 3D plasma welding beam & spark shower when Builder/Hero is assembling a nearby structure!

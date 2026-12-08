@@ -260,3 +260,16 @@ Em **3021**, diante da abertura do **13º Santuário `Cor-Nexus` em `(32, 21)`**
 | `rea_solar` | **Usina Torres Gêmeas** | `1+` | `195` | `+10` | `1320` | `320` | `3` | `20` | `20t` | `20,00` | `6,00` | Estática (`+9 Mana/s`) |
 | `str_crystal_solar` | **Cristal Helioprisma** | `0` | `110` | `+6` | `820` | `260` | `2` | `0` | `0t` | `0,00` | `0,00` | Estática (`+14 Mana/s`) |
 | `wep_solar` | **Obelisco Hélio-Sentinela** | `1+` | `135` | `+2` | `780` | `240` | `3` | `42` | `14t` | `60,00` | `7,80` | Estática (`360°`) |
+
+---
+
+## Expansão de Arsenal, +3 Novas Construções & Fichas Ilustradas (`v5.6.0+33`)
+
+### +3 Novas Construções Geradoras de Tropas Desbloqueadas por Cristais — Ordem Noosférica Helioprisma (Aurélio Vance)
+![Novas Construções Geradoras de Tropas — Ordem Noosférica Helioprisma (Aurélio Vance)](./assets/arsenal/structures_v560_solar.png)
+
+### Fichas Ilustradas de Todas as Tropas (HP, Escudo, Dano, Disparo & Poderes `[W][E][R]`)
+![Fichas Ilustradas das Tropas — Ordem Noosférica Helioprisma (Aurélio Vance)](./assets/arsenal/troop_cards_v560_solar.png)
+
+### Progressão de Danos por HP & Estado Permanente no Mapa (`0 HP`)
+![Matriz de Danos por HP — Ordem Noosférica Helioprisma (Aurélio Vance)](./assets/destruction/hp_damage_matrix_solar.png)

@@ -340,3 +340,16 @@ A escultura volumétrica 3D de Nyx-Phage em [`units_3d_models.dart`](../lib/src/
 - [Bíblia Histórica da Terra em 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md)
 - [Catálogo Técnico de Todos os 83 Objetos (`GAME_OBJECTS_CATALOG.md`)](./GAME_OBJECTS_CATALOG.md)
 - [Dossiê Canônico do Vale da Singularidade Viva (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md)
+
+---
+
+## Expansão de Arsenal, +3 Novas Construções & Fichas Ilustradas (`v5.6.0+33`)
+
+### +3 Novas Construções Geradoras de Tropas Desbloqueadas por Cristais — Enxame Consciente Phage-Omega (Nyx-Phage)
+![Novas Construções Geradoras de Tropas — Enxame Consciente Phage-Omega (Nyx-Phage)](./assets/arsenal/structures_v560_virus.png)
+
+### Fichas Ilustradas de Todas as Tropas (HP, Escudo, Dano, Disparo & Poderes `[W][E][R]`)
+![Fichas Ilustradas das Tropas — Enxame Consciente Phage-Omega (Nyx-Phage)](./assets/arsenal/troop_cards_v560_virus.png)
+
+### Progressão de Danos por HP & Estado Permanente no Mapa (`0 HP`)
+![Matriz de Danos por HP — Enxame Consciente Phage-Omega (Nyx-Phage)](./assets/destruction/hp_damage_matrix_virus.png)

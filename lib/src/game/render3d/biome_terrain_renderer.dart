@@ -10,6 +10,14 @@ import 'iso_volumetric_primitives.dart';
 import 'water_shader_renderer.dart';
 import 'wind_field_dp.dart';
 
+/// Surface material classification queried in strict `O(1)` for realistic craters & wheel trails.
+enum CraterBiomeSurface {
+  grass,
+  dirt,
+  stone,
+  water,
+}
+
 /// Multi-Layer AAA PBR Terrain, Batched HD Living Grass (`Canvas.drawAtlas` Zero-GC)
 /// & 2.5D/3D Pre-Rendered Botanical Tree Renderer for TERRAVEIN: SOVEREIGNS OF 3021.
 class BiomeTerrainRenderer {
@@ -648,6 +656,106 @@ class BiomeTerrainRenderer {
 
     _grassExclusionBits = bits;
     return bits;
+  }
+
+  /// Lazy `O(1)` `512×336` surface material raster (`0=grass, 1=dirt, 2=stone, 3=water`).
+  Uint8List? _surfaceBiomeGrid512;
+
+  Uint8List _ensureSurfaceBiomeGrid512() {
+    final existing = _surfaceBiomeGrid512;
+    if (existing != null) return existing;
+
+    const w = Earth3021MapLayout.continentalWidth;
+    const h = Earth3021MapLayout.continentalHeight;
+    final grid = Uint8List(w * h); // 0 = grass by default
+
+    void stampDisc(double cx, double cy, double rx, double ry, int val) {
+      final minX = math.max(0, (cx - rx).floor());
+      final maxX = math.min(w - 1, (cx + rx).ceil());
+      final minY = math.max(0, (cy - ry).floor());
+      final maxY = math.min(h - 1, (cy + ry).ceil());
+      final invRx = 1.0 / math.max(0.5, rx);
+      final invRy = 1.0 / math.max(0.5, ry);
+      for (var y = minY; y <= maxY; y++) {
+        final dy = (y - cy) * invRy;
+        final dy2 = dy * dy;
+        final row = y * w;
+        for (var x = minX; x <= maxX; x++) {
+          final dx = (x - cx) * invRx;
+          if (dx * dx + dy2 <= 1.0) {
+            grid[row + x] = val;
+          }
+        }
+      }
+    }
+
+    // 1. Ochre dirt roads (`1 = dirt`)
+    for (final poly in roadPolylines512) {
+      for (var i = 1; i < poly.length; i++) {
+        final x0 = poly[i - 1].$1;
+        final y0 = poly[i - 1].$2;
+        final x1 = poly[i].$1;
+        final y1 = poly[i].$2;
+        final cx = (x0 + x1) * 0.5;
+        final cy = (y0 + y1) * 0.5 + (i.isEven ? 0.95 : -0.95);
+        final dist = math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+        final steps = math.max(8, (dist * 0.75).ceil());
+        for (var s = 0; s <= steps; s++) {
+          final t = s / steps;
+          final omt = 1.0 - t;
+          final px = omt * omt * x0 + 2.0 * omt * t * cx + t * t * x1;
+          final py = omt * omt * y0 + 2.0 * omt * t * cy + t * t * y1;
+          stampDisc(px, py, 2.7, 2.7, CraterBiomeSurface.dirt.index);
+        }
+      }
+    }
+
+    // 2. Basalt Citadel & Bridgehead Stone Plazas (`2 = stone`)
+    for (final p in basaltPlazas512) {
+      stampDisc(p.$1, p.$2, p.$3 + 1.4, p.$3 + 1.4, CraterBiomeSurface.stone.index);
+    }
+
+    // 3. Hydro-Canyon (`3 = water`), with the 5 Steel-Stone Bridges stamped as `2 = stone`
+    for (var y = 0; y < h; y++) {
+      final row = y * w;
+      final onBridge =
+          (y >= 158 && y <= 178) ||
+          (y >= 62 && y <= 80) ||
+          (y >= 256 && y <= 274) ||
+          (y >= 18 && y <= 34) ||
+          (y >= 302 && y <= 318);
+      final val = onBridge
+          ? CraterBiomeSurface.stone.index
+          : CraterBiomeSurface.water.index;
+      for (var x = 242; x <= 270; x++) {
+        grid[row + x] = val;
+      }
+    }
+
+    // 4. Lateral Highland Crystal Lakes (`3 = water`)
+    for (final lake in WaterShaderRenderer.lateralLakes512) {
+      stampDisc(lake.$1, lake.$2, lake.$3, lake.$4, CraterBiomeSurface.water.index);
+    }
+
+    _surfaceBiomeGrid512 = grid;
+    return grid;
+  }
+
+  /// Strict `O(1)` surface lookup (single `Uint8List` read) returning `grass`, `dirt`, `stone`, or `water`
+  /// for any world cell `(wx, wy)` on any map scale (`64×42`, `256×168`, or `512×336`).
+  CraterBiomeSurface surfaceBiomeAtWorld(
+    double wx,
+    double wy, {
+    int mapWidth = Earth3021MapLayout.continentalWidth,
+    int mapHeight = Earth3021MapLayout.continentalHeight,
+  }) {
+    final sx = Earth3021MapLayout.continentalWidth / math.max(1, mapWidth);
+    final sy = Earth3021MapLayout.continentalHeight / math.max(1, mapHeight);
+    final x512 = (wx * sx).floor().clamp(0, Earth3021MapLayout.continentalWidth - 1);
+    final y336 = (wy * sy).floor().clamp(0, Earth3021MapLayout.continentalHeight - 1);
+    final grid = _ensureSurfaceBiomeGrid512();
+    return CraterBiomeSurface
+        .values[grid[y336 * Earth3021MapLayout.continentalWidth + x512]];
   }
 
   /// `O(1)` lookup returning `true` if cell `(x512, y336)` lies on any road, plaza, lake, canyon, or bridge.

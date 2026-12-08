@@ -349,3 +349,16 @@ $$\text{Conversão de Entropia (Auto-Escudo em AXIOM-0)} = +35 \times N_{\text{i
 | `ult_axiom` | **Canhão "Kronos-Null"** (em AXIOM-0) | `3+` | `380` | `0` | `0/0` | `3.8s` | `+450` | `+350` | `2` | `142` | `0.60s` | `236.67` | `2.65` | `9.40` | `—` | `10.00` | `0.50` |
 
 *\*Com `hero_axiom` ativo em campo, cada `str_crystal_axiom` rende **`+16 Mana/s`** via Compilação Matrioshka.*
+
+---
+
+## Expansão de Arsenal, +3 Novas Construções & Fichas Ilustradas (`v5.6.0+33`)
+
+### +3 Novas Construções Geradoras de Tropas Desbloqueadas por Cristais — Domínio Soberano Axiom-Zero (AXIOM-0)
+![Novas Construções Geradoras de Tropas — Domínio Soberano Axiom-Zero (AXIOM-0)](./assets/arsenal/structures_v560_axiom.png)
+
+### Fichas Ilustradas de Todas as Tropas (HP, Escudo, Dano, Disparo & Poderes `[W][E][R]`)
+![Fichas Ilustradas das Tropas — Domínio Soberano Axiom-Zero (AXIOM-0)](./assets/arsenal/troop_cards_v560_axiom.png)
+
+### Progressão de Danos por HP & Estado Permanente no Mapa (`0 HP`)
+![Matriz de Danos por HP — Domínio Soberano Axiom-Zero (AXIOM-0)](./assets/destruction/hp_damage_matrix_axiom.png)

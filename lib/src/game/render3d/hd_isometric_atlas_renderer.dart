@@ -285,6 +285,7 @@ class HdIsometricAtlasRenderer {
     required bool drawGroundShadow,
     required bool isFiring,
     required double recoilProgress,
+    double wheelPhase = 0.0,
   }) {
     if (!isLoaded) return false;
     final key = resolveManifestKey(
@@ -595,14 +596,29 @@ class HdIsometricAtlasRenderer {
       );
     }
 
-    if (hpRatio < 0.65) {
+    if (spec.leavesGroundWheelTrail && !isAir) {
+      _renderSpinningWheelsOrTreadsOverlay(
+        canvas,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        yaw: yaw,
+        wheelPhase: wheelPhase,
+        isTracked: spec.hasTankTreads,
+        accent: accent,
+      );
+    }
+
+    if (hpRatio < 0.75) {
       _renderProgressiveDamageSmokeAndFire(
         canvas,
         cx: cx,
-        cy: cy - liftPx - drawH * 0.32,
+        cy: cy - liftPx - drawH * 0.30,
         radius: radius,
         hpRatio: hpRatio,
         visualTime: t,
+        faction: faction,
+        seedSlot: seedSlot,
       );
     }
 
@@ -1321,6 +1337,78 @@ class HdIsometricAtlasRenderer {
     }
   }
 
+  /// Synchronized cinematic rotating wheels & advancing caterpillar cleats overlay
+  /// driven strictly by cumulative travel `wheelPhase = distance / wheelRadius` (`O(1)`, Zero-GC).
+  static void _renderSpinningWheelsOrTreadsOverlay(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double radius,
+    required double yaw,
+    required double wheelPhase,
+    required bool isTracked,
+    required Color accent,
+  }) {
+    final c = math.cos(yaw);
+    final s = math.sin(yaw);
+    final count = isTracked ? 4 : 3;
+    final wRad = (radius * (isTracked ? 0.16 : 0.21)).clamp(2.2, 7.5);
+    final baseY = cy + radius * 0.06;
+
+    for (var k = 0; k < count; k++) {
+      final frac = count == 1 ? 0.0 : (k / (count - 1)) * 2.0 - 1.0;
+      final bx = frac * radius * 0.56;
+      final by = radius * 0.44;
+      final pt = Iso3D.project(cx, baseY, bx, by, wRad * 0.5, c, s);
+      // Tire / roadwheel casing
+      Iso3D.fillCircle(canvas, pt, wRad, const Color(0xD8090D14));
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCircle(center: pt, radius: wRad * 0.92),
+        const Color(0xBB475569),
+        1.0,
+      );
+      // Rotating metallic spokes driven by `wheelPhase`!
+      final spokeCol = isTracked ? const Color(0xFFE2E8F0) : accent;
+      for (var sp = 0; sp < 2; sp++) {
+        final a = wheelPhase + sp * (math.pi * 0.5);
+        final sx = math.cos(a) * wRad * 0.76;
+        final sy = math.sin(a) * wRad * 0.76;
+        Iso3D.drawLineRound(
+          canvas,
+          Offset(pt.dx - sx, pt.dy - sy),
+          Offset(pt.dx + sx, pt.dy + sy),
+          spokeCol,
+          1.15,
+        );
+      }
+      Iso3D.fillCircle(canvas, pt, wRad * 0.28, const Color(0xFF94A3B8));
+    }
+  }
+
+  /// 4-Stage Progressive Troop Battle Damage Renderer (`100..75%` Intact, `75..50%` Scorch & Sparks,
+  /// `50..25%` Missing/Sheared Part + Smoke Plume, `<25%` Active Flames + Severe Structural Breach).
+  static void renderProgressiveDamage3D(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double radius,
+    required double hpRatio,
+    required double visualTime,
+    FactionId faction = FactionId.solarHuman,
+    int seedSlot = 0,
+  }) =>
+      _renderProgressiveDamageSmokeAndFire(
+        canvas,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        hpRatio: hpRatio,
+        visualTime: visualTime,
+        faction: faction,
+        seedSlot: seedSlot,
+      );
+
   static void _renderProgressiveDamageSmokeAndFire(
     Canvas canvas, {
     required double cx,
@@ -1328,30 +1416,113 @@ class HdIsometricAtlasRenderer {
     required double radius,
     required double hpRatio,
     required double visualTime,
+    FactionId faction = FactionId.solarHuman,
+    int seedSlot = 0,
   }) {
-    final severity = ((0.65 - hpRatio) / 0.65).clamp(0.0, 1.0);
-    final puffCount = hpRatio < 0.35 ? 3 : 2;
-    for (var k = 0; k < puffCount; k++) {
-      final phase = (visualTime * 0.85 + k * 0.33) % 1.0;
-      final ox = cx + math.sin(visualTime * 2.4 + k * 2.1) * radius * 0.32;
-      final oy = cy - phase * radius * 0.95;
-      final r = radius * (0.14 + phase * 0.24) * (0.7 + severity * 0.5);
-      Iso3D.fillCircle(
+    if (hpRatio >= 0.75) return;
+    final severity = ((0.75 - hpRatio) / 0.75).clamp(0.0, 1.0);
+    final seed = (seedSlot & 7) * 0.73;
+
+    // Stage 2 (<75% HP): Charred scorch impact decal + jagged crack + intermittent sparks
+    final scorchX = cx + math.cos(seed + 0.9) * radius * 0.28;
+    final scorchY = cy + radius * 0.08;
+    Iso3D.fillOval(
+      canvas,
+      Rect.fromCenter(
+        center: Offset(scorchX, scorchY),
+        width: radius * (0.42 + severity * 0.28),
+        height: radius * (0.28 + severity * 0.20),
+      ),
+      Iso3D.withAlpha(const Color(0xFF0A0D14), 0.44 + severity * 0.28),
+    );
+
+    // Stage 3 (<50% HP): Visibly missing/sheared armor or wing/limb breach + exposed internal ribs + smoke!
+    if (hpRatio < 0.50) {
+      final breachX = cx - radius * 0.34;
+      final breachY = cy - radius * 0.04;
+      final br = radius * (hpRatio < 0.25 ? 0.36 : 0.26);
+      // Dark sheared missing-piece cutout polygon with bright torn metal/chitin jagged rim
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(breachX - br, breachY - br * 0.4)
+        ..lineTo(breachX - br * 0.2, breachY - br * 0.9)
+        ..lineTo(breachX + br * 0.7, breachY - br * 0.2)
+        ..lineTo(breachX + br * 0.3, breachY + br * 0.75)
+        ..lineTo(breachX - br * 0.7, breachY + br * 0.55)
+        ..close();
+      Iso3D.fillPath(canvas, Iso3D.scratchPath, const Color(0xE8070B12));
+      final rimCol = faction == FactionId.gaiaMonster
+          ? const Color(0xFF4ADE80)
+          : (faction == FactionId.phageVirus
+              ? const Color(0xFFF0ABFC)
+              : (faction == FactionId.chromeCyborg
+                  ? const Color(0xFF7DD3FC)
+                  : const Color(0xFFCBD5E1)));
+      Iso3D.strokePath(canvas, Iso3D.scratchPath, rimCol, 1.15);
+      // Exposed severed internal strut / rib inside missing section
+      Iso3D.drawLineRound(
         canvas,
-        Offset(ox, oy),
-        r,
-        Iso3D.withAlpha(const Color(0xFF0F172A), (1.0 - phase) * 0.52),
+        Offset(breachX - br * 0.55, breachY - br * 0.15),
+        Offset(breachX + br * 0.38, breachY + br * 0.25),
+        const Color(0xFF64748B),
+        1.1,
       );
-      if (hpRatio < 0.35 && phase < 0.45) {
+      if (hpRatio < 0.25) {
+        // Secondary missing piece on opposite flank at critical HP (<25%)
+        final b2x = cx + radius * 0.32;
+        final b2y = cy + radius * 0.14;
+        Iso3D.fillOval(
+          canvas,
+          Rect.fromCenter(center: Offset(b2x, b2y), width: br * 1.15, height: br * 0.85),
+          const Color(0xE0050810),
+        );
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(center: Offset(b2x, b2y), width: br * 1.15, height: br * 0.85),
+          const Color(0xFFFB923C),
+          1.0,
+        );
+      }
+    }
+
+    // Sparks at <75% HP
+    final sparkPhase = (visualTime * 3.2 + seed) % 1.0;
+    if (sparkPhase < 0.38) {
+      final sa = visualTime * 5.0 + seed;
+      final sx = scorchX + math.cos(sa) * radius * (0.20 + sparkPhase * 0.55);
+      final sy = scorchY - sparkPhase * radius * 0.45;
+      Iso3D.fillCircle(canvas, Offset(sx, sy), 1.6, const Color(0xFFFEF08A));
+    }
+
+    // Rising Volumetric Smoke (<50% HP) & Active Flickering Flames (<25% HP)
+    if (hpRatio < 0.50) {
+      final puffCount = hpRatio < 0.25 ? 4 : 3;
+      for (var k = 0; k < puffCount; k++) {
+        final phase = (visualTime * 0.88 + k * (1.0 / puffCount)) % 1.0;
+        final ox = cx + math.sin(visualTime * 2.5 + k * 2.0 + seed) * radius * 0.30;
+        final oy = cy - phase * radius * 1.12;
+        final pr = radius * (0.15 + phase * 0.28) * (0.78 + severity * 0.45);
         Iso3D.fillCircle(
           canvas,
-          Offset(ox, oy + 2.0),
-          r * 0.58,
-          Iso3D.withAlpha(
-            phase < 0.2 ? const Color(0xFFFEF08A) : const Color(0xFFF97316),
-            (1.0 - phase * 2.0).clamp(0.0, 0.85),
-          ),
+          Offset(ox, oy),
+          pr,
+          Iso3D.withAlpha(const Color(0xFF111827), (1.0 - phase) * 0.58),
         );
+        if (hpRatio < 0.25 && phase < 0.52) {
+          final flameFade = (1.0 - phase / 0.52).clamp(0.0, 1.0);
+          Iso3D.fillCircle(
+            canvas,
+            Offset(ox, oy + 2.2),
+            pr * 0.72,
+            Iso3D.withAlpha(const Color(0xFFEA580C), 0.86 * flameFade),
+          );
+          Iso3D.fillCircle(
+            canvas,
+            Offset(ox, oy + 3.0),
+            pr * 0.44,
+            Iso3D.withAlpha(const Color(0xFFFEF08A), 0.94 * flameFade),
+          );
+        }
       }
     }
   }

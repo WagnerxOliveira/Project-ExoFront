@@ -13,6 +13,7 @@ enum TacticalSfx {
   orderAck,
   weaponShot,
   explosion,
+  mechanicalExplosion,
   abilityNova,
   tacticalAbility,
   structureComplete,
@@ -290,9 +291,17 @@ class TacticalAudioService {
       <TacticalSfx, _EncodedWav>{};
   static final Map<FactionId, _EncodedWav> _heroSignatureCache =
       <FactionId, _EncodedWav>{};
+  static final Map<int, _EncodedWav> _troopShotWavCache = <int, _EncodedWav>{};
+  static final Map<String, _EncodedWav> _troopPowerWavCache =
+      <String, _EncodedWav>{};
   static bool _staticCachesBuilt = false;
   final Map<TacticalSfx, int> _lastPlayedMs = <TacticalSfx, int>{};
+  int _lastTroopShotMs = 0;
+  int _lastTroopPowerMs = 0;
   int _lastHeroVoiceMs = 0;
+
+  static int get uniqueTroopShotSfxCount => _troopShotWavCache.length;
+  static int get uniqueTroopPowerSfxCount => _troopPowerWavCache.length;
 
   static _EncodedWav? _cachedBattleMusic;
 
@@ -325,6 +334,13 @@ class TacticalAudioService {
     _wavCache[TacticalSfx.explosion] = _buildMultiSegmentWav(
       segments: const <(double, double, int, double)>[
         (175, 46, 200, 0.55),
+      ],
+    );
+    _wavCache[TacticalSfx.mechanicalExplosion] = _buildMultiSegmentWav(
+      segments: const <(double, double, int, double)>[
+        (280, 72, 95, 0.72),
+        (145, 38, 175, 0.65),
+        (92, 28, 140, 0.42),
       ],
     );
     _wavCache[TacticalSfx.abilityNova] = _buildMultiSegmentWav(
@@ -441,6 +457,124 @@ class TacticalAudioService {
         (1174.66, 1396.91, 92, 0.03),
         (1396.91, 1760.00, 135, 0.05),
       ],
+    );
+
+    _buildFactionTroopWeaponAndPowerBank();
+  }
+
+  static void _buildFactionTroopWeaponAndPowerBank() {
+    // 6 Factions × 7 Combat Categories = 42 distinct weapon shot signatures (`O(1)` lookup!)
+    const factionBaseHz = <double>[
+      980.0, // solarHuman: bright photonic prism beam
+      640.0, // axiomMachine: crisp metallic Gauss rail snap
+      310.0, // chromeCyborg: punchy ballistic / thermobaric cannon
+      840.0, // astralAlien: resonant cosmic quasar harmonic
+      245.0, // gaiaMonster: visceral organic bio-acid thud-spit
+      1120.0, // phageVirus: corrosive nanoviral helix whip
+    ];
+    const factionNoise = <double>[0.06, 0.14, 0.46, 0.08, 0.34, 0.22];
+    const catPitchScale = <double>[
+      1.18, // 0: commander
+      1.35, // 1: harvester (plasma arc)
+      1.06, // 2: mount
+      0.94, // 3: monster / vanguard
+      0.56, // 4: machine / tank (heavy low thump!)
+      1.26, // 5: aircraft (twin missile shriek)
+      0.82, // 6: structure / turret
+    ];
+    const catDurMs = <int>[95, 58, 72, 74, 128, 86, 82];
+
+    for (var f = 0; f < 6; f++) {
+      final fHz = factionBaseHz[f];
+      final fNoise = factionNoise[f];
+      for (var c = 0; c < 7; c++) {
+        final key = (f << 4) | c;
+        final startHz = (fHz * catPitchScale[c]).clamp(95.0, 2200.0);
+        final endHz = c == 4
+            ? (startHz * 0.34).clamp(48.0, 620.0)
+            : (f == 3 || f == 5
+                ? (startHz * 1.38).clamp(180.0, 2400.0)
+                : (startHz * 0.48).clamp(64.0, 1400.0));
+        final dur = catDurMs[c];
+        _troopShotWavCache[key] = _buildMultiSegmentWav(
+          segments: <(double, double, int, double)>[
+            (startHz, endHz, dur, (fNoise + (c == 4 ? 0.22 : 0.0)).clamp(0.02, 0.72)),
+            if (c == 0 || c == 4 || c == 5)
+              (endHz * 0.9, endHz * 0.55, (dur * 0.55).round(), fNoise * 0.6),
+          ],
+        );
+      }
+
+      // 6 Factions × 3 Keyboard Powers (`[W] burst`, `[E] overdrive`, `[R] repair`) = 18 unique power SFX!
+      final tag = const <String>[
+        'solar',
+        'axiom',
+        'cyborg',
+        'alien',
+        'gaia',
+        'virus',
+      ][f];
+      _troopPowerWavCache['${tag}_burst'] = _buildMultiSegmentWav(
+        segments: <(double, double, int, double)>[
+          (fHz * 0.55, fHz * 1.15, 75, fNoise),
+          (fHz * 1.15, fHz * 0.72, 110, (fNoise + 0.14).clamp(0.04, 0.65)),
+        ],
+      );
+      _troopPowerWavCache['${tag}_overdrive'] = _buildMultiSegmentWav(
+        segments: <(double, double, int, double)>[
+          (fHz * 0.48, fHz * 0.92, 65, fNoise * 0.5),
+          (fHz * 0.92, fHz * 1.48, 120, fNoise * 0.4),
+        ],
+      );
+      _troopPowerWavCache['${tag}_repair'] = _buildMultiSegmentWav(
+        segments: <(double, double, int, double)>[
+          (fHz * 0.62, fHz * 0.84, 70, 0.02),
+          (fHz * 0.84, fHz * 1.12, 80, 0.02),
+          (fHz * 1.12, fHz * 1.36, 105, 0.03),
+        ],
+      );
+    }
+  }
+
+  /// Plays the unique faction + unit-class weapon shot SFX in `O(1)` with anti-clipping throttle.
+  void playTroopWeaponShot(GameObjectSpec spec) {
+    if (_muted) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _lastTroopShotMs < 115) return;
+    _lastTroopShotMs = now;
+    final fIdx = spec.faction.index.clamp(0, 5);
+    final cIdx = switch (spec.category) {
+      ObjectCategory.commander => 0,
+      ObjectCategory.harvester => 1,
+      ObjectCategory.mount => 2,
+      ObjectCategory.monster => 3,
+      ObjectCategory.machine => 4,
+      ObjectCategory.aircraft => 5,
+      _ => 6,
+    };
+    final wav = _troopShotWavCache[(fIdx << 4) | cIdx] ??
+        _wavCache[TacticalSfx.weaponShot];
+    if (wav == null) return;
+    playPlatformTone(
+      wavDataUri: wav.dataUri,
+      wavBytes: wav.bytes,
+      heavy: cIdx == 4 || cIdx == 0,
+    );
+  }
+
+  /// Plays the unique faction-specific troop power SFX (`[W]`, `[E]`, `[R]`) in `O(1)`.
+  void playTroopPowerSfx(String vfxTag) {
+    if (_muted) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _lastTroopPowerMs < 90) return;
+    _lastTroopPowerMs = now;
+    final wav = _troopPowerWavCache[vfxTag.toLowerCase()] ??
+        _wavCache[TacticalSfx.tacticalAbility];
+    if (wav == null) return;
+    playPlatformTone(
+      wavDataUri: wav.dataUri,
+      wavBytes: wav.bytes,
+      heavy: vfxTag.endsWith('burst'),
     );
   }
 

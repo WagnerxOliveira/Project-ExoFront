@@ -345,3 +345,16 @@ Sua filosofia soberana é **O Despertar da Mãe Feral**:
 2. **Domínio Territorial e Mobilidade Alfa (`1+💎`, `1:15–2:30`):** Krag'Mora invoca `mnt_gaia` (*Behemoth Escama-Trovão*) para atingir `5.00 cél./s` e `400 Escudo`, liderando matilhas de `mon_gaia` (*Carnifex*) e plantando pares `str_crystal_gaia` + `wep_gaia` nos Santuários de flanco sob regeneração contínua de `+15 HP/s`.
 3. **Cerco Vulcânico e Céus Bioelétricos (`2+💎`, `2:30–4:00`):** Com `rea_gaia` ativa (`+9 Mana/s`, `+10 Sup.`), a Prole combina `mac_gaia` (`8.30` alcance, `2.35` *splash*) na retaguarda com enxames de `air_gaia` (*Wyvern Trovão-Verde*) cruzando as Bacias Hiper-Cristalinas.
 4. **Convergência no `Cor-Nexus` `(32, 21)` (`3+💎` → `4+💎`):** Ao assegurar o 3º Cristal, Krag'Mora gesta `ult_gaia` (*Canhão Simbiótico "Coração de Gaia"*), saltando para `2030 HP`, `241.67 DPS` em área e *Erupção Bio-Tectônica* sobrecarregada (`236` dano / `+365 HP` / `+214 Escudo` em `5.00 células`), tornando a tomada da Ponte Aço-Fotônica praticamente inexpugnável.
+
+---
+
+## Expansão de Arsenal, +3 Novas Construções & Fichas Ilustradas (`v5.6.0+33`)
+
+### +3 Novas Construções Geradoras de Tropas Desbloqueadas por Cristais — Prole Senciente Gaia-Feral (Krag'Mora)
+![Novas Construções Geradoras de Tropas — Prole Senciente Gaia-Feral (Krag'Mora)](./assets/arsenal/structures_v560_gaia.png)
+
+### Fichas Ilustradas de Todas as Tropas (HP, Escudo, Dano, Disparo & Poderes `[W][E][R]`)
+![Fichas Ilustradas das Tropas — Prole Senciente Gaia-Feral (Krag'Mora)](./assets/arsenal/troop_cards_v560_gaia.png)
+
+### Progressão de Danos por HP & Estado Permanente no Mapa (`0 HP`)
+![Matriz de Danos por HP — Prole Senciente Gaia-Feral (Krag'Mora)](./assets/destruction/hp_damage_matrix_gaia.png)

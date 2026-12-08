@@ -23,11 +23,11 @@ import 'terravein_icons.dart';
 /// - Zero `RenderFlex` overflow across `1920×1080` down to `800×360` (even under `TextScaler 2.0x`).
 class TacticalCommandDeckHud extends StatelessWidget {
   static const double maxConsoleWidth = 980.0;
-  static const List<String> buildHotkeys = <String>['Z', 'X', 'C', 'V'];
+  static const List<String> buildHotkeys = <String>['Z', 'X', 'C', 'V', 'G', 'N', 'J'];
   static int get frameCacheHits => _CommandDeckFramePainter._cacheHits;
 
   /// Computes in `O(1)` the exact screen-space bounding rectangle occupied by the bottom-center
-  /// `TacticalCommandDeckHud` (including optional `_BuildStructuresPopover` height and [inflatePx] safety margin)
+  /// `TacticalCommandDeckHud` (including optional 2-row `_BuildStructuresPopover` height and [inflatePx] safety margin)
   /// so `BattleScreen._updateMouseEdgePan` suppresses accidental downward edge-scroll over the HUD!
   static Rect computeHudSafeZoneRect(
     Size screenSize, {
@@ -41,7 +41,7 @@ class TacticalCommandDeckHud extends StatelessWidget {
     final totalWidth =
         math.min(maxConsoleWidth, math.max(280.0, screenW - 12.0));
     final deckHeight = compact ? 112.0 : 154.0;
-    final popoverExtra = showBuildMenu ? (compact ? 34.0 : 42.0) : 0.0;
+    final popoverExtra = showBuildMenu ? (compact ? 68.0 : 88.0) : 0.0;
     final bottomPad = isCompactLandscape ? 3.0 : 6.0;
     final totalH = deckHeight + popoverExtra + bottomPad;
     final left = (screenW - totalWidth) * 0.5;
@@ -171,6 +171,218 @@ class TacticalCommandDeckHud extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ProducerTroopQueueCard extends StatelessWidget {
+  final int hotkeyNumber;
+  final GameObjectSpec unitSpec;
+  final ExoFrontFlameGame game;
+  final HudTelemetry hud;
+  final int structureEntityId;
+  final int queuedCount;
+  final bool isActivelyTraining;
+  final double trainingProgress;
+  final bool compact;
+
+  const _ProducerTroopQueueCard({
+    super.key,
+    required this.hotkeyNumber,
+    required this.unitSpec,
+    required this.game,
+    required this.hud,
+    required this.structureEntityId,
+    required this.queuedCount,
+    required this.isActivelyTraining,
+    required this.trainingProgress,
+    required this.compact,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final unlocked = game.simWorld.isSpecUnlockedForTeam(
+      game.localTeam,
+      unitSpec,
+    );
+    final canAfford = hud.mana >= unitSpec.manaCost;
+    final hasSupply = hud.supplyUsed + unitSpec.supplyCost <= hud.supplyCap;
+    final canQueue = unlocked && canAfford && hasSupply;
+    final primary = AppConfig.factionPrimaryColor(unitSpec.faction);
+    final borderCol = queuedCount > 0
+        ? AppConfig.amberCore
+        : (canQueue ? AppConfig.cyanTactical : Colors.white24);
+
+    return Tooltip(
+      message: unlocked
+          ? '[Tecla $hotkeyNumber] ${unitSpec.name} • ${unitSpec.manaCost} Mana • ${unitSpec.roleSummary}'
+          : 'Bloqueado: requer ${unitSpec.requiredCrystals} Cristal(is) plugado(s) (${unitSpec.name})',
+      child: Opacity(
+        opacity: unlocked ? (canQueue ? 1.0 : 0.72) : 0.42,
+        child: GestureDetector(
+          onTap: canQueue
+              ? () {
+                  game.pulseHotkeyFlash('$hotkeyNumber');
+                  game.queueUnitProductionOnStructure(
+                    structureEntityId,
+                    unitSpec.id,
+                  );
+                }
+              : null,
+          onSecondaryTap: queuedCount > 0 ? game.cancelSelectedProduction : null,
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[
+                  Color.lerp(const Color(0xFF0E2136), primary, 0.20)!,
+                  const Color(0xFF07121F),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(5.0),
+              border: Border.all(
+                color: borderCol.withValues(alpha: queuedCount > 0 ? 0.95 : 0.72),
+                width: queuedCount > 0 ? 1.25 : 0.95,
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _SquadMiniHoloPainter(
+                      spec: unitSpec,
+                      slotIndex: hotkeyNumber - 1,
+                      item: HudSquadCardItem(
+                        entityId: structureEntityId,
+                        specId: unitSpec.id,
+                        hpRatio: 1.0,
+                        shieldRatio: 1.0,
+                        isFocused: queuedCount > 0,
+                        isSelected: true,
+                      ),
+                      phaseListenable: game.portraitPhaseNotifier,
+                    ),
+                  ),
+                ),
+                // Top-left Keyboard Shortcut Badge (`1`..`6`)
+                Positioned(
+                  top: 1.5,
+                  left: 2.0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 3.0,
+                      vertical: 0.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xD8020617),
+                      borderRadius: BorderRadius.circular(3.0),
+                      border: Border.all(
+                        color: borderCol.withValues(alpha: 0.75),
+                        width: 0.65,
+                      ),
+                    ),
+                    child: Text(
+                      '$hotkeyNumber',
+                      style: AppConfig.monoStyle(
+                        fontSize: compact ? 6.8 : 7.8,
+                        fontWeight: FontWeight.w800,
+                        height: 1.0,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+                // Top-right Live FIFO Queued Count Badge (`×N`)
+                if (queuedCount > 0)
+                  Positioned(
+                    top: 1.5,
+                    right: 2.0,
+                    child: Container(
+                      key: Key('producer_queue_count_${unitSpec.id}'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 3.2,
+                        vertical: 0.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppConfig.amberCore,
+                        borderRadius: BorderRadius.circular(3.0),
+                      ),
+                      child: Text(
+                        '×$queuedCount',
+                        style: AppConfig.monoStyle(
+                          fontSize: compact ? 6.6 : 7.6,
+                          fontWeight: FontWeight.w900,
+                          height: 1.0,
+                          color: const Color(0xFF020617),
+                        ),
+                      ),
+                    ),
+                  )
+                else if (!unlocked)
+                  Positioned(
+                    top: 1.5,
+                    right: 2.0,
+                    child: Text(
+                      '${unitSpec.requiredCrystals}💎',
+                      style: AppConfig.monoStyle(
+                        fontSize: compact ? 6.0 : 7.0,
+                        fontWeight: FontWeight.w800,
+                        color: AppConfig.amberCore,
+                      ),
+                    ),
+                  ),
+                // Bottom Mana Cost Label + Active Training Progress Bar
+                Positioned(
+                  left: 1.5,
+                  right: 1.5,
+                  bottom: 1.5,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 2.5,
+                          vertical: 0.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xCC020617),
+                          borderRadius: BorderRadius.circular(2.5),
+                        ),
+                        child: Text(
+                          '${unitSpec.manaCost}M',
+                          maxLines: 1,
+                          style: AppConfig.monoStyle(
+                            fontSize: compact ? 6.2 : 7.2,
+                            fontWeight: FontWeight.w700,
+                            height: 1.0,
+                            color: canAfford
+                                ? AppConfig.cyanTactical
+                                : AppConfig.synapseCrimson,
+                          ),
+                        ),
+                      ),
+                      if (isActivelyTraining) ...[
+                        const SizedBox(height: 1.0),
+                        SizedBox(
+                          height: 2.4,
+                          child: FractionallySizedBox(
+                            alignment: Alignment.centerLeft,
+                            widthFactor: trainingProgress.clamp(0.05, 1.0),
+                            child: Container(color: AppConfig.amberCore),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -371,8 +583,9 @@ class _CommandDeckFramePainter extends CustomPainter {
   }
 }
 
-/// Compact popover anchored directly above the Left Wing listing the 4 faction structures
-/// with keyboard shortcuts `Z`, `X`, `C`, `V` (`Shift+1..4`) and direct click placement.
+/// Two-row Tactical Arsenal & Construction Popover opened by `[B]` for ALL 6 Sovereigns:
+/// - Row 1: All 7 Faction Structures (`Z, X, C, V, G, N, J` — including the 3 Crystal-Tier Producer Buildings!)
+/// - Row 2: Full Sovereign Troop & Weapon Arsenal (`allTrainableArsenalIds`) for 1-click recruitment!
 class _BuildStructuresPopover extends StatelessWidget {
   final ExoFrontFlameGame game;
   final GameCatalog catalog;
@@ -394,6 +607,9 @@ class _BuildStructuresPopover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fSpec = catalog.factionById(hud.localFaction);
+    final arsenalIds = fSpec.allTrainableArsenalIds;
+
     return Container(
       key: const Key('tactical_build_popover'),
       constraints: BoxConstraints(maxWidth: maxWidth),
@@ -403,123 +619,233 @@ class _BuildStructuresPopover extends StatelessWidget {
         vertical: compact ? 4.0 : 6.0,
       ),
       decoration: BoxDecoration(
-        color: const Color(0xF50A1828),
+        color: const Color(0xF60A1828),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: AppConfig.emeraldOk.withValues(alpha: 0.62),
+          color: AppConfig.emeraldOk.withValues(alpha: 0.65),
           width: 1.2,
         ),
         boxShadow: const [
-          BoxShadow(color: Colors.black54, blurRadius: 10),
+          BoxShadow(color: Colors.black54, blurRadius: 12),
         ],
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var idx = 0; idx < structureIds.length; idx++) ...[
-              Builder(
-                builder: (_) {
-                  final sId = structureIds[idx];
-                  final sSpec = catalog.byId(sId);
-                  final unlocked = game.simWorld.isSpecUnlockedForTeam(
-                    game.localTeam,
-                    sSpec,
-                  );
-                  final canAfford = hud.mana >= sSpec.manaCost;
-                  final enabled = unlocked && canAfford;
-                  final reqTag = sSpec.requiredCrystals > 0
-                      ? ' [${sSpec.requiredCrystals}💎]'
-                      : '';
-                  final hotkey =
-                      idx < TacticalCommandDeckHud.buildHotkeys.length
-                          ? TacticalCommandDeckHud.buildHotkeys[idx]
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Row 1: All 7 Buildable Structures (`Z, X, C, V, G, N, J`)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 6.0),
+                  child: Text(
+                    'CONSTRUIR:',
+                    style: AppConfig.displayStyle(
+                      fontSize: compact ? 8.2 : 9.2,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                      color: AppConfig.emeraldOk,
+                    ),
+                  ),
+                ),
+                for (var idx = 0; idx < structureIds.length; idx++) ...[
+                  Builder(
+                    builder: (_) {
+                      final sId = structureIds[idx];
+                      final sSpec = catalog.byId(sId);
+                      final unlocked = game.simWorld.isSpecUnlockedForTeam(
+                        game.localTeam,
+                        sSpec,
+                      );
+                      final canAfford = hud.mana >= sSpec.manaCost;
+                      final enabled = unlocked && canAfford;
+                      final reqTag = sSpec.requiredCrystals > 0
+                          ? ' [${sSpec.requiredCrystals}💎]'
                           : '';
-                  final borderCol = sSpec.isEnergyCrystal
-                      ? AppConfig.amberCore
-                      : AppConfig.emeraldOk;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 6.0),
-                    child: Opacity(
-                      opacity: enabled ? 1.0 : 0.48,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: enabled ? () => onSelectStructure(sId) : null,
-                        child: Container(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: compact ? 6.0 : 8.0,
-                            vertical: compact ? 3.5 : 5.0,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF102338),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: borderCol.withValues(
-                                alpha: enabled ? 0.75 : 0.35,
+                      final hotkey =
+                          idx < TacticalCommandDeckHud.buildHotkeys.length
+                              ? TacticalCommandDeckHud.buildHotkeys[idx]
+                              : '';
+                      final borderCol = sSpec.isEnergyCrystal
+                          ? AppConfig.amberCore
+                          : AppConfig.emeraldOk;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 5.0),
+                        child: Opacity(
+                          opacity: enabled ? 1.0 : 0.50,
+                          child: InkWell(
+                            key: Key('build_menu_struct_$sId'),
+                            borderRadius: BorderRadius.circular(7),
+                            onTap: enabled ? () => onSelectStructure(sId) : null,
+                            child: Container(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: compact ? 5.5 : 7.5,
+                                vertical: compact ? 3.0 : 4.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF102338),
+                                borderRadius: BorderRadius.circular(7),
+                                border: Border.all(
+                                  color: borderCol.withValues(
+                                    alpha: enabled ? 0.78 : 0.35,
+                                  ),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (hotkey.isNotEmpty) ...[
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 3.5,
+                                        vertical: 1.0,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black38,
+                                        borderRadius: BorderRadius.circular(4),
+                                        border: Border.all(
+                                          color: borderCol.withValues(alpha: 0.55),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        hotkey,
+                                        style: AppConfig.monoStyle(
+                                          fontSize: compact ? 8.0 : 9.0,
+                                          fontWeight: FontWeight.w700,
+                                          color: borderCol,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4.0),
+                                  ],
+                                  TerraVeinIcon(
+                                    kind: sSpec.isEnergyCrystal
+                                        ? TerraVeinIconKind.energyCrystal
+                                        : TerraVeinIconKind.citadelReactor,
+                                    size: compact ? 11.0 : 12.5,
+                                    color: enabled
+                                        ? borderCol
+                                        : AppConfig.textMuted,
+                                  ),
+                                  const SizedBox(width: 4.0),
+                                  Text(
+                                    unlocked
+                                        ? '${sSpec.name} (${sSpec.manaCost}M)'
+                                        : '🔒 ${sSpec.name}$reqTag',
+                                    style: AppConfig.uiStyle(
+                                      fontSize: compact ? 9.6 : 10.8,
+                                      fontWeight: FontWeight.w600,
+                                      color: enabled
+                                          ? AppConfig.textPrimary
+                                          : AppConfig.textMuted,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (hotkey.isNotEmpty) ...[
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4.0,
-                                    vertical: 1.0,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black38,
-                                    borderRadius: BorderRadius.circular(4),
-                                    border: Border.all(
-                                      color: borderCol.withValues(alpha: 0.55),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    hotkey,
-                                    style: AppConfig.monoStyle(
-                                      fontSize: compact ? 8.5 : 9.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: borderCol,
-                                    ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+          SizedBox(height: compact ? 3.5 : 5.0),
+          // Row 2: Full Sovereign Troop & Weapon Arsenal (`allTrainableArsenalIds`)
+          SingleChildScrollView(
+            key: const Key('tactical_build_troop_arsenal_row'),
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 6.0),
+                  child: Text(
+                    'TROPAS (${fSpec.name.split(' ').first.toUpperCase()}):',
+                    style: AppConfig.displayStyle(
+                      fontSize: compact ? 8.2 : 9.2,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                      color: AppConfig.cyanTactical,
+                    ),
+                  ),
+                ),
+                for (var tIdx = 0; tIdx < arsenalIds.length; tIdx++) ...[
+                  Builder(
+                    builder: (_) {
+                      final uId = arsenalIds[tIdx];
+                      final uSpec = catalog.byId(uId);
+                      final unlocked = game.simWorld.isSpecUnlockedForTeam(
+                        game.localTeam,
+                        uSpec,
+                      );
+                      final canAfford = hud.mana >= uSpec.manaCost;
+                      final hasSup =
+                          hud.supplyUsed + uSpec.supplyCost <= hud.supplyCap;
+                      final enabled = unlocked && canAfford && hasSup;
+                      final borderCol = uSpec.isUltimateWeapon
+                          ? const Color(0xFFC084FC)
+                          : AppConfig.cyanTactical;
+                      final reqTag = uSpec.requiredCrystals > 0
+                          ? ' [${uSpec.requiredCrystals}💎]'
+                          : '';
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 5.0),
+                        child: Opacity(
+                          opacity: enabled ? 1.0 : 0.48,
+                          child: InkWell(
+                            key: Key('build_menu_troop_$uId'),
+                            borderRadius: BorderRadius.circular(7),
+                            onTap: enabled
+                                ? () => game.queueUnitProduction(uId)
+                                : null,
+                            child: Container(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: compact ? 5.5 : 7.5,
+                                vertical: compact ? 3.0 : 4.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0D2036),
+                                borderRadius: BorderRadius.circular(7),
+                                border: Border.all(
+                                  color: borderCol.withValues(
+                                    alpha: enabled ? 0.78 : 0.32,
                                   ),
                                 ),
-                                const SizedBox(width: 5.0),
-                              ],
-                              TerraVeinIcon(
-                                kind: sSpec.isEnergyCrystal
-                                    ? TerraVeinIconKind.energyCrystal
-                                    : TerraVeinIconKind.citadelReactor,
-                                size: compact ? 12.0 : 13.5,
-                                color: enabled
-                                    ? borderCol
-                                    : AppConfig.textMuted,
                               ),
-                              const SizedBox(width: 4.5),
-                              Text(
-                                unlocked
-                                    ? '${sSpec.name} (${sSpec.manaCost} Mana)'
-                                    : '🔒 ${sSpec.name}$reqTag',
-                                style: AppConfig.uiStyle(
-                                  fontSize: compact ? 10.4 : 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: enabled
-                                      ? AppConfig.textPrimary
-                                      : AppConfig.textMuted,
-                                ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    unlocked
+                                        ? '${uSpec.name} (${uSpec.manaCost}M)'
+                                        : '🔒 ${uSpec.name}$reqTag',
+                                    style: AppConfig.uiStyle(
+                                      fontSize: compact ? 9.5 : 10.6,
+                                      fontWeight: FontWeight.w600,
+                                      color: enabled
+                                          ? AppConfig.textPrimary
+                                          : AppConfig.textMuted,
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ],
-        ),
+                      );
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1842,12 +2168,63 @@ class _RightTroopSquadWing extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 1. TOP ROW: Grid of 6 Live Animated HD Troop Squares (`_SquadMiniPortraitCard`)
+              // 1. TOP ROW:
+              // - When a Producer Structure (`Cidadela Noosférica Lumina`, `bas_*`, `rea_*`, `bar_*`,
+              //   `fac_*`, `hng_*`) is selected, render interactive trainable troop cards with HD art,
+              //   keyboard hotkey `[1..6]`, Mana cost, and live FIFO queue count badge (`×N`)!
+              // - Otherwise, render the 6 Live Animated HD Troop Squad Squares (`_SquadMiniPortraitCard`).
               SizedBox(
                 key: const Key('right_wing_top_squad_grid'),
                 height: compact ? 30.0 : 43.0,
                 child: Builder(
                   builder: (_) {
+                    final showProducerDeck = spec.isStructure &&
+                        spec.producesIds.isNotEmpty &&
+                        !hud.rightPanelUnderConstruction &&
+                        hud.rightPanelEntityId != null;
+                    if (showProducerDeck) {
+                      final prodIds = spec.producesIds;
+                      final structEid = hud.rightPanelEntityId!;
+                      return Row(
+                        key: const Key('producer_troop_queue_deck'),
+                        children: [
+                          for (var slot = 0; slot < 6; slot++) ...[
+                            if (slot > 0) SizedBox(width: compact ? 2.5 : 4.0),
+                            Expanded(
+                              child: slot < prodIds.length
+                                  ? _ProducerTroopQueueCard(
+                                      key: Key('producer_troop_card_$slot'),
+                                      hotkeyNumber: slot + 1,
+                                      unitSpec: catalog.byId(prodIds[slot]),
+                                      game: game,
+                                      hud: hud,
+                                      structureEntityId: structEid,
+                                      queuedCount: hud.rightPanelProdQueueBySpecId[
+                                              prodIds[slot]] ??
+                                          0,
+                                      isActivelyTraining:
+                                          hud.rightPanelProducingSpecId ==
+                                              prodIds[slot],
+                                      trainingProgress: hud.rightPanelProdProgress,
+                                      compact: compact,
+                                    )
+                                  : Container(
+                                      decoration: BoxDecoration(
+                                        color: const Color(0x6606101B),
+                                        borderRadius: BorderRadius.circular(4.5),
+                                        border: Border.all(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.10),
+                                          width: 0.75,
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                          ],
+                        ],
+                      );
+                    }
+
                     final badgeSlot = hud.squadCards.isEmpty
                         ? -1
                         : math.min(5, hud.squadCards.length - 1);

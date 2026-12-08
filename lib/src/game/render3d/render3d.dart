@@ -1,5 +1,6 @@
 export 'astral_skeletal_kinematics_dp.dart';
 export 'axiom_skeletal_kinematics.dart';
+export 'battlefield_ground_effects.dart';
 export 'biome_terrain_renderer.dart';
 export 'cyborg_skeletal_rig_3d.dart';
 export 'gaia_feral_skeleton_rig.dart';

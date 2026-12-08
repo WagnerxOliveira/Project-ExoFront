@@ -177,3 +177,16 @@ Para a mente coletiva **Nyx-Phage**, o Vale da Singularidade Viva é o sistema c
 ### 6.5. Torre Injetora de Nanovírus (`wep_virus`)
 ![Anatomia 3D Isolada — Torre Injetora de Nanovírus](./assets/sovereign_structures/wep_virus.png)
 - **Esqueleto 3D:** Pedestal hexagonal infectado + cabeça injetora rotativa `360°` com agulha dupla de disparo de esporos quânticos `prj_std_virus` e ampola dorsal pressurizada.
+
+---
+
+## Expansão v5.6.0+33 — +18 Novas Construções Geradoras de Tropas (3 por Soberano)
+
+Cada um dos 6 Soberanos ganhou **3 novas construções produtoras dedicadas** (`bar_*` em `1+💎`, `fac_*` em `2+💎`, `hng_*` em `3+💎`) que geram tropas especializadas e exibem fila FIFO interativa com atalhos de teclado `[1..6]` e dedução equilibrada de Mana ao clicar na construção:
+
+![+3 Novas Construções — Aurélio Vance](./assets/arsenal/structures_v560_solar.png)
+![+3 Novas Construções — AXIOM-0](./assets/arsenal/structures_v560_axiom.png)
+![+3 Novas Construções — Valéria Kross](./assets/arsenal/structures_v560_cyborg.png)
+![+3 Novas Construções — Zha'Kael](./assets/arsenal/structures_v560_alien.png)
+![+3 Novas Construções — Krag'Mora](./assets/arsenal/structures_v560_gaia.png)
+![+3 Novas Construções — Nyx-Phage](./assets/arsenal/structures_v560_virus.png)

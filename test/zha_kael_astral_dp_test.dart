@@ -56,9 +56,9 @@ void main() {
   test(
       'AstralSkeletalKinematicsDp preserves O(1) topological DAG, finite values, periodic wrap 63->0, and exact 2-Bone IK lengths',
       () {
-    expect(catalog.schemaVersion, equals('5.1.0'));
-    expect(catalog.checksumHex, equals('cee1f8ec'));
-    expect(catalog.objects.length, equals(83));
+    expect(catalog.schemaVersion, equals('5.6.0'));
+    expect(catalog.checksumHex, equals('394b9955'));
+    expect(catalog.objects.length, equals(119));
 
     // 128 total bones * 64 phases * 6 fields * 8 bytes = 393,216 bytes
     expect(AstralSkeletalKinematicsDp.tableSizeBytes, equals(393216));
@@ -264,7 +264,7 @@ void main() {
     final astralObjects = catalog.objects
         .where((o) => o.faction == FactionId.astralAlien)
         .toList(growable: false);
-    expect(astralObjects.length, equals(13));
+    expect(astralObjects.length, equals(19));
 
     final primary = AppConfig.factionPrimaryColor(FactionId.astralAlien);
     final accent = AppConfig.factionAccentColor(FactionId.astralAlien);

@@ -1,4 +1,5 @@
 import 'package:exofront_core/exofront_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -81,13 +82,15 @@ class MainMenuScreen extends StatefulWidget {
   State<MainMenuScreen> createState() => _MainMenuScreenState();
 }
 
-class _MainMenuScreenState extends State<MainMenuScreen> {
+class _MainMenuScreenState extends State<MainMenuScreen>
+    with WidgetsBindingObserver {
   final ProgressionAndReplayService _progressionService =
       ProgressionAndReplayService();
   final TacticalAudioService _menuAudio = TacticalAudioService();
   final FocusNode _deckFocusNode = FocusNode();
 
   late final SovereignShowcaseController _showcaseController;
+  int _autoPromptedUpdateBuild = 0;
 
   FactionId _selectedFaction = FactionId.solarHuman;
   FactionId _selectedEnemyFaction = FactionId.phageVirus;
@@ -100,9 +103,36 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   Set<String> _completedActs = <String>{};
   List<MatchReplay> _savedReplays = const <MatchReplay>[];
 
+  bool get _isMobileNativePlatform =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  void _onUpdateStatusChanged() {
+    if (!mounted || !_isMobileNativePlatform) return;
+    final snap = widget.updateController.value;
+    final rel = snap.latestRelease;
+    if (!snap.hasUpdate || rel == null) return;
+    if (_autoPromptedUpdateBuild >= rel.buildNumber) return;
+    _autoPromptedUpdateBuild = rel.buildNumber;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      DiscreteUpdateBadge.showUpdateDrawer(context, widget.updateController);
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _isMobileNativePlatform) {
+      widget.updateController.checkForUpdates();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.updateController.addListener(_onUpdateStatusChanged);
     TacticalCursorService.instance.resetToDefault();
     ScreenOrientationService.instance.enforceLandscapeGameMode();
     _showcaseController = SovereignShowcaseController(
@@ -113,6 +143,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
       if (!mounted) return;
       if (widget.updateController.value.phase == UpdatePhase.idle) {
         widget.updateController.checkForUpdates();
+      } else {
+        _onUpdateStatusChanged();
       }
       final fSpec = widget.catalog.factionById(_selectedFaction);
       final hero = widget.catalog.byId(fSpec.heroSpecId);
@@ -127,6 +159,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.updateController.removeListener(_onUpdateStatusChanged);
     _menuAudio.stopVoiceClip();
     _showcaseController.dispose();
     _deckFocusNode.dispose();

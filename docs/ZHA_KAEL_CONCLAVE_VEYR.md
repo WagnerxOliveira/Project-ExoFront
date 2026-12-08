@@ -347,3 +347,16 @@ Aplicada deterministicamente a cada ciclo de economia (`4 Hz`) e pulso passivo (
 - [Dossiê Canônico do Vale da Singularidade Viva (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md)
 - [Catálogo Técnico 3D — 83 Entidades (`GAME_OBJECTS_CATALOG.md`)](./GAME_OBJECTS_CATALOG.md)
 - [Arquitetura de Software, ECS & `render3d` (`ARCHITECTURE.md`)](./ARCHITECTURE.md)
+
+---
+
+## Expansão de Arsenal, +3 Novas Construções & Fichas Ilustradas (`v5.6.0+33`)
+
+### +3 Novas Construções Geradoras de Tropas Desbloqueadas por Cristais — Conclave Astral de Veyr (Zha'Kael)
+![Novas Construções Geradoras de Tropas — Conclave Astral de Veyr (Zha'Kael)](./assets/arsenal/structures_v560_alien.png)
+
+### Fichas Ilustradas de Todas as Tropas (HP, Escudo, Dano, Disparo & Poderes `[W][E][R]`)
+![Fichas Ilustradas das Tropas — Conclave Astral de Veyr (Zha'Kael)](./assets/arsenal/troop_cards_v560_alien.png)
+
+### Progressão de Danos por HP & Estado Permanente no Mapa (`0 HP`)
+![Matriz de Danos por HP — Conclave Astral de Veyr (Zha'Kael)](./assets/destruction/hp_damage_matrix_alien.png)

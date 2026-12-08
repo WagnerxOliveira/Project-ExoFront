@@ -87,6 +87,12 @@ class FactionSpec {
   final String aircraftSpecId;
   final String tacticalWeaponSpecId;
   final String ultimateWeaponSpecId;
+  final String barracksSpecId;
+  final String factorySpecId;
+  final String hangarSpecId;
+  final String vanguardSpecId;
+  final String vehicleSpecId;
+  final String eliteSpecId;
 
   const FactionSpec({
     required this.id,
@@ -112,7 +118,37 @@ class FactionSpec {
     this.aircraftSpecId = '',
     this.tacticalWeaponSpecId = '',
     this.ultimateWeaponSpecId = '',
+    this.barracksSpecId = '',
+    this.factorySpecId = '',
+    this.hangarSpecId = '',
+    this.vanguardSpecId = '',
+    this.vehicleSpecId = '',
+    this.eliteSpecId = '',
   });
+
+  /// Canonical ordered list of all buildable structures for this Sovereign (`7` in v5.6.0).
+  List<String> get allBuildableStructureIds => <String>[
+        crystalSpecId,
+        baseSpecId,
+        reactorSpecId,
+        tacticalWeaponSpecId,
+        if (barracksSpecId.isNotEmpty) barracksSpecId,
+        if (factorySpecId.isNotEmpty) factorySpecId,
+        if (hangarSpecId.isNotEmpty) hangarSpecId,
+      ];
+
+  /// Canonical ordered list of all trainable troops & weapons in this Sovereign's arsenal (`9` in v5.6.0).
+  List<String> get allTrainableArsenalIds => <String>[
+        mountSpecId,
+        builderSpecId,
+        monsterSpecId,
+        if (vanguardSpecId.isNotEmpty) vanguardSpecId,
+        machineSpecId,
+        if (vehicleSpecId.isNotEmpty) vehicleSpecId,
+        aircraftSpecId,
+        if (eliteSpecId.isNotEmpty) eliteSpecId,
+        ultimateWeaponSpecId,
+      ];
 
   factory FactionSpec.fromJson(Map<String, dynamic> json) {
     return FactionSpec(
@@ -140,6 +176,12 @@ class FactionSpec {
       aircraftSpecId: (json['aircraftSpecId'] as String?) ?? '',
       tacticalWeaponSpecId: (json['tacticalWeaponSpecId'] as String?) ?? '',
       ultimateWeaponSpecId: (json['ultimateWeaponSpecId'] as String?) ?? '',
+      barracksSpecId: (json['barracksSpecId'] as String?) ?? '',
+      factorySpecId: (json['factorySpecId'] as String?) ?? '',
+      hangarSpecId: (json['hangarSpecId'] as String?) ?? '',
+      vanguardSpecId: (json['vanguardSpecId'] as String?) ?? '',
+      vehicleSpecId: (json['vehicleSpecId'] as String?) ?? '',
+      eliteSpecId: (json['eliteSpecId'] as String?) ?? '',
     );
   }
 }
@@ -253,6 +295,54 @@ class GameObjectSpec {
       isObstacle && id != 'obs_crystal_water';
   bool get hasActiveAbility =>
       abilityId != null && abilityCooldownTicks > 0 && abilityPower > 0;
+
+  /// `O(1)` locomotion classification for rotating wheels/tracks & `30s` ground tread trails.
+  bool get hasTankTreads =>
+      !isFlying &&
+      (id == 'mac_solar' ||
+          id == 'veh_axiom' ||
+          id == 'mac_cyborg' ||
+          id == 'mac_virus');
+
+  /// `O(1)` classification for multi-wheel / bio-wheel ground vehicles & harvesters.
+  bool get hasRotatingWheels =>
+      !isFlying &&
+      (id == 'bld_solar' ||
+          id == 'bld_cyborg' ||
+          id == 'mnt_cyborg' ||
+          id == 'veh_solar' ||
+          id == 'veh_cyborg' ||
+          id == 'veh_alien' ||
+          id == 'veh_gaia' ||
+          id == 'veh_virus');
+
+  /// True for every tank or wheeled troop across all 6 Sovereigns that leaves a `30s` trail.
+  bool get leavesGroundWheelTrail => hasTankTreads || hasRotatingWheels;
+
+  /// True for mechanical machines, tanks, walkers, and fighter aircraft that violently
+  /// disassemble & explode with explosion SFX on death (`0 HP`).
+  bool get isMechanicalExplosiveUnit =>
+      faction == FactionId.axiomMachine ||
+      isMachine ||
+      isAircraft ||
+      id == 'bld_solar' ||
+      id == 'bld_cyborg' ||
+      id == 'mnt_cyborg' ||
+      id.startsWith('veh_');
+
+  /// True if this unit leaves biological/synthetic blood (false for `axiomMachine` & unmanned tanks).
+  bool get leavesBloodOnDeath {
+    if (faction == FactionId.axiomMachine) return false;
+    if (faction == FactionId.neutral) return false;
+    if (isStructure || isObstacle || isResource || isUltimateWeapon) {
+      return false;
+    }
+    if (faction == FactionId.solarHuman &&
+        (isMachine || isAircraft || id == 'bld_solar' || id == 'veh_solar')) {
+      return false;
+    }
+    return true;
+  }
 
   factory GameObjectSpec.fromJson(Map<String, dynamic> json) {
     final id = json['id'] as String?;
@@ -430,6 +520,12 @@ class GameCatalog {
         f.aircraftSpecId,
         f.tacticalWeaponSpecId,
         f.ultimateWeaponSpecId,
+        if (f.barracksSpecId.isNotEmpty) f.barracksSpecId,
+        if (f.factorySpecId.isNotEmpty) f.factorySpecId,
+        if (f.hangarSpecId.isNotEmpty) f.hangarSpecId,
+        if (f.vanguardSpecId.isNotEmpty) f.vanguardSpecId,
+        if (f.vehicleSpecId.isNotEmpty) f.vehicleSpecId,
+        if (f.eliteSpecId.isNotEmpty) f.eliteSpecId,
       ]) {
         if (ref.isEmpty || !indexById.containsKey(ref)) {
           throw FormatException(
