@@ -1,9 +1,9 @@
 -- =============================================================================
 -- TERRAVEIN: SOVEREIGNS OF 3021 (v5.4.0+31) - Official Mobile OTA Release Manifest
 -- Verified SHA-256 Digests from GitHub Release v5.4.0+31 & Catalog cee1f8ec
---   ARM64 APK     : d79cee5fec03ae3644e8a8d8eac8685378c885ac6864bd6af75848e95c72aae9 (35160753 bytes)
---   Universal APK : bde186bf053775ef01b1318b8131a568fdb0bd4e6cc3c6a01a0cec2d123c754c (73378071 bytes)
---   Unsigned IPA  : af5da63e40786befca338c07de8318acb5ee5e48c7cc01c80af633b679f6f079 (24618419 bytes)
+--   ARM64 APK     : a06827180689d6d13d7da206ed210dbd9e0299bb39bf3da2eaa7c0dbd2ae5ba4 (35160753 bytes)
+--   Universal APK : 3590336501a8cee53b81c260e71a4e7db2640249cc2b147d5139952c63946be8 (73312535 bytes)
+--   Unsigned IPA  : a0b1593a093a595b524ece7565d95eb12d06730c10a0f8d507df06bfc5c2ae7f (24618470 bytes)
 -- =============================================================================
 
 INSERT INTO public.game_catalog_versions (
@@ -41,8 +41,8 @@ VALUES (
   'v5.4.0+31',
   'https://github.com/WagnerxOliveira/Project-ExoFront/releases/download/v5.4.0%2B31/terravein-v5.4.0-31-arm64-v8a.apk',
   'https://github.com/WagnerxOliveira/Project-ExoFront/releases/download/v5.4.0%2B31/terravein-v5.4.0-31-universal.apk',
-  'd79cee5fec03ae3644e8a8d8eac8685378c885ac6864bd6af75848e95c72aae9',
-  'bde186bf053775ef01b1318b8131a568fdb0bd4e6cc3c6a01a0cec2d123c754c',
+  'a06827180689d6d13d7da206ed210dbd9e0299bb39bf3da2eaa7c0dbd2ae5ba4',
+  '3590336501a8cee53b81c260e71a4e7db2640249cc2b147d5139952c63946be8',
   35160753,
   'https://github.com/WagnerxOliveira/Project-ExoFront/releases/download/v5.4.0%2B31/terravein-v5.4.0-31-ios-unsigned.ipa',
   'https://project-exofront.vercel.app',
