@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag (ex: v5.5.0+32)'
+        description: 'Release tag (ex: v5.7.0+34)'
         required: true
-        default: 'v5.5.0+32'
+        default: 'v5.7.0+34'
 
 permissions:
   contents: write
@@ -175,6 +175,11 @@ jobs:
           body: |
             ## 🌍 TERRAVEIN: SOVEREIGNS OF 3021 — Download Oficial Mobile & Web (${{ github.ref_name }})
             - **🌐 Jogue Agora no Navegador (WebAssembly 60–144 FPS):** [https://project-exofront.vercel.app](https://project-exofront.vercel.app)
+            - **🏰 v5.7.0+34 — 6 MUROS 3D EXCLUSIVOS (5 ESTÁGIOS DE DESTRUIÇÃO), BLUEPRINTS INVISÍVEIS E CONSTRUÇÃO COOPERATIVA, RODAS 3D EM PERSPECTIVA 360°, AREIA ORGÂNICA + POEIRA, SELEÇÃO RTS + RMB DRAG-FOLLOW, ÍCONES BESPOKE, HOVER INSPECTOR & MENU INICIAL AAA:**
+              - **🏰 6 Muros Defensivos 3D Exclusivos (`wal_*`, Catálogo `v5.7.0` • `125` entidades • Checksum `fa0f5136`):** Muro dedicado por Soberano (`[B]` → tecla `[K]` + `Shift+Click` em cadeia), auto-conexão cardinal 3D `O(1)` (`N/S/L/O`) e **5 estágios visuais progressivos de destruição** (`100–75%`, `74–50%`, `49–25%`, `24–1%` e `0%` escombros permanentes).
+              - **🛠️ Construções & Cristais Invisíveis Antes do Início, Abandono Progressivo & Obra Cooperativa (`Fix32`):** Plantas não iniciadas ficam 100% invisíveis, não-bloqueantes e inatacáveis para inimigos; obras iniciadas e abandonadas sofrem degradação contínua de HP até dissolução se nenhum construtor/Soberano retomar; múltiplos construtores + Soberano aceleram a obra até `3.0×` com martelo 3D animado (`🔨`) ao passar o mouse.
+              - **🛞 Rodas 3D Reais em Perspectiva `360°`, Areia PBR Orgânica & Poeira Discreta (`Zero-GC`):** Substituição total das rodinhas flutuantes por conjuntos perspectiva-isométricos integrados com oclusão *Painter's Algorithm* (`farSide`/`nearSide`), estrada de areia orgânica ondulada com margens naturais e nuvens sutis de poeira sob movimento.
+              - **🖱️ Seleção Individual/Grupo Fluida, `RMB Hold & Drag-Follow`, Ícones Bespoke, Hover Inspector & Menu Inicial AAA:** Máquina de ponteiro sem conflitos (clique, caixa elástica, `Shift`, duplo-clique por tipo, seguir contínuo segurando o botão direito), ícones ilustrados sob medida em `[B]`/`[Q]`/`[W][E][R]`, painel flutuante ao passar o mouse em tropas, dificuldades explícitas (`Fácil — Aprendiz do Vale` a `Extremo — Arconte da Singularidade`) e vitrine 3D/HD contínua no Menu Inicial.
             - **🎛️ v5.4.0+31 — CONSOLE HOLOGRÁFICO RETANGULAR COMPACTO (`maxWidth: 980px`), MINIMAPA NO CENTRO INFERIOR (`Alignment.bottomCenter`), RETRATOS VIVOS EM MOVIMENTO (`60–144 FPS` ZERO-GC) & PODERES TÁTICOS DE TECLADO (`[Q]` + `[E]`, `[R]`, `[T]` EM `Fix32`):**
               - **🧭 Minimapa Reposicionado para o Centro Inferior Exato (`X = 50%`):** Quadrante superior esquerdo 100% liberado! O `TacticalMinimap` + pílulas `G1..G4` agora formam o Núcleo Central simétrico do novo Console Retangular Chanfrado Compacto (`TacticalCommandDeckHud`, `maxWidth: 980px`), liberando também os cantos inferiores esquerdo e direito do campo de batalha 3D.
               - **🎬 Dois Retratos Vivos "Em Movimento" a `60–144 FPS` (`Zero-GC` / `Zero-setState`):** Ala Esquerda permanente do Soberano (`LiveSovereignPortraitWidget` com respiração esquelética DP `O(1)`, Halo/Tesseract 4D/Anéis Giroscópicos orbitais, partículas da facção, cintilação de escudo, pulso vermelho de Regicídio, barras vivas de Vida/Escudo com `+regen/s`, Dano/DPS/Blindagem/Alcance, barra dourada `[Q]` com anel radial e teclas `[F][X] Construir (B) | [1..6]`) + Ala Direita viva das Tropas/Estruturas (`LiveTroopHoloPortraitWidget` *Holo-Lit 3D* com torreta varrendo, plataforma giratória, scanlines, subgrupos `[TAB]` e grade inferior de 6 mini-retratos vivos do esquadrão).

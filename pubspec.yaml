@@ -1,7 +1,7 @@
 name: exofront
 description: "TERRAVEIN: SOVEREIGNS OF 3021 — Estratégia em Tempo Real (RTS) na Terra Pós-Singularidade (Android, iOS e WebAssembly)."
 publish_to: 'none'
-version: 5.6.0+33
+version: 5.7.0+34
 
 environment:
   sdk: ^3.13.4

@@ -353,3 +353,15 @@ Psicologicamente, Valéria Kross é uma **aristocrata marcial meritocrática**: 
 
 ### Progressão de Danos por HP & Estado Permanente no Mapa (`0 HP`)
 ![Matriz de Danos por HP — Legião Cromo-Valquíria (Valéria Kross)](./assets/destruction/hp_damage_matrix_cyborg.png)
+
+---
+
+## Muro Defensivo Exclusivo (`v5.7.0+34`) — Muro Blindado Forja-Aço (`wal_cyborg`)
+
+- **Atributos Canônicos:** `38 Mana • 600 HP • 90 Escudo • Armadura 6` (`0 Cristais` necessários • atalho `[B]` → `[G]` • segure `Shift` para cerco contínuo).
+- **Arquitetura 3D & Colisão:** Casamata industrial rebitada com ameias blindadas, listra âmbar de alerta, dutos incandescentes e arame-laser. Auto-conecta visualmente com muros adjacentes e bloqueia unidades terrestres inimigas em `Fix32`.
+- **5 Fases de Destruição por HP:** `100%–75%` Íntegro → `74%–50%` Fissurado → `49%–25%` Rompido (fumaça) → `24%–1%` Crítico (chamas) → `0%` Ruína.
+
+![Os 6 Muros Defensivos Exclusivos — v5.7.0](./assets/sovereign_walls_v570.png)
+
+![Fases Progressivas de Destruição dos Muros por HP — v5.7.0](./assets/sovereign_walls_damage_stages_v570.png)

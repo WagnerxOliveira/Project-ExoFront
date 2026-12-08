@@ -360,3 +360,15 @@ Aplicada deterministicamente a cada ciclo de economia (`4 Hz`) e pulso passivo (
 
 ### Progressão de Danos por HP & Estado Permanente no Mapa (`0 HP`)
 ![Matriz de Danos por HP — Conclave Astral de Veyr (Zha'Kael)](./assets/destruction/hp_damage_matrix_alien.png)
+
+---
+
+## Muro Defensivo Exclusivo (`v5.7.0+34`) — Velo Cristalino de Veyr (`wal_alien`)
+
+- **Atributos Canônicos:** `44 Mana • 460 HP • 260 Escudo • Armadura 4` (`0 Cristais` necessários • atalho `[B]` → `[G]` • segure `Shift` para cerco contínuo).
+- **Arquitetura 3D & Colisão:** Obeliscos cromo-violeta interligados por membrana de luz sólida gravitacional magenta-ciano. Auto-conecta visualmente com muros adjacentes e bloqueia unidades terrestres inimigas em `Fix32`.
+- **5 Fases de Destruição por HP:** `100%–75%` Íntegro → `74%–50%` Fissurado → `49%–25%` Rompido (fumaça) → `24%–1%` Crítico (chamas) → `0%` Ruína.
+
+![Os 6 Muros Defensivos Exclusivos — v5.7.0](./assets/sovereign_walls_v570.png)
+
+![Fases Progressivas de Destruição dos Muros por HP — v5.7.0](./assets/sovereign_walls_damage_stages_v570.png)

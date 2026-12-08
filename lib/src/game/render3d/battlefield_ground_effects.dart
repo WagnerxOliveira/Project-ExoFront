@@ -739,3 +739,134 @@ class DeathDisassemblyBurstPool {
     }
   }
 }
+
+/// Fixed-capacity `O(1)` Zero-GC Ring Buffer for discreet, realistic rising sand/earth dust
+/// plumes kicked up behind moving tanks and wheeled troops when rolling over sand roads.
+class SandDustPuffRingBuffer {
+  final int capacity;
+  final Uint8List active;
+  final Float32List worldX;
+  final Float32List worldY;
+  final Float32List liftZ;
+  final Float32List velX;
+  final Float32List velY;
+  final Float32List ageSec;
+  final Float32List lifetimeSec;
+  final Float32List baseRadiusPx;
+
+  int _head = 0;
+  int _activeCount = 0;
+
+  SandDustPuffRingBuffer({this.capacity = 256})
+      : assert(capacity >= 32),
+        active = Uint8List(capacity),
+        worldX = Float32List(capacity),
+        worldY = Float32List(capacity),
+        liftZ = Float32List(capacity),
+        velX = Float32List(capacity),
+        velY = Float32List(capacity),
+        ageSec = Float32List(capacity),
+        lifetimeSec = Float32List(capacity),
+        baseRadiusPx = Float32List(capacity);
+
+  int get activeCount => _activeCount;
+
+  void clear() {
+    _head = 0;
+    _activeCount = 0;
+    active.fillRange(0, capacity, 0);
+  }
+
+  /// Emits a discreet pair of soft tan dust puffs behind rear wheels/treads in strict `O(1)`.
+  void emitWheelDust({
+    required double wx,
+    required double wy,
+    required double yawRad,
+    required double halfGaugeCells,
+    required bool isTank,
+    int seed = 0,
+  }) {
+    final c = math.cos(yawRad);
+    final s = math.sin(yawRad);
+    final backDist = isTank ? 0.42 : 0.32;
+    final rearX = wx - c * backDist;
+    final rearY = wy - s * backDist;
+    final perpX = -s;
+    final perpY = c;
+
+    for (final side in const <double>[-1.0, 1.0]) {
+      final slot = _head;
+      _head = (_head + 1) % capacity;
+      if (active[slot] == 0) _activeCount++;
+      final jitter = (((seed * 73 + slot * 31) & 31) / 31.0 - 0.5) * 0.14;
+      active[slot] = 1;
+      worldX[slot] = rearX + perpX * halfGaugeCells * side + jitter;
+      worldY[slot] = rearY + perpY * halfGaugeCells * side - jitter * 0.7;
+      liftZ[slot] = 0.04;
+      velX[slot] = -c * 0.22 + jitter * 0.45;
+      velY[slot] = -s * 0.22 - 0.08;
+      ageSec[slot] = 0.0;
+      lifetimeSec[slot] = isTank ? 0.82 : 0.64;
+      baseRadiusPx[slot] = isTank ? 4.8 : 3.6;
+    }
+  }
+
+  void step(double rawDt, {double windBiasX = 0.18}) {
+    final dt = rawDt.clamp(0.0, 0.12);
+    if (dt <= 0.0 || _activeCount == 0) return;
+    for (var i = 0; i < capacity; i++) {
+      if (active[i] == 0) continue;
+      final nextAge = ageSec[i] + dt;
+      if (nextAge >= lifetimeSec[i]) {
+        active[i] = 0;
+        if (_activeCount > 0) _activeCount--;
+        continue;
+      }
+      ageSec[i] = nextAge;
+      worldX[i] += (velX[i] + windBiasX * 0.28) * dt;
+      worldY[i] += velY[i] * dt;
+      liftZ[i] += 0.34 * dt;
+      velX[i] *= 0.94;
+      velY[i] *= 0.94;
+    }
+  }
+
+  void renderVisible(
+    Canvas canvas, {
+    required double cellSize,
+    required double cullLeft,
+    required double cullRight,
+    required double cullTop,
+    required double cullBottom,
+  }) {
+    if (_activeCount == 0 || cellSize <= 0.5) return;
+    final scale = (cellSize / 32.0).clamp(0.60, 1.75);
+    for (var i = 0; i < capacity; i++) {
+      if (active[i] == 0) continue;
+      final sx = worldX[i] * cellSize;
+      final sy = worldY[i] * cellSize - liftZ[i] * cellSize * Iso3D.zScale;
+      if (sx < cullLeft - 24 ||
+          sx > cullRight + 24 ||
+          sy < cullTop - 24 ||
+          sy > cullBottom + 24) {
+        continue;
+      }
+      final t = (ageSec[i] / lifetimeSec[i]).clamp(0.0, 1.0);
+      // Discreet soft bell-curve fade (`peak alpha ~0.27`) so dust feels atmospheric, never cluttered!
+      final alpha = math.sin(t * math.pi) * (1.0 - t * 0.35) * 0.30;
+      if (alpha <= 0.015) continue;
+      final r = baseRadiusPx[i] * scale * (0.75 + t * 1.45);
+      Iso3D.fillOval(
+        canvas,
+        Rect.fromCenter(center: Offset(sx, sy), width: r * 2.2, height: r * 1.45),
+        Iso3D.withAlpha(const Color(0xFFD6B485), alpha),
+      );
+      Iso3D.fillCircle(
+        canvas,
+        Offset(sx - r * 0.18, sy - r * 0.14),
+        r * 0.58,
+        Iso3D.withAlpha(const Color(0xFFEAD4AE), alpha * 0.72),
+      );
+    }
+  }
+}

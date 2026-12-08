@@ -358,3 +358,15 @@ Sua filosofia soberana é **O Despertar da Mãe Feral**:
 
 ### Progressão de Danos por HP & Estado Permanente no Mapa (`0 HP`)
 ![Matriz de Danos por HP — Prole Senciente Gaia-Feral (Krag'Mora)](./assets/destruction/hp_damage_matrix_gaia.png)
+
+---
+
+## Muro Defensivo Exclusivo (`v5.7.0+34`) — Espinhaço Quitinoso Vivo (`wal_gaia`)
+
+- **Atributos Canônicos:** `36 Mana • 680 HP • 0 Escudo • Armadura 5` (`0 Cristais` necessários • atalho `[B]` → `[G]` • segure `Shift` para cerco contínuo).
+- **Arquitetura 3D & Colisão:** Costelas entrelaçadas de carapaça óssea com cristas chifrudas, raízes musgosas e nódulos bioluminescentes esmeralda. Auto-conecta visualmente com muros adjacentes e bloqueia unidades terrestres inimigas em `Fix32`.
+- **5 Fases de Destruição por HP:** `100%–75%` Íntegro → `74%–50%` Fissurado → `49%–25%` Rompido (fumaça) → `24%–1%` Crítico (chamas) → `0%` Ruína.
+
+![Os 6 Muros Defensivos Exclusivos — v5.7.0](./assets/sovereign_walls_v570.png)
+
+![Fases Progressivas de Destruição dos Muros por HP — v5.7.0](./assets/sovereign_walls_damage_stages_v570.png)

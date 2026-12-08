@@ -15,8 +15,8 @@ void main() {
   test(
       'v5.2/v5.3 Mega-Continent 512x336 (172,032 cells) enforces exact point-reflection symmetry on 37 Sanctuaries, 5 Bridges, 84 Trees, 24 Domes, 12 Arches & 46 Water Basins',
       () {
-    expect(catalog.checksumHex, equals('394b9955'));
-    expect(catalog.objects.length, equals(119));
+    expect(catalog.checksumHex, equals('fa0f5136'));
+    expect(catalog.objects.length, equals(125));
 
     final map = TheaterMaps.terra3021Nexus;
     expect(map.width, equals(512));

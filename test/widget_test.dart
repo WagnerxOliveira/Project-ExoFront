@@ -129,16 +129,16 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
 
     // Open Codex (119 Entidades) and scroll across all 3D models without overflow/exceptions
-    final codexBtn = find.text('Códice (119 Entidades)');
+    final codexBtn = find.text('Códice (125 Entidades)');
     await tester.ensureVisible(codexBtn);
     await tester.tap(codexBtn);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
-    expect(catalog.schemaVersion, equals('5.6.0'));
+    expect(catalog.schemaVersion, equals('5.7.0'));
     expect(
       find.textContaining(
-        '119 Entidades • v${catalog.schemaVersion} • #${catalog.checksumHex}',
+        '125 Entidades • v${catalog.schemaVersion} • #${catalog.checksumHex}',
       ),
       findsOneWidget,
     );
@@ -212,7 +212,7 @@ void main() {
       visualTime: 0.0,
     );
 
-    expect(catalog.objects.length, 119);
+    expect(catalog.objects.length, 125);
 
     for (final spec in catalog.objects) {
       if (spec.faction == FactionId.neutral) {
@@ -2284,7 +2284,7 @@ void main() {
     }
 
     // Open CodexDialog at compact 800x360, filter to `Prole Senciente Gaia-Feral`, and verify `'Behemoth'` morph badge!
-    final codexBtn = find.text('Códice (119 Entidades)');
+    final codexBtn = find.text('Códice (125 Entidades)');
     await tester.ensureVisible(codexBtn);
     await tester.pump();
     await tester.tap(codexBtn);
@@ -3106,7 +3106,7 @@ void main() {
     }
 
     // Open CodexDialog at 800x360, filter to Axiom-Zero (`AXIOM-0`), and verify Solo / Montado / Ω morph selector without overflow
-    final codexBtn = find.text('Códice (119 Entidades)');
+    final codexBtn = find.text('Códice (125 Entidades)');
     await tester.ensureVisible(codexBtn);
     await tester.tap(codexBtn);
     await tester.pump(const Duration(milliseconds: 220));
@@ -3424,7 +3424,7 @@ void main() {
     }
 
     // Open CodexDialog, filter by `Enxame Consciente Phage-Omega`, and verify `'Serpente'` badge!
-    final codexBtn = find.text('Códice (119 Entidades)');
+    final codexBtn = find.text('Códice (125 Entidades)');
     await tester.ensureVisible(codexBtn);
     await tester.pump();
     await tester.tap(codexBtn);
@@ -3711,7 +3711,7 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
-    final codexBtn = find.text('Códice (119 Entidades)');
+    final codexBtn = find.text('Códice (125 Entidades)');
     await tester.ensureVisible(codexBtn);
     await tester.pump();
     await tester.tap(codexBtn);
@@ -3763,7 +3763,7 @@ void main() {
   test(
     'v4.8.0 PhageOmegaSkeletonRig DP kinematics, O(1) harmonic LUT continuity, 16-angle 360° RGBA sweep across all 13 phageVirus models/states & 13 isolated PNG plates verification',
     () async {
-      expect(catalog.checksumHex, equals('394b9955'));
+      expect(catalog.checksumHex, equals('fa0f5136'));
 
       // 1. Verify strict topological order `parentIndex[b] < b` across all 7 Phage-Omega rig descriptors
       expect(PhageOmegaSkeletonRig.allDescriptors.length, equals(7));
@@ -4751,7 +4751,7 @@ void main() {
       }
 
       // Open CodexDialog at 800x360 and verify Ordem Noosférica Helioprisma + Solo/Grifo/Ω morphs
-      final codexBtn = find.text('Códice (119 Entidades)');
+      final codexBtn = find.text('Códice (125 Entidades)');
       await tester.ensureVisible(codexBtn);
       await tester.tap(codexBtn);
       await tester.pump(const Duration(milliseconds: 220));
@@ -5247,7 +5247,7 @@ void main() {
         }
 
         // Open CodexDialog and filter to Legião Cromo-Valquíria
-        final codexBtn = find.text('Códice (119 Entidades)');
+        final codexBtn = find.text('Códice (125 Entidades)');
         await tester.ensureVisible(codexBtn);
         await tester.pump();
         await tester.tap(codexBtn);
@@ -5284,7 +5284,7 @@ void main() {
   test(
     'v4.8.0 Character 5 — Krag\'Mora (gaiaMonster) GaiaFeralSkeletonRig DP tabulation, periodic 0<->15 closure, idle vs stride differentiation, O(1) sub-microsecond 100k lookup benchmark, 32-angle 108x108 zero-clipping RGBA sweep & 15 isolated PNGs + KRAG_MORA_DOSSIER.md verification',
     () async {
-      expect(catalog.checksumHex, equals('394b9955'));
+      expect(catalog.checksumHex, equals('fa0f5136'));
 
       // 1. Verify all 15 isolated PNG plates exist, have valid PNG IHDR non-zero dimensions, and are referenced in docs/KRAG_MORA_DOSSIER.md
       const expectedGaiaPngs = <String>[

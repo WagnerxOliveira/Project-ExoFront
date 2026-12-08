@@ -12,6 +12,7 @@ import 'hd_isometric_atlas_renderer.dart';
 import 'iso_volumetric_primitives.dart';
 import 'phage_omega_skeleton_rig.dart';
 import 'solar_skeletal_rig.dart';
+import 'vehicle_wheel_system_3d.dart';
 
 /// Procedural Isometric/Dimetric 3D Modeler for all Sovereign Heroes, Constructors,
 /// Unique Mounts, Monsters/Viruses, Heavy Siege Tanks/Mechs, Air Supremacy Ships,
@@ -625,29 +626,17 @@ class Units3DModels {
     required bool isTracked,
     required Color accent,
   }) {
-    final c = math.cos(yaw);
-    final s = math.sin(yaw);
-    final count = isTracked ? 4 : 3;
-    final wRad = (radius * (isTracked ? 0.16 : 0.21)).clamp(2.2, 6.8);
-    for (var k = 0; k < count; k++) {
-      final frac = count == 1 ? 0.0 : (k / (count - 1)) * 2.0 - 1.0;
-      final pt = Iso3D.project(cx, cy, frac * radius * 0.62, radius * 0.46, wRad * 0.6, c, s);
-      Iso3D.fillCircle(canvas, pt, wRad, const Color(0xCC090D14));
-      final col = isTracked ? const Color(0xFFE2E8F0) : accent;
-      for (var sp = 0; sp < 2; sp++) {
-        final a = wheelPhase + sp * (math.pi * 0.5);
-        final sx = math.cos(a) * wRad * 0.75;
-        final sy = math.sin(a) * wRad * 0.75;
-        Iso3D.drawLineRound(
-          canvas,
-          Offset(pt.dx - sx, pt.dy - sy),
-          Offset(pt.dx + sx, pt.dy + sy),
-          col,
-          1.1,
-        );
-      }
-      Iso3D.fillCircle(canvas, pt, wRad * 0.28, const Color(0xFF94A3B8));
-    }
+    VehicleWheelSystem3D.renderAxleSide3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      radius: radius,
+      yaw: yaw,
+      wheelPhase: wheelPhase,
+      isTracked: isTracked,
+      accent: accent,
+      farSide: false,
+    );
   }
 
   /// Renders distinct 3D muzzle/slash/wing-pod/welding-arc attack choreography

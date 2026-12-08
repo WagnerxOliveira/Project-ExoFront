@@ -215,6 +215,20 @@ class FlowFieldGrid {
 
     var curDist = 0;
     var activeCount = 1;
+    final bool wIsPow2 = (w & (w - 1)) == 0;
+    var wShift = 0;
+    if (wIsPow2) {
+      var tmp = w;
+      while (tmp > 1) {
+        tmp >>= 1;
+        wShift++;
+      }
+    }
+    final int wMask = w - 1;
+    final int inX0 = bx0 + 1;
+    final int inX1 = bx1 - 1;
+    final int inY0 = by0 + 1;
+    final int inY1 = by1 - 1;
 
     // Exact Monotonic Dial's Bucket Queue (`O(N_window)`, zero duplicate queue entries, zero closure overhead!)
     while (activeCount > 0) {
@@ -236,10 +250,272 @@ class FlowFieldGrid {
       settled[current] = stamp;
 
       final baseScore = integration[current];
-      final cy = current ~/ w;
-      final cx = current - cy * w;
-      final rowOff = cy * w;
+      final cy = wIsPow2 ? (current >> wShift) : (current ~/ w);
+      final cx = wIsPow2 ? (current & wMask) : (current - cy * w);
 
+      if (cx >= inX0 && cx <= inX1 && cy >= inY0 && cy <= inY1) {
+        // Branch-reduced interior fast path (zero bounds checks, bit-exact Dijkstra integration)
+        final nIdx = current - w;
+        final eIdx = current + 1;
+        final sIdx = current + w;
+        final wIdx = current - 1;
+        final cN = localCosts[nIdx];
+        final cE = localCosts[eIdx];
+        final cS = localCosts[sIdx];
+        final cW = localCosts[wIdx];
+
+        if (cN != impassableCost && settled[nIdx] != stamp) {
+          final cand = baseScore + cN * 10;
+          if (visited[nIdx] != stamp) {
+            integration[nIdx] = cand;
+            visited[nIdx] = stamp;
+            final nb = cand & FlowFieldScratch.bucketMask;
+            final head = bucketHead[nb];
+            bucketPrev[nIdx] = -1;
+            bucketNext[nIdx] = head;
+            if (head >= 0) bucketPrev[head] = nIdx;
+            bucketHead[nb] = nIdx;
+            inBucket[nIdx] = nb;
+            activeCount++;
+          } else if (cand < integration[nIdx]) {
+            final ob = inBucket[nIdx];
+            final prev = bucketPrev[nIdx];
+            final next = bucketNext[nIdx];
+            if (prev >= 0) { bucketNext[prev] = next; } else { bucketHead[ob] = next; }
+            if (next >= 0) bucketPrev[next] = prev;
+            integration[nIdx] = cand;
+            final nb = cand & FlowFieldScratch.bucketMask;
+            final head = bucketHead[nb];
+            bucketPrev[nIdx] = -1;
+            bucketNext[nIdx] = head;
+            if (head >= 0) bucketPrev[head] = nIdx;
+            bucketHead[nb] = nIdx;
+            inBucket[nIdx] = nb;
+          }
+        }
+        if (cE != impassableCost && settled[eIdx] != stamp) {
+          final cand = baseScore + cE * 10;
+          if (visited[eIdx] != stamp) {
+            integration[eIdx] = cand;
+            visited[eIdx] = stamp;
+            final nb = cand & FlowFieldScratch.bucketMask;
+            final head = bucketHead[nb];
+            bucketPrev[eIdx] = -1;
+            bucketNext[eIdx] = head;
+            if (head >= 0) bucketPrev[head] = eIdx;
+            bucketHead[nb] = eIdx;
+            inBucket[eIdx] = nb;
+            activeCount++;
+          } else if (cand < integration[eIdx]) {
+            final ob = inBucket[eIdx];
+            final prev = bucketPrev[eIdx];
+            final next = bucketNext[eIdx];
+            if (prev >= 0) { bucketNext[prev] = next; } else { bucketHead[ob] = next; }
+            if (next >= 0) bucketPrev[next] = prev;
+            integration[eIdx] = cand;
+            final nb = cand & FlowFieldScratch.bucketMask;
+            final head = bucketHead[nb];
+            bucketPrev[eIdx] = -1;
+            bucketNext[eIdx] = head;
+            if (head >= 0) bucketPrev[head] = eIdx;
+            bucketHead[nb] = eIdx;
+            inBucket[eIdx] = nb;
+          }
+        }
+        if (cS != impassableCost && settled[sIdx] != stamp) {
+          final cand = baseScore + cS * 10;
+          if (visited[sIdx] != stamp) {
+            integration[sIdx] = cand;
+            visited[sIdx] = stamp;
+            final nb = cand & FlowFieldScratch.bucketMask;
+            final head = bucketHead[nb];
+            bucketPrev[sIdx] = -1;
+            bucketNext[sIdx] = head;
+            if (head >= 0) bucketPrev[head] = sIdx;
+            bucketHead[nb] = sIdx;
+            inBucket[sIdx] = nb;
+            activeCount++;
+          } else if (cand < integration[sIdx]) {
+            final ob = inBucket[sIdx];
+            final prev = bucketPrev[sIdx];
+            final next = bucketNext[sIdx];
+            if (prev >= 0) { bucketNext[prev] = next; } else { bucketHead[ob] = next; }
+            if (next >= 0) bucketPrev[next] = prev;
+            integration[sIdx] = cand;
+            final nb = cand & FlowFieldScratch.bucketMask;
+            final head = bucketHead[nb];
+            bucketPrev[sIdx] = -1;
+            bucketNext[sIdx] = head;
+            if (head >= 0) bucketPrev[head] = sIdx;
+            bucketHead[nb] = sIdx;
+            inBucket[sIdx] = nb;
+          }
+        }
+        if (cW != impassableCost && settled[wIdx] != stamp) {
+          final cand = baseScore + cW * 10;
+          if (visited[wIdx] != stamp) {
+            integration[wIdx] = cand;
+            visited[wIdx] = stamp;
+            final nb = cand & FlowFieldScratch.bucketMask;
+            final head = bucketHead[nb];
+            bucketPrev[wIdx] = -1;
+            bucketNext[wIdx] = head;
+            if (head >= 0) bucketPrev[head] = wIdx;
+            bucketHead[nb] = wIdx;
+            inBucket[wIdx] = nb;
+            activeCount++;
+          } else if (cand < integration[wIdx]) {
+            final ob = inBucket[wIdx];
+            final prev = bucketPrev[wIdx];
+            final next = bucketNext[wIdx];
+            if (prev >= 0) { bucketNext[prev] = next; } else { bucketHead[ob] = next; }
+            if (next >= 0) bucketPrev[next] = prev;
+            integration[wIdx] = cand;
+            final nb = cand & FlowFieldScratch.bucketMask;
+            final head = bucketHead[nb];
+            bucketPrev[wIdx] = -1;
+            bucketNext[wIdx] = head;
+            if (head >= 0) bucketPrev[head] = wIdx;
+            bucketHead[nb] = wIdx;
+            inBucket[wIdx] = nb;
+          }
+        }
+        if (cN != impassableCost && cE != impassableCost) {
+          final dIdx = nIdx + 1;
+          final cD = localCosts[dIdx];
+          if (cD != impassableCost && settled[dIdx] != stamp) {
+            final cand = baseScore + cD * 14;
+            if (visited[dIdx] != stamp) {
+              integration[dIdx] = cand;
+              visited[dIdx] = stamp;
+              final nb = cand & FlowFieldScratch.bucketMask;
+              final head = bucketHead[nb];
+              bucketPrev[dIdx] = -1;
+              bucketNext[dIdx] = head;
+              if (head >= 0) bucketPrev[head] = dIdx;
+              bucketHead[nb] = dIdx;
+              inBucket[dIdx] = nb;
+              activeCount++;
+            } else if (cand < integration[dIdx]) {
+              final ob = inBucket[dIdx];
+              final prev = bucketPrev[dIdx];
+              final next = bucketNext[dIdx];
+              if (prev >= 0) { bucketNext[prev] = next; } else { bucketHead[ob] = next; }
+              if (next >= 0) bucketPrev[next] = prev;
+              integration[dIdx] = cand;
+              final nb = cand & FlowFieldScratch.bucketMask;
+              final head = bucketHead[nb];
+              bucketPrev[dIdx] = -1;
+              bucketNext[dIdx] = head;
+              if (head >= 0) bucketPrev[head] = dIdx;
+              bucketHead[nb] = dIdx;
+              inBucket[dIdx] = nb;
+            }
+          }
+        }
+        if (cS != impassableCost && cE != impassableCost) {
+          final dIdx = sIdx + 1;
+          final cD = localCosts[dIdx];
+          if (cD != impassableCost && settled[dIdx] != stamp) {
+            final cand = baseScore + cD * 14;
+            if (visited[dIdx] != stamp) {
+              integration[dIdx] = cand;
+              visited[dIdx] = stamp;
+              final nb = cand & FlowFieldScratch.bucketMask;
+              final head = bucketHead[nb];
+              bucketPrev[dIdx] = -1;
+              bucketNext[dIdx] = head;
+              if (head >= 0) bucketPrev[head] = dIdx;
+              bucketHead[nb] = dIdx;
+              inBucket[dIdx] = nb;
+              activeCount++;
+            } else if (cand < integration[dIdx]) {
+              final ob = inBucket[dIdx];
+              final prev = bucketPrev[dIdx];
+              final next = bucketNext[dIdx];
+              if (prev >= 0) { bucketNext[prev] = next; } else { bucketHead[ob] = next; }
+              if (next >= 0) bucketPrev[next] = prev;
+              integration[dIdx] = cand;
+              final nb = cand & FlowFieldScratch.bucketMask;
+              final head = bucketHead[nb];
+              bucketPrev[dIdx] = -1;
+              bucketNext[dIdx] = head;
+              if (head >= 0) bucketPrev[head] = dIdx;
+              bucketHead[nb] = dIdx;
+              inBucket[dIdx] = nb;
+            }
+          }
+        }
+        if (cS != impassableCost && cW != impassableCost) {
+          final dIdx = sIdx - 1;
+          final cD = localCosts[dIdx];
+          if (cD != impassableCost && settled[dIdx] != stamp) {
+            final cand = baseScore + cD * 14;
+            if (visited[dIdx] != stamp) {
+              integration[dIdx] = cand;
+              visited[dIdx] = stamp;
+              final nb = cand & FlowFieldScratch.bucketMask;
+              final head = bucketHead[nb];
+              bucketPrev[dIdx] = -1;
+              bucketNext[dIdx] = head;
+              if (head >= 0) bucketPrev[head] = dIdx;
+              bucketHead[nb] = dIdx;
+              inBucket[dIdx] = nb;
+              activeCount++;
+            } else if (cand < integration[dIdx]) {
+              final ob = inBucket[dIdx];
+              final prev = bucketPrev[dIdx];
+              final next = bucketNext[dIdx];
+              if (prev >= 0) { bucketNext[prev] = next; } else { bucketHead[ob] = next; }
+              if (next >= 0) bucketPrev[next] = prev;
+              integration[dIdx] = cand;
+              final nb = cand & FlowFieldScratch.bucketMask;
+              final head = bucketHead[nb];
+              bucketPrev[dIdx] = -1;
+              bucketNext[dIdx] = head;
+              if (head >= 0) bucketPrev[head] = dIdx;
+              bucketHead[nb] = dIdx;
+              inBucket[dIdx] = nb;
+            }
+          }
+        }
+        if (cN != impassableCost && cW != impassableCost) {
+          final dIdx = nIdx - 1;
+          final cD = localCosts[dIdx];
+          if (cD != impassableCost && settled[dIdx] != stamp) {
+            final cand = baseScore + cD * 14;
+            if (visited[dIdx] != stamp) {
+              integration[dIdx] = cand;
+              visited[dIdx] = stamp;
+              final nb = cand & FlowFieldScratch.bucketMask;
+              final head = bucketHead[nb];
+              bucketPrev[dIdx] = -1;
+              bucketNext[dIdx] = head;
+              if (head >= 0) bucketPrev[head] = dIdx;
+              bucketHead[nb] = dIdx;
+              inBucket[dIdx] = nb;
+              activeCount++;
+            } else if (cand < integration[dIdx]) {
+              final ob = inBucket[dIdx];
+              final prev = bucketPrev[dIdx];
+              final next = bucketNext[dIdx];
+              if (prev >= 0) { bucketNext[prev] = next; } else { bucketHead[ob] = next; }
+              if (next >= 0) bucketPrev[next] = prev;
+              integration[dIdx] = cand;
+              final nb = cand & FlowFieldScratch.bucketMask;
+              final head = bucketHead[nb];
+              bucketPrev[dIdx] = -1;
+              bucketNext[dIdx] = head;
+              if (head >= 0) bucketPrev[head] = dIdx;
+              bucketHead[nb] = dIdx;
+              inBucket[dIdx] = nb;
+            }
+          }
+        }
+        continue;
+      }
+
+      final rowOff = cy * w;
       for (var dir = 0; dir < 8; dir++) {
         final dx = dx8[dir];
         final dy = dy8[dir];

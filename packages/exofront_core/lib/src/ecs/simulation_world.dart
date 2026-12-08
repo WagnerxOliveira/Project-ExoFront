@@ -891,6 +891,11 @@ class SimulationWorld {
 
   // --- Construction & Multi-Slot Creation Queue ---
   final Uint8List underConstruction = Uint8List(maxEntities);
+  final Uint8List constructionStarted = Uint8List(maxEntities);
+  final Uint8List activeBuildersOnSlot = Uint8List(maxEntities);
+  final Uint16List abandonedConstructionTicks = Uint16List(maxEntities);
+  final Int32List _constructionProgressAccum = Int32List(maxEntities);
+  final Int32List _constructionDecayAccum = Int32List(maxEntities);
   final Int32List constructionTicksLeft = Int32List(maxEntities);
   final Int32List constructionTotalTicks = Int32List(maxEntities);
   final Int32List producingSpecIndex = Int32List(maxEntities)
@@ -1687,11 +1692,22 @@ class SimulationWorld {
     return false;
   }
 
-  /// Finds the nearest unoccupied TerraVein Crystal Socket (`res_terravein_node`) in `O(1)` (`<= 13` sockets).
+  /// True when [slot] is a placed blueprint/crystal site that NO allied Builder or Sovereign
+  /// has physically started constructing yet (`constructionStarted == 0`).
+  /// Unstarted blueprints are 100% invisible, non-blocking, and invulnerable to enemy teams!
+  bool isUnstartedBlueprint(int slot) =>
+      slot >= 0 &&
+      slot < maxEntities &&
+      active[slot] != 0 &&
+      underConstruction[slot] != 0 &&
+      constructionStarted[slot] == 0;
+
+  /// Finds the nearest unoccupied TerraVein Crystal Socket (`res_terravein_node`) in `O(1)` (`<= 25` sockets).
   (int, int)? findSnapCrystalSocket(
     int cellX,
     int cellY, {
     int maxDistMilli = 3400,
+    int? forTeam,
   }) {
     final target = FixVec2.fromInts(cellX, cellY);
     var bestDist = Fix32.fromMilli(maxDistMilli);
@@ -1708,14 +1724,14 @@ class SimulationWorld {
       final d = target.distanceTo(sPos);
       if (d > bestDist) continue;
 
-      if (_isSocketOccupiedByCrystal(sx, sy)) continue;
+      if (_isSocketOccupiedByCrystal(sx, sy, forTeam: forTeam)) continue;
       bestDist = d;
       bestSocket = (sx, sy);
     }
     return bestSocket;
   }
 
-  bool _isSocketOccupiedByCrystal(int sx, int sy) {
+  bool _isSocketOccupiedByCrystal(int sx, int sy, {int? forTeam}) {
     final sPos = FixVec2.fromInts(sx, sy);
     final minY = (sy - 2).clamp(0, mapHeight - 1);
     final maxY = (sy + 2).clamp(0, mapHeight - 1);
@@ -1727,6 +1743,11 @@ class SimulationWorld {
         for (var j = _cellHead[rowOff + gx]; j >= 0; j = _cellNext[j]) {
           final oSpec = catalog.byIndex(specIndices[j]);
           if (!oSpec.isStructure) continue;
+          if (forTeam != null &&
+              isUnstartedBlueprint(j) &&
+              teamIds[j] != forTeam) {
+            continue;
+          }
           final d = sPos.distanceTo(FixVec2.fromRaw(posXRaw[j], posYRaw[j]));
           if (d <= Fix32.fromMilli(1800)) {
             return true;
@@ -1800,7 +1821,7 @@ class SimulationWorld {
 
     // Energy Crystals MUST plug into an unoccupied TerraVein Socket!
     if (spec.isEnergyCrystal) {
-      return findSnapCrystalSocket(cellX, cellY) != null;
+      return findSnapCrystalSocket(cellX, cellY, forTeam: teamId) != null;
     }
 
     if (cellX < 2 ||
@@ -1810,7 +1831,12 @@ class SimulationWorld {
       return false;
     }
 
-    if (!isAreaClearO1(cellX - 1, cellY - 1, cellX + 1, cellY + 1)) {
+    final isWall = spec.isDefensiveWall;
+    if (isWall) {
+      if (!isAreaClearO1(cellX, cellY, cellX, cellY)) {
+        return false;
+      }
+    } else if (!isAreaClearO1(cellX - 1, cellY - 1, cellX + 1, cellY + 1)) {
       return false;
     }
 
@@ -1825,11 +1851,19 @@ class SimulationWorld {
         for (var i = _cellHead[rowOff + gx]; i >= 0; i = _cellNext[i]) {
           final otherSpec = catalog.byIndex(specIndices[i]);
           if (otherSpec.isFlying) continue;
+          if (isUnstartedBlueprint(i) && teamIds[i] != teamId) continue;
           if (otherSpec.isResource ||
               otherSpec.isStructure ||
               otherSpec.isObstacle) {
             final d = center.distanceTo(FixVec2.fromRaw(posXRaw[i], posYRaw[i]));
-            if (d < Fix32.fromMilli(2350)) return false;
+            final minClear = isWall
+                ? (otherSpec.isDefensiveWall
+                    ? Fix32.fromMilli(1350)
+                    : Fix32.fromMilli(1850))
+                : (otherSpec.isDefensiveWall
+                    ? Fix32.fromMilli(1850)
+                    : Fix32.fromMilli(2350));
+            if (d < minClear) return false;
           }
         }
       }
@@ -1913,6 +1947,11 @@ class SimulationWorld {
     equippedWeaponSpecIndex[slot] = -1;
 
     underConstruction[slot] = startUnderConstruction ? 1 : 0;
+    constructionStarted[slot] = startUnderConstruction ? 0 : 1;
+    activeBuildersOnSlot[slot] = 0;
+    abandonedConstructionTicks[slot] = 0;
+    _constructionProgressAccum[slot] = 0;
+    _constructionDecayAccum[slot] = 0;
     constructionTicksLeft[slot] = startUnderConstruction ? spec.buildTicks : 0;
     constructionTotalTicks[slot] = startUnderConstruction ? spec.buildTicks : 0;
 
@@ -1943,7 +1982,7 @@ class SimulationWorld {
       }
     }
 
-    if (spec.isStructure || spec.isObstacle) {
+    if (spec.isObstacle || (spec.isStructure && !startUnderConstruction)) {
       _stampStaticFootprint(
         clampedX.toIntRound(),
         clampedY.toIntRound(),
@@ -2134,6 +2173,8 @@ class SimulationWorld {
   bool isSlotVisibleToTeam(int slot, int viewerTeam) {
     if (slot < 0 || active[slot] == 0) return false;
     if (teamIds[slot] == viewerTeam) return true;
+    // Unstarted blueprints/crystals are completely invisible to rival teams until a Builder/Sovereign begins!
+    if (isUnstartedBlueprint(slot)) return false;
     final cx = Fix32.fromRaw(posXRaw[slot]).toIntFloor().clamp(0, mapWidth - 1);
     final cy =
         Fix32.fromRaw(posYRaw[slot]).toIntFloor().clamp(0, mapHeight - 1);
@@ -2160,6 +2201,7 @@ class SimulationWorld {
 
     for (var s = 0; s <= _activeHighWater; s++) {
       if (active[s] == 0) continue;
+      if (isUnstartedBlueprint(s)) continue;
       final t = teamIds[s];
       if (t != team0 && t != team1) continue;
       final spec = catalog.byIndex(specIndices[s]);
@@ -2605,6 +2647,7 @@ class SimulationWorld {
               flowSlots[slot] = -1;
             }
           } else if (teamIds[targetSlot] != cmd.teamId &&
+              !isUnstartedBlueprint(targetSlot) &&
               (teamIds[targetSlot] != teamNeutral ||
                   targetSpec.isDestructibleObstacle) &&
               spec.canAttack) {
@@ -2698,7 +2741,7 @@ class SimulationWorld {
         var placeY = cmd.cellY;
 
         if (structSpec.isEnergyCrystal) {
-          final snap = findSnapCrystalSocket(placeX, placeY);
+          final snap = findSnapCrystalSocket(placeX, placeY, forTeam: t);
           if (snap == null) return;
           placeX = snap.$1;
           placeY = snap.$2;
@@ -2883,6 +2926,7 @@ class SimulationWorld {
               cooldownTicks[j] = (cooldownTicks[j] * 3) ~/ 4;
             }
           } else {
+            if (isUnstartedBlueprint(j)) continue;
             enemiesHit++;
             if (isAxiomEmp && maxShield[j] > 0 && shield[j] > 0) {
               final empShieldDrain =
@@ -3162,8 +3206,70 @@ class SimulationWorld {
     }
   }
 
+  void _ensureConstructionMaterialized(int structSlot) {
+    if (constructionStarted[structSlot] != 0) return;
+    constructionStarted[structSlot] = 1;
+    final selfSpec = catalog.byIndex(specIndices[structSlot]);
+    if (selfSpec.isStructure) {
+      final scx = Fix32.fromRaw(posXRaw[structSlot]).toIntRound();
+      final scy = Fix32.fromRaw(posYRaw[structSlot]).toIntRound();
+      _stampStaticFootprint(scx, scy, selfSpec.collisionRadiusMilliCells, true);
+      _refreshActiveFlowFieldsAfterTerrainOpened();
+    }
+  }
+
+  void _dissolveAbandonedConstruction(int structSlot) {
+    if (active[structSlot] == 0) return;
+    final victimSpec = catalog.byIndex(specIndices[structSlot]);
+    final vTeam = teamIds[structSlot];
+    final vx = Fix32.fromRaw(posXRaw[structSlot]);
+    final vy = Fix32.fromRaw(posYRaw[structSlot]);
+    final wasMaterialized = constructionStarted[structSlot] != 0;
+
+    active[structSlot] = 0;
+    underConstruction[structSlot] = 0;
+    constructionStarted[structSlot] = 0;
+    activeBuildersOnSlot[structSlot] = 0;
+    abandonedConstructionTicks[structSlot] = 0;
+    _constructionProgressAccum[structSlot] = 0;
+    _constructionDecayAccum[structSlot] = 0;
+    _unlinkEntitySpatialCell(structSlot);
+    if (structSlot < _firstFreeSlot) _firstFreeSlot = structSlot;
+    if (structSlot == _activeHighWater) {
+      while (_activeHighWater >= 0 && active[_activeHighWater] == 0) {
+        _activeHighWater--;
+      }
+    }
+    if (vTeam < 3) {
+      teamSupplyUsed[vTeam] =
+          (teamSupplyUsed[vTeam] - victimSpec.supplyCost).clamp(0, 999);
+    }
+    if (wasMaterialized && (victimSpec.isStructure || victimSpec.isObstacle)) {
+      _stampStaticFootprint(
+        vx.toIntRound(),
+        vy.toIntRound(),
+        victimSpec.collisionRadiusMilliCells,
+        false,
+      );
+      _refreshActiveFlowFieldsAfterTerrainOpened();
+    }
+    _recomputeEconomyTelemetry();
+    recentEvents.add(
+      SimVfxEvent(
+        type: SimEventType.entityDestroyed,
+        tick: currentTick,
+        teamId: vTeam,
+        x: vx,
+        y: vy,
+        radius: Fix32.one,
+        specId: victimSpec.id,
+      ),
+    );
+  }
+
   void _advanceStructureConstructionByTicks(int structSlot, int progressStep) {
     if (progressStep <= 0 || underConstruction[structSlot] == 0) return;
+    _ensureConstructionMaterialized(structSlot);
     final selfSpec = catalog.byIndex(specIndices[structSlot]);
     constructionTicksLeft[structSlot] -= progressStep;
     final total = constructionTotalTicks[structSlot] > 0
@@ -3180,6 +3286,11 @@ class SimulationWorld {
 
     if (constructionTicksLeft[structSlot] <= 0) {
       underConstruction[structSlot] = 0;
+      constructionStarted[structSlot] = 1;
+      activeBuildersOnSlot[structSlot] = 0;
+      abandonedConstructionTicks[structSlot] = 0;
+      _constructionProgressAccum[structSlot] = 0;
+      _constructionDecayAccum[structSlot] = 0;
       constructionTicksLeft[structSlot] = 0;
       hp[structSlot] = maxHp[structSlot];
       shield[structSlot] = maxShield[structSlot];
@@ -3796,9 +3907,14 @@ class SimulationWorld {
       if (troopSpeedBuffTicks[i] > 0) troopSpeedBuffTicks[i]--;
 
       // Handle structures & crystals currently being built:
-      // STRICT RTS RULE: ZERO auto-construction! Progress advances ONLY while at least one
-      // living allied Constructor (`harvester`) or Main Sovereign (`commander`) is physically
-      // working at the construction perimeter (`O(1)` spatial 5x5 cell check).
+      // STRICT RTS RULE (v5.7.0):
+      // 1. ZERO auto-construction! Progress advances ONLY while >=1 living allied Constructor or
+      //    Main Sovereign is physically working at the construction perimeter (`O(1)` spatial 5x5 check).
+      // 2. Unstarted blueprints (`constructionStarted == 0`) remain invisible & invulnerable to enemies
+      //    until a Builder or Sovereign arrives and physically begins construction (`0 -> 1`).
+      // 3. Cooperative Multi-Builder scaling: 1 -> 100%, 2 -> 165%, 3 -> 225%, 4+ -> 300%!
+      // 4. Abandoned started structures (`constructionStarted == 1 && buildersWorking == 0`) smoothly
+      //    decay HP after a brief 1.0s grace until they dissolve completely unless resumed!
       if (underConstruction[i] != 0) {
         var buildersWorking = 0;
         final structPos = FixVec2.fromRaw(posXRaw[i], posYRaw[i]);
@@ -3810,9 +3926,9 @@ class SimulationWorld {
         final maxX = (scx + 4).clamp(0, mapWidth - 1);
         final structEntityId = entityIds[i];
 
-        for (var gy = minY; gy <= maxY && buildersWorking < 2; gy++) {
+        for (var gy = minY; gy <= maxY && buildersWorking < 4; gy++) {
           final rowOff = gy * mapWidth;
-          for (var gx = minX; gx <= maxX && buildersWorking < 2; gx++) {
+          for (var gx = minX; gx <= maxX && buildersWorking < 4; gx++) {
             for (var w = _cellHead[rowOff + gx]; w >= 0; w = _cellNext[w]) {
               if (teamIds[w] != teamIds[i]) continue;
               final wSpec = catalog.byIndex(specIndices[w]);
@@ -3826,27 +3942,74 @@ class SimulationWorld {
                 if (wOrder == EntityOrder.constructStructure &&
                     targetEntityIds[w] == structEntityId) {
                   buildersWorking++;
-                  if (buildersWorking >= 2) break;
+                  if (buildersWorking >= 4) break;
                 } else if (wOrder == EntityOrder.idle) {
                   // Nearby idle Constructor or Sovereign automatically assists adjacent foundation!
                   orders[w] = EntityOrder.constructStructure.index;
                   targetEntityIds[w] = structEntityId;
                   flowSlots[w] = -1;
                   buildersWorking++;
-                  if (buildersWorking >= 2) break;
+                  if (buildersWorking >= 4) break;
                 }
               }
             }
           }
         }
 
+        activeBuildersOnSlot[i] = buildersWorking;
+
         if (buildersWorking == 0) {
-          // Foundation stays frozen at current progress until a Builder or Sovereign arrives!
+          if (constructionStarted[i] != 0) {
+            // Started construction was abandoned -> slowly decay HP until it dissolves completely!
+            if (abandonedConstructionTicks[i] < 65535) {
+              abandonedConstructionTicks[i]++;
+            }
+            if (abandonedConstructionTicks[i] > 20) {
+              // ~3.0% maxHp/sec exact integer hundredths per tick (at 20Hz -> 3*maxHp/2000 HP/tick)
+              final decayHundredths =
+                  (maxHp[i] * 3) ~/ 20 < 15 ? 15 : (maxHp[i] * 3) ~/ 20;
+              _constructionDecayAccum[i] += decayHundredths;
+              final hpLoss = _constructionDecayAccum[i] ~/ 100;
+              if (hpLoss > 0) {
+                _constructionDecayAccum[i] %= 100;
+                hp[i] -= hpLoss;
+                final total = constructionTotalTicks[i] > 0
+                    ? constructionTotalTicks[i]
+                    : 1;
+                if (hp[i] <= 0) {
+                  _dissolveAbandonedConstruction(i);
+                  continue;
+                }
+                // Roll back remaining construction ticks proportionally so resuming rebuilds cleanly
+                final baseHp = (maxHp[i] * 15) ~/ 100;
+                final span = (maxHp[i] - baseHp).clamp(1, maxHp[i]);
+                final approxDone =
+                    (((hp[i] - baseHp).clamp(0, span)) * total) ~/ span;
+                final targetLeft = (total - approxDone).clamp(1, total);
+                if (targetLeft > constructionTicksLeft[i]) {
+                  constructionTicksLeft[i] = targetLeft;
+                }
+              }
+            }
+          }
           continue;
         }
 
-        final progressStep = buildersWorking.clamp(1, 2);
-        _advanceStructureConstructionByTicks(i, progressStep);
+        _ensureConstructionMaterialized(i);
+        abandonedConstructionTicks[i] = 0;
+        _constructionDecayAccum[i] = 0;
+        final speedPct = switch (buildersWorking) {
+          1 => 100,
+          2 => 165,
+          3 => 225,
+          _ => 300,
+        };
+        _constructionProgressAccum[i] += speedPct;
+        final progressStep = _constructionProgressAccum[i] ~/ 100;
+        _constructionProgressAccum[i] %= 100;
+        if (progressStep > 0) {
+          _advanceStructureConstructionByTicks(i, progressStep);
+        }
         continue;
       }
 
@@ -4401,6 +4564,8 @@ class SimulationWorld {
       for (var j = _cellHead[gy * mapWidth + gx]; j >= 0; j = _cellNext[j]) {
         final otherTeam = teamIds[j];
         if (otherTeam == myTeam || otherTeam == teamNeutral) continue;
+        // Enemies NEVER detect or target unstarted blueprints/crystals!
+        if (isUnstartedBlueprint(j)) continue;
         final d = myPos.distanceTo(FixVec2.fromRaw(posXRaw[j], posYRaw[j]));
         if (d <= maxRange &&
             (bestSlot < 0 || d < bestDist || (d == bestDist && j > bestSlot))) {
@@ -4952,6 +5117,7 @@ class SimulationWorld {
             if (j == targetSlot) continue;
             final otherTeam = teamIds[j];
             if (otherTeam == attackerTeam || otherTeam == teamNeutral) continue;
+            if (isUnstartedBlueprint(j)) continue;
             final dRaw =
                 FixVec2.distanceRaw(impactXRaw, impactYRaw, posXRaw[j], posYRaw[j]);
             if (dRaw <= splashRaw) {
@@ -4979,6 +5145,10 @@ class SimulationWorld {
 
   void _applyDamage(int victimSlot, int rawDamage, int attackerTeam) {
     if (active[victimSlot] == 0) return;
+    // Unstarted blueprints/crystals are completely invulnerable until a Builder/Sovereign starts them!
+    if (isUnstartedBlueprint(victimSlot) && attackerTeam != teamIds[victimSlot]) {
+      return;
+    }
     final victimSpec = catalog.byIndex(specIndices[victimSlot]);
     // Permanent tectonic valley landmarks (`res_terravein_node` & `obs_crystal_water`) never collapse;
     // on `res_terravein_node`, it is the plugged `str_crystal_*` structure that absorbs damage & explodes.
@@ -5043,7 +5213,10 @@ class SimulationWorld {
       if (attackerTeam < 3 && vTeam != teamNeutral) {
         teamEnemiesEliminated[attackerTeam]++;
       }
-      if (victimSpec.isStructure || victimSpec.isObstacle) {
+      if (victimSpec.isObstacle ||
+          (victimSpec.isStructure &&
+              (underConstruction[victimSlot] == 0 ||
+                  constructionStarted[victimSlot] != 0))) {
         _stampStaticFootprint(
           vx.toIntRound(),
           vy.toIntRound(),
@@ -5174,6 +5347,9 @@ class SimulationWorld {
       mix(heroUltimateEquipped[i]);
       mix(equippedWeaponSpecIndex[i]);
       mix(underConstruction[i]);
+      mix(constructionStarted[i]);
+      mix(activeBuildersOnSlot[i]);
+      mix(abandonedConstructionTicks[i]);
       mix(constructionTicksLeft[i]);
       mix(cooldownTicks[i]);
       mix(abilityCooldownLeft[i]);

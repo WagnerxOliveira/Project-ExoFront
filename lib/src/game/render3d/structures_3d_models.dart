@@ -13,6 +13,7 @@ import 'water_shader_renderer.dart';
 import 'wind_field_dp.dart';
 import 'phage_omega_skeleton_rig.dart';
 import 'solar_skeletal_rig.dart';
+import 'sovereign_walls_3d_renderer.dart';
 
 /// Procedural Isometric/Dimetric 3D Architectural Modeler for all Neutral Landmarks,
 /// TerraVein Crystal Sockets, Plugged Mana Crystals, Main Citadels, Power-Hangars,
@@ -1762,6 +1763,17 @@ class Structures3DModels {
         accent: accent,
         visualTime: animTime,
       );
+    } else if (spec.isDefensiveWall) {
+      SovereignWalls3DRenderer.renderWall3D(
+        canvas,
+        faction: faction,
+        cx: 0.0,
+        cy: 0.0,
+        radius: r,
+        primary: primary,
+        accent: accent,
+        visualTime: animTime,
+      );
     } else if (spec.id.startsWith('bar_')) {
       _renderVanguardBarracks3D(
         canvas,
@@ -2117,8 +2129,25 @@ class Structures3DModels {
     bool isFiring = false,
     double recoilProgress = 0.0,
     int windQ = 1,
+    int wallConnectMask = 0,
   }) {
     if (radius <= 0.05) return;
+    if (!underConstruction && spec.isDefensiveWall) {
+      SovereignWalls3DRenderer.renderWall3D(
+        canvas,
+        faction: faction,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        primary: primary,
+        accent: accent,
+        visualTime: visualTime,
+        hpRatio: hpRatio,
+        connectMask: wallConnectMask,
+        seedSlot: seedSlot,
+      );
+      return;
+    }
     final radiusPx = radius.round().clamp(4, 511);
     final lodRadius = radiusPx.toDouble();
 

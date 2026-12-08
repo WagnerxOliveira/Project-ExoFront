@@ -93,6 +93,7 @@ class FactionSpec {
   final String vanguardSpecId;
   final String vehicleSpecId;
   final String eliteSpecId;
+  final String wallSpecId;
 
   const FactionSpec({
     required this.id,
@@ -124,14 +125,16 @@ class FactionSpec {
     this.vanguardSpecId = '',
     this.vehicleSpecId = '',
     this.eliteSpecId = '',
+    this.wallSpecId = '',
   });
 
-  /// Canonical ordered list of all buildable structures for this Sovereign (`7` in v5.6.0).
+  /// Canonical ordered list of all buildable structures for this Sovereign (`8` in v5.7.0).
   List<String> get allBuildableStructureIds => <String>[
         crystalSpecId,
         baseSpecId,
         reactorSpecId,
         tacticalWeaponSpecId,
+        if (wallSpecId.isNotEmpty) wallSpecId,
         if (barracksSpecId.isNotEmpty) barracksSpecId,
         if (factorySpecId.isNotEmpty) factorySpecId,
         if (hangarSpecId.isNotEmpty) hangarSpecId,
@@ -182,6 +185,7 @@ class FactionSpec {
       vanguardSpecId: (json['vanguardSpecId'] as String?) ?? '',
       vehicleSpecId: (json['vehicleSpecId'] as String?) ?? '',
       eliteSpecId: (json['eliteSpecId'] as String?) ?? '',
+      wallSpecId: (json['wallSpecId'] as String?) ?? '',
     );
   }
 }
@@ -207,6 +211,7 @@ class GameObjectSpec {
   final int manaPerSec;
   final bool isEnergyCrystal;
   final bool isMainBase;
+  final bool isWall;
   final bool isFlyingUnit;
   final int supplyCost;
   final int supplyProvided;
@@ -250,6 +255,7 @@ class GameObjectSpec {
     this.manaPerSec = 0,
     this.isEnergyCrystal = false,
     this.isMainBase = false,
+    this.isWall = false,
     this.isFlyingUnit = false,
     required this.supplyCost,
     required this.supplyProvided,
@@ -281,6 +287,7 @@ class GameObjectSpec {
   bool get isFlying => isFlyingUnit;
   bool get canAttack => attackDamage > 0 && attackCooldownTicks > 0;
   bool get isStructure => category == ObjectCategory.structure;
+  bool get isDefensiveWall => isWall || id.startsWith('wal_');
   bool get isCommander => category == ObjectCategory.commander;
   bool get isHarvester => category == ObjectCategory.harvester;
   bool get isBuilder => buildsIds.isNotEmpty;
@@ -373,6 +380,7 @@ class GameObjectSpec {
       manaPerSec: (json['manaPerSec'] as int?) ?? 0,
       isEnergyCrystal: (json['isEnergyCrystal'] as bool?) ?? false,
       isMainBase: (json['isMainBase'] as bool?) ?? false,
+      isWall: (json['isWall'] as bool?) ?? id.startsWith('wal_'),
       isFlyingUnit: (json['isFlying'] as bool?) ?? false,
       supplyCost: (json['supplyCost'] as int?) ?? 0,
       supplyProvided: (json['supplyProvided'] as int?) ?? 0,
@@ -526,6 +534,7 @@ class GameCatalog {
         if (f.vanguardSpecId.isNotEmpty) f.vanguardSpecId,
         if (f.vehicleSpecId.isNotEmpty) f.vehicleSpecId,
         if (f.eliteSpecId.isNotEmpty) f.eliteSpecId,
+        if (f.wallSpecId.isNotEmpty) f.wallSpecId,
       ]) {
         if (ref.isEmpty || !indexById.containsKey(ref)) {
           throw FormatException(

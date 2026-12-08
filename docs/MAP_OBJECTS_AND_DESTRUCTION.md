@@ -1,6 +1,6 @@
 # Catálogo Anatômico 3D, Esqueletos de Colisão, Ventos DP, Crateras & Destruição — Vale da Singularidade Viva (`terra_3021_nexus`)
 
-> **Versão Canônica:** `v5.6.0+33` • **Mapa Oficial:** `terra_3021_nexus` (`512 × 336` células = `172.032` células determinísticas `Fix32` Q16.16) • **Checksum do Catálogo:** `5.6.0|394b9955|119`  
+> **Versão Canônica:** `v5.7.0+34` • **Mapa Oficial:** `terra_3021_nexus` (`512 × 336` células = `172.032` células determinísticas `Fix32` Q16.16) • **Checksum do Catálogo:** `5.7.0|fa0f5136|125`  
 > **Documentos Relacionados:** [`README.md`](../README.md) • [`SINGULARITY_VALLEY_NEXUS.md`](./SINGULARITY_VALLEY_NEXUS.md) • [`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md) • [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md) • [`ARCHITECTURE.md`](./ARCHITECTURE.md) • [`GAME_OBJECTS_CATALOG.md`](./GAME_OBJECTS_CATALOG.md)
 
 ---
@@ -210,3 +210,18 @@ Implementado em [`wind_field_dp.dart`](../lib/src/game/render3d/wind_field_dp.da
 
 ### 5.6. Enxame Consciente Phage-Omega (`phageVirus` — Nyx-Phage • Sangue Roxo Claro Brilhante)
 ![Matriz de Danos por HP e Sangue Roxo Claro — Enxame Consciente Phage-Omega](./assets/destruction/hp_damage_matrix_virus.png)
+
+---
+
+## 6. Muros Defensivos Únicos (`wal_*`), 5 Fases de Destruição por HP & Areia Orgânica com Poeira (`v5.7.0+34`)
+
+### 6.1. Os 6 Muros Exclusivos e Progressão de Destruição (`100% → 65% → 35% → 15% → 0% Ruína`)
+Cada Soberano dispõe de seu próprio Muro Defensivo 3D (`wal_solar`, `wal_axiom`, `wal_cyborg`, `wal_alien`, `wal_gaia`, `wal_virus`) com bloqueio terrestre `Fix32`, auto-conexão perimetral e 5 estágios visuais distintos até virar escombros (`0 HP`) e reabrir o caminho no `FlowFieldGrid`:
+
+![Os 6 Muros Defensivos Exclusivos — v5.7.0](./assets/sovereign_walls_v570.png)
+
+![Fases Progressivas de Destruição dos 6 Muros por HP — v5.7.0](./assets/sovereign_walls_damage_stages_v570.png)
+
+### 6.2. Estradas de Areia Orgânica Espalhada na Grama & Poeira Discreta Sob Rodas/Tanques
+- **Bordas Orgânicas Sem Linhas Retas (`BiomeTerrainRenderer`):** A textura PBR `assets/biomes/ground_dirt_road_pbr.png` (micro-ondas eólicas naturais de areia *seamless*) é aplicada em polígonos contínuos perturbados por ruído multi-oitava, com transição externa suave, manchas de areia espalhada, grãos soltos e tufos de grama invadindo naturalmente as margens.
+- **Poeira Discreta Sob Tanques e Rodas (`SandDustPuffRingBuffer` `O(1)` Zero-GC):** Sempre que tanques ou tropas com rodas trafegam sobre estradas arenosas (`CraterBiomeSurface.dirt`), nuvens sutis de poeira ocre sobem atrás das rodas/esteiras traseiras acompanhando a brisa do vale.

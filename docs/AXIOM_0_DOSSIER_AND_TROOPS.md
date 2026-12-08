@@ -362,3 +362,15 @@ $$\text{Conversão de Entropia (Auto-Escudo em AXIOM-0)} = +35 \times N_{\text{i
 
 ### Progressão de Danos por HP & Estado Permanente no Mapa (`0 HP`)
 ![Matriz de Danos por HP — Domínio Soberano Axiom-Zero (AXIOM-0)](./assets/destruction/hp_damage_matrix_axiom.png)
+
+---
+
+## Muro Defensivo Exclusivo (`v5.7.0+34`) — Barricada Monolítica Tesseract (`wal_axiom`)
+
+- **Atributos Canônicos:** `42 Mana • 580 HP • 150 Escudo • Armadura 7` (`0 Cristais` necessários • atalho `[B]` → `[G]` • segure `Shift` para cerco contínuo).
+- **Arquitetura 3D & Colisão:** Placas chanfradas em titânio-cromo abissal com treliça laser ciano-azul e nó tesselado flutuante. Auto-conecta visualmente com muros adjacentes e bloqueia unidades terrestres inimigas em `Fix32`.
+- **5 Fases de Destruição por HP:** `100%–75%` Íntegro → `74%–50%` Fissurado → `49%–25%` Rompido (fumaça) → `24%–1%` Crítico (chamas) → `0%` Ruína.
+
+![Os 6 Muros Defensivos Exclusivos — v5.7.0](./assets/sovereign_walls_v570.png)
+
+![Fases Progressivas de Destruição dos Muros por HP — v5.7.0](./assets/sovereign_walls_damage_stages_v570.png)

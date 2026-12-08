@@ -353,3 +353,15 @@ A escultura volumétrica 3D de Nyx-Phage em [`units_3d_models.dart`](../lib/src/
 
 ### Progressão de Danos por HP & Estado Permanente no Mapa (`0 HP`)
 ![Matriz de Danos por HP — Enxame Consciente Phage-Omega (Nyx-Phage)](./assets/destruction/hp_damage_matrix_virus.png)
+
+---
+
+## Muro Defensivo Exclusivo (`v5.7.0+34`) — Membrana Capsídica Ômega (`wal_virus`)
+
+- **Atributos Canônicos:** `35 Mana • 500 HP • 140 Escudo • Armadura 4` (`0 Cristais` necessários • atalho `[B]` → `[G]` • segure `Shift` para cerco contínuo).
+- **Arquitetura 3D & Colisão:** Parede bio-quântica de gel quitinoso com cúpulas icosaédricas pulsantes e filamentos nanovirais esmeralda/magenta. Auto-conecta visualmente com muros adjacentes e bloqueia unidades terrestres inimigas em `Fix32`.
+- **5 Fases de Destruição por HP:** `100%–75%` Íntegro → `74%–50%` Fissurado → `49%–25%` Rompido (fumaça) → `24%–1%` Crítico (chamas) → `0%` Ruína.
+
+![Os 6 Muros Defensivos Exclusivos — v5.7.0](./assets/sovereign_walls_v570.png)
+
+![Fases Progressivas de Destruição dos Muros por HP — v5.7.0](./assets/sovereign_walls_damage_stages_v570.png)

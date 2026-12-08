@@ -26,6 +26,7 @@ enum _ArsenalPreviewSlot {
   hero('Soberano'),
   base('Cidadela'),
   reactor('Usina'),
+  wall('Muro'),
   crystal('Cristal'),
   builder('Construtor'),
   mount('Montaria'),
@@ -281,6 +282,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
       _ArsenalPreviewSlot.hero => widget.catalog.byId(fSpec.heroSpecId),
       _ArsenalPreviewSlot.base => widget.catalog.byId(fSpec.baseSpecId),
       _ArsenalPreviewSlot.reactor => widget.catalog.byId(fSpec.reactorSpecId),
+      _ArsenalPreviewSlot.wall => widget.catalog.byId(fSpec.wallSpecId),
       _ArsenalPreviewSlot.crystal => widget.catalog.byId(fSpec.crystalSpecId),
       _ArsenalPreviewSlot.builder => widget.catalog.byId(fSpec.builderSpecId),
       _ArsenalPreviewSlot.mount => widget.catalog.byId(fSpec.mountSpecId),
@@ -1285,6 +1287,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
     final activeMount = widget.catalog.byId(activeSpec.mountSpecId);
     final activeBase = widget.catalog.byId(activeSpec.baseSpecId);
     final activeReactor = widget.catalog.byId(activeSpec.reactorSpecId);
+    final activeWall = widget.catalog.byId(activeSpec.wallSpecId);
     final activeMonster = widget.catalog.byId(activeSpec.monsterSpecId);
     final activeMachine = widget.catalog.byId(activeSpec.machineSpecId);
     final activeAircraft = widget.catalog.byId(activeSpec.aircraftSpecId);
@@ -1309,7 +1312,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
       _TacticalAttributeSpec(
         icon: TerraVeinIconKind.citadelReactor,
         label: 'CONSTRUÇÕES 3D',
-        value: '${activeBase.name} • ${activeReactor.name}',
+        value: '${activeBase.name} • ${activeReactor.name} • ${activeWall.name}',
       ),
       _TacticalAttributeSpec(
         icon: TerraVeinIconKind.bioTitanMonster,
@@ -1330,7 +1333,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
 
     final crestHeaderSize =
         (ultraCompact || narrowHeader) ? 26.0 : (compact ? 34.0 : 48.0);
-    final modelTurntableSize = ultraCompact ? 46.0 : (compact ? 68.0 : 108.0);
+    final modelTurntableSize = ultraCompact ? 46.0 : (compact ? 70.0 : 112.0);
 
     final voiceButton = ChamferedTacticalButton(
       icon: TerraVeinIconKind.voicePtBr,
@@ -1350,7 +1353,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               SizedBox(
-                width: ultraCompact ? 224 : (compact ? 232 : 250),
+                width: ultraCompact ? 224 : (compact ? 236 : 254),
                 child: _build3DStationColumn(
                   previewSpec: previewSpec,
                   turntableSize: modelTurntableSize,
@@ -1556,73 +1559,168 @@ class _MainMenuScreenState extends State<MainMenuScreen>
     required bool compact,
     required bool ultraCompact,
   }) {
-    final shortLabels = <AiDifficulty, String>{
-      AiDifficulty.pacifistSandbox: 'Construtor',
-      AiDifficulty.recruit: 'Iniciado',
-      AiDifficulty.veteran: 'Veterano',
-      AiDifficulty.archon: 'Demiurgo',
-    };
-    return Row(
+    Color tierColor(AiDifficulty d) => switch (d) {
+          AiDifficulty.pacifistSandbox => const Color(0xFF10B981),
+          AiDifficulty.recruit => const Color(0xFF00E5FF),
+          AiDifficulty.veteran => const Color(0xFFF59E0B),
+          AiDifficulty.archon => const Color(0xFFFF3D71),
+        };
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'IA:',
-          style: AppConfig.monoStyle(
-            fontSize: ultraCompact ? 8.6 : (compact ? 9.5 : 10.4),
-            fontWeight: FontWeight.w700,
-            color: AppConfig.textMuted,
-          ),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final d in AiDifficulty.values) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(right: 5),
-                    child: InkWell(
-                      key: Key('difficulty_chip_${d.id}'),
-                      borderRadius: BorderRadius.circular(6),
-                      onTap: () => setState(() => _selectedDifficulty = d),
-                      child: Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: ultraCompact ? 6.0 : (compact ? 7.5 : 9.5),
-                          vertical: ultraCompact ? 2.0 : (compact ? 3.0 : 4.0),
-                        ),
-                        decoration: BoxDecoration(
-                          color: _selectedDifficulty == d
-                              ? primary.withValues(alpha: 0.24)
-                              : AppConfig.bgPanel.withValues(alpha: 0.72),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: _selectedDifficulty == d
-                                ? primary
-                                : Colors.white12,
-                          ),
-                        ),
-                        child: Text(
-                          shortLabels[d] ?? d.label,
-                          style: AppConfig.uiStyle(
-                            fontSize: ultraCompact ? 9.2 : (compact ? 10.4 : 11.4),
-                            fontWeight: _selectedDifficulty == d
-                                ? FontWeight.w700
-                                : FontWeight.w600,
-                            height: 1.12,
-                            color: _selectedDifficulty == d
-                                ? AppConfig.textPrimary
-                                : AppConfig.textMuted,
-                          ),
-                        ),
+        Row(
+          children: [
+            Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: ultraCompact ? 5.0 : 7.0,
+                vertical: ultraCompact ? 2.0 : 3.5,
+              ),
+              decoration: BoxDecoration(
+                color: primary.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: primary.withValues(alpha: 0.40)),
+              ),
+              child: Text(
+                'DIFICULDADE',
+                style: AppConfig.monoStyle(
+                  fontSize: ultraCompact ? 7.8 : (compact ? 8.6 : 9.4),
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                  color: primary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 7),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final d in AiDifficulty.values) ...[
+                      Builder(
+                        builder: (_) {
+                          final selected = _selectedDifficulty == d;
+                          final col = tierColor(d);
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: Tooltip(
+                              message: d.description,
+                              child: InkWell(
+                                key: Key('difficulty_chip_${d.id}'),
+                                borderRadius: BorderRadius.circular(7),
+                                onTap: () =>
+                                    setState(() => _selectedDifficulty = d),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 140),
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: ultraCompact
+                                        ? 5.5
+                                        : (compact ? 7.0 : 9.0),
+                                    vertical: ultraCompact
+                                        ? 2.2
+                                        : (compact ? 3.5 : 4.8),
+                                  ),
+                                  decoration: BoxDecoration(
+                                    gradient: selected
+                                        ? LinearGradient(
+                                            colors: <Color>[
+                                              col.withValues(alpha: 0.30),
+                                              const Color(0xCC0A1828),
+                                            ],
+                                          )
+                                        : null,
+                                    color: selected
+                                        ? null
+                                        : AppConfig.bgPanel
+                                            .withValues(alpha: 0.72),
+                                    borderRadius: BorderRadius.circular(7),
+                                    border: Border.all(
+                                      color: selected ? col : Colors.white12,
+                                      width: selected ? 1.35 : 0.9,
+                                    ),
+                                    boxShadow: selected
+                                        ? <BoxShadow>[
+                                            BoxShadow(
+                                              color: col.withValues(alpha: 0.25),
+                                              blurRadius: 8,
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: ultraCompact ? 3.5 : 5.0,
+                                          vertical: 1.0,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: col.withValues(
+                                            alpha: selected ? 0.90 : 0.22,
+                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(4),
+                                        ),
+                                        child: Text(
+                                          d.tierTag,
+                                          style: AppConfig.monoStyle(
+                                            fontSize: ultraCompact
+                                                ? 7.4
+                                                : (compact ? 8.2 : 9.0),
+                                            fontWeight: FontWeight.w900,
+                                            color: selected
+                                                ? const Color(0xFF020617)
+                                                : col,
+                                          ),
+                                        ),
+                                      ),
+                                      SizedBox(width: ultraCompact ? 4.0 : 5.5),
+                                      Text(
+                                        d.creativeName,
+                                        style: AppConfig.uiStyle(
+                                          fontSize: ultraCompact
+                                              ? 8.8
+                                              : (compact ? 9.8 : 11.0),
+                                          fontWeight: selected
+                                              ? FontWeight.w700
+                                              : FontWeight.w600,
+                                          height: 1.1,
+                                          color: selected
+                                              ? Colors.white
+                                              : AppConfig.textMuted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                    ),
-                  ),
-                ],
-              ],
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (!ultraCompact) ...[
+          const SizedBox(height: 4),
+          Text(
+            '${_selectedDifficulty.label} — ${_selectedDifficulty.description}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppConfig.uiStyle(
+              fontSize: compact ? 9.2 : 10.4,
+              color: tierColor(_selectedDifficulty).withValues(alpha: 0.88),
             ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -1676,11 +1774,27 @@ class _MainMenuScreenState extends State<MainMenuScreen>
     );
 
     return Container(
-      padding: EdgeInsets.all(ultraCompact ? 4.5 : (compact ? 8 : 10)),
+      padding: EdgeInsets.all(ultraCompact ? 4.5 : (compact ? 8.0 : 10.5)),
       decoration: BoxDecoration(
-        color: AppConfig.bgVoid.withValues(alpha: 0.56),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: primary.withValues(alpha: 0.32)),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            Color.lerp(const Color(0xCC0A1C30), primary, 0.16)!,
+            const Color(0xCC040B14),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(
+          color: primary.withValues(alpha: 0.48),
+          width: 1.25,
+        ),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: primary.withValues(alpha: 0.16),
+            blurRadius: 18.0,
+          ),
+        ],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1730,14 +1844,28 @@ class _MainMenuScreenState extends State<MainMenuScreen>
             ],
           ),
           if (!ultraCompact) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 5),
             Text(
-              'PEDESTAL 3D • ${_previewSlot.shortLabel.toUpperCase()}',
+              '3D • ${previewSpec.name}',
               textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppConfig.displayStyle(
+                fontSize: compact ? 9.6 : 10.8,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.45,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'HP ${previewSpec.maxHp}${previewSpec.maxShield > 0 ? " • ESC ${previewSpec.maxShield}" : ""}${previewSpec.attackDamage > 0 ? " • ATK ${previewSpec.attackDamage}" : ""}',
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: AppConfig.monoStyle(
-                fontSize: compact ? 9.0 : 9.8,
+                fontSize: compact ? 8.2 : 9.0,
                 fontWeight: FontWeight.w700,
-                letterSpacing: 0.95,
                 color: primary,
               ),
             ),

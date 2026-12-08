@@ -9,8 +9,8 @@ import 'package:flutter/services.dart';
 import '../../config/app_config.dart';
 import '../../game/exofront_flame_game.dart';
 import '../../game/render3d/render3d.dart';
+import 'tactical_art_icons.dart';
 import 'tactical_minimap.dart';
-import 'terravein_icons.dart';
 
 /// Compact Chamfered Holographic Battle Console (`v5.5.0+32`):
 /// `[ Left Wing: Top [A][S][B]|[1..6] + [Q] Power + Sovereign + HP/Shield + Bottom ATK|ARMOR|RANGE | Center Core: Tactical Minimap (X = 50%) + G1..G4 | Right Wing: Top 6 HD Troop Squares + [W][E][R] 1..4 + Troop Header + HP/Shield + Bottom ATK|ARMOR|RANGE ]`
@@ -23,7 +23,7 @@ import 'terravein_icons.dart';
 /// - Zero `RenderFlex` overflow across `1920×1080` down to `800×360` (even under `TextScaler 2.0x`).
 class TacticalCommandDeckHud extends StatelessWidget {
   static const double maxConsoleWidth = 980.0;
-  static const List<String> buildHotkeys = <String>['Z', 'X', 'C', 'V', 'G', 'N', 'J'];
+  static const List<String> buildHotkeys = <String>['Z', 'X', 'C', 'V', 'G', 'N', 'J', 'K'];
   static int get frameCacheHits => _CommandDeckFramePainter._cacheHits;
 
   /// Computes in `O(1)` the exact screen-space bounding rectangle occupied by the bottom-center
@@ -721,16 +721,12 @@ class _BuildStructuresPopover extends StatelessWidget {
                                     ),
                                     const SizedBox(width: 4.0),
                                   ],
-                                  TerraVeinIcon(
-                                    kind: sSpec.isEnergyCrystal
-                                        ? TerraVeinIconKind.energyCrystal
-                                        : TerraVeinIconKind.citadelReactor,
-                                    size: compact ? 11.0 : 12.5,
-                                    color: enabled
-                                        ? borderCol
-                                        : AppConfig.textMuted,
+                                  BespokeStructureIconWidget(
+                                    spec: sSpec,
+                                    size: compact ? 24.0 : 30.0,
+                                    locked: !unlocked,
                                   ),
-                                  const SizedBox(width: 4.0),
+                                  const SizedBox(width: 5.5),
                                   Text(
                                     unlocked
                                         ? '${sSpec.name} (${sSpec.manaCost}M)'
@@ -821,6 +817,11 @@ class _BuildStructuresPopover extends StatelessWidget {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
+                                  BespokeTroopIconWidget(
+                                    spec: uSpec,
+                                    size: compact ? 22.0 : 26.0,
+                                  ),
+                                  const SizedBox(width: 5.0),
                                   Text(
                                     unlocked
                                         ? '${uSpec.name} (${uSpec.manaCost}M)'
@@ -1582,7 +1583,15 @@ class _GoldenSovereignPowerBar extends StatelessWidget {
                         ),
                       ),
                     ),
-                    SizedBox(width: compact ? 4.0 : 5.5),
+                    SizedBox(width: compact ? 3.5 : 5.0),
+                    BespokeAbilityIconWidget(
+                      abilityId: abilityName,
+                      faction: faction,
+                      size: compact ? 15.0 : 19.0,
+                      cooldownRatio: ready ? 0.0 : (1.0 - progress).clamp(0.0, 1.0),
+                      active: ready,
+                    ),
+                    SizedBox(width: compact ? 3.5 : 5.0),
                     Expanded(
                       child: Text(
                         displayLabel,
@@ -3033,15 +3042,21 @@ class _TroopAbilityButton extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (!compact && !ultraNarrow) ...[
-                                CustomPaint(
-                                  size: const Size.square(8.0),
-                                  painter: _TroopAbilityVectorIconPainter(
-                                    vfxTag: spec.vfxTag,
-                                    color: ready ? accent : AppConfig.textMuted,
-                                  ),
+                              if (!ultraNarrow) ...[
+                                BespokeAbilityIconWidget(
+                                  abilityId: '${spec.vfxTag}_${spec.shortNamePtBr}',
+                                  faction: spec.vfxTag == 'troop_repair'
+                                      ? FactionId.gaiaMonster
+                                      : (spec.vfxTag == 'troop_burst'
+                                          ? FactionId.chromeCyborg
+                                          : FactionId.solarHuman),
+                                  size: compact ? 12.5 : 15.0,
+                                  cooldownRatio: maxCooldown > 0 && cooldownLeft > 0
+                                      ? (cooldownLeft / maxCooldown).clamp(0.0, 1.0)
+                                      : 0.0,
+                                  active: ready,
                                 ),
-                                const SizedBox(width: 2.2),
+                                const SizedBox(width: 3.0),
                               ],
                               Text(
                                 cooldownLeft > 0
@@ -3072,86 +3087,6 @@ class _TroopAbilityButton extends StatelessWidget {
         );
       },
     );
-  }
-}
-
-class _TroopAbilityVectorIconPainter extends CustomPainter {
-  static final Paint _iconPaint = Paint();
-
-  final String vfxTag;
-  final Color color;
-
-  const _TroopAbilityVectorIconPainter({
-    required this.vfxTag,
-    required this.color,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final cx = size.width * 0.5;
-    final cy = size.height * 0.5;
-    final r = size.shortestSide * 0.45;
-
-    switch (vfxTag) {
-      case 'troop_burst':
-        Iso3D.scratchPath
-          ..reset()
-          ..moveTo(cx + r * 0.22, cy - r)
-          ..lineTo(cx - r * 0.72, cy + r * 0.12)
-          ..lineTo(cx - r * 0.06, cy + r * 0.12)
-          ..lineTo(cx - r * 0.28, cy + r)
-          ..lineTo(cx + r * 0.72, cy - r * 0.12)
-          ..lineTo(cx + r * 0.06, cy - r * 0.12)
-          ..close();
-        _iconPaint
-          ..style = PaintingStyle.fill
-          ..color = color;
-        canvas.drawPath(Iso3D.scratchPath, _iconPaint);
-
-      case 'troop_repair':
-        final arm = r * 0.36;
-        Iso3D.scratchPath
-          ..reset()
-          ..moveTo(cx - arm, cy - r)
-          ..lineTo(cx + arm, cy - r)
-          ..lineTo(cx + arm, cy - arm)
-          ..lineTo(cx + r, cy - arm)
-          ..lineTo(cx + r, cy + arm)
-          ..lineTo(cx + arm, cy + arm)
-          ..lineTo(cx + arm, cy + r)
-          ..lineTo(cx - arm, cy + r)
-          ..lineTo(cx - arm, cy + arm)
-          ..lineTo(cx - r, cy + arm)
-          ..lineTo(cx - r, cy - arm)
-          ..lineTo(cx - arm, cy - arm)
-          ..close();
-        _iconPaint
-          ..style = PaintingStyle.fill
-          ..color = color;
-        canvas.drawPath(Iso3D.scratchPath, _iconPaint);
-
-      default:
-        Iso3D.scratchPath
-          ..reset()
-          ..moveTo(cx - r * 0.78, cy - r * 0.72)
-          ..lineTo(cx - r * 0.08, cy)
-          ..lineTo(cx - r * 0.78, cy + r * 0.72)
-          ..moveTo(cx + r * 0.04, cy - r * 0.72)
-          ..lineTo(cx + r * 0.78, cy)
-          ..lineTo(cx + r * 0.04, cy + r * 0.72);
-        _iconPaint
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.35
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..color = color;
-        canvas.drawPath(Iso3D.scratchPath, _iconPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _TroopAbilityVectorIconPainter oldDelegate) {
-    return oldDelegate.vfxTag != vfxTag || oldDelegate.color != color;
   }
 }
 

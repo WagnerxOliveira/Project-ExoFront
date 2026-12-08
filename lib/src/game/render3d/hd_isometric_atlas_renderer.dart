@@ -14,6 +14,8 @@ import 'gaia_feral_skeleton_rig.dart';
 import 'iso_volumetric_primitives.dart';
 import 'phage_omega_skeleton_rig.dart';
 import 'solar_skeletal_rig.dart';
+import 'sovereign_walls_3d_renderer.dart';
+import 'vehicle_wheel_system_3d.dart';
 
 /// Immutable typed sprite metadata entry parsed from `assets/atlases/hd_atlas_manifest.json`.
 class HdAtlasSpriteEntry {
@@ -508,6 +510,21 @@ class HdIsometricAtlasRenderer {
       }
     }
 
+    // 4.5. Far-Side Perspective-Foreshortened 3D Wheels/Tracks (Painter's Algorithm BEFORE chassis mesh!)
+    if (spec.leavesGroundWheelTrail && !isAir) {
+      VehicleWheelSystem3D.renderAxleSide3D(
+        canvas,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        yaw: yaw,
+        wheelPhase: wheelPhase,
+        isTracked: spec.hasTankTreads,
+        accent: accent,
+        farSide: true,
+      );
+    }
+
     _meshPaint.shader = shader;
     _meshPaint.color = const Color(0xFFFFFFFF);
     final verts = ui.Vertices.raw(
@@ -597,7 +614,7 @@ class HdIsometricAtlasRenderer {
     }
 
     if (spec.leavesGroundWheelTrail && !isAir) {
-      _renderSpinningWheelsOrTreadsOverlay(
+      VehicleWheelSystem3D.renderAxleSide3D(
         canvas,
         cx: cx,
         cy: cy,
@@ -606,6 +623,7 @@ class HdIsometricAtlasRenderer {
         wheelPhase: wheelPhase,
         isTracked: spec.hasTankTreads,
         accent: accent,
+        farSide: false,
       );
     }
 
@@ -1025,7 +1043,24 @@ class HdIsometricAtlasRenderer {
     required int seedSlot,
     required bool isFiring,
     required double recoilProgress,
+    int wallConnectMask = 0,
   }) {
+    if (spec.isDefensiveWall) {
+      SovereignWalls3DRenderer.renderWall3D(
+        canvas,
+        faction: faction,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        primary: primary,
+        accent: accent,
+        visualTime: visualTime,
+        hpRatio: hpRatio,
+        connectMask: wallConnectMask,
+        seedSlot: seedSlot,
+      );
+      return true;
+    }
     if (!isLoaded) return false;
     final entry = _sprites[spec.id];
     if (entry == null) return false;
@@ -1334,55 +1369,6 @@ class HdIsometricAtlasRenderer {
         Iso3D.drawLineRound(canvas, pTop, pBot, colOuter, 1.0);
         Iso3D.drawLineRound(canvas, pTop, pIn, colStrut, 0.9);
       }
-    }
-  }
-
-  /// Synchronized cinematic rotating wheels & advancing caterpillar cleats overlay
-  /// driven strictly by cumulative travel `wheelPhase = distance / wheelRadius` (`O(1)`, Zero-GC).
-  static void _renderSpinningWheelsOrTreadsOverlay(
-    Canvas canvas, {
-    required double cx,
-    required double cy,
-    required double radius,
-    required double yaw,
-    required double wheelPhase,
-    required bool isTracked,
-    required Color accent,
-  }) {
-    final c = math.cos(yaw);
-    final s = math.sin(yaw);
-    final count = isTracked ? 4 : 3;
-    final wRad = (radius * (isTracked ? 0.16 : 0.21)).clamp(2.2, 7.5);
-    final baseY = cy + radius * 0.06;
-
-    for (var k = 0; k < count; k++) {
-      final frac = count == 1 ? 0.0 : (k / (count - 1)) * 2.0 - 1.0;
-      final bx = frac * radius * 0.56;
-      final by = radius * 0.44;
-      final pt = Iso3D.project(cx, baseY, bx, by, wRad * 0.5, c, s);
-      // Tire / roadwheel casing
-      Iso3D.fillCircle(canvas, pt, wRad, const Color(0xD8090D14));
-      Iso3D.strokeOval(
-        canvas,
-        Rect.fromCircle(center: pt, radius: wRad * 0.92),
-        const Color(0xBB475569),
-        1.0,
-      );
-      // Rotating metallic spokes driven by `wheelPhase`!
-      final spokeCol = isTracked ? const Color(0xFFE2E8F0) : accent;
-      for (var sp = 0; sp < 2; sp++) {
-        final a = wheelPhase + sp * (math.pi * 0.5);
-        final sx = math.cos(a) * wRad * 0.76;
-        final sy = math.sin(a) * wRad * 0.76;
-        Iso3D.drawLineRound(
-          canvas,
-          Offset(pt.dx - sx, pt.dy - sy),
-          Offset(pt.dx + sx, pt.dy + sy),
-          spokeCol,
-          1.15,
-        );
-      }
-      Iso3D.fillCircle(canvas, pt, wRad * 0.28, const Color(0xFF94A3B8));
     }
   }
 

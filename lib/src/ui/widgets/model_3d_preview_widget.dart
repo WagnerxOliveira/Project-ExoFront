@@ -179,17 +179,49 @@ class _Model3DPreviewPainter extends CustomPainter {
       cy = size.height * 0.65;
     }
 
-    // Subtle holographic turntable platform ring
+    // AAA Luminous Holographic Turntable Pedestal (dual counter-rotating rings + soft floor glow + motes)
+    final pedCenter = Offset(size.width * 0.5, size.height * 0.75);
+    final pedW = size.width * 0.80;
+    final pedH = pedW * Iso3D.tiltY * 0.68;
+    Iso3D.fillOval(
+      canvas,
+      Rect.fromCenter(center: pedCenter, width: pedW * 1.05, height: pedH * 1.12),
+      Iso3D.withAlpha(primary, 0.14),
+    );
     Iso3D.strokeOval(
       canvas,
-      Rect.fromCenter(
-        center: Offset(size.width * 0.5, size.height * 0.74),
-        width: size.width * 0.74,
-        height: size.width * 0.74 * Iso3D.tiltY * 0.68,
-      ),
-      Iso3D.withAlpha(primary, 0.30),
-      1.2,
+      Rect.fromCenter(center: pedCenter, width: pedW, height: pedH),
+      Iso3D.withAlpha(primary, 0.45),
+      1.35,
     );
+    Iso3D.strokeArc(
+      canvas,
+      Rect.fromCenter(center: pedCenter, width: pedW * 0.86, height: pedH * 0.86),
+      effectivePhase * 1.1,
+      math.pi * 1.15,
+      Iso3D.withAlpha(accent, 0.62),
+      1.6,
+    );
+    Iso3D.strokeArc(
+      canvas,
+      Rect.fromCenter(center: pedCenter, width: pedW * 0.64, height: pedH * 0.64),
+      -effectivePhase * 1.5,
+      math.pi * 0.9,
+      Iso3D.withAlpha(primary, 0.42),
+      1.1,
+    );
+    // Subtle ascending holographic light motes
+    for (var m = 0; m < 4; m++) {
+      final mp = (effectivePhase * 0.28 + m * 0.25) % 1.0;
+      final mx = size.width * (0.24 + ((m * 37) % 52) / 100.0);
+      final my = size.height * (0.82 - mp * 0.66);
+      Iso3D.fillCircle(
+        canvas,
+        Offset(mx, my),
+        1.25,
+        Iso3D.withAlpha(m.isEven ? primary : accent, (1.0 - mp) * 0.45),
+      );
+    }
 
     if (spec.category == ObjectCategory.projectile) {
       Vfx3DModels.renderProjectile3D(
@@ -217,25 +249,31 @@ class _Model3DPreviewPainter extends CustomPainter {
       return;
     }
 
-    final yaw = math.pi * 0.22 + math.sin(effectivePhase * 0.9) * 0.42;
+    // Smooth cinematic turntable sweep (`60–144 FPS`) + live turret tracking & rolling wheel phase!
+    final yaw = math.pi * 0.18 + math.sin(effectivePhase * 0.75) * 0.65;
     final turretYaw = spec.isMachine
-        ? yaw + math.sin(effectivePhase * 1.75) * 0.52
+        ? yaw + math.sin(effectivePhase * 1.55) * 0.58
         : yaw;
+    final wheelPhase = effectivePhase * 4.2;
 
     if (spec.isStructure) {
-      final structCy = isAstral && (spec.isMainBase || spec.canAttack)
-          ? size.height * 0.76
-          : (isCyborg && spec.isMainBase
-              ? size.height * 0.70
-              : size.height * 0.72);
-      final structScale = isAstral && spec.isMainBase
-          ? 0.232
-          : (isCyborg && spec.isMainBase
-              ? 0.224
-              : ((isAstral || isCyborg) && spec.canAttack
-                  ? 0.215
-                  : (spec.isMainBase ? 0.25 : 0.23)));
-      Structures3DModels.renderFactionStructure3D(
+      final structCy = spec.isDefensiveWall
+          ? size.height * 0.68
+          : (isAstral && (spec.isMainBase || spec.canAttack)
+              ? size.height * 0.76
+              : (isCyborg && spec.isMainBase
+                  ? size.height * 0.70
+                  : size.height * 0.72));
+      final structScale = spec.isDefensiveWall
+          ? 0.27
+          : (isAstral && spec.isMainBase
+              ? 0.232
+              : (isCyborg && spec.isMainBase
+                  ? 0.224
+                  : ((isAstral || isCyborg) && spec.canAttack
+                      ? 0.215
+                      : (spec.isMainBase ? 0.25 : 0.23))));
+      final hdStruct = HdIsometricAtlasRenderer.instance.renderStructure(
         canvas,
         spec: spec,
         faction: spec.faction,
@@ -246,23 +284,44 @@ class _Model3DPreviewPainter extends CustomPainter {
         primary: primary,
         accent: accent,
         visualTime: effectivePhase,
+        isProducing: spec.producesIds.isNotEmpty,
         hpRatio: hpRatio,
+        seedSlot: 0,
+        isFiring: false,
+        recoilProgress: 0.0,
+        wallConnectMask: spec.isDefensiveWall ? 3 : 0,
       );
+      if (!hdStruct) {
+        Structures3DModels.renderFactionStructure3D(
+          canvas,
+          spec: spec,
+          faction: spec.faction,
+          cx: cx,
+          cy: structCy,
+          radius: size.width * structScale,
+          turretYaw: yaw,
+          primary: primary,
+          accent: accent,
+          visualTime: effectivePhase,
+          hpRatio: hpRatio,
+          wallConnectMask: spec.isDefensiveWall ? 3 : 0,
+        );
+      }
       return;
     }
 
     final effectiveMoving = isMoving ??
         (phaseListenable == null
             ? false
-            : ((effectivePhase % (4.0 * math.pi)) < (2.8 * math.pi)));
+            : ((effectivePhase % (4.0 * math.pi)) < (3.0 * math.pi)));
 
-    Units3DModels.renderUnitOrWeapon3D(
+    final hdUnit = HdIsometricAtlasRenderer.instance.renderUnitOrWeapon(
       canvas,
       spec: spec,
       faction: spec.faction,
       cx: cx,
       cy: cy,
-      radius: estRadius,
+      radius: estRadius * 1.12,
       yaw: yaw,
       turretYaw: turretYaw,
       primary: primary,
@@ -272,10 +331,37 @@ class _Model3DPreviewPainter extends CustomPainter {
       heroMounted: heroMounted,
       heroHasUltimate: heroHasUltimate,
       abilityReady: true,
-      hpRatio: hpRatio,
       shieldRatio: shieldRatio,
+      hpRatio: hpRatio,
+      seedSlot: 0,
       drawGroundShadow: !isAir,
+      isFiring: false,
+      recoilProgress: 0.0,
+      wheelPhase: wheelPhase,
     );
+    if (!hdUnit) {
+      Units3DModels.renderUnitOrWeapon3D(
+        canvas,
+        spec: spec,
+        faction: spec.faction,
+        cx: cx,
+        cy: cy,
+        radius: estRadius,
+        yaw: yaw,
+        turretYaw: turretYaw,
+        primary: primary,
+        accent: accent,
+        visualTime: effectivePhase,
+        isMoving: effectiveMoving,
+        heroMounted: heroMounted,
+        heroHasUltimate: heroHasUltimate,
+        abilityReady: true,
+        hpRatio: hpRatio,
+        shieldRatio: shieldRatio,
+        drawGroundShadow: !isAir,
+        wheelPhase: wheelPhase,
+      );
+    }
   }
 
   @override

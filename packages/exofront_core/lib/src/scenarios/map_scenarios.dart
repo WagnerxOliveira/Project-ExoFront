@@ -8,27 +8,31 @@ import '../catalog/game_object_spec.dart';
 enum AiDifficulty {
   pacifistSandbox(
     id: 'pacifist_sandbox',
-    label: 'Construtor',
+    tierTag: 'FÁCIL',
+    creativeName: 'Aprendiz do Vale',
+    label: 'Fácil — Aprendiz do Vale',
     description:
-        'Modo explorador pacífico: a IA ergue e defende apenas a própria base sem invadir seu território.',
-    aiDecisionIntervalTicks: 100,
-    waveIntervalTicks: 3600,
+        'Modo mais fácil e simples de jogar: IA pacífica e gentil que jamais faz ataques surpresa, ideal para aprender, cercar sua base e vencer no seu ritmo.',
+    aiDecisionIntervalTicks: 140,
+    waveIntervalTicks: 4800,
     minWaveSize: 99,
     startingBonusMinerals: 0,
     startingBonusPlasma: 0,
     peaceGraceTicks: 9999999,
     totalWarTick: 9999999,
-    aiCrystalCooldownTicks: 1400,
-    maxDesiredCrystals: 2,
-    supplyFloor: 6,
-    supplyAllowanceOverPlayer: 4,
+    aiCrystalCooldownTicks: 1800,
+    maxDesiredCrystals: 1,
+    supplyFloor: 4,
+    supplyAllowanceOverPlayer: 2,
     heroJoinsEarlyWaves: false,
   ),
   recruit(
     id: 'recruit',
-    label: 'Iniciado',
+    tierTag: 'NORMAL',
+    creativeName: 'Sentinela das Veias',
+    label: 'Normal — Sentinela das Veias',
     description:
-        'Padrão recomendado: 180s de Pacto de Fundação, zero bônus injusto de Mana e teto adaptativo de tropas.',
+        'Equilíbrio tático recomendado: 180s de Pacto de Fundação, disputa justa de Cristais e teto adaptativo de tropas.',
     aiDecisionIntervalTicks: 90,
     waveIntervalTicks: 1640,
     minWaveSize: 3,
@@ -44,9 +48,11 @@ enum AiDifficulty {
   ),
   veteran(
     id: 'veteran',
-    label: 'Soberano Veterano',
+    tierTag: 'DIFÍCIL',
+    creativeName: 'Estrategista Soberano',
+    label: 'Difícil — Estrategista Soberano',
     description:
-        'IA tática equilibrada com 105s de preparação, disputa de Santuários centrais e zero bônus inicial de Mana.',
+        'IA tática coordenada com 105s de preparação, disputa ativa de Santuários centrais e exércitos multi-tier.',
     aiDecisionIntervalTicks: 50,
     waveIntervalTicks: 1120,
     minWaveSize: 5,
@@ -62,9 +68,11 @@ enum AiDifficulty {
   ),
   archon(
     id: 'archon',
-    label: 'Demiurgo 3021',
+    tierTag: 'EXTREMO',
+    creativeName: 'Arconte da Singularidade',
+    label: 'Extremo — Arconte da Singularidade',
     description:
-        'Desafio avançado para veteranos de RTS: 55s de abertura justa, disputa agressiva de Veias e Arma Suprema.',
+        'Desafio máximo para mestres de RTS: 55s de abertura, macro implacável, disputa feroz das Veias e Arma Suprema.',
     aiDecisionIntervalTicks: 24,
     waveIntervalTicks: 740,
     minWaveSize: 6,
@@ -80,6 +88,8 @@ enum AiDifficulty {
   );
 
   final String id;
+  final String tierTag;
+  final String creativeName;
   final String label;
   final String description;
   final int aiDecisionIntervalTicks;
@@ -100,6 +110,8 @@ enum AiDifficulty {
 
   const AiDifficulty({
     required this.id,
+    required this.tierTag,
+    required this.creativeName,
     required this.label,
     required this.description,
     required this.aiDecisionIntervalTicks,

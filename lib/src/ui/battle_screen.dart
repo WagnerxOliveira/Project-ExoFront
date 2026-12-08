@@ -15,6 +15,7 @@ import '../services/screen_orientation_service.dart';
 import '../services/tactical_audio_service.dart';
 import '../services/tactical_cursor_service.dart';
 import 'codex_dialog.dart';
+import 'widgets/tactical_art_icons.dart';
 import 'widgets/tactical_command_deck_hud.dart';
 import 'widgets/tactical_fullscreen_button.dart';
 import 'widgets/tactical_minimap.dart';
@@ -75,7 +76,13 @@ class _BattleScreenState extends State<BattleScreen>
   bool _showCampaignBriefing = false;
   bool _userPaused = false;
   bool _dismissedPortraitGuard = false;
+  bool _primaryDown = false;
+  bool _primaryIsMouse = false;
+  bool _primaryDraggingBox = false;
+  Offset? _primaryDownPos;
   bool _secondaryDown = false;
+  int _lastRmbFollowMs = 0;
+  Offset? _lastRmbFollowCell;
   bool _middleDown = false;
   Offset? _lastMiddlePos;
   Offset? _lastHoverPos;
@@ -360,7 +367,8 @@ class _BattleScreenState extends State<BattleScreen>
               event.logicalKey == LogicalKeyboardKey.keyV ||
               event.logicalKey == LogicalKeyboardKey.keyG ||
               event.logicalKey == LogicalKeyboardKey.keyN ||
-              event.logicalKey == LogicalKeyboardKey.keyJ)) {
+              event.logicalKey == LogicalKeyboardKey.keyJ ||
+              event.logicalKey == LogicalKeyboardKey.keyK)) {
         final bIdx = switch (event.logicalKey) {
           LogicalKeyboardKey.keyZ => 0,
           LogicalKeyboardKey.keyX => 1,
@@ -369,6 +377,7 @@ class _BattleScreenState extends State<BattleScreen>
           LogicalKeyboardKey.keyG => 4,
           LogicalKeyboardKey.keyN => 5,
           LogicalKeyboardKey.keyJ => 6,
+          LogicalKeyboardKey.keyK => 7,
           _ => -1,
         };
         _trySelectBuildStructureByIndex(bIdx);
@@ -593,7 +602,7 @@ class _BattleScreenState extends State<BattleScreen>
     final String label;
     final Color col;
     if (hud.aiDifficulty.isPacifist) {
-      label = 'Modo Construtor';
+      label = hud.aiDifficulty.label;
       col = AppConfig.emeraldOk;
     } else if (hud.aiStrategicPhase == AiStrategicPhase.foundationPact) {
       final remSec = (hud.peaceGraceTicksRemaining / SimulationWorld.ticksPerSecond)
@@ -629,6 +638,55 @@ class _BattleScreenState extends State<BattleScreen>
     );
   }
 
+  void _handlePrimaryClickAt(
+    Offset localPos, {
+    required bool additiveSelection,
+    required bool keepBuildOnShift,
+  }) {
+    if (_game.pendingBuildSpecId != null) {
+      _game.buildHoverWorldCell = _game.screenToWorldCell(localPos);
+      final placed = _game.tryConfirmBuildingAtScreen(
+        localPos,
+        keepPlacementMode: keepBuildOnShift,
+      );
+      if (placed && !keepBuildOnShift) {
+        setState(() {
+          _showBuildMenu = false;
+          _touchMode = TacticalTouchMode.select;
+        });
+      }
+      return;
+    }
+
+    // Alt+Click -> Instant Camera Jump!
+    if (HardwareKeyboard.instance.isAltPressed) {
+      final cell = _game.screenToWorldCell(localPos);
+      _game.centerCameraOnWorldCell(cell.dx, cell.dy);
+      return;
+    }
+
+    // Double-Click on an allied troop -> Select all visible troops of the same type (RTS standard!)
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final isDoubleClick =
+        nowMs - _lastTapMs <= 300 && (localPos - _lastTapPos).distance <= 24.0;
+    _lastTapMs = nowMs;
+    _lastTapPos = localPos;
+    if (isDoubleClick && _touchMode == TacticalTouchMode.select) {
+      if (_game.tryDoubleClickSelectSameTypeAtScreen(localPos)) {
+        return;
+      }
+    }
+
+    _game.handleTapSelectionOrCommand(
+      localPos,
+      mode: _touchMode,
+      additiveSelection: additiveSelection,
+    );
+    if (_touchMode == TacticalTouchMode.attackMove) {
+      setState(() => _touchMode = TacticalTouchMode.select);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.sizeOf(context);
@@ -655,15 +713,27 @@ class _BattleScreenState extends State<BattleScreen>
             if (!showPortraitGuard &&
                 _game.simWorld.matchStatus == MatchStatus.ongoing) {
               _updateMouseEdgePan(hover.localPosition, screenSize);
+              final hudSafeZone = TacticalCommandDeckHud.computeHudSafeZoneRect(
+                screenSize,
+                showBuildMenu: _showBuildMenu,
+                inflatePx: 2.0,
+              );
+              if (hudSafeZone.contains(hover.localPosition)) {
+                _game.updateHoverAtScreen(null);
+              } else {
+                _game.updateHoverAtScreen(hover.localPosition);
+              }
               _syncContextualCursor(hover.localPosition, screenSize);
             } else {
               _game.mouseEdgePanVelocityPx = Offset.zero;
+              _game.updateHoverAtScreen(null);
               TacticalCursorService.instance.resetToDefault();
             }
           },
           onExit: (_) {
             _lastHoverPos = null;
             _game.mouseEdgePanVelocityPx = Offset.zero;
+            _game.updateHoverAtScreen(null);
             TacticalCursorService.instance.resetToDefault();
           },
           child: Stack(
@@ -680,28 +750,51 @@ class _BattleScreenState extends State<BattleScreen>
                   child: Listener(
                     onPointerDown: (event) {
                       _activePointers++;
+                      final isMouse = event.kind == PointerDeviceKind.mouse ||
+                          event.kind == PointerDeviceKind.trackpad ||
+                          event.kind == PointerDeviceKind.stylus;
                       _secondaryDown =
                           (event.buttons & kSecondaryMouseButton) != 0;
                       _middleDown = (event.buttons & kMiddleMouseButton) != 0;
                       if (_middleDown) {
+                        _primaryDown = false;
+                        _primaryDraggingBox = false;
                         _lastMiddlePos = event.localPosition;
                         _lastHoverPos = event.localPosition;
                         _game.dragSelectStartScreen = null;
                         _game.dragSelectCurrentScreen = null;
+                        _game.updateHoverAtScreen(null);
                         TacticalCursorService.instance
                             .setCursor(TacticalCursorKind.move);
                         return;
                       }
                       if (_secondaryDown) {
+                        _primaryDown = false;
+                        _primaryDraggingBox = false;
+                        _game.dragSelectStartScreen = null;
+                        _game.dragSelectCurrentScreen = null;
                         if (_game.pendingBuildSpecId != null) {
                           setState(() => _game.cancelBuildingPlacement());
                           _syncContextualCursor(event.localPosition);
                         } else {
+                          _lastRmbFollowMs =
+                              DateTime.now().millisecondsSinceEpoch;
+                          _lastRmbFollowCell =
+                              _game.screenToWorldCell(event.localPosition);
                           _game.issueSmartContextOrderAtScreen(
                             event.localPosition,
                             forceAttackMove: false,
                           );
                         }
+                        return;
+                      }
+                      // Deterministic Desktop Primary-Button State Machine (zero Gesture Arena conflict!)
+                      if (isMouse &&
+                          (event.buttons & kPrimaryMouseButton) != 0) {
+                        _primaryDown = true;
+                        _primaryIsMouse = true;
+                        _primaryDraggingBox = false;
+                        _primaryDownPos = event.localPosition;
                       }
                     },
                     onPointerMove: (event) {
@@ -712,24 +805,111 @@ class _BattleScreenState extends State<BattleScreen>
                         _lastMiddlePos = event.localPosition;
                         _lastHoverPos = event.localPosition;
                         _game.panCameraByScreenDelta(delta);
+                        return;
+                      }
+                      // RMB Hold & Drag-Follow: selected troop(s) dynamically follow held Right Mouse Button!
+                      if (_secondaryDown &&
+                          (event.buttons & kSecondaryMouseButton) != 0 &&
+                          _game.pendingBuildSpecId == null) {
+                        _lastHoverPos = event.localPosition;
+                        final nowMs = DateTime.now().millisecondsSinceEpoch;
+                        final cell =
+                            _game.screenToWorldCell(event.localPosition);
+                        final prevCell = _lastRmbFollowCell;
+                        final distCells = prevCell == null
+                            ? 99.0
+                            : (cell - prevCell).distance;
+                        if (nowMs - _lastRmbFollowMs >= 95 &&
+                            distCells >= 0.68) {
+                          _lastRmbFollowMs = nowMs;
+                          _lastRmbFollowCell = cell;
+                          _game.issueContinuousFollowMoveAtScreen(
+                            event.localPosition,
+                          );
+                        }
+                        return;
+                      }
+                      // Primary Mouse Drag Marquee Box (instant 6px threshold from EXACT pointerDown origin!)
+                      if (_primaryDown &&
+                          _primaryIsMouse &&
+                          (event.buttons & kPrimaryMouseButton) != 0 &&
+                          _game.pendingBuildSpecId == null &&
+                          _touchMode == TacticalTouchMode.select) {
+                        final start = _primaryDownPos ?? event.localPosition;
+                        if (!_primaryDraggingBox &&
+                            (event.localPosition - start).distance >= 6.0) {
+                          _primaryDraggingBox = true;
+                          _game.dragSelectStartScreen = start;
+                          _game.updateHoverAtScreen(null);
+                        }
+                        if (_primaryDraggingBox) {
+                          _game.dragSelectCurrentScreen = event.localPosition;
+                        }
+                      } else if (_primaryDown &&
+                          _game.pendingBuildSpecId != null) {
+                        _game.buildHoverWorldCell =
+                            _game.screenToWorldCell(event.localPosition);
                       }
                     },
                     onPointerUp: (event) {
                       _activePointers = (_activePointers - 1).clamp(0, 10);
                       final wasMiddle = _middleDown;
+                      final wasPrimaryMouse = _primaryDown && _primaryIsMouse;
+                      final wasDraggingBox = _primaryDraggingBox;
+                      final downPos = _primaryDownPos;
+                      _primaryDown = false;
+                      _primaryIsMouse = false;
+                      _primaryDraggingBox = false;
+                      _primaryDownPos = null;
                       _secondaryDown = false;
                       _middleDown = false;
                       _lastMiddlePos = null;
+                      _lastRmbFollowCell = null;
+
                       if (wasMiddle) {
+                        _syncContextualCursor(event.localPosition);
+                        return;
+                      }
+                      if (wasPrimaryMouse) {
+                        final shiftHeld = HardwareKeyboard.instance.isShiftPressed;
+                        if (wasDraggingBox &&
+                            _game.dragSelectStartScreen != null) {
+                          _game.completeBoxSelection(
+                            _game.dragSelectStartScreen!,
+                            event.localPosition,
+                            additive: shiftHeld,
+                          );
+                          _game.dragSelectStartScreen = null;
+                          _game.dragSelectCurrentScreen = null;
+                          _syncContextualCursor(event.localPosition);
+                          return;
+                        }
+                        _game.dragSelectStartScreen = null;
+                        _game.dragSelectCurrentScreen = null;
+                        _handlePrimaryClickAt(
+                          downPos != null &&
+                                  (event.localPosition - downPos).distance < 4.0
+                              ? event.localPosition
+                              : event.localPosition,
+                          additiveSelection: shiftHeld,
+                          keepBuildOnShift: shiftHeld,
+                        );
                         _syncContextualCursor(event.localPosition);
                       }
                     },
                     onPointerCancel: (_) {
                       _activePointers = 0;
                       final wasMiddle = _middleDown;
+                      _primaryDown = false;
+                      _primaryIsMouse = false;
+                      _primaryDraggingBox = false;
+                      _primaryDownPos = null;
                       _secondaryDown = false;
                       _middleDown = false;
                       _lastMiddlePos = null;
+                      _lastRmbFollowCell = null;
+                      _game.dragSelectStartScreen = null;
+                      _game.dragSelectCurrentScreen = null;
                       if (wasMiddle) {
                         _syncContextualCursor();
                       }
@@ -743,44 +923,25 @@ class _BattleScreenState extends State<BattleScreen>
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTapUp: (details) {
-                        if (_secondaryDown || _middleDown) return;
-                        if (_game.pendingBuildSpecId != null) {
-                          _game.buildHoverWorldCell =
-                              _game.screenToWorldCell(details.localPosition);
-                          final placed = _game
-                              .tryConfirmBuildingAtScreen(details.localPosition);
-                          if (placed) {
-                            setState(() {
-                              _showBuildMenu = false;
-                              _touchMode = TacticalTouchMode.select;
-                            });
-                          }
+                        // Mouse primary clicks are handled deterministically by Listener above (zero arena conflict);
+                        // GestureDetector handles Touch tap & multi-touch pinch/pan cleanly!
+                        if (details.kind == PointerDeviceKind.mouse ||
+                            details.kind == PointerDeviceKind.trackpad ||
+                            details.kind == PointerDeviceKind.stylus) {
                           return;
                         }
-                        // Alt+Click or zero-latency Double-Tap -> Instant Camera Jump!
-                        final nowMs = DateTime.now().millisecondsSinceEpoch;
-                        final isDoubleTap = nowMs - _lastTapMs <= 300 &&
-                            (details.localPosition - _lastTapPos).distance <=
-                                28.0;
-                        _lastTapMs = nowMs;
-                        _lastTapPos = details.localPosition;
-                        if (HardwareKeyboard.instance.isAltPressed ||
-                            isDoubleTap) {
-                          final cell =
-                              _game.screenToWorldCell(details.localPosition);
-                          _game.centerCameraOnWorldCell(cell.dx, cell.dy);
-                          if (HardwareKeyboard.instance.isAltPressed) return;
-                        }
-                        _game.handleTapSelectionOrCommand(
+                        if (_secondaryDown || _middleDown) return;
+                        _handlePrimaryClickAt(
                           details.localPosition,
-                          mode: _touchMode,
+                          additiveSelection:
+                              HardwareKeyboard.instance.isShiftPressed,
+                          keepBuildOnShift:
+                              HardwareKeyboard.instance.isShiftPressed,
                         );
-                        if (_touchMode == TacticalTouchMode.attackMove) {
-                          setState(() => _touchMode = TacticalTouchMode.select);
-                        }
                       },
                       onScaleStart: (details) {
                         _lastScale = 1.0;
+                        if (_primaryIsMouse) return;
                         if (details.pointerCount == 1 &&
                             !_secondaryDown &&
                             !_middleDown &&
@@ -792,7 +953,7 @@ class _BattleScreenState extends State<BattleScreen>
                         }
                       },
                       onScaleUpdate: (details) {
-                        if (_middleDown) return;
+                        if (_middleDown || _primaryIsMouse) return;
                         if (details.pointerCount >= 2 || _activePointers >= 2) {
                           _game.dragSelectStartScreen = null;
                           _game.dragSelectCurrentScreen = null;
@@ -814,6 +975,7 @@ class _BattleScreenState extends State<BattleScreen>
                         }
                       },
                       onScaleEnd: (_) {
+                        if (_primaryIsMouse) return;
                         if (_game.dragSelectStartScreen != null &&
                             _game.dragSelectCurrentScreen != null) {
                           _game.completeBoxSelection(
@@ -1176,6 +1338,15 @@ class _BattleScreenState extends State<BattleScreen>
                 ),
               ),
             ),
+
+            // 3.5. Non-Blocking Floating Hover Tactical Inspector Card (Zero-GC ValueNotifier!)
+            if (!showPortraitGuard)
+              Positioned.fill(
+                child: BattlefieldHoverInspectorOverlay(
+                  game: _game,
+                  catalog: widget.catalog,
+                ),
+              ),
 
             // 5. Campaign Narrative Briefing Modal Overlay
             if (_showCampaignBriefing &&

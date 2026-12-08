@@ -11,13 +11,13 @@ void main() {
     catalog = GameCatalog.fromJsonString(jsonStr);
   });
 
-  test('v5.6.0 Catalog exposes 119 objects (+18 new Crystal-Tier producer structures & +18 specialized troops) with canonical checksum 394b9955', () {
-    expect(catalog.schemaVersion, '5.6.0');
-    expect(catalog.objects.length, 119);
-    expect(catalog.checksumHex, '394b9955');
+  test('v5.7.0 Catalog exposes 125 objects (+18 producer structures, +18 troops, +6 unique walls) with canonical checksum fa0f5136', () {
+    expect(catalog.schemaVersion, '5.7.0');
+    expect(catalog.objects.length, 125);
+    expect(catalog.checksumHex, 'fa0f5136');
 
     for (final f in catalog.playableFactions) {
-      expect(f.allBuildableStructureIds.length, 7);
+      expect(f.allBuildableStructureIds.length, 8);
       expect(f.allTrainableArsenalIds.length, 9);
 
       final bar = catalog.byId(f.barracksSpecId);

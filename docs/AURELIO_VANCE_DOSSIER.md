@@ -273,3 +273,15 @@ Em **3021**, diante da abertura do **13º Santuário `Cor-Nexus` em `(32, 21)`**
 
 ### Progressão de Danos por HP & Estado Permanente no Mapa (`0 HP`)
 ![Matriz de Danos por HP — Ordem Noosférica Helioprisma (Aurélio Vance)](./assets/destruction/hp_damage_matrix_solar.png)
+
+---
+
+## Muro Defensivo Exclusivo (`v5.7.0+34`) — Muralha Prismática Helioprisma (`wal_solar`)
+
+- **Atributos Canônicos:** `40 Mana • 520 HP • 180 Escudo • Armadura 5` (`0 Cristais` necessários • atalho `[B]` → `[G]` • segure `Shift` para cerco contínuo).
+- **Arquitetura 3D & Colisão:** Placas hexagonais em mármore-titânio branco-dourado com pilares solares e crista de escudo fotônico ciano. Auto-conecta visualmente com muros adjacentes e bloqueia unidades terrestres inimigas em `Fix32`.
+- **5 Fases de Destruição por HP:** `100%–75%` Íntegro → `74%–50%` Fissurado → `49%–25%` Rompido (fumaça) → `24%–1%` Crítico (chamas) → `0%` Ruína.
+
+![Os 6 Muros Defensivos Exclusivos — v5.7.0](./assets/sovereign_walls_v570.png)
+
+![Fases Progressivas de Destruição dos Muros por HP — v5.7.0](./assets/sovereign_walls_damage_stages_v570.png)

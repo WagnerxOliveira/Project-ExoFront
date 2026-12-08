@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "5.6.0",
+  "schemaVersion": "5.7.0",
   "gameTitle": "TERRAVEIN: SOVEREIGNS OF 3021",
   "factions": [
     {
@@ -31,7 +31,8 @@
       "hangarSpecId": "hng_solar",
       "vanguardSpecId": "inf_solar",
       "vehicleSpecId": "veh_solar",
-      "eliteSpecId": "spc_solar"
+      "eliteSpecId": "spc_solar",
+      "wallSpecId": "wal_solar"
     },
     {
       "id": "axiomMachine",
@@ -62,7 +63,8 @@
       "hangarSpecId": "hng_axiom",
       "vanguardSpecId": "inf_axiom",
       "vehicleSpecId": "veh_axiom",
-      "eliteSpecId": "spc_axiom"
+      "eliteSpecId": "spc_axiom",
+      "wallSpecId": "wal_axiom"
     },
     {
       "id": "chromeCyborg",
@@ -93,7 +95,8 @@
       "hangarSpecId": "hng_cyborg",
       "vanguardSpecId": "inf_cyborg",
       "vehicleSpecId": "veh_cyborg",
-      "eliteSpecId": "spc_cyborg"
+      "eliteSpecId": "spc_cyborg",
+      "wallSpecId": "wal_cyborg"
     },
     {
       "id": "astralAlien",
@@ -124,7 +127,8 @@
       "hangarSpecId": "hng_alien",
       "vanguardSpecId": "inf_alien",
       "vehicleSpecId": "veh_alien",
-      "eliteSpecId": "spc_alien"
+      "eliteSpecId": "spc_alien",
+      "wallSpecId": "wal_alien"
     },
     {
       "id": "gaiaMonster",
@@ -155,7 +159,8 @@
       "hangarSpecId": "hng_gaia",
       "vanguardSpecId": "inf_gaia",
       "vehicleSpecId": "veh_gaia",
-      "eliteSpecId": "spc_gaia"
+      "eliteSpecId": "spc_gaia",
+      "wallSpecId": "wal_gaia"
     },
     {
       "id": "phageVirus",
@@ -186,7 +191,8 @@
       "hangarSpecId": "hng_virus",
       "vanguardSpecId": "inf_virus",
       "vehicleSpecId": "veh_virus",
-      "eliteSpecId": "spc_virus"
+      "eliteSpecId": "spc_virus",
+      "wallSpecId": "wal_virus"
     },
     {
       "id": "neutral",
@@ -685,6 +691,7 @@
         "bas_solar",
         "rea_solar",
         "wep_solar",
+        "wal_solar",
         "bar_solar",
         "fac_solar",
         "hng_solar"
@@ -844,6 +851,7 @@
         "bas_solar",
         "rea_solar",
         "wep_solar",
+        "wal_solar",
         "bar_solar",
         "fac_solar",
         "hng_solar"
@@ -1060,6 +1068,7 @@
         "bas_axiom",
         "rea_axiom",
         "wep_axiom",
+        "wal_axiom",
         "bar_axiom",
         "fac_axiom",
         "hng_axiom"
@@ -1219,6 +1228,7 @@
         "bas_axiom",
         "rea_axiom",
         "wep_axiom",
+        "wal_axiom",
         "bar_axiom",
         "fac_axiom",
         "hng_axiom"
@@ -1435,6 +1445,7 @@
         "bas_cyborg",
         "rea_cyborg",
         "wep_cyborg",
+        "wal_cyborg",
         "bar_cyborg",
         "fac_cyborg",
         "hng_cyborg"
@@ -1594,6 +1605,7 @@
         "bas_cyborg",
         "rea_cyborg",
         "wep_cyborg",
+        "wal_cyborg",
         "bar_cyborg",
         "fac_cyborg",
         "hng_cyborg"
@@ -1810,6 +1822,7 @@
         "bas_alien",
         "rea_alien",
         "wep_alien",
+        "wal_alien",
         "bar_alien",
         "fac_alien",
         "hng_alien"
@@ -1969,6 +1982,7 @@
         "bas_alien",
         "rea_alien",
         "wep_alien",
+        "wal_alien",
         "bar_alien",
         "fac_alien",
         "hng_alien"
@@ -2185,6 +2199,7 @@
         "bas_gaia",
         "rea_gaia",
         "wep_gaia",
+        "wal_gaia",
         "bar_gaia",
         "fac_gaia",
         "hng_gaia"
@@ -2344,6 +2359,7 @@
         "bas_gaia",
         "rea_gaia",
         "wep_gaia",
+        "wal_gaia",
         "bar_gaia",
         "fac_gaia",
         "hng_gaia"
@@ -2560,6 +2576,7 @@
         "bas_virus",
         "rea_virus",
         "wep_virus",
+        "wal_virus",
         "bar_virus",
         "fac_virus",
         "hng_virus"
@@ -2719,6 +2736,7 @@
         "bas_virus",
         "rea_virus",
         "wep_virus",
+        "wal_virus",
         "bar_virus",
         "fac_virus",
         "hng_virus"
@@ -4339,6 +4357,204 @@
         "RN-004",
         "RN-005",
         "RN-006"
+      ]
+    },
+    {
+      "id": "wal_solar",
+      "name": "Muralha Prismática Helioprisma",
+      "faction": "solarHuman",
+      "category": "structure",
+      "roleSummary": "Barreira defensiva modular de placas hexagonais branco-douradas com feixes refratores solares. Bloqueia tropas terrestres rivais e possui 5 estágios visuais de integridade.",
+      "maxHp": 520,
+      "maxShield": 180,
+      "armor": 5,
+      "moveSpeedMilliCellsPerSec": 0,
+      "attackDamage": 0,
+      "attackRangeMilliCells": 0,
+      "attackCooldownTicks": 0,
+      "sightRangeMilliCells": 4200,
+      "collisionRadiusMilliCells": 720,
+      "manaCost": 40,
+      "requiredCrystals": 0,
+      "manaPerSec": 0,
+      "isEnergyCrystal": false,
+      "isMainBase": false,
+      "isWall": true,
+      "supplyCost": 0,
+      "supplyProvided": 0,
+      "buildTicks": 60,
+      "projectileId": null,
+      "producesIds": [],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-002",
+        "RN-005",
+        "RN-011"
+      ]
+    },
+    {
+      "id": "wal_axiom",
+      "name": "Barricada Monolítica Tesseract",
+      "faction": "axiomMachine",
+      "category": "structure",
+      "roleSummary": "Muro geométrico chanfrado em titânio-cromo com treliça energética ciano-azul auto-acoplável. Alta armadura e bloqueio absoluto de rotas terrestres.",
+      "maxHp": 580,
+      "maxShield": 150,
+      "armor": 7,
+      "moveSpeedMilliCellsPerSec": 0,
+      "attackDamage": 0,
+      "attackRangeMilliCells": 0,
+      "attackCooldownTicks": 0,
+      "sightRangeMilliCells": 4200,
+      "collisionRadiusMilliCells": 720,
+      "manaCost": 42,
+      "requiredCrystals": 0,
+      "manaPerSec": 0,
+      "isEnergyCrystal": false,
+      "isMainBase": false,
+      "isWall": true,
+      "supplyCost": 0,
+      "supplyProvided": 0,
+      "buildTicks": 62,
+      "projectileId": null,
+      "producesIds": [],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-002",
+        "RN-005",
+        "RN-011"
+      ]
+    },
+    {
+      "id": "wal_cyborg",
+      "name": "Muro Blindado Forja-Aço",
+      "faction": "chromeCyborg",
+      "category": "structure",
+      "roleSummary": "Muralha bunker rebitada em aço-grafite com listras âmbar de alerta, dutos incandescentes e arame-laser de contenção perimetral.",
+      "maxHp": 600,
+      "maxShield": 90,
+      "armor": 6,
+      "moveSpeedMilliCellsPerSec": 0,
+      "attackDamage": 0,
+      "attackRangeMilliCells": 0,
+      "attackCooldownTicks": 0,
+      "sightRangeMilliCells": 4200,
+      "collisionRadiusMilliCells": 720,
+      "manaCost": 38,
+      "requiredCrystals": 0,
+      "manaPerSec": 0,
+      "isEnergyCrystal": false,
+      "isMainBase": false,
+      "isWall": true,
+      "supplyCost": 0,
+      "supplyProvided": 0,
+      "buildTicks": 58,
+      "projectileId": null,
+      "producesIds": [],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-002",
+        "RN-005",
+        "RN-011"
+      ]
+    },
+    {
+      "id": "wal_alien",
+      "name": "Velo Cristalino de Veyr",
+      "faction": "astralAlien",
+      "category": "structure",
+      "roleSummary": "Pilares obeliscos em cromo-violeta interligados por membrana de luz sólida gravitacional magenta que isola bases e Santuários.",
+      "maxHp": 460,
+      "maxShield": 260,
+      "armor": 4,
+      "moveSpeedMilliCellsPerSec": 0,
+      "attackDamage": 0,
+      "attackRangeMilliCells": 0,
+      "attackCooldownTicks": 0,
+      "sightRangeMilliCells": 4400,
+      "collisionRadiusMilliCells": 720,
+      "manaCost": 44,
+      "requiredCrystals": 0,
+      "manaPerSec": 0,
+      "isEnergyCrystal": false,
+      "isMainBase": false,
+      "isWall": true,
+      "supplyCost": 0,
+      "supplyProvided": 0,
+      "buildTicks": 60,
+      "projectileId": null,
+      "producesIds": [],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-002",
+        "RN-005",
+        "RN-011"
+      ]
+    },
+    {
+      "id": "wal_gaia",
+      "name": "Espinhaço Quitinoso Vivo",
+      "faction": "gaiaMonster",
+      "category": "structure",
+      "roleSummary": "Costelas vivas de carapaça óssea entrelaçadas com cipós espinhosos e nódulos bioluminescentes esmeralda com altíssima vitalidade orgânica.",
+      "maxHp": 680,
+      "maxShield": 0,
+      "armor": 5,
+      "moveSpeedMilliCellsPerSec": 0,
+      "attackDamage": 0,
+      "attackRangeMilliCells": 0,
+      "attackCooldownTicks": 0,
+      "sightRangeMilliCells": 4200,
+      "collisionRadiusMilliCells": 720,
+      "manaCost": 36,
+      "requiredCrystals": 0,
+      "manaPerSec": 0,
+      "isEnergyCrystal": false,
+      "isMainBase": false,
+      "isWall": true,
+      "supplyCost": 0,
+      "supplyProvided": 0,
+      "buildTicks": 56,
+      "projectileId": null,
+      "producesIds": [],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-002",
+        "RN-005",
+        "RN-011"
+      ]
+    },
+    {
+      "id": "wal_virus",
+      "name": "Membrana Capsídica Ômega",
+      "faction": "phageVirus",
+      "category": "structure",
+      "roleSummary": "Parede bio-quântica de gel quitinoso icosaédrico pulsante com filamentos nanovirais esmeralda e magenta de contenção rápida.",
+      "maxHp": 500,
+      "maxShield": 140,
+      "armor": 4,
+      "moveSpeedMilliCellsPerSec": 0,
+      "attackDamage": 0,
+      "attackRangeMilliCells": 0,
+      "attackCooldownTicks": 0,
+      "sightRangeMilliCells": 4300,
+      "collisionRadiusMilliCells": 720,
+      "manaCost": 35,
+      "requiredCrystals": 0,
+      "manaPerSec": 0,
+      "isEnergyCrystal": false,
+      "isMainBase": false,
+      "isWall": true,
+      "supplyCost": 0,
+      "supplyProvided": 0,
+      "buildTicks": 50,
+      "projectileId": null,
+      "producesIds": [],
+      "buildsIds": [],
+      "businessRuleRefs": [
+        "RN-002",
+        "RN-005",
+        "RN-011"
       ]
     }
   ]

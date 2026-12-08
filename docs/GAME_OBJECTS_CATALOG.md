@@ -1,6 +1,6 @@
-# 🧬 Catálogo Técnico Completo — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.6.0`)
+# 🧬 Catálogo Técnico Completo — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.7.0`)
 
-> Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), checksum FNV-1a `#394b9955`) contendo **119 entidades modeladas em 3D** distribuídas entre as **6 Classes Jogáveis de Soberano** e o **Ecossistema da Terra 3021**.
+> Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), checksum FNV-1a `#fa0f5136`) contendo **125 entidades modeladas em 3D** distribuídas entre as **6 Classes Jogáveis de Soberano** e o **Ecossistema da Terra 3021**.
 
 ---
 
@@ -28,7 +28,7 @@
 
 ---
 
-## 📋 Lista Técnica Completa (119 Objetos • Checksum `#394b9955`)
+## 📋 Lista Técnica Completa (125 Objetos • Checksum `#fa0f5136`)
 
 | ID | Nome | Facção | Categoria | Mana | Cristais Req. | HP / Escudo | Dano | Build Ticks |
 | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -151,6 +151,12 @@
 | `inf_virus` | **Estripador Capsídeo-Ω** | `phageVirus` | `monster` | 115 | 1 | 660 / 280 | 31 | 86 |
 | `veh_virus` | **Transportador Peristáltico Bio-Roda** | `phageVirus` | `machine` | 198 | 2 | 1280 / 460 | 56 | 134 |
 | `spc_virus` | **Bacteriófago Soberano Aéreo** | `phageVirus` | `aircraft` | 285 | 3 | 1380 / 640 | 75 | 178 |
+| `wal_solar` | **Muralha Prismática Helioprisma** | `solarHuman` | `structure` | 40 | 0 | 520 / 180 | 0 | 60 |
+| `wal_axiom` | **Barricada Monolítica Tesseract** | `axiomMachine` | `structure` | 42 | 0 | 580 / 150 | 0 | 62 |
+| `wal_cyborg` | **Muro Blindado Forja-Aço** | `chromeCyborg` | `structure` | 38 | 0 | 600 / 90 | 0 | 58 |
+| `wal_alien` | **Velo Cristalino de Veyr** | `astralAlien` | `structure` | 44 | 0 | 460 / 260 | 0 | 60 |
+| `wal_gaia` | **Espinhaço Quitinoso Vivo** | `gaiaMonster` | `structure` | 36 | 0 | 680 / 0 | 0 | 56 |
+| `wal_virus` | **Membrana Capsídica Ômega** | `phageVirus` | `structure` | 35 | 0 | 500 / 140 | 0 | 50 |
 
 ---
 

@@ -1,6 +1,6 @@
 # Dossiê Ilustrado das Construções Únicas, Cristais de Energia & Relação com o Mapa dos 6 Soberanos (`TERRAVEIN 3021`)
 
-> **Versão Canônica:** `v5.0.0+25` • **Mapa Oficial:** `terra_3021_nexus` (`256 × 168` • 25 Santuários • 3 Pontes) • **Checksum do Catálogo:** `4.4.0|b1f361fa|83`  
+> **Versão Canônica:** `v5.7.0+34` • **Mapa Oficial:** `terra_3021_nexus` (`512 × 336` • 37 Santuários • 5 Pontes) • **Checksum do Catálogo:** `5.7.0|fa0f5136|125`  
 > **Documentos Relacionados:** [`README.md`](../README.md) • [`MAP_OBJECTS_AND_DESTRUCTION.md`](./MAP_OBJECTS_AND_DESTRUCTION.md) • [`SINGULARITY_VALLEY_NEXUS.md`](./SINGULARITY_VALLEY_NEXUS.md) • [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md) • [`BUSINESS_RULES.md`](./BUSINESS_RULES.md) • [`GAME_OBJECTS_CATALOG.md`](./GAME_OBJECTS_CATALOG.md)
 
 ---
@@ -15,6 +15,7 @@ Embora cada um dos **6 Soberanos** possua geometria 3D procedural exclusiva, ani
 | **Base Soberana Principal** | `bas_*` | `320` | `0` | `1850` / `420` / `4` | `+6 Mana/s` • `+16 Sup` • Ataque `26` (`6.5` cél.) | `1.55` cél. (`2×2` + zona `canPlaceStructure`) | `<65%` trincas/centelhas • `<35%` vigas/costelas expostas + fogo • `0 HP` gera `structureFoundationRuin` |
 | **Usina-Hangar 3D** | `rea_*` | `195` | `1+` | `1320` / `320` / `3` | `+9 Mana/s` • `+10 Sup` • Ataque `20` (`6.0` cél.) | `1.32` cél. (`2×2`) | Andaime laser 3D na obra • Beacons de produção ativos • `<65%`/`<35%` avaria • `0 HP` `structureFoundationRuin` |
 | **Torre / Arma Tática `360°`** | `wep_*` | `135` | `1+` | `780` / `240` / `3` | `+2 Sup` • Ataque `42` (`7.8` cél., *splash* `0.95`) | `0.98` cél. (`2×2`) | Torreta `360°` independente do plinto + recuo balístico • Habilita forja de `ult_*` (`3+` Cristais) |
+| **Muro Defensivo Único (`v5.7.0`)** | `wal_*` | `35–44` | `0` | `460–680` / `0–260` / `4–7` | Bloqueio sólido terrestre + auto-conexão perimetral | `0.72` cél. (encaixe denso `1.35` cél. muro-a-muro) | **5 Fases de HP:** `100%` Íntegro → `65%` Fissurado → `35%` Rompido → `15%` Crítico/Chamas → `0%` Ruína |
 
 ---
 
@@ -190,3 +191,35 @@ Cada um dos 6 Soberanos ganhou **3 novas construções produtoras dedicadas** (`
 ![+3 Novas Construções — Zha'Kael](./assets/arsenal/structures_v560_alien.png)
 ![+3 Novas Construções — Krag'Mora](./assets/arsenal/structures_v560_gaia.png)
 ![+3 Novas Construções — Nyx-Phage](./assets/arsenal/structures_v560_virus.png)
+
+---
+
+## Capítulo 7 — Os 6 Muros Defensivos Únicos dos Soberanos (`v5.7.0+34` • `wal_solar..wal_virus`)
+
+Cada um dos **6 Soberanos** pode construir seu **Muro Defensivo Exclusivo** a partir de `0 Cristais` (via tecla `[B]` → atalho `[G]`, com suporte a colocação contínua segurando `Shift` para cercar bases, pontes e Santuários!). Todos os muros possuem colisão sólida determinística `Fix32`, auto-conexão 3D entre segmentos adjacentes (`E/W/S/N`) e **5 fases progressivas de destruição visual proporcionais ao HP**:
+
+![Os 6 Muros Defensivos Exclusivos dos Soberanos — v5.7.0](./assets/sovereign_walls_v570.png)
+
+| ID | Nome do Muro | Soberano / Facção | Mana | HP | Escudo | Armadura | Identidade Arquitetônica 3D |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| `wal_solar` | **Muralha Prismática Helioprisma** | Aurélio Vance (`solarHuman`) | `40` | `520` | `180` | `5` | Placas hexagonais em mármore-titânio branco-dourado com pilares solares e crista de escudo fotônico ciano. |
+| `wal_axiom` | **Barricada Monolítica Tesseract** | AXIOM-0 (`axiomMachine`) | `42` | `580` | `150` | `7` | Placas inclinadas em titânio-cromo abissal com treliça laser ciano-azul e nó tesselado flutuante. |
+| `wal_cyborg` | **Muro Blindado Forja-Aço** | Valéria Kross (`chromeCyborg`) | `38` | `600` | `90` | `6` | Casamata industrial rebitada com ameias blindadas, listra de alerta âmbar, dutos incandescentes e arame-laser. |
+| `wal_alien` | **Velo Cristalino de Veyr** | Zha'Kael (`astralAlien`) | `44` | `460` | `260` | `4` | Obeliscos cromo-violeta interligados por cortina de luz sólida gravitacional magenta-ciano. |
+| `wal_gaia` | **Espinhaço Quitinoso Vivo** | Krag'Mora (`gaiaMonster`) | `36` | `680` | `0` | `5` | Costelas entrelaçadas de carapaça óssea com cristas chifrudas, raízes musgosas e nódulos bioluminescentes esmeralda. |
+| `wal_virus` | **Membrana Capsídica Ômega** | Nyx-Phage (`phageVirus`) | `35` | `500` | `140` | `4` | Parede viva de gel quitinoso com cúpulas icosaédricas pulsantes e filamentos nanovirais esmeralda/magenta. |
+
+### 7.1. Matriz Visual das 5 Fases de Destruição dos Muros por HP (`100% → 0% Ruína`)
+
+![Fases Progressivas de Destruição dos 6 Muros por HP — v5.7.0](./assets/sovereign_walls_damage_stages_v570.png)
+
+1. **Estágio 1 — Íntegro (`100%–75% HP`):** Muralha completa, conectores luminosos e barreiras/espinhos em potência máxima.
+2. **Estágio 2 — Fissurado (`74%–50% HP`):** Trincas estruturais escuras, marcas de carbonização por impacto e faíscas intermitentes.
+3. **Estágio 3 — Rompido (`49%–25% HP`):** Ameias e blocos superiores arrancados, armadura/costelas internas expostas e fumaça volumétrica ascendente.
+4. **Estágio 4 — Crítico / Chamas (`24%–1% HP`):** Núcleo reduzido à metade, chamas vivas na paleta da facção e colapso estrutural iminente.
+5. **Estágio 5 — Ruína Completa (`0% HP`):** Desabamento em blocos partidos + liberação instantânea da célula no `FlowFieldGrid`.
+
+### 7.2. Ciclo de Vida Realista de Construções & Cooperação Multi-Construtor (`v5.7.0+34`)
+- **Plantas Não-Iniciadas (`constructionStarted == 0`) Invisíveis e Invulneráveis a Rivais:** Ao posicionar um Cristal ou qualquer construção no mapa, enquanto nenhum Construtor ou Soberano tiver chegado fisicamente para iniciar a obra, **os inimigos não enxergam, não colidem, não miram e não podem destruir a planta** — nada existe fisicamente para o rival até a construção começar.
+- **Decaimento Lento de HP em Obras Abandonadas:** Se o Construtor ou o Soberano iniciar a obra (`constructionStarted == 1`) e abandonar o canteiro antes de concluir, após `1.0 s` de carência o HP da construção inacabada **decai suavemente (~`3% maxHp/s`) até sumir por completo** (liberando o solo/soquete), parando instantaneamente caso qualquer Construtor ou o Soberano retorne!
+- **Construção Cooperativa Acelerada + Animação de Martelo (`🔨`):** Selecionar **qualquer outro Construtor**, **vários Construtores simultâneos** ou o **Soberano Principal** acelera a obra deterministicamente (`1 → 1.00×`, `2 → 1.65×`, `3 → 2.25×`, `4+ → 3.00×`). Ao passar o mouse sobre uma planta pendente ou obra inacabada com um Construtor/Soberano selecionado, uma **animação de Martelo/Marreta dourado** aparece pulsando diretamente acima da construção!

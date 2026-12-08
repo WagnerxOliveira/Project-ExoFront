@@ -353,37 +353,42 @@ class BiomeTerrainRenderer {
       );
     }
 
-    // 4. Feathered Multi-Layer PBR Ochre Earth Roads (`ground_dirt_road_pbr.png`)
-    final roadVerge = Paint()
-      ..color = const Color(0x5C4D3E25)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = refCell * 4.4 * math.max(0.65, srScale)
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final roadBody = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = refCell * 3.1 * math.max(0.65, srScale)
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+    // 4. Seamless Organic Scattered & Feathered PBR Rippled Sand Roads (`ground_dirt_road_pbr.png`)
+    // Built as unified noise-perturbed left/right edge polygons (ZERO straight cuts, ZERO oval scalloping!)
+    final roadHalfW = refCell * 1.65 * math.max(0.65, srScale);
+    final vergePaint = Paint()
+      ..color = const Color(0x6E8E6E42)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10.0);
+    final sandCorePaint = Paint()
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2);
     if (_dirtRoadShader != null) {
-      roadBody.shader = _dirtRoadShader;
+      sandCorePaint.shader = _dirtRoadShader;
     } else {
-      roadBody.color = const Color(0xCC9A7B56);
+      sandCorePaint.color = const Color(0xE0A88252);
     }
-    final roadHighlight = Paint()
-      ..color = const Color(0x36D6B98C)
+    final sandScatterPaint = Paint()
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.8);
+    if (_dirtRoadShader != null) {
+      sandScatterPaint
+        ..shader = _dirtRoadShader
+        ..color = const Color(0x9AFFFFFF);
+    } else {
+      sandScatterPaint.color = const Color(0x88B89260);
+    }
+    final sandGrainPaint = Paint();
+    final grassInvadePaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = refCell * 1.35 * math.max(0.65, srScale)
       ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final roadRut = Paint()
-      ..color = const Color(0x403E2E1D)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
+      ..strokeWidth = 1.45;
 
-    final roadPath = Path();
-    for (final poly in roadPolylines512) {
+    final leftPts = <Offset>[];
+    final rightPts = <Offset>[];
+    final vergeLeftPts = <Offset>[];
+    final vergeRightPts = <Offset>[];
+    final centerSamples = <(double, double, double, double, double)>[];
+
+    for (var polyIdx = 0; polyIdx < roadPolylines512.length; polyIdx++) {
+      final poly = roadPolylines512[polyIdx];
       var minPx = double.infinity;
       var maxPx = double.negativeInfinity;
       var minPy = double.infinity;
@@ -399,25 +404,128 @@ class BiomeTerrainRenderer {
       if (!paddedWorld.overlaps(Rect.fromLTRB(minPx, minPy, maxPx, maxPy))) {
         continue;
       }
-      roadPath
-        ..reset()
-        ..moveTo(poly.first.$1 * sxScale * refCell, poly.first.$2 * syScale * refCell);
+
+      leftPts.clear();
+      rightPts.clear();
+      vergeLeftPts.clear();
+      vergeRightPts.clear();
+      centerSamples.clear();
+
       for (var i = 1; i < poly.length; i++) {
         final x0 = poly[i - 1].$1 * sxScale * refCell;
         final y0 = poly[i - 1].$2 * syScale * refCell;
         final x1 = poly[i].$1 * sxScale * refCell;
         final y1 = poly[i].$2 * syScale * refCell;
-        final bend = (i.isEven ? 1.0 : -1.0) * refCell * 0.95;
-        roadPath.quadraticBezierTo((x0 + x1) * 0.5, (y0 + y1) * 0.5 + bend, x1, y1);
+        final bend = (i.isEven ? 1.0 : -1.0) * refCell * 1.15;
+        final cxCtrl = (x0 + x1) * 0.5;
+        final cyCtrl = (y0 + y1) * 0.5 + bend;
+        final segLen = math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+        final steps = (segLen / (refCell * 0.85)).ceil().clamp(6, 220);
+
+        final startS = i == 1 ? 0 : 1;
+        for (var s = startS; s <= steps; s++) {
+          final u = s / steps;
+          final inv = 1.0 - u;
+          final bx = inv * inv * x0 + 2.0 * inv * u * cxCtrl + u * u * x1;
+          final by = inv * inv * y0 + 2.0 * inv * u * cyCtrl + u * u * y1;
+          final tx = 2.0 * inv * (cxCtrl - x0) + 2.0 * u * (x1 - cxCtrl);
+          final ty = 2.0 * inv * (cyCtrl - y0) + 2.0 * u * (y1 - cyCtrl);
+          final tLen = math.max(0.001, math.sqrt(tx * tx + ty * ty));
+          final nx = -ty / tLen;
+          final ny = tx / tLen;
+
+          // Independent multi-octave noise on Left vs Right edges so borders meander organically!
+          final nL = 1.0 +
+              0.28 * math.sin(bx * 0.023 + by * 0.019 + polyIdx * 1.7) +
+              0.16 * math.cos(bx * 0.061 - by * 0.047 + 0.9) +
+              0.09 * math.sin(bx * 0.13 + by * 0.11);
+          final nR = 1.0 +
+              0.28 * math.cos(bx * 0.021 - by * 0.025 + polyIdx * 2.3) +
+              0.16 * math.sin(bx * 0.057 + by * 0.053 + 1.4) +
+              0.09 * math.cos(bx * 0.12 - by * 0.14);
+          final wL = roadHalfW * nL;
+          final wR = roadHalfW * nR;
+
+          leftPts.add(Offset(bx + nx * wL, by + ny * wL));
+          rightPts.add(Offset(bx - nx * wR, by - ny * wR));
+          vergeLeftPts.add(Offset(bx + nx * (wL + refCell * 0.72), by + ny * (wL + refCell * 0.72)));
+          vergeRightPts.add(Offset(bx - nx * (wR + refCell * 0.72), by - ny * (wR + refCell * 0.72)));
+          if (paddedWorld.contains(Offset(bx, by))) {
+            centerSamples.add((bx, by, nx, ny, (wL + wR) * 0.5));
+          }
+        }
       }
-      gCanvas.drawPath(roadPath, roadVerge);
-      gCanvas.drawPath(roadPath, roadBody);
-      gCanvas.drawPath(roadPath, roadHighlight);
-      for (final rutOff in const <double>[-5.2, 5.2]) {
-        gCanvas.save();
-        gCanvas.translate(rutOff, rutOff * 0.45);
-        gCanvas.drawPath(roadPath, roadRut);
-        gCanvas.restore();
+
+      if (leftPts.length < 2) continue;
+
+      // Pass 1: Unified soft-feathered outer sandy-loam verge polygon
+      final vergePath = Path()..moveTo(vergeLeftPts.first.dx, vergeLeftPts.first.dy);
+      for (var k = 1; k < vergeLeftPts.length; k++) {
+        vergePath.lineTo(vergeLeftPts[k].dx, vergeLeftPts[k].dy);
+      }
+      for (var k = vergeRightPts.length - 1; k >= 0; k--) {
+        vergePath.lineTo(vergeRightPts[k].dx, vergeRightPts[k].dy);
+      }
+      vergePath.close();
+      gCanvas.drawPath(vergePath, vergePaint);
+
+      // Pass 2: Unified continuous rippled-sand PBR road body (ONE seamless polygon — zero oval seams!)
+      final sandPath = Path()..moveTo(leftPts.first.dx, leftPts.first.dy);
+      for (var k = 1; k < leftPts.length; k++) {
+        sandPath.lineTo(leftPts[k].dx, leftPts[k].dy);
+      }
+      for (var k = rightPts.length - 1; k >= 0; k--) {
+        sandPath.lineTo(rightPts[k].dx, rightPts[k].dy);
+      }
+      sandPath.close();
+      gCanvas.drawPath(sandPath, sandCorePaint);
+
+      // Pass 3: Scattered peripheral sand patches, loose sand specks & stray grass blades along margins!
+      for (final cs in centerSamples) {
+        final bx = cs.$1;
+        final by = cs.$2;
+        final nx = cs.$3;
+        final ny = cs.$4;
+        final halfW = cs.$5;
+        final h = (((bx * 5.0).round() * 73856093) ^ ((by * 5.0).round() * 19349663)) & 0xFFFF;
+        for (var side = -1; side <= 1; side += 2) {
+          final sh = (h ^ (side * 2654435761)) & 0xFFFF;
+          final dist = halfW * (0.98 + ((sh & 31) / 31.0) * 0.58);
+          final sx = bx + nx * dist * side + (((sh >> 5) & 15) - 7.5) * 1.1;
+          final sy = by + ny * dist * side + (((sh >> 9) & 15) - 7.5) * 1.1;
+          final pr = refCell * (0.18 + ((sh >> 12) & 7) * 0.045);
+          // Irregular scattered sand spill blending smoothly into meadow grass
+          gCanvas.drawOval(
+            Rect.fromCenter(center: Offset(sx, sy), width: pr * 2.1, height: pr * 1.35),
+            sandScatterPaint,
+          );
+          // Fine loose sand specks further outward into the grass
+          for (var g = 0; g < 2; g++) {
+            final gh = (sh + g * 911) & 0xFF;
+            final gx2 = sx + nx * side * refCell * (0.28 + (gh & 15) * 0.03) + ((gh >> 4) - 8) * 1.1;
+            final gy2 = sy + ny * side * refCell * (0.28 + (gh & 15) * 0.03) - ((gh >> 4) - 8) * 0.9;
+            sandGrainPaint.color = g == 0 ? const Color(0x8CD6B480) : const Color(0x709C7948);
+            gCanvas.drawCircle(Offset(gx2, gy2), 1.3 + (gh & 3) * 0.65, sandGrainPaint);
+          }
+          // Occasional emerald grass tuft encroaching softly onto the sand margin
+          if ((sh % 2) == 0) {
+            final gbx = bx + nx * (halfW * 0.90) * side;
+            final gby = by + ny * (halfW * 0.90) * side;
+            grassInvadePaint.color = (sh & 4) == 0
+                ? const Color(0x98207436)
+                : const Color(0x88359642);
+            gCanvas.drawLine(
+              Offset(gbx, gby),
+              Offset(gbx - nx * side * 3.5 + 1.4, gby - 4.8),
+              grassInvadePaint,
+            );
+            gCanvas.drawLine(
+              Offset(gbx + 2.0, gby + 0.6),
+              Offset(gbx + 3.4, gby - 3.6),
+              grassInvadePaint,
+            );
+          }
+        }
       }
     }
 

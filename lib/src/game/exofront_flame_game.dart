@@ -56,6 +56,69 @@ class CombatLightningAlert {
   });
 }
 
+/// Compact `O(1)` snapshot of an ability shown inside the battlefield Hover Tactical Inspector.
+class HoveredUnitAbilityInfo {
+  final String keyBadge;
+  final String abilityId;
+  final String name;
+  final String summary;
+  final double cooldownTotalSec;
+  final double cooldownLeftSec;
+
+  const HoveredUnitAbilityInfo({
+    required this.keyBadge,
+    required this.abilityId,
+    required this.name,
+    required this.summary,
+    required this.cooldownTotalSec,
+    required this.cooldownLeftSec,
+  });
+
+  bool get isReady => cooldownLeftSec <= 0.05;
+}
+
+/// Zero-GC-friendly immutable snapshot emitted on `ExoFrontFlameGame.hoveredUnitNotifier`
+/// whenever the player hovers over any visible Troop or Main Sovereign on the battlefield.
+class HoveredUnitTelemetry {
+  final int entityId;
+  final String specId;
+  final FactionId faction;
+  final bool isAlly;
+  final bool isCommander;
+  final String name;
+  final String roleSummary;
+  final int hp;
+  final int maxHp;
+  final int shield;
+  final int maxShield;
+  final int attackDamage;
+  final int dps;
+  final int armor;
+  final double rangeCells;
+  final Offset screenAnchor;
+  final List<HoveredUnitAbilityInfo> abilities;
+
+  const HoveredUnitTelemetry({
+    required this.entityId,
+    required this.specId,
+    required this.faction,
+    required this.isAlly,
+    required this.isCommander,
+    required this.name,
+    required this.roleSummary,
+    required this.hp,
+    required this.maxHp,
+    required this.shield,
+    required this.maxShield,
+    required this.attackDamage,
+    required this.dps,
+    required this.armor,
+    required this.rangeCells,
+    required this.screenAnchor,
+    required this.abilities,
+  });
+}
+
 /// Compact `O(1)` snapshot of a single unit/structure card in the Right-Wing 6-slot Squad Grid.
 class HudSquadCardItem {
   final int entityId;
@@ -317,6 +380,15 @@ class ExoFrontFlameGame extends FlameGame {
       ValueNotifier<String?>(null);
   double _hotkeyFlashRemainingSec = 0.0;
 
+  /// Dedicated `O(1)` hover inspector notifier for Troops & Main Sovereigns (zero `BattleScreen` `setState`!).
+  final ValueNotifier<HoveredUnitTelemetry?> hoveredUnitNotifier =
+      ValueNotifier<HoveredUnitTelemetry?>(null);
+
+  /// Active allied unstarted/unfinished construction slot currently hovered while a Builder or Sovereign is selected
+  /// (drives the animated Hammer / Mallet indicator directly above the structure at `60–144 FPS`).
+  int? hoveredAssistConstructionSlot;
+  Offset? _lastHoverScreenPos;
+
   SelectionVoiceFocus _activeVoiceFocus = SelectionVoiceFocus.none;
   int _focusedSubgroupIndex = 0;
   String? _focusedSubgroupSpecId;
@@ -345,6 +417,7 @@ class ExoFrontFlameGame extends FlameGame {
   final List<CombatLightningAlert> combatAlerts = <CombatLightningAlert>[];
   final GroundCraterRingBuffer groundCraters = GroundCraterRingBuffer(capacity: 192);
   final GroundTreadTrailRingBuffer treadTrails = GroundTreadTrailRingBuffer(capacity: 2048);
+  final SandDustPuffRingBuffer sandDustPuffs = SandDustPuffRingBuffer(capacity: 256);
   final PersistentBattlefieldAftermathLayer battlefieldAftermath =
       PersistentBattlefieldAftermathLayer(capacity: 2048);
   final DeathDisassemblyBurstPool deathBurstPool = DeathDisassemblyBurstPool();
@@ -859,7 +932,10 @@ class ExoFrontFlameGame extends FlameGame {
     _publishHudTelemetry();
   }
 
-  bool tryConfirmBuildingAtScreen(Offset screenPos) {
+  bool tryConfirmBuildingAtScreen(
+    Offset screenPos, {
+    bool keepPlacementMode = false,
+  }) {
     final specId = pendingBuildSpecId;
     if (specId == null || isReplayMode) return false;
     final cell = screenToWorldCell(screenPos);
@@ -868,7 +944,7 @@ class ExoFrontFlameGame extends FlameGame {
 
     final targetSpec = catalog.byId(specId);
     if (targetSpec.isEnergyCrystal) {
-      final snap = simWorld.findSnapCrystalSocket(cx, cy);
+      final snap = simWorld.findSnapCrystalSocket(cx, cy, forTeam: localTeam);
       if (snap == null) {
         _pings.add(OrderPing(
           worldCell: Offset(cx.toDouble(), cy.toDouble()),
@@ -940,8 +1016,10 @@ class ExoFrontFlameGame extends FlameGame {
       color: const Color(0xFF10B981),
       maxRadiusPx: 34,
     ));
-    pendingBuildSpecId = null;
-    buildHoverWorldCell = null;
+    if (!keepPlacementMode) {
+      pendingBuildSpecId = null;
+      buildHoverWorldCell = null;
+    }
     _publishHudTelemetry();
     return true;
   }
@@ -963,9 +1041,13 @@ class ExoFrontFlameGame extends FlameGame {
     Offset screenPos, {
     required TacticalTouchMode mode,
     bool additiveSelection = false,
+    bool keepPlacementMode = false,
   }) {
     if (pendingBuildSpecId != null || mode == TacticalTouchMode.buildPlace) {
-      tryConfirmBuildingAtScreen(screenPos);
+      tryConfirmBuildingAtScreen(
+        screenPos,
+        keepPlacementMode: keepPlacementMode,
+      );
       return;
     }
     if (mode == TacticalTouchMode.move) {
@@ -977,10 +1059,26 @@ class ExoFrontFlameGame extends FlameGame {
       return;
     }
 
-    final hitSlot = _pickEntityAtScreen(screenPos, radiusTolerancePx: 22.0);
+    final hitSlot = _pickEntityAtScreen(screenPos, radiusTolerancePx: 26.0);
     if (hitSlot >= 0 && simWorld.teamIds[hitSlot] == localTeam) {
-      if (!additiveSelection) selectedEntityIds.clear();
-      selectedEntityIds.add(simWorld.entityIds[hitSlot]);
+      final hitId = simWorld.entityIds[hitSlot];
+      final hitSpec = catalog.byIndex(simWorld.specIndices[hitSlot]);
+      // If clicking an unfinished allied structure while holding ONLY builders/Sovereign & NOT Shift,
+      // allow regular selection (right-click sends builders to assist, or Shift+Click toggles selection!).
+      if (additiveSelection) {
+        if (selectedEntityIds.contains(hitId) && selectedEntityIds.length > 1) {
+          selectedEntityIds.remove(hitId);
+        } else {
+          selectedEntityIds.add(hitId);
+        }
+      } else {
+        selectedEntityIds
+          ..clear()
+          ..add(hitId);
+        _focusedSubgroupIndex = 0;
+        _focusedSubgroupSpecId = hitSpec.isCommander ? null : hitSpec.id;
+        _squadPageOffset = 0;
+      }
       _notifyPlayerSelectionChangedForVoice();
       _publishHudTelemetry();
       return;
@@ -1015,16 +1113,62 @@ class ExoFrontFlameGame extends FlameGame {
 
     if (!additiveSelection) {
       selectedEntityIds.clear();
+      _focusedSubgroupIndex = 0;
+      _focusedSubgroupSpecId = null;
+      _squadPageOffset = 0;
       _publishHudTelemetry();
     }
   }
 
-  void completeBoxSelection(Offset startScreen, Offset endScreen) {
+  /// Selects all allied entities of the same [specId] currently inside the viewport (`Double-Click` RTS standard).
+  bool selectAllVisibleOfSpec(String specId) {
+    final found = <int>[];
+    final viewW = hasLayout && size.x > 0 ? size.x : 1920.0;
+    final viewH = hasLayout && size.y > 0 ? size.y : 1080.0;
+    final viewRect = Rect.fromLTWH(-40, -40, viewW + 80, viewH + 80);
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
+      if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) continue;
+      final spec = catalog.byIndex(simWorld.specIndices[i]);
+      if (spec.id != specId) continue;
+      final wx = Fix32.fromRaw(simWorld.posXRaw[i]).toDouble();
+      final wy = Fix32.fromRaw(simWorld.posYRaw[i]).toDouble();
+      if (viewRect.contains(worldCellToScreen(wx, wy))) {
+        found.add(simWorld.entityIds[i]);
+      }
+    }
+    if (found.isEmpty) return false;
+    selectedEntityIds
+      ..clear()
+      ..addAll(found);
+    _focusedSubgroupIndex = 0;
+    _focusedSubgroupSpecId = specId;
+    _squadPageOffset = 0;
+    _notifyPlayerSelectionChangedForVoice();
+    _publishHudTelemetry();
+    return true;
+  }
+
+  /// Selects all visible allied units matching the unit under [screenPos] (for double-click selection).
+  bool tryDoubleClickSelectSameTypeAtScreen(Offset screenPos) {
+    final hitSlot = _pickEntityAtScreen(screenPos, radiusTolerancePx: 26.0);
+    if (hitSlot < 0 || simWorld.teamIds[hitSlot] != localTeam) return false;
+    final spec = catalog.byIndex(simWorld.specIndices[hitSlot]);
+    if (!spec.isMobile) return false;
+    return selectAllVisibleOfSpec(spec.id);
+  }
+
+  void completeBoxSelection(
+    Offset startScreen,
+    Offset endScreen, {
+    bool additive = false,
+  }) {
     final rect = Rect.fromPoints(startScreen, endScreen);
-    if (rect.width < 10 && rect.height < 10) {
+    if (rect.width < 6 && rect.height < 6) {
       handleTapSelectionOrCommand(
         endScreen,
         mode: TacticalTouchMode.select,
+        additiveSelection: additive,
       );
       return;
     }
@@ -1041,10 +1185,18 @@ class ExoFrontFlameGame extends FlameGame {
       final wy = Fix32.fromRaw(simWorld.posYRaw[i]).toDouble();
       final groundPt = worldCellToScreen(wx, wy);
       final liftPx = _entityVisualLiftPx(i, spec);
-      final visualPt = liftPx > 0.0
-          ? Offset(groundPt.dx, groundPt.dy - liftPx)
-          : groundPt;
-      if (rect.contains(visualPt) || rect.contains(groundPt)) {
+      final radPx =
+          math.max(12.0, (spec.collisionRadiusMilliCells / 1000.0) * cellSize);
+      final bodyCenterY = groundPt.dy -
+          (liftPx > 0.0
+              ? liftPx
+              : (spec.isStructure ? radPx * 0.42 : radPx * 0.72));
+      final visualBounds = Rect.fromCenter(
+        center: Offset(groundPt.dx, bodyCenterY),
+        width: radPx * 1.9,
+        height: radPx * 2.0,
+      );
+      if (rect.overlaps(visualBounds) || rect.contains(groundPt)) {
         if (spec.isMobile) {
           foundUnits.add(simWorld.entityIds[i]);
         } else {
@@ -1053,14 +1205,51 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
 
-    selectedEntityIds.clear();
+    if (!additive) {
+      selectedEntityIds.clear();
+    }
     if (foundUnits.isNotEmpty) {
       selectedEntityIds.addAll(foundUnits);
-    } else if (foundStructures.isNotEmpty) {
+    } else if (foundStructures.isNotEmpty && !additive) {
       selectedEntityIds.add(foundStructures.first);
     }
+    _focusedSubgroupIndex = 0;
+    _focusedSubgroupSpecId = null;
+    _squadPageOffset = 0;
     _notifyPlayerSelectionChangedForVoice();
     _publishHudTelemetry();
+  }
+
+  /// Continuous Real-Time Follow Movement while holding Right Mouse Button (`RMB Drag-Follow`):
+  /// smoothly steers selected mobile units toward the live cursor without voice-line spam!
+  void issueContinuousFollowMoveAtScreen(Offset screenPos) {
+    if (isReplayMode || pendingBuildSpecId != null) return;
+    final mobileIds = <int>[];
+    for (final id in selectedEntityIds) {
+      final slot = simWorld.findSlotByEntityId(id);
+      if (slot < 0 || simWorld.teamIds[slot] != localTeam) continue;
+      final spec = catalog.byIndex(simWorld.specIndices[slot]);
+      if (spec.isMobile) mobileIds.add(id);
+    }
+    if (mobileIds.isEmpty) return;
+    final cell = screenToWorldCell(screenPos);
+    _dispatchLocalCommand(
+      MoveUnitsCommand(
+        scheduledTick: simWorld.currentTick + commandDelayTicks,
+        teamId: localTeam,
+        sequence: _commandSequence++,
+        entityIds: mobileIds,
+        targetX: Fix32.fromDouble(cell.dx),
+        targetY: Fix32.fromDouble(cell.dy),
+        attackMove: false,
+      ),
+    );
+    _pings.add(OrderPing(
+      worldCell: cell,
+      color: const Color(0xBB00E5FF),
+      maxRadiusPx: 14.0,
+      totalTtl: 0.34,
+    ));
   }
 
   void issueSmartContextOrderAtScreen(
@@ -1677,6 +1866,133 @@ class ExoFrontFlameGame extends FlameGame {
 
   /// Resolves the contextual hardware RTS cursor in `O(1)` according to strict priority:
   /// Edge-Pan / Middle-Drag > Pending Build (Valid/Invalid) > Attack-Move > Enemy Hover > Ally/Sanctuary > Default.
+  /// True if the player currently has at least one allied Builder (`bld_*`) or Main Sovereign (`hero_*`) selected.
+  bool get hasSelectedBuilderOrSovereign {
+    for (final id in selectedEntityIds) {
+      final s = simWorld.findSlotByEntityId(id);
+      if (s < 0 || simWorld.teamIds[s] != localTeam) continue;
+      final spec = catalog.byIndex(simWorld.specIndices[s]);
+      if (spec.isBuilder) return true;
+    }
+    return false;
+  }
+
+  /// Updates the `O(1)` Hover Inspector (`hoveredUnitNotifier`) AND animated Hammer hover state
+  /// (`hoveredAssistConstructionSlot`) with zero `BattleScreen` `setState` rebuilds.
+  void updateHoverAtScreen(Offset? screenPos) {
+    _lastHoverScreenPos = screenPos;
+    if (screenPos == null ||
+        dragSelectStartScreen != null ||
+        pendingBuildSpecId != null) {
+      hoveredAssistConstructionSlot = null;
+      if (hoveredUnitNotifier.value != null) {
+        hoveredUnitNotifier.value = null;
+      }
+      return;
+    }
+
+    final hitSlot = _pickEntityAtScreen(
+      screenPos,
+      radiusTolerancePx: 22.0,
+      includeDestructibleObstacles: false,
+    );
+    if (hitSlot < 0) {
+      hoveredAssistConstructionSlot = null;
+      if (hoveredUnitNotifier.value != null) {
+        hoveredUnitNotifier.value = null;
+      }
+      return;
+    }
+
+    final hitTeam = simWorld.teamIds[hitSlot];
+    final hitSpec = catalog.byIndex(simWorld.specIndices[hitSlot]);
+
+    // Check if hovering an allied unstarted/unfinished construction while a Builder or Sovereign is selected!
+    if (hitTeam == localTeam &&
+        hitSpec.isStructure &&
+        simWorld.underConstruction[hitSlot] != 0 &&
+        hasSelectedBuilderOrSovereign) {
+      hoveredAssistConstructionSlot = hitSlot;
+    } else {
+      hoveredAssistConstructionSlot = null;
+    }
+
+    // Hover Tactical Inspector Card for ANY Troop or Main Sovereign (ally or visible rival)
+    if (!hitSpec.isMobile || hitSpec.isResource || hitSpec.isObstacle) {
+      if (hoveredUnitNotifier.value != null) {
+        hoveredUnitNotifier.value = null;
+      }
+      return;
+    }
+
+    _publishHoveredUnitAtSlot(hitSlot, screenPos);
+  }
+
+  void _publishHoveredUnitAtSlot(int slot, Offset screenAnchor) {
+    if (slot < 0 || simWorld.active[slot] == 0) {
+      if (hoveredUnitNotifier.value != null) {
+        hoveredUnitNotifier.value = null;
+      }
+      return;
+    }
+    final spec = catalog.byIndex(simWorld.specIndices[slot]);
+    final isAlly = simWorld.teamIds[slot] == localTeam;
+    final dmg = spec.attackDamage;
+    final cdTicks = math.max(1, spec.attackCooldownTicks);
+    final dps = dmg > 0 ? ((dmg * SimulationWorld.ticksPerSecond) / cdTicks).round() : 0;
+
+    final abilities = <HoveredUnitAbilityInfo>[];
+    if (spec.isCommander && spec.hasActiveAbility) {
+      abilities.add(
+        HoveredUnitAbilityInfo(
+          keyBadge: 'Q',
+          abilityId: spec.abilityId ?? 'cmd_power',
+          name: spec.abilityName ?? 'Poder Soberano',
+          summary: spec.abilitySummary ?? spec.roleSummary,
+          cooldownTotalSec: spec.abilityCooldownTicks / SimulationWorld.ticksPerSecond,
+          cooldownLeftSec: simWorld.abilityCooldownLeft[slot] / SimulationWorld.ticksPerSecond,
+        ),
+      );
+    } else {
+      const keys = <String>['W', 'E', 'R'];
+      for (var k = 0; k < 3; k++) {
+        final ab = TroopTacticalAbilitySpec.resolveForSpec(spec, k);
+        if (ab == null) continue;
+        abilities.add(
+          HoveredUnitAbilityInfo(
+            keyBadge: keys[k],
+            abilityId: '${ab.vfxTag}_${ab.shortNamePtBr}',
+            name: ab.fullTitlePtBr,
+            summary: ab.summaryPtBr,
+            cooldownTotalSec: ab.cooldownTicks / SimulationWorld.ticksPerSecond,
+            cooldownLeftSec: simWorld.troopAbilityCooldownAt(slot, k) /
+                SimulationWorld.ticksPerSecond,
+          ),
+        );
+      }
+    }
+
+    hoveredUnitNotifier.value = HoveredUnitTelemetry(
+      entityId: simWorld.entityIds[slot],
+      specId: spec.id,
+      faction: spec.faction,
+      isAlly: isAlly,
+      isCommander: spec.isCommander,
+      name: spec.name,
+      roleSummary: spec.roleSummary,
+      hp: simWorld.hp[slot],
+      maxHp: simWorld.maxHp[slot],
+      shield: simWorld.shield[slot],
+      maxShield: simWorld.maxShield[slot],
+      attackDamage: dmg,
+      dps: dps,
+      armor: spec.armor,
+      rangeCells: spec.attackRangeMilliCells / 1000.0,
+      screenAnchor: screenAnchor,
+      abilities: abilities,
+    );
+  }
+
   TacticalCursorKind resolveContextualCursorAt(
     Offset screenPos, {
     required bool isMiddleDragging,
@@ -1702,7 +2018,7 @@ class ExoFrontFlameGame extends FlameGame {
       final cy = wc.dy.round();
       final spec = catalog.byId(buildId);
       if (spec.isEnergyCrystal) {
-        final snapped = simWorld.findSnapCrystalSocket(cx, cy);
+        final snapped = simWorld.findSnapCrystalSocket(cx, cy, forTeam: localTeam);
         return (snapped != null &&
                 simWorld.canPlaceStructure(buildId, localTeam, snapped.$1, snapped.$2))
             ? TacticalCursorKind.build
@@ -1721,12 +2037,18 @@ class ExoFrontFlameGame extends FlameGame {
 
     final hitSlot = _pickEntityAtScreen(
       screenPos,
-      radiusTolerancePx: 18.0,
+      radiusTolerancePx: 20.0,
       includeDestructibleObstacles: true,
     );
     if (hitSlot >= 0) {
       final hitTeam = simWorld.teamIds[hitSlot];
       final hitSpec = catalog.byIndex(simWorld.specIndices[hitSlot]);
+      if (hitTeam == localTeam &&
+          hitSpec.isStructure &&
+          simWorld.underConstruction[hitSlot] != 0 &&
+          hasSelectedBuilderOrSovereign) {
+        return TacticalCursorKind.build;
+      }
       if (hitTeam != localTeam && selectedEntityIds.isNotEmpty) {
         if (hitSpec.id == 'res_terravein_node') {
           return TacticalCursorKind.build;
@@ -1745,7 +2067,7 @@ class ExoFrontFlameGame extends FlameGame {
 
   int _pickEntityAtScreen(
     Offset screenPos, {
-    double radiusTolerancePx = 20.0,
+    double radiusTolerancePx = 22.0,
     bool includeDestructibleObstacles = false,
   }) {
     var bestSlot = -1;
@@ -1753,6 +2075,9 @@ class ExoFrontFlameGame extends FlameGame {
     final maxSlot = simWorld.activeHighWaterSlot;
     for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0) continue;
+      if (simWorld.isUnstartedBlueprint(i) && simWorld.teamIds[i] != localTeam) {
+        continue;
+      }
       final spec = catalog.byIndex(simWorld.specIndices[i]);
       if (spec.isObstacle &&
           (!includeDestructibleObstacles || !spec.isDestructibleObstacle)) {
@@ -1765,12 +2090,17 @@ class ExoFrontFlameGame extends FlameGame {
       final wy = Fix32.fromRaw(simWorld.posYRaw[i]).toDouble();
       final groundPos = worldCellToScreen(wx, wy);
       final liftPx = _entityVisualLiftPx(i, spec);
-      final visualPos = liftPx > 0.0
-          ? Offset(groundPos.dx, groundPos.dy - liftPx)
-          : groundPos;
+      final radPx = (spec.collisionRadiusMilliCells / 1000.0) * cellSize;
+      // 2.5D visual torso/body center so clicking directly on a ground troop's head/body NEVER misses!
+      final bodyLiftPx = liftPx > 0.0
+          ? liftPx
+          : (spec.isStructure
+              ? radPx * 0.42
+              : math.max(12.0, radPx * 0.85));
+      final visualPos = Offset(groundPos.dx, groundPos.dy - bodyLiftPx);
       final hitRadius = math.max(
         radiusTolerancePx,
-        (spec.collisionRadiusMilliCells / 1000.0) * cellSize + 8.0,
+        radPx + (spec.isMobile ? 12.0 : 8.0),
       );
       final d = math.min(
         (visualPos - screenPos).distance,
@@ -1778,10 +2108,13 @@ class ExoFrontFlameGame extends FlameGame {
       );
       if (d > hitRadius) continue;
 
-      // Slight priority to airborne & mobile units over sprawling background footprints
+      // Strong priority to allied mobile troops & airborne units over sprawling background Citadels!
+      final isAllyMobile = spec.isMobile && simWorld.teamIds[i] == localTeam;
       final priorityBias = _isSlotAirborne(i, spec)
-          ? 5.0
-          : (spec.isMobile ? 2.5 : (spec.isObstacle ? -4.0 : 0.0));
+          ? 22.0
+          : (isAllyMobile
+              ? 18.0
+              : (spec.isMobile ? 10.0 : (spec.isObstacle ? -4.0 : 0.0)));
       final score = d - priorityBias;
       if (score <= bestScore) {
         bestScore = score;
@@ -1836,8 +2169,19 @@ class ExoFrontFlameGame extends FlameGame {
     windField.stepFrame(clampedDt, _visualTime);
     groundCraters.stepThermalCoolingDP(clampedDt);
     treadTrails.stepAge(clampedDt);
+    sandDustPuffs.step(clampedDt, windBiasX: 0.25 + 0.18 * math.sin(_visualTime * 0.7));
     battlefieldAftermath.stepMaturation(clampedDt);
     deathBurstPool.step(clampedDt);
+    // Keep live hover inspector HP/cooldowns refreshed smoothly at simulation tick cadence!
+    if (_lastHoverScreenPos != null && hoveredUnitNotifier.value != null) {
+      final hoveredId = hoveredUnitNotifier.value!.entityId;
+      final hSlot = simWorld.findSlotByEntityId(hoveredId);
+      if (hSlot >= 0) {
+        _publishHoveredUnitAtSlot(hSlot, _lastHoverScreenPos!);
+      } else {
+        hoveredUnitNotifier.value = null;
+      }
+    }
 
     var cameraMoved = false;
     if (keyboardPanDir != Offset.zero) {
@@ -2048,6 +2392,17 @@ class ExoFrontFlameGame extends FlameGame {
             tankTread: spec.hasTankTreads,
             surface: surface,
           );
+          // Discreet realistic sand-dust puff behind moving tanks & wheeled troops on sand roads!
+          if (surface == CraterBiomeSurface.dirt) {
+            sandDustPuffs.emitWheelDust(
+              wx: wx,
+              wy: wy,
+              yawRad: yaw,
+              halfGaugeCells: (spec.collisionRadiusMilliCells / 1000.0) * 0.44,
+              isTank: spec.hasTankTreads,
+              seed: simWorld.currentTick + i * 17,
+            );
+          }
           _lastTrackX[i] = wx;
           _lastTrackY[i] = wy;
         }
@@ -3016,6 +3371,16 @@ class ExoFrontFlameGame extends FlameGame {
       revealAllFog: revealAllFog,
     );
 
+    // 2.8. Discreet Sand/Dirt Dust Plumes Behind Moving Wheeled/Tracked Units (`O(1)` Zero-GC)
+    sandDustPuffs.renderVisible(
+      canvas,
+      cellSize: cellSize,
+      cullLeft: cullLeft,
+      cullRight: cullRight,
+      cullTop: cullTop,
+      cullBottom: cullBottom,
+    );
+
     // 3. `O(V)` 256-Bucket Painter's Algorithm Depth Partition (`0..activeHighWaterSlot` = `O(E)`)
     _groundBucketHead.fillRange(0, _yBuckets, -1);
     _groundBucketCount.fillRange(0, _yBuckets, 0);
@@ -3029,6 +3394,9 @@ class ExoFrontFlameGame extends FlameGame {
     final maxSlot = simWorld.activeHighWaterSlot;
     for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0) continue;
+      if (simWorld.isUnstartedBlueprint(i) && simWorld.teamIds[i] != localTeam) {
+        continue;
+      }
       if (!revealAllFog && !simWorld.isSlotVisibleToTeam(i, localTeam)) {
         continue;
       }
@@ -3243,6 +3611,9 @@ class ExoFrontFlameGame extends FlameGame {
 
     // 9. Render Flashing Lightning Bolts (`⚡`) wherever units or bases are under attack!
     _renderCombatLightningBolts(canvas);
+
+    // 9.5. Render Animated Construction Hammer (`🔨`) directly above hovered pending/unfinished structures!
+    _renderAnimatedConstructionHammer3D(canvas);
 
     canvas.restore();
 
@@ -4183,16 +4554,21 @@ class ExoFrontFlameGame extends FlameGame {
 
     if (spec.isStructure) {
       final building = simWorld.underConstruction[i] != 0;
+      final isUnstarted = building && simWorld.constructionStarted[i] == 0;
       final totalBuild = math.max(1, simWorld.constructionTotalTicks[i]);
       final buildPct = building
-          ? 1.0 - (simWorld.constructionTicksLeft[i] / totalBuild).clamp(0.0, 1.0)
+          ? (isUnstarted
+              ? 0.0
+              : (1.0 - (simWorld.constructionTicksLeft[i] / totalBuild).clamp(0.0, 1.0)))
           : 1.0;
       final prodIdx = simWorld.producingSpecIndex[i];
       // Stationary defense turrets sweep a sentry radar arc when idle, and lock onto smoothed turret angle in combat!
       final isSentryTurret = !spec.isMainBase &&
           !spec.isEnergyCrystal &&
+          !spec.isDefensiveWall &&
           !spec.id.startsWith('rea_');
       final effectiveTurretYaw = isSentryTurret ? _visualTurretYaw[i] : angle;
+      final wallMask = spec.isDefensiveWall ? _computeWallConnectMaskO1(i) : 0;
 
       Structures3DModels.renderFactionStructure3D(
         canvas,
@@ -4213,7 +4589,29 @@ class ExoFrontFlameGame extends FlameGame {
         isFiring: isFiring,
         recoilProgress: recoilProgress,
         windQ: windQ,
+        wallConnectMask: wallMask,
       );
+
+      // Visual indicator for pending unstarted blueprints, cooperative builders (`×2..×4`), or abandoned decay!
+      if (building && simWorld.teamIds[i] == localTeam) {
+        final builders = simWorld.activeBuildersOnSlot[i];
+        final decaying = !isUnstarted && simWorld.abandonedConstructionTicks[i] > 20;
+        final ringCol = decaying
+            ? const Color(0xFFFF5252)
+            : (isUnstarted
+                ? const Color(0xAA00E5FF)
+                : (builders >= 2 ? const Color(0xFFFACC15) : const Color(0xBB34D399)));
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(px, py),
+            width: radius * 2.35,
+            height: radius * 2.35 * Iso3D.tiltY,
+          ),
+          ringCol,
+          decaying || builders >= 2 ? 2.0 : 1.35,
+        );
+      }
 
       if (!building && isSelected && spec.producesIds.isNotEmpty) {
         final rx = Fix32.fromRaw(simWorld.rallyXRaw[i]).toDouble() * cellSize;
@@ -4374,6 +4772,127 @@ class ExoFrontFlameGame extends FlameGame {
         Rect.fromLTWH(barX, barY, barW * hpRatio, 3.4),
         _hpFillPaint,
       );
+    }
+  }
+
+  /// Computes a 4-bit cardinal connection bitmask (`E=1, W=2, S=4, N=8`) in `O(1)`
+  /// so adjacent friendly Sovereign Walls automatically fuse into continuous ramparts!
+  int _computeWallConnectMaskO1(int slot) {
+    final myTeam = simWorld.teamIds[slot];
+    final wx = Fix32.fromRaw(simWorld.posXRaw[slot]).toDouble();
+    final wy = Fix32.fromRaw(simWorld.posYRaw[slot]).toDouble();
+    var mask = 0;
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var j = 0; j <= maxSlot; j++) {
+      if (j == slot || simWorld.active[j] == 0 || simWorld.teamIds[j] != myTeam) {
+        continue;
+      }
+      final oSpec = catalog.byIndex(simWorld.specIndices[j]);
+      if (!oSpec.isDefensiveWall) continue;
+      final dx = Fix32.fromRaw(simWorld.posXRaw[j]).toDouble() - wx;
+      final dy = Fix32.fromRaw(simWorld.posYRaw[j]).toDouble() - wy;
+      if (dx.abs() > 2.3 || dy.abs() > 2.3) continue;
+      if (dx > 0.65 && dy.abs() <= 1.2) mask |= 1; // East
+      if (dx < -0.65 && dy.abs() <= 1.2) mask |= 2; // West
+      if (dy > 0.65 && dx.abs() <= 1.2) mask |= 4; // South
+      if (dy < -0.65 && dx.abs() <= 1.2) mask |= 8; // North
+      if (mask == 15) break;
+    }
+    return mask;
+  }
+
+  /// Renders a crisp, animated golden holographic Hammer / Mallet (`martelo/marreta`) swinging
+  /// directly above any hovered allied pending or unfinished construction when a Builder or
+  /// Main Sovereign is selected (`60–144 FPS`, Zero-GC).
+  void _renderAnimatedConstructionHammer3D(Canvas canvas) {
+    final slot = hoveredAssistConstructionSlot;
+    if (slot == null ||
+        slot < 0 ||
+        slot >= SimulationWorld.maxEntities ||
+        simWorld.active[slot] == 0 ||
+        simWorld.teamIds[slot] != localTeam ||
+        simWorld.underConstruction[slot] == 0 ||
+        !hasSelectedBuilderOrSovereign) {
+      hoveredAssistConstructionSlot = null;
+      return;
+    }
+    final spec = catalog.byIndex(simWorld.specIndices[slot]);
+    final px = Fix32.fromRaw(simWorld.posXRaw[slot]).toDouble() * cellSize;
+    final py = Fix32.fromRaw(simWorld.posYRaw[slot]).toDouble() * cellSize;
+    final radius = math.max(
+      14.0,
+      (spec.collisionRadiusMilliCells / 1000.0) * cellSize,
+    );
+    final anchorY = py - radius * 1.48 - 14.0;
+
+    // Rhythmic strike swing cycle (`2.8 strikes/sec`): raises cleanly then snaps downward with golden spark!
+    final cycle = (_visualTime * 2.8) % 1.0;
+    final strikeSwing = cycle < 0.65
+        ? (-0.75 + (cycle / 0.65) * 0.25) // raise back
+        : (-0.50 + ((cycle - 0.65) / 0.35) * 1.15); // crisp downward hammer strike!
+    final isImpact = cycle >= 0.90 || cycle < 0.08;
+    final bobY = math.sin(_visualTime * 5.6) * 2.5;
+
+    // Glowing holographic badge disc behind the swinging hammer
+    Iso3D.fillCircle(
+      canvas,
+      Offset(px, anchorY + bobY),
+      15.5,
+      const Color(0xCC061220),
+    );
+    Iso3D.strokeCircle(
+      canvas,
+      Offset(px, anchorY + bobY),
+      15.5,
+      isImpact ? const Color(0xFFFACC15) : const Color(0xCC00E5FF),
+      1.8,
+    );
+
+    canvas.save();
+    canvas.translate(px + 3.0, anchorY + bobY + 5.0);
+    canvas.rotate(strikeSwing);
+    // Wooden/titanium grip handle
+    Iso3D.drawLineRound(
+      canvas,
+      const Offset(0.0, 2.0),
+      const Offset(0.0, -14.0),
+      const Color(0xFFF59E0B),
+      3.4,
+    );
+    // Heavy beveled hammer/mallet head
+    Iso3D.scratchPath
+      ..reset()
+      ..moveTo(-8.5, -17.5)
+      ..lineTo(7.5, -17.5)
+      ..lineTo(9.0, -14.0)
+      ..lineTo(7.5, -10.5)
+      ..lineTo(-8.5, -10.5)
+      ..lineTo(-10.0, -14.0)
+      ..close();
+    Iso3D.fillPath(canvas, Iso3D.scratchPath, const Color(0xFFE2E8F0));
+    Iso3D.strokePath(canvas, Iso3D.scratchPath, const Color(0xFFFACC15), 1.35);
+    canvas.restore();
+
+    // Impact sparks & cyan shockwave ring at the bottom of the strike!
+    if (isImpact) {
+      final sparkOrigin = Offset(px - 6.0, anchorY + bobY + 4.0);
+      Iso3D.strokeCircle(
+        canvas,
+        sparkOrigin,
+        9.5,
+        const Color(0xAAFACC15),
+        1.5,
+      );
+      for (var k = 0; k < 4; k++) {
+        final a = -math.pi * 0.85 + k * 0.42;
+        Iso3D.drawLineRound(
+          canvas,
+          sparkOrigin,
+          Offset(sparkOrigin.dx + math.cos(a) * 9.0, sparkOrigin.dy + math.sin(a) * 9.0),
+          const Color(0xFFFEF08A),
+          1.4,
+        );
+      }
     }
   }
 }

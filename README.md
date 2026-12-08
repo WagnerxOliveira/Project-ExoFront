@@ -6,11 +6,11 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.6.0%2B33-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.7.0%2B34-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
-  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-119%20Entidades%20(v5.6.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
+  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-125%20Entidades%20(v5.7.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
 </div>
 
 ---
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v5.6.0+33`):**
-  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v5.6.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.6.0+33`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v5.7.0+34`):**
+  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v5.7.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.7.0+34`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,18 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.6.0+33`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.7.0+34`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **🏰 Menu AAA, Seleção Cirúrgica + Arraste RMB Contínuo, Areia Orgânica com Poeira, Rodas 3D `360°`, Ícones Autorais, Tooltip de Hover, 6 Muros Exclusivos & Ciclo Realista de Obras (`v5.7.0+34` • `5.7.0|fa0f5136|125`):**
+  - **✨ Menu Inicial AAA, Dificuldades Criativas com Nível na Frente & Vitrine HD/3D Fluida:** Novos níveis explícitos (`FÁCIL — Aprendiz do Vale` ultra-acessível, `NORMAL — Sentinela das Veias`, `DIFÍCIL — Estrategista Soberano`, `EXTREMO — Arconte da Singularidade`) + pedestal holográfico animado `60–144 FPS` com todos os 12 slots (`3D Soberano` até `3D Muro` e `3D Suprema`).
+  - **🖱️ Seleção Individual e em Grupo Infalível + Movimento Contínuo Segurando Botão Direito (`RMB Drag-Follow`):** Máquina de estados determinística de ponteiro no desktop (hit-test 2.5D no corpo/torso da tropa, caixa de seleção instantânea a `6 px`, duplo-clique para selecionar todas do mesmo tipo) e movimentação em tempo real seguindo o mouse enquanto o Botão Direito fica pressionado!
+  - **🏜️ Areia Orgânica Espalhada na Grama + Poeira Discreta Sob Rodas & Tanques:** Textura PBR *seamless* de areia natural ondulada pelo vento com bordas irregulares espalhadas na relva (zero cortes retos!) e nuvens discretas de poeira sob tanques/rodas (`SandDustPuffRingBuffer` `O(1)` Zero-GC).
+  - **🛞 Rodas & Esteiras 3D Perspectivas em `360°` (`VehicleWheelSystem3D`):** Modelagem elíptica 3D real com oclusão *Painter's Algorithm* (`farSide`/`nearSide`) que acompanha a rotação exata da tropa ao virar em qualquer ângulo — eliminando círculos flutuantes.
+  - **🎨 Ícones Autorais de Construções (`[B]`), Habilidades (`[Q][W][E][R]`) e Tropas + Cartão Flutuante de Hover:** Menu `[B]` com miniaturas 3D/HD de cada construção, ícones exclusivos para cada poder/habilidade e cartão tático não-bloqueante ao passar o mouse sobre qualquer tropa ou Soberano exibindo Descrição, Vida, Escudo, Dano/DPS, Armadura, Alcance, Habilidades e Recarga ao vivo!
+  - **🧱 6 Muros Defensivos Únicos (`wal_solar..wal_virus`) com 5 Fases de Destruição por HP:** Cada Soberano constrói seu próprio muro modular auto-conectável (`100%` → `65%` → `35%` → `15%` → `0%` Ruína), documentado com pranchas `.png` em [`docs/SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`](./docs/SOVEREIGN_STRUCTURES_AND_CRYSTALS.md) e [`docs/MAP_OBJECTS_AND_DESTRUCTION.md`](./docs/MAP_OBJECTS_AND_DESTRUCTION.md).
+  - **🔨 Ciclo Realista de Construções & Cooperação Multi-Construtor:** Plantas/Cristais ainda não iniciados são **100% invisíveis e invulneráveis** aos rivais até um Construtor ou Soberano chegar; obras iniciadas e abandonadas perdem HP suavemente até sumir; múltiplos Construtores ou o Soberano trabalham juntos mais rápido (`1.0×` → `1.65×` → `2.25×` → `3.0×`), com **animação de Martelo/Marreta** acima da obra ao passar o mouse!
 
 - **🔥 Física Zero-Tremor, Rodas Giratórias com Rastros de `30s`, Crateras Realistas PBR, Dano Progressivo por HP, Sangue/Peças Quebradas Permanentes, `[B]` Global & `+18` Novas Construções + `+18` Novas Tropas (`v5.6.0+33` • `5.6.0|394b9955|119`):**
   - **🛡️ Zero Tremor no Contato (`Fix32` Contact-Sliding + Group Arrival Wake-Sleep + Zero-Restitution PBD) & Seleção Discreta:** Tropas e Soberanos jamais tremem ao se encostar; anel de seleção verde refinado e translúcido rente ao solo (`strokeWidth: 1.15–1.35`).
