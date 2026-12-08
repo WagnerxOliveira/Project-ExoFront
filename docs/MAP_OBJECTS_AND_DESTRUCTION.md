@@ -1,6 +1,7 @@
 # Catálogo Anatômico 3D, Esqueletos de Colisão, Ventos DP, Crateras & Destruição — Vale da Singularidade Viva (`terra_3021_nexus`)
 
-> **Versão Canônica:** `v5.7.0+34` • **Mapa Oficial:** `terra_3021_nexus` (`512 × 336` células = `172.032` células determinísticas `Fix32` Q16.16) • **Checksum do Catálogo:** `5.7.0|fa0f5136|125`  
+> **Versão Canônica:** `v5.8.0+36` • **Mapa Oficial:** `terra_3021_nexus` (`512 × 336` células = `172.032` células determinísticas `Fix32` Q16.16) • **Checksum do Catálogo:** `5.7.0|fa0f5136|125`
+> **Prancha 360° Rodas & Lagartas 3D (`v5.8.0+36`):** [`wheeled_troops_360_turnaround_v580.png`](./assets/wheeled_troops_360_turnaround_v580.png)
 > **Documentos Relacionados:** [`README.md`](../README.md) • [`SINGULARITY_VALLEY_NEXUS.md`](./SINGULARITY_VALLEY_NEXUS.md) • [`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md) • [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md) • [`ARCHITECTURE.md`](./ARCHITECTURE.md) • [`GAME_OBJECTS_CATALOG.md`](./GAME_OBJECTS_CATALOG.md)
 
 ---

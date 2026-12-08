@@ -15,7 +15,6 @@ import 'iso_volumetric_primitives.dart';
 import 'phage_omega_skeleton_rig.dart';
 import 'solar_skeletal_rig.dart';
 import 'sovereign_walls_3d_renderer.dart';
-import 'vehicle_wheel_system_3d.dart';
 
 /// Immutable typed sprite metadata entry parsed from `assets/atlases/hd_atlas_manifest.json`.
 class HdAtlasSpriteEntry {
@@ -510,21 +509,6 @@ class HdIsometricAtlasRenderer {
       }
     }
 
-    // 4.5. Far-Side Perspective-Foreshortened 3D Wheels/Tracks (Painter's Algorithm BEFORE chassis mesh!)
-    if (spec.leavesGroundWheelTrail && !isAir) {
-      VehicleWheelSystem3D.renderAxleSide3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        radius: radius,
-        yaw: yaw,
-        wheelPhase: wheelPhase,
-        isTracked: spec.hasTankTreads,
-        accent: accent,
-        farSide: true,
-      );
-    }
-
     _meshPaint.shader = shader;
     _meshPaint.color = const Color(0xFFFFFFFF);
     final verts = ui.Vertices.raw(
@@ -610,20 +594,6 @@ class HdIsometricAtlasRenderer {
         ),
         Iso3D.withAlpha(primary, sAlpha),
         1.45,
-      );
-    }
-
-    if (spec.leavesGroundWheelTrail && !isAir) {
-      VehicleWheelSystem3D.renderAxleSide3D(
-        canvas,
-        cx: cx,
-        cy: cy,
-        radius: radius,
-        yaw: yaw,
-        wheelPhase: wheelPhase,
-        isTracked: spec.hasTankTreads,
-        accent: accent,
-        farSide: false,
       );
     }
 

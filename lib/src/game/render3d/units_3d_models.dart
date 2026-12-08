@@ -19,6 +19,12 @@ import 'vehicle_wheel_system_3d.dart';
 /// and Ultimate Weapons in TERRAVEIN: SOVEREIGNS OF 3021.
 /// Strictly Zero-GC per frame via `Iso3D` pre-allocated paints, paths & cached shaders.
 class Units3DModels {
+  // Zero-GC pre-allocated scratch arrays for 3-axle (6x6) & 4-axle (8x8) suspension coordinates
+  static final Float64List _axleXScratch3 = Float64List(3);
+  static final Float64List _axleZScratch3 = Float64List(3);
+  static final Float64List _axleXScratch4 = Float64List(4);
+  static final Float64List _axleZScratch4 = Float64List(4);
+
   static const Color _solarPearl = Color(0xFFF8FAFC);
   static const Color _solarPlatinum = Color(0xFFE2E8F0);
   static const Color _solarPlatinumShade = Color(0xFFCBD5E1);
@@ -257,10 +263,19 @@ class Units3DModels {
         ((spec.isMount || spec.isMachine) &&
             faction == FactionId.gaiaMonster);
     final slotPhase = seedSlot & 3;
-    // Staggered fractional phase prevents all 170+ units from missing cache on the same frame!
-    final animQ = (isMoving || animatesIdle || hpRatio < 0.75)
-        ? (((visualTime * 5.0 + slotPhase * 4.25).floor()) & 15)
-        : slotPhase;
+    final hasLiveRollingWheels = spec.leavesGroundWheelTrail && !spec.isFlying;
+    // For wheeled/tracked units, drive `animQ` (0..15) directly from `wheelPhase` so Pass 1 (farSide),
+    // Pass 2 (hull/wheel-wells) and Pass 3 (nearSide) rotate atomically inside the O(1) cached `ui.Picture`
+    // with ZERO duplicated overlay layers and ZERO heap allocations!
+    final int animQ;
+    if (hasLiveRollingWheels) {
+      final normWheel = ((wheelPhase / (2.0 * math.pi)) % 1.0 + 1.0) % 1.0;
+      animQ = (normWheel * 16.0).floor() & 15;
+    } else if (isMoving || animatesIdle || hpRatio < 0.75) {
+      animQ = ((visualTime * 5.0 + slotPhase * 4.25).floor()) & 15;
+    } else {
+      animQ = slotPhase;
+    }
 
     final flags = (isMoving ? 1 : 0) |
         (heroMounted ? 2 : 0) |
@@ -293,20 +308,7 @@ class Units3DModels {
       slotPhase: slotPhase,
       paletteCode: Iso3D.internPalette(faction.index, primary, accent),
     );
-    final drawExtraLiveWheels = spec.leavesGroundWheelTrail && !spec.isFlying;
     if (Iso3D.drawCachedHit3D(canvas, packedKey, cx, cy)) {
-      if (drawExtraLiveWheels) {
-        _drawSpinningWheelSpokesOverlay(
-          canvas,
-          cx: cx,
-          cy: cy,
-          radius: radius,
-          yaw: yaw,
-          wheelPhase: wheelPhase,
-          isTracked: spec.hasTankTreads,
-          accent: accent,
-        );
-      }
       return;
     }
 
@@ -345,20 +347,9 @@ class Units3DModels {
         seedSlot: slotPhase,
         drawGroundShadow: drawGroundShadow,
         recoilProgress: qRecoilProgress,
+        wheelPhase: hasLiveRollingWheels ? cycleRad : 0.0,
       ),
     );
-    if (drawExtraLiveWheels) {
-      _drawSpinningWheelSpokesOverlay(
-        canvas,
-        cx: cx,
-        cy: cy,
-        radius: radius,
-        yaw: yaw,
-        wheelPhase: wheelPhase,
-        isTracked: spec.hasTankTreads,
-        accent: accent,
-      );
-    }
   }
 
   static void _recordUnitOrWeapon3DAtOrigin(
@@ -380,6 +371,7 @@ class Units3DModels {
     required int seedSlot,
     required bool drawGroundShadow,
     double recoilProgress = 0.0,
+    double wheelPhase = 0.0,
   }) {
     const cx = 0.0;
     const cy = 0.0;
@@ -463,6 +455,7 @@ class Units3DModels {
         accent: accent,
         visualTime: visualTime,
         walkPhase: walkPhase,
+        wheelPhase: wheelPhase,
       );
     } else if (spec.isMount) {
       _renderMount3D(
@@ -505,6 +498,22 @@ class Units3DModels {
         visualTime: visualTime,
         drawGroundShadow: drawGroundShadow,
       );
+    } else if (spec.id.startsWith('veh_')) {
+      _renderSpecializedVehicle3D(
+        canvas,
+        specId: spec.id,
+        faction: faction,
+        cx: effCx,
+        cy: effCy,
+        r: radius,
+        yaw: yaw,
+        turretYaw: turretYaw,
+        primary: primary,
+        accent: accent,
+        visualTime: visualTime,
+        wheelPhase: wheelPhase,
+        recoilProgress: recoilProgress,
+      );
     } else {
       _renderHeavyTankOrMech3D(
         canvas,
@@ -519,6 +528,7 @@ class Units3DModels {
         visualTime: visualTime,
         walkPhase: walkPhase,
         recoilProgress: recoilProgress,
+        wheelPhase: wheelPhase,
       );
     }
 
@@ -614,29 +624,6 @@ class Units3DModels {
         seedSlot: seedSlot,
       );
     }
-  }
-
-  static void _drawSpinningWheelSpokesOverlay(
-    Canvas canvas, {
-    required double cx,
-    required double cy,
-    required double radius,
-    required double yaw,
-    required double wheelPhase,
-    required bool isTracked,
-    required Color accent,
-  }) {
-    VehicleWheelSystem3D.renderAxleSide3D(
-      canvas,
-      cx: cx,
-      cy: cy,
-      radius: radius,
-      yaw: yaw,
-      wheelPhase: wheelPhase,
-      isTracked: isTracked,
-      accent: accent,
-      farSide: false,
-    );
   }
 
   /// Renders distinct 3D muzzle/slash/wing-pod/welding-arc attack choreography
@@ -784,51 +771,6 @@ class Units3DModels {
 
       default:
         break;
-    }
-  }
-
-  /// Renders multi-wheel axles (`Gatherer` 8-wheel / 6-wheel trucks) or armored tank tracks.
-  static void _drawWheelsOrTracks3D(
-    Canvas canvas, {
-    required double cx,
-    required double cy,
-    required double yaw,
-    required double halfLen,
-    required double halfWid,
-    required int wheelPairs,
-    required bool isTracked,
-    Color hubColor = const Color(0xFF94A3B8),
-  }) {
-    final c = math.cos(yaw);
-    final s = math.sin(yaw);
-    if (isTracked) {
-      for (final side in <double>[-halfWid, halfWid]) {
-        Iso3D.drawBox3D(
-          canvas,
-          cx: cx,
-          cy: cy,
-          yaw: yaw,
-          bx: 0,
-          by: side,
-          zBottom: 0,
-          zTop: halfWid * 0.42,
-          halfLenX: halfLen * 1.04,
-          halfWidY: halfWid * 0.24,
-          baseColor: const Color(0xFF18181B),
-          topColor: const Color(0xFF3F3F46),
-        );
-      }
-      return;
-    }
-
-    for (var p = 0; p < wheelPairs; p++) {
-      final t = wheelPairs == 1 ? 0.0 : (p / (wheelPairs - 1)) * 2.0 - 1.0;
-      final wx = t * halfLen * 0.78;
-      for (final side in <double>[-halfWid * 1.02, halfWid * 1.02]) {
-        final pt = Iso3D.project(cx, cy, wx, side, 2.2, c, s);
-        Iso3D.fillCircle(canvas, pt, 3.0, const Color(0xFF09090B));
-        Iso3D.fillCircle(canvas, pt, 1.3, hubColor);
-      }
     }
   }
 
@@ -9250,6 +9192,7 @@ class Units3DModels {
     required Color accent,
     required double visualTime,
     required double walkPhase,
+    double wheelPhase = 0.0,
   }) {
     Iso3D.drawGroundShadow3D(
       canvas,
@@ -9282,28 +9225,33 @@ class Units3DModels {
         final farSide = c >= 0.0 ? -1.0 : 1.0;
         final nearSide = -farSide;
 
-        void drawAxleWheelsSide(double side) {
-          const axleBones = <int>[
-            LumenEngineerRig.bAxleRearWheels,
-            LumenEngineerRig.bAxleMidWheels,
-            LumenEngineerRig.bAxleFrontWheels,
-          ];
-          for (var a = 0; a < 3; a++) {
-            final idx = s >= 0.0 ? a : (2 - a);
-            final b = axleBones[idx];
-            final pt = Iso3D.project(
-              cx,
-              cy,
-              engRig.worldLx(b),
-              side * r * 0.68,
-              engRig.worldLz(b) + r * 0.06,
-              c,
-              s,
-            );
-            Iso3D.fillCircle(canvas, pt, r * 0.24, const Color(0xFF0F172A));
-            Iso3D.strokeCircle(canvas, pt, r * 0.16, _solarGold, 1.3);
-            Iso3D.fillCircle(canvas, pt, r * 0.07, _solarPlatinum);
-          }
+        void drawAxleWheelsSide(bool farSidePass) {
+          _axleXScratch3[0] = engRig.worldLx(LumenEngineerRig.bAxleRearWheels);
+          _axleXScratch3[1] = engRig.worldLx(LumenEngineerRig.bAxleMidWheels);
+          _axleXScratch3[2] = engRig.worldLx(LumenEngineerRig.bAxleFrontWheels);
+          final wRad = r * 0.205;
+          _axleZScratch3[0] = math.max(wRad * 0.94, engRig.worldLz(LumenEngineerRig.bAxleRearWheels) + r * 0.04);
+          _axleZScratch3[1] = math.max(wRad * 0.94, engRig.worldLz(LumenEngineerRig.bAxleMidWheels) + r * 0.04);
+          _axleZScratch3[2] = math.max(wRad * 0.94, engRig.worldLz(LumenEngineerRig.bAxleFrontWheels) + r * 0.04);
+          VehicleWheelSystem3D.renderWheeledAxleSide3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: yaw,
+            wheelPhase: wheelPhase,
+            farSide: farSidePass,
+            axleHalfLength: r * 0.72,
+            axleHalfWidth: r * 0.55,
+            wheelRadius: wRad,
+            tireWidth: r * 0.22,
+            wheelCenterZ: wRad * 0.96,
+            axleCount: 3,
+            style: WheelVisualStyle.solarIndustrial,
+            primary: primary,
+            accent: accent,
+            customAxleXs: _axleXScratch3,
+            customAxleZs: _axleZScratch3,
+          );
         }
 
         void drawDualRearCapacitors() {
@@ -9488,12 +9436,12 @@ class Units3DModels {
           Iso3D.fillCircle(canvas, gripPt, 1.0, _solarCyan);
         }
 
-        // 1. Far-side 3 bogie wheels
-        drawAxleWheelsSide(farSide);
+        // PASS 1: Far-side 3 extruded cylindrical 3D wheels (`w_y < 0`, occluded by chassis!)
+        drawAxleWheelsSide(true);
         // 2. Crane behind cab when left flank (`y < 0`) is on the far side (`c >= 0`)
         if (c >= 0.0) drawRoofLeft3DofCrane();
 
-        // 3. Lower pearl-gold 6x6 chassis bed & flared fenders
+        // PASS 2: Lower pearl-gold 6x6 chassis bed & recessed wheel-well fenders
         final zChassis = engRig.worldLz(LumenEngineerRig.bChassis6x6);
         Iso3D.drawBox3D(
           canvas,
@@ -9502,8 +9450,8 @@ class Units3DModels {
           yaw: yaw,
           bx: 0.0,
           by: 0.0,
-          zBottom: zChassis - r * 0.06,
-          zTop: zChassis + r * 0.28,
+          zBottom: zChassis - r * 0.02,
+          zTop: zChassis + r * 0.29,
           halfLenX: r * 1.02,
           halfWidY: r * 0.62,
           topTaper: 0.94,
@@ -9523,8 +9471,8 @@ class Units3DModels {
 
         // 5. Crane in front of cab when left flank (`y < 0`) is on the near side (`c < 0`)
         if (c < 0.0) drawRoofLeft3DofCrane();
-        // 6. Near-side 3 bogie wheels
-        drawAxleWheelsSide(nearSide);
+        // PASS 3: Near-side 3 extruded cylindrical 3D wheels tucked flush into wheel wells!
+        drawAxleWheelsSide(false);
 
       case FactionId.chromeCyborg:
         // `bld_cyborg` — Tecno-Forjador Vulcano-7 (`04_bld_cyborg_tecno_forjador_vulcano_7.png`):
@@ -9541,38 +9489,53 @@ class Units3DModels {
           CyborgKinematicDpTable.bVulcanoCrucibleBed,
         );
 
-        void drawSideWheels8x8(double side) {
+        void drawSideWheels8x8(bool farSidePass) {
+          final wRad = r * 0.195;
           for (var ax = 0; ax < 4; ax++) {
-            final wx = CyborgKinematicDpTable.boneGx(
+            _axleXScratch4[ax] = CyborgKinematicDpTable.boneGx(
                   CyborgRigId.vulcanoBuilder,
                   phaseQ,
                   CyborgKinematicDpTable.bVulcanoAxle0 + ax,
                 ) *
                 r;
-            final wz = (0.20 +
-                    CyborgKinematicDpTable.boneGz(
-                      CyborgRigId.vulcanoBuilder,
-                      phaseQ,
-                      CyborgKinematicDpTable.bVulcanoAxle0 + ax,
-                    ))
-                .clamp(0.12, 0.34) *
-                r;
-            final pt = Iso3D.project(cx, cy, wx, side * r * 0.72, wz, c, s);
-            Iso3D.fillCircle(canvas, pt, r * 0.25, const Color(0xFF18181B));
-            Iso3D.strokeCircle(canvas, pt, r * 0.25, _cyborgTitaniumMid, 1.1);
-            Iso3D.fillCircle(
-              canvas,
-              pt,
-              r * 0.11,
-              ax <= 1 ? _cyborgAmber : _cyborgChromeShade,
+            _axleZScratch4[ax] = math.max(
+              wRad * 0.94,
+              (0.19 +
+                      CyborgKinematicDpTable.boneGz(
+                        CyborgRigId.vulcanoBuilder,
+                        phaseQ,
+                        CyborgKinematicDpTable.bVulcanoAxle0 + ax,
+                      ))
+                  .clamp(0.14, 0.30) *
+                  r,
             );
           }
+          VehicleWheelSystem3D.renderWheeledAxleSide3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            yaw: yaw,
+            wheelPhase: wheelPhase,
+            farSide: farSidePass,
+            axleHalfLength: r * 0.80,
+            axleHalfWidth: r * 0.58,
+            wheelRadius: wRad,
+            tireWidth: r * 0.22,
+            wheelCenterZ: wRad * 0.96,
+            axleCount: 4,
+            style: WheelVisualStyle.cyborgMilitary,
+            primary: primary,
+            accent: accent,
+            customAxleXs: _axleXScratch4,
+            customAxleZs: _axleZScratch4,
+          );
+          final side = farSidePass ? farSide : nearSide;
           // Glowing orange lower crucible thermal conduit on rear flank
           final pipe0 = Iso3D.project(
             cx,
             cy,
             -r * 0.18,
-            side * r * 0.66,
+            side * r * 0.62,
             r * 0.34,
             c,
             s,
@@ -9581,7 +9544,7 @@ class Units3DModels {
             cx,
             cy,
             -r * 0.92,
-            side * r * 0.60,
+            side * r * 0.58,
             r * 0.42,
             c,
             s,
@@ -9796,7 +9759,25 @@ class Units3DModels {
           }
         }
 
-        drawSideWheels8x8(farSide);
+        // PASS 1: Far-side 4 extruded cylindrical 3D wheels (`8×8` occluded behind chassis)
+        drawSideWheels8x8(true);
+        // PASS 2: Lower armored 8x8 chassis bed + magma crucible + military cab + crane
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          bx: 0.0,
+          by: 0.0,
+          zBottom: r * 0.12,
+          zTop: r * 0.36,
+          halfLenX: r * 1.04,
+          halfWidY: r * 0.62,
+          topTaper: 0.94,
+          baseColor: _cyborgTitaniumDark,
+          topColor: _cyborgTitaniumMid,
+          rimColor: _cyborgChromeShade,
+        );
         if (s >= 0.0) {
           drawRearMagmaCrucible();
           drawDorsalCrane4Joints();
@@ -9806,7 +9787,8 @@ class Units3DModels {
           drawRearMagmaCrucible();
           drawDorsalCrane4Joints();
         }
-        drawSideWheels8x8(nearSide);
+        // PASS 3: Near-side 4 extruded cylindrical 3D wheels (`8×8` tucked flush under fenders)
+        drawSideWheels8x8(false);
 
       case FactionId.axiomMachine:
         // `bld_axiom` — Drone Arquimedes-X (`04_bld_axiom_drone_arquimedes_x.png`):
@@ -12891,6 +12873,497 @@ class Units3DModels {
   }
 
   /// 6 Heavy 3D Siege Tanks, Bipedal Missile Mechs, Hexa-Walkers & Gravitational Tripods (`mac_*`).
+  /// Bespoke 3-Pass Painter-sorted 3D sculptures for all 6 v5.6.0 Specialized Ground Vehicles (`veh_*`):
+  /// - `veh_solar`: Blindado Solar Helion 6×6 (3 axles / 6 extruded 3D wheels + dual prism laser turret)
+  /// - `veh_axiom`: Destruidor Sobre Esteiras Gauss-VIII (armored caterpillar tracks + twin Gauss railgun turret)
+  /// - `veh_cyborg`: Blindado Termobárico Fenrir 8×8 (4 axles / 8 extruded 3D wheels + 2×4 thermobaric rocket pod)
+  /// - `veh_alien`: Carruagem Anelar de Antimatéria (4 large gyro-ring 3D wheels + antimatter orb projector)
+  /// - `veh_gaia`: Tatu-Titã Couraçado Bio-Roda (6 serrated chitin bio-wheels + living acid salvo crest)
+  /// - `veh_virus`: Transportador Peristáltico Bio-Roda (6 ribbed capsid bio-wheels + viral mortar launcher)
+  static void _renderSpecializedVehicle3D(
+    Canvas canvas, {
+    required String specId,
+    required FactionId faction,
+    required double cx,
+    required double cy,
+    required double r,
+    required double yaw,
+    required double turretYaw,
+    required Color primary,
+    required Color accent,
+    required double visualTime,
+    required double wheelPhase,
+    double recoilProgress = 0.0,
+  }) {
+    Iso3D.drawGroundShadow3D(
+      canvas,
+      cx: cx,
+      cy: cy,
+      width: r * 2.25,
+      depth: r * 1.85,
+    );
+    final c = math.cos(yaw);
+    final s = math.sin(yaw);
+    final tc = math.cos(turretYaw);
+    final ts = math.sin(turretYaw);
+    final rec = recoilProgress > 0.02 ? math.sin(recoilProgress * math.pi) * r * 0.24 : 0.0;
+
+    switch (specId) {
+      case 'veh_solar':
+        // PASS 1: Far-side 3 axles (6x6)
+        VehicleWheelSystem3D.renderWheeledAxleSide3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          wheelPhase: wheelPhase,
+          farSide: true,
+          axleHalfLength: r * 0.72,
+          axleHalfWidth: r * 0.56,
+          wheelRadius: r * 0.21,
+          tireWidth: r * 0.22,
+          wheelCenterZ: r * 0.205,
+          axleCount: 3,
+          style: WheelVisualStyle.solarIndustrial,
+          primary: primary,
+          accent: accent,
+        );
+        // PASS 2: Sloped Helioprism 6x6 APC Hull with Recessed Wheel Wells + 360° Dual Prism Turret
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          zBottom: r * 0.14,
+          zTop: r * 0.50,
+          halfLenX: r * 1.04,
+          halfWidY: r * 0.62,
+          topTaper: 0.86,
+          baseColor: _solarPlatinumShade,
+          topColor: _solarPearl,
+          rimColor: _solarGold,
+        );
+        if (s >= -0.20) {
+          final visorL = Iso3D.project(cx, cy, r * 0.96, -r * 0.34, r * 0.36, c, s);
+          final visorR = Iso3D.project(cx, cy, r * 0.96, r * 0.34, r * 0.36, c, s);
+          Iso3D.drawLineRound(canvas, visorL, visorR, _solarCyan, 2.8);
+          Iso3D.drawLineRound(canvas, visorL, visorR, Colors.white, 1.0);
+        }
+        // 360° Dual Prism Laser Turret
+        void drawHelionBarrels() {
+          for (final bSide in const <double>[-0.22, 0.22]) {
+            final b0 = Iso3D.project(cx, cy, r * (0.20 - rec), bSide * r, r * 0.64, tc, ts);
+            final b1 = Iso3D.project(cx, cy, r * (1.28 - rec), bSide * r, r * 0.62, tc, ts);
+            Iso3D.drawLineRound(canvas, b0, b1, _solarGold, 3.4);
+            Iso3D.drawLineRound(canvas, b0, b1, _solarCyan, 1.5);
+          }
+        }
+        if (ts < 0.0) drawHelionBarrels();
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: turretYaw,
+          bx: -r * 0.08,
+          by: 0,
+          zBottom: r * 0.48,
+          zTop: r * 0.80,
+          halfLenX: r * 0.52,
+          halfWidY: r * 0.44,
+          topTaper: 0.78,
+          baseColor: _solarPlatinum,
+          topColor: _solarPearl,
+          rimColor: _solarGold,
+        );
+        if (ts >= 0.0) drawHelionBarrels();
+        // PASS 3: Near-side 3 axles (6x6) tucked flush into wheel wells
+        VehicleWheelSystem3D.renderWheeledAxleSide3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          wheelPhase: wheelPhase,
+          farSide: false,
+          axleHalfLength: r * 0.72,
+          axleHalfWidth: r * 0.56,
+          wheelRadius: r * 0.21,
+          tireWidth: r * 0.22,
+          wheelCenterZ: r * 0.205,
+          axleCount: 3,
+          style: WheelVisualStyle.solarIndustrial,
+          primary: primary,
+          accent: accent,
+        );
+
+      case 'veh_axiom':
+        // PASS 1: Far-side armored titanium caterpillar track
+        VehicleWheelSystem3D.renderTrackedSide3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          wheelPhase: wheelPhase,
+          farSide: true,
+          halfLength: r * 1.12,
+          trackCenterY: r * 0.72,
+          trackHeight: r * 0.36,
+          trackWidth: r * 0.36,
+          roadWheelCount: 5,
+          primary: primary,
+          accent: accent,
+          casingColor: _axiomTitanium,
+          trimColor: _axiomChrome,
+        );
+        // PASS 2: Low-profile Faceted Axiom-Zero Gauss Destroyer Hull + Twin Railgun Turret
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          zBottom: r * 0.18,
+          zTop: r * 0.56,
+          halfLenX: r * 1.04,
+          halfWidY: r * 0.60,
+          topTaper: 0.82,
+          baseColor: _axiomTitanium,
+          topColor: _axiomSlate,
+          rimColor: _axiomCyan,
+        );
+        void drawGaussRails() {
+          for (final rSide in const <double>[-0.18, 0.18]) {
+            final p0 = Iso3D.project(cx, cy, r * (0.24 - rec), rSide * r, r * 0.70, tc, ts);
+            final p1 = Iso3D.project(cx, cy, r * (1.46 - rec), rSide * r, r * 0.68, tc, ts);
+            Iso3D.drawLineRound(canvas, p0, p1, _axiomChrome, 3.4);
+            Iso3D.drawLineRound(canvas, p0, p1, _axiomQuantumCyan, 1.4);
+          }
+          final core = Iso3D.project(cx, cy, r * (1.42 - rec), 0, r * 0.68, tc, ts);
+          Iso3D.fillCircle(canvas, core, 2.2, _axiomQuantumCyan);
+          Iso3D.fillCircle(canvas, core, 1.0, Colors.white);
+        }
+        if (ts < 0.0) drawGaussRails();
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: turretYaw,
+          bx: -r * 0.12,
+          by: 0,
+          zBottom: r * 0.54,
+          zTop: r * 0.86,
+          halfLenX: r * 0.58,
+          halfWidY: r * 0.46,
+          topTaper: 0.74,
+          baseColor: _axiomSlate,
+          topColor: _axiomChrome,
+          rimColor: _axiomCyan,
+        );
+        if (ts >= 0.0) drawGaussRails();
+        // PASS 3: Near-side armored titanium caterpillar track with 5 perspective roadwheels
+        VehicleWheelSystem3D.renderTrackedSide3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          wheelPhase: wheelPhase,
+          farSide: false,
+          halfLength: r * 1.12,
+          trackCenterY: r * 0.72,
+          trackHeight: r * 0.36,
+          trackWidth: r * 0.36,
+          roadWheelCount: 5,
+          primary: primary,
+          accent: accent,
+          casingColor: _axiomTitanium,
+          trimColor: _axiomCyan,
+        );
+
+      case 'veh_cyborg':
+        // PASS 1: Far-side 4 axles (8x8 heavy military wheels)
+        VehicleWheelSystem3D.renderWheeledAxleSide3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          wheelPhase: wheelPhase,
+          farSide: true,
+          axleHalfLength: r * 0.80,
+          axleHalfWidth: r * 0.58,
+          wheelRadius: r * 0.195,
+          tireWidth: r * 0.22,
+          wheelCenterZ: r * 0.19,
+          axleCount: 4,
+          style: WheelVisualStyle.cyborgMilitary,
+          primary: primary,
+          accent: accent,
+        );
+        // PASS 2: Armored 8x8 Thermobaric APC Hull + Dorsal 2x4 Rocket Battery
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          zBottom: r * 0.14,
+          zTop: r * 0.52,
+          halfLenX: r * 1.08,
+          halfWidY: r * 0.64,
+          topTaper: 0.88,
+          baseColor: _cyborgTitaniumDark,
+          topColor: _cyborgTitaniumMid,
+          rimColor: _cyborgCrimson,
+        );
+        if (s >= -0.20) {
+          final slitL = Iso3D.project(cx, cy, r * 1.00, -r * 0.34, r * 0.38, c, s);
+          final slitR = Iso3D.project(cx, cy, r * 1.00, r * 0.34, r * 0.38, c, s);
+          Iso3D.drawLineRound(canvas, slitL, slitR, _cyborgAmber, 2.5);
+        }
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: turretYaw,
+          bx: -r * 0.18,
+          by: 0,
+          zBottom: r * 0.50,
+          zTop: r * 0.86,
+          halfLenX: r * 0.50,
+          halfWidY: r * 0.48,
+          topTaper: 0.90,
+          baseColor: const Color(0xFF7F1D1D),
+          topColor: _cyborgTitaniumMid,
+          rimColor: _cyborgAmber,
+        );
+        // 4 glowing thermobaric warhead tubes facing turretYaw
+        for (var m = 0; m < 4; m++) {
+          final my = (-0.27 + m * 0.18) * r;
+          final wPt = Iso3D.project(cx, cy, r * (0.36 - rec), my, r * 0.72, tc, ts);
+          Iso3D.fillCircle(canvas, wPt, 1.9, _cyborgCrimson);
+          Iso3D.fillCircle(canvas, wPt, 0.9, _cyborgSolarCore);
+        }
+        // PASS 3: Near-side 4 axles (8x8) tucked flush under armored fenders
+        VehicleWheelSystem3D.renderWheeledAxleSide3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          wheelPhase: wheelPhase,
+          farSide: false,
+          axleHalfLength: r * 0.80,
+          axleHalfWidth: r * 0.58,
+          wheelRadius: r * 0.195,
+          tireWidth: r * 0.22,
+          wheelCenterZ: r * 0.19,
+          axleCount: 4,
+          style: WheelVisualStyle.cyborgMilitary,
+          primary: primary,
+          accent: accent,
+        );
+
+      case 'veh_alien':
+        // PASS 1: Far-side 2 tall gyroscopic antimatter ring-wheels (4x4)
+        VehicleWheelSystem3D.renderWheeledAxleSide3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          wheelPhase: wheelPhase,
+          farSide: true,
+          axleHalfLength: r * 0.64,
+          axleHalfWidth: r * 0.58,
+          wheelRadius: r * 0.27,
+          tireWidth: r * 0.20,
+          wheelCenterZ: r * 0.26,
+          axleCount: 2,
+          style: WheelVisualStyle.alienGyro,
+          primary: primary,
+          accent: accent,
+        );
+        // PASS 2: Swept Chrome-Violet Chariot Hull + Antimatter Singularity Projector
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          zBottom: r * 0.20,
+          zTop: r * 0.54,
+          halfLenX: r * 0.96,
+          halfWidY: r * 0.54,
+          topTaper: 0.72,
+          baseColor: _veyrObsidian,
+          topColor: _veyrChromeShade,
+          rimColor: _veyrQuasarViolet,
+        );
+        final orbBase = Iso3D.project(cx, cy, r * (0.18 - rec), 0, r * 0.74, tc, ts);
+        Iso3D.drawDome3D(
+          canvas,
+          cx: orbBase.dx,
+          cy: orbBase.dy,
+          zBase: 0,
+          radius: r * 0.26,
+          fullSphere: true,
+          domeColor: _veyrMagenta,
+          collarColor: _veyrWarpCyan,
+        );
+        for (final pSide in const <double>[-0.26, 0.26]) {
+          final p0 = Iso3D.project(cx, cy, r * 0.10, pSide * r, r * 0.64, tc, ts);
+          final p1 = Iso3D.project(cx, cy, r * (1.20 - rec), pSide * r * 0.55, r * 0.70, tc, ts);
+          Iso3D.drawLineRound(canvas, p0, p1, _veyrChrome, 2.8);
+          Iso3D.drawLineRound(canvas, p0, p1, _veyrWarpCyan, 1.1);
+        }
+        // PASS 3: Near-side 2 tall gyroscopic antimatter ring-wheels (4x4)
+        VehicleWheelSystem3D.renderWheeledAxleSide3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          wheelPhase: wheelPhase,
+          farSide: false,
+          axleHalfLength: r * 0.64,
+          axleHalfWidth: r * 0.58,
+          wheelRadius: r * 0.27,
+          tireWidth: r * 0.20,
+          wheelCenterZ: r * 0.26,
+          axleCount: 2,
+          style: WheelVisualStyle.alienGyro,
+          primary: primary,
+          accent: accent,
+        );
+
+      case 'veh_gaia':
+        // PASS 1: Far-side 3 chitin bio-wheel drums (6x6)
+        VehicleWheelSystem3D.renderWheeledAxleSide3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          wheelPhase: wheelPhase,
+          farSide: true,
+          axleHalfLength: r * 0.72,
+          axleHalfWidth: r * 0.58,
+          wheelRadius: r * 0.225,
+          tireWidth: r * 0.24,
+          wheelCenterZ: r * 0.215,
+          axleCount: 3,
+          style: WheelVisualStyle.gaiaChitin,
+          primary: primary,
+          accent: accent,
+        );
+        // PASS 2: Domed Armored Armadillo Osteoderm Carapace + Bio-Acid Salvo Crest
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          zBottom: r * 0.16,
+          zTop: r * 0.58,
+          halfLenX: r * 1.02,
+          halfWidY: r * 0.64,
+          topTaper: 0.78,
+          baseColor: _gaiaCarapaceDark,
+          topColor: _gaiaEmerald,
+          rimColor: _gaiaIvory,
+        );
+        // Segmented dorsal armadillo fossil ridges
+        for (final rx in const <double>[-0.50, 0.0, 0.48]) {
+          final rL = Iso3D.project(cx, cy, rx * r, -r * 0.48, r * 0.58, c, s);
+          final rR = Iso3D.project(cx, cy, rx * r, r * 0.48, r * 0.58, c, s);
+          Iso3D.drawLineRound(canvas, rL, rR, _gaiaBoneTan, 2.8);
+          Iso3D.drawLineRound(canvas, rL, rR, _gaiaLime, 1.0);
+        }
+        final maw0 = Iso3D.project(cx, cy, r * (0.20 - rec), 0, r * 0.70, tc, ts);
+        final maw1 = Iso3D.project(cx, cy, r * (1.16 - rec), 0, r * 0.66, tc, ts);
+        Iso3D.drawLineRound(canvas, maw0, maw1, _gaiaBoneTan, 5.2);
+        Iso3D.drawLineRound(canvas, maw0, maw1, _gaiaLime, 2.2);
+        // PASS 3: Near-side 3 chitin bio-wheel drums (6x6)
+        VehicleWheelSystem3D.renderWheeledAxleSide3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          wheelPhase: wheelPhase,
+          farSide: false,
+          axleHalfLength: r * 0.72,
+          axleHalfWidth: r * 0.58,
+          wheelRadius: r * 0.225,
+          tireWidth: r * 0.24,
+          wheelCenterZ: r * 0.215,
+          axleCount: 3,
+          style: WheelVisualStyle.gaiaChitin,
+          primary: primary,
+          accent: accent,
+        );
+
+      case 'veh_virus':
+      default:
+        // PASS 1: Far-side 3 ribbed capsid bio-wheels (6x6)
+        VehicleWheelSystem3D.renderWheeledAxleSide3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          wheelPhase: wheelPhase,
+          farSide: true,
+          axleHalfLength: r * 0.74,
+          axleHalfWidth: r * 0.57,
+          wheelRadius: r * 0.215,
+          tireWidth: r * 0.23,
+          wheelCenterZ: r * 0.21,
+          axleCount: 3,
+          style: WheelVisualStyle.virusCapsid,
+          primary: primary,
+          accent: accent,
+        );
+        // PASS 2: Peristaltic Bio-Polymer Armored Hull + Translucent Viral Sac + Capsule Mortar
+        Iso3D.drawBox3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          zBottom: r * 0.15,
+          zTop: r * 0.52,
+          halfLenX: r * 1.04,
+          halfWidY: r * 0.62,
+          topTaper: 0.84,
+          baseColor: _phageGunmetalDark,
+          topColor: _phageGunmetalMid,
+          rimColor: _phageMagenta,
+        );
+        final sacPt = Iso3D.project(cx, cy, -r * 0.36, 0, r * 0.68, c, s);
+        Iso3D.drawDome3D(
+          canvas,
+          cx: sacPt.dx,
+          cy: sacPt.dy,
+          zBase: 0,
+          radius: r * 0.28,
+          fullSphere: true,
+          domeColor: _phageTurquoise,
+          collarColor: _phageMagenta,
+        );
+        final m0 = Iso3D.project(cx, cy, r * (0.14 - rec), 0, r * 0.68, tc, ts);
+        final m1 = Iso3D.project(cx, cy, r * (1.22 - rec), 0, r * 0.74, tc, ts);
+        Iso3D.drawLineRound(canvas, m0, m1, _phageGunmetalLit, 4.4);
+        Iso3D.drawLineRound(canvas, m0, m1, _phageNeonPink, 1.6);
+        // PASS 3: Near-side 3 ribbed capsid bio-wheels (6x6)
+        VehicleWheelSystem3D.renderWheeledAxleSide3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          wheelPhase: wheelPhase,
+          farSide: false,
+          axleHalfLength: r * 0.74,
+          axleHalfWidth: r * 0.57,
+          wheelRadius: r * 0.215,
+          tireWidth: r * 0.23,
+          wheelCenterZ: r * 0.21,
+          axleCount: 3,
+          style: WheelVisualStyle.virusCapsid,
+          primary: primary,
+          accent: accent,
+        );
+    }
+  }
+
+  /// 6 Heavy Siege Tanks & Walkers (360° independent `turretYaw`, armored tracks, hydraulic recoil).
   static void _renderHeavyTankOrMech3D(
     Canvas canvas, {
     required FactionId faction,
@@ -12904,6 +13377,7 @@ class Units3DModels {
     required double visualTime,
     required double walkPhase,
     double recoilProgress = 0.0,
+    double wheelPhase = 0.0,
   }) {
     Iso3D.drawGroundShadow3D(
       canvas,
@@ -14001,16 +14475,23 @@ class Units3DModels {
           walkPhase: walkPhase,
           recoilProgress: recoilProgress,
         );
-        _drawWheelsOrTracks3D(
+        // PASS 1: Far-side 3D extruded armored caterpillar track (occluded behind main hull!)
+        VehicleWheelSystem3D.renderTrackedSide3D(
           canvas,
           cx: cx,
           cy: cy,
           yaw: yaw,
-          halfLen: r * 1.12,
-          halfWid: r * 0.80,
-          wheelPairs: 5,
-          isTracked: true,
-          hubColor: _solarPlatinumShade,
+          wheelPhase: wheelPhase,
+          farSide: true,
+          halfLength: r * 1.14,
+          trackCenterY: r * 0.78,
+          trackHeight: r * 0.36,
+          trackWidth: r * 0.36,
+          roadWheelCount: 5,
+          primary: primary,
+          accent: accent,
+          casingColor: const Color(0xFF1E2633),
+          trimColor: _solarPlatinumShade,
         );
         final farSkirtSide = c >= 0.0 ? -0.82 : 0.82;
         final nearSkirtSide = -farSkirtSide;
@@ -14024,10 +14505,10 @@ class Units3DModels {
             yaw: yaw,
             bx: 0,
             by: side * r,
-            zBottom: zHull - r * 0.08,
-            zTop: zHull + r * 0.24,
+            zBottom: zHull + r * 0.04,
+            zTop: zHull + r * 0.26,
             halfLenX: r * 1.08,
-            halfWidY: r * 0.15,
+            halfWidY: r * 0.16,
             topTaper: 0.88,
             baseColor: _solarPlatinumShade,
             topColor: _solarPearl,
@@ -14039,7 +14520,7 @@ class Units3DModels {
               cy,
               r * 1.08,
               side * r,
-              zHull + r * 0.08,
+              zHull + r * 0.12,
               c,
               s,
             );
@@ -14048,10 +14529,9 @@ class Units3DModels {
           }
         }
 
-        // 1. Far-side armored track skirt (occluded behind main hull)
+        // PASS 2: Far skirt -> main sloped pearl-platinum hull -> near caterpillar track (PASS 3) & skirt!
         drawSideSkirtAndHeadlight(farSkirtSide);
 
-        // 2. Wide sloped pearl-platinum & gold main chassis hull
         Iso3D.drawBox3D(
           canvas,
           cx: cx,
@@ -14067,7 +14547,24 @@ class Units3DModels {
           rimColor: _solarGold,
         );
 
-        // 3. Near-side armored track skirt (in front of main hull!)
+        // PASS 3: Near-side 3D extruded caterpillar track with 5 perspective elliptical roadwheels!
+        VehicleWheelSystem3D.renderTrackedSide3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          wheelPhase: wheelPhase,
+          farSide: false,
+          halfLength: r * 1.14,
+          trackCenterY: r * 0.78,
+          trackHeight: r * 0.36,
+          trackWidth: r * 0.36,
+          roadWheelCount: 5,
+          primary: primary,
+          accent: accent,
+          casingColor: const Color(0xFF1E2633),
+          trimColor: _solarGold,
+        );
         drawSideSkirtAndHeadlight(nearSkirtSide);
 
         void drawCentralCrystalBarrelAndTwinCannons() {
@@ -14209,43 +14706,25 @@ class Units3DModels {
         final nearTrackSign = -farTrackSign;
 
         void drawCaterpillarTrackAndSkirt(double sideSign, bool isNear) {
-          final ty = sideSign * 0.76;
-          // Wide dark-steel armored caterpillar track
-          Iso3D.drawBox3D(
+          // 3D extruded caterpillar track with perspective-foreshortened elliptical roadwheels (ZERO flat circles!)
+          VehicleWheelSystem3D.renderTrackedSide3D(
             canvas,
             cx: cx,
             cy: cy,
             yaw: yaw,
-            bx: 0,
-            by: ty * r,
-            zBottom: 0,
-            zTop: r * 0.36,
-            halfLenX: r * 1.14,
-            halfWidY: r * 0.20,
-            topTaper: 0.94,
-            baseColor: const Color(0xFF181A20),
-            topColor: _phageGunmetalMid,
-            rimColor: _phageGunmetalLit,
+            wheelPhase: wheelPhase,
+            farSide: !isNear,
+            halfLength: r * 1.14,
+            trackCenterY: r * 0.76,
+            trackHeight: r * 0.36,
+            trackWidth: r * 0.40,
+            roadWheelCount: 4,
+            primary: _phageMagenta,
+            accent: _phageTurquoise,
+            casingColor: const Color(0xFF181A20),
+            trimColor: _phageGunmetalLit,
           );
-          // 4 visible roadwheels along the outer flank of the near track (`07_mac_virus.png`)
-          if (isNear) {
-            for (var w = 0; w < 4; w++) {
-              final wx = (-0.78 + w * 0.52) * r;
-              final wPt = Iso3D.project(
-                cx,
-                cy,
-                wx,
-                sideSign * r * 0.96,
-                r * 0.16,
-                c,
-                s,
-              );
-              Iso3D.fillCircle(canvas, wPt, r * 0.14, const Color(0xFF111318));
-              Iso3D.strokeCircle(canvas, wPt, r * 0.11, _phageGunmetalLit, 1.0);
-              Iso3D.fillCircle(canvas, wPt, r * 0.04, _phageMagenta);
-            }
-          }
-          // Beveled side armor skirt over central roadwheels with neon-magenta trim!
+          // Beveled side armor skirt over upper track run with neon-magenta trim!
           Iso3D.drawBox3D(
             canvas,
             cx: cx,
@@ -14253,7 +14732,7 @@ class Units3DModels {
             yaw: yaw,
             bx: -r * 0.10,
             by: sideSign * r * 0.80,
-            zBottom: r * 0.22 + susp,
+            zBottom: r * 0.24 + susp,
             zTop: r * 0.48 + susp,
             halfLenX: r * 0.68,
             halfWidY: r * 0.16,
@@ -14498,15 +14977,20 @@ class Units3DModels {
         }
 
       case FactionId.neutral:
-        _drawWheelsOrTracks3D(
+        VehicleWheelSystem3D.renderTrackedSide3D(
           canvas,
           cx: cx,
           cy: cy,
           yaw: yaw,
-          halfLen: r * 1.08,
-          halfWid: r * 0.74,
-          wheelPairs: 4,
-          isTracked: true,
+          wheelPhase: wheelPhase,
+          farSide: true,
+          halfLength: r * 1.08,
+          trackCenterY: r * 0.72,
+          trackHeight: r * 0.32,
+          trackWidth: r * 0.34,
+          roadWheelCount: 4,
+          primary: primary,
+          accent: accent,
         );
         Iso3D.drawBox3D(
           canvas,
@@ -14519,6 +15003,21 @@ class Units3DModels {
           halfWidY: r * 0.66,
           baseColor: const Color(0xFF334155),
           rimColor: primary,
+        );
+        VehicleWheelSystem3D.renderTrackedSide3D(
+          canvas,
+          cx: cx,
+          cy: cy,
+          yaw: yaw,
+          wheelPhase: wheelPhase,
+          farSide: false,
+          halfLength: r * 1.08,
+          trackCenterY: r * 0.72,
+          trackHeight: r * 0.32,
+          trackWidth: r * 0.34,
+          roadWheelCount: 4,
+          primary: primary,
+          accent: accent,
         );
     }
   }

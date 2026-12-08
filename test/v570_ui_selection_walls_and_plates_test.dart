@@ -473,52 +473,68 @@ void main() {
       final yaw = k * (math.pi * 0.25);
       final x = 86.0 + k * 144.0;
       _drawText(cC, '${k * 45}°', Offset(x - 14, 52), fontSize: 12, bold: true, color: const Color(0xFFFACC15));
-      // Wheeled 6x6 chassis + far/near perspective wheels
-      VehicleWheelSystem3D.renderAxleSide3D(
+      // Wheeled 6x6 chassis + far/near 3D extruded cylindrical wheels
+      VehicleWheelSystem3D.renderWheeledAxleSide3D(
         cC,
         cx: x,
         cy: 124,
-        radius: 34,
         yaw: yaw,
         wheelPhase: k * 0.8,
-        isTracked: false,
-        accent: const Color(0xFF00E5FF),
         farSide: true,
+        axleHalfLength: 22,
+        axleHalfWidth: 16,
+        wheelRadius: 6.2,
+        tireWidth: 6.4,
+        wheelCenterZ: 6.0,
+        axleCount: 3,
+        style: WheelVisualStyle.solarIndustrial,
+        primary: const Color(0xFF00E5FF),
+        accent: const Color(0xFFFACC15),
       );
       Iso3D.drawBox3D(
         cC,
         cx: x,
         cy: 124,
         halfLenX: 24,
-        halfWidY: 13,
-        zBottom: 8,
+        halfWidY: 16,
+        zBottom: 6,
         zTop: 22,
         yaw: yaw,
         baseColor: const Color(0xFFCBD5E1),
       );
-      VehicleWheelSystem3D.renderAxleSide3D(
+      VehicleWheelSystem3D.renderWheeledAxleSide3D(
         cC,
         cx: x,
         cy: 124,
-        radius: 34,
         yaw: yaw,
         wheelPhase: k * 0.8,
-        isTracked: false,
-        accent: const Color(0xFF00E5FF),
         farSide: false,
+        axleHalfLength: 22,
+        axleHalfWidth: 16,
+        wheelRadius: 6.2,
+        tireWidth: 6.4,
+        wheelCenterZ: 6.0,
+        axleCount: 3,
+        style: WheelVisualStyle.solarIndustrial,
+        primary: const Color(0xFF00E5FF),
+        accent: const Color(0xFFFACC15),
       );
 
-      // Tracked tank chassis + far/near integrated caterpillar treads
-      VehicleWheelSystem3D.renderAxleSide3D(
+      // Tracked tank chassis + far/near integrated 3D caterpillar treads
+      VehicleWheelSystem3D.renderTrackedSide3D(
         cC,
         cx: x,
         cy: 236,
-        radius: 34,
         yaw: yaw,
         wheelPhase: k * 0.8,
-        isTracked: true,
-        accent: const Color(0xFFFACC15),
         farSide: true,
+        halfLength: 26,
+        trackCenterY: 18,
+        trackHeight: 9,
+        trackWidth: 9,
+        roadWheelCount: 4,
+        primary: const Color(0xFF00E5FF),
+        accent: const Color(0xFFFACC15),
       );
       Iso3D.drawBox3D(
         cC,
@@ -531,16 +547,20 @@ void main() {
         yaw: yaw,
         baseColor: const Color(0xFF475569),
       );
-      VehicleWheelSystem3D.renderAxleSide3D(
+      VehicleWheelSystem3D.renderTrackedSide3D(
         cC,
         cx: x,
         cy: 236,
-        radius: 34,
         yaw: yaw,
         wheelPhase: k * 0.8,
-        isTracked: true,
-        accent: const Color(0xFFFACC15),
         farSide: false,
+        halfLength: 26,
+        trackCenterY: 18,
+        trackHeight: 9,
+        trackWidth: 9,
+        roadWheelCount: 4,
+        primary: const Color(0xFF00E5FF),
+        accent: const Color(0xFFFACC15),
       );
     }
 

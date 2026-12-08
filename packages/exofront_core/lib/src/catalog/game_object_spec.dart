@@ -303,25 +303,35 @@ class GameObjectSpec {
   bool get hasActiveAbility =>
       abilityId != null && abilityCooldownTicks > 0 && abilityPower > 0;
 
-  /// `O(1)` locomotion classification for rotating wheels/tracks & `30s` ground tread trails.
+  /// `O(1)` locomotion classification for armored caterpillar tanks & `30s` ground tread trails.
+  /// Excludes bipedal mechs (`mac_cyborg`), 6-leg walkers (`mac_axiom`), tripods (`mac_alien`),
+  /// and 4-leg organic mortars (`mac_gaia`).
   bool get hasTankTreads =>
       !isFlying &&
-      (id == 'mac_solar' ||
-          id == 'veh_axiom' ||
-          id == 'mac_cyborg' ||
-          id == 'mac_virus');
+      (id == 'mac_solar' || id == 'veh_axiom' || id == 'mac_virus');
 
-  /// `O(1)` classification for multi-wheel / bio-wheel ground vehicles & harvesters.
+  /// `O(1)` classification for multi-wheel / gyro-wheel / bio-wheel ground vehicles & constructors.
+  /// Excludes legged mounts (`mnt_cyborg` Fenrir-V8 cyber-wolf) and hovering units.
   bool get hasRotatingWheels =>
       !isFlying &&
       (id == 'bld_solar' ||
           id == 'bld_cyborg' ||
-          id == 'mnt_cyborg' ||
           id == 'veh_solar' ||
           id == 'veh_cyborg' ||
           id == 'veh_alien' ||
           id == 'veh_gaia' ||
           id == 'veh_virus');
+
+  /// `O(1)` exact axle pair count for wheeled ground troops (`3` = 6×6, `4` = 8×8, `2` = 4×4 gyro).
+  int get wheelAxleCount {
+    if (isFlying) return 0;
+    return switch (id) {
+      'bld_solar' || 'veh_solar' || 'veh_gaia' || 'veh_virus' => 3,
+      'bld_cyborg' || 'veh_cyborg' => 4,
+      'veh_alien' => 2,
+      _ => 0,
+    };
+  }
 
   /// True for every tank or wheeled troop across all 6 Sovereigns that leaves a `30s` trail.
   bool get leavesGroundWheelTrail => hasTankTreads || hasRotatingWheels;

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag (ex: v5.7.1+35)'
+        description: 'Release tag (ex: v5.8.0+36)'
         required: true
-        default: 'v5.7.1+35'
+        default: 'v5.8.0+36'
 
 permissions:
   contents: write
@@ -175,6 +175,10 @@ jobs:
           body: |
             ## 🌍 TERRAVEIN: SOVEREIGNS OF 3021 — Download Oficial Mobile & Web (${{ github.ref_name }})
             - **🌐 Jogue Agora no Navegador (WebAssembly 60–144 FPS):** [https://project-exofront.vercel.app](https://project-exofront.vercel.app)
+            - **🛞 v5.8.0+36 — PROJEÇÃO CILÍNDRICA 3D DE RODAS & LAGARTAS (`360°`), OCLUSÃO PAINTER'S ALGORITHM EM 3 PASSES & CHASSIS DEDICADOS (`6×6` / `8×8` / `4×4` GIRO / BIO-RODA):**
+              - **📐 Cilindros 3D Extrudados Reais (`VehicleWheelSystem3D`):** Envoltória tangente analítica `O(1)` Zero-GC sem círculos 2D planos em `90°` Frente / `270°` Costas e sem camadas duplicadas, com simetria perfeita e sulcos/raios girando no sentido físico exato do deslocamento.
+              - **🧱 Oclusão Estrita em 3 Passes & Menu HD Limpo:** `Pass 1 Far-Side` → `Pass 2 Chassi & Caixas de Roda` → `Pass 3 Near-Side` integrados ao cache `Iso3D` e remoção das rodas fantasmas sob sprites HD em `HdIsometricAtlasRenderer`.
+              - **🚜 10 Tropas Rodadas/Lagartas Dedicadas & Censo Corrigido:** Reclassificação de `mnt_cyborg` (lobo) e `mac_cyborg` (mecha) + modelos 3D exclusivos para `bld_solar` (`6×6`), `veh_solar` (`6×6`), `bld_cyborg` (`8×8`), `veh_cyborg` (`8×8`), `veh_alien` (`4×4` giro), `veh_gaia` (`6×6` bio-roda), `veh_virus` (`6×6` bio-roda), `veh_axiom` (tanque Gauss sobre lagartas), `mac_solar` e `mac_virus`.
             - **🏰 v5.7.0+34 — 6 Muros 3D Exclusivos (5 Estágios de Destruição), Blueprints Invisíveis & Construção Cooperativa, Rodas 3D em Perspectiva 360°, Areia PBR Orgânica + Poeira, Seleção RTS + `RMB Hold & Drag-Follow`, Ícones Bespoke, Hover Inspector & Menu Inicial AAA:**
               - **🏰 6 Muros Defensivos 3D Exclusivos (`wal_*`, Catálogo `v5.7.0` • `125` entidades • Checksum `fa0f5136`):** Muro dedicado por Soberano (`[B]` → `[K]` + `Shift+Click` em cadeia), auto-conexão cardinal 3D `O(1)` (`N/S/L/O`) e **5 estágios visuais de destruição** (`100–75%`, `74–50%`, `49–25%`, `24–1%` e `0%` escombros permanentes).
               - **🛠️ Construções & Cristais Invisíveis Antes do Início, Abandono & Obra Cooperativa (`Fix32`):** Plantas não iniciadas são 100% invisíveis, não-bloqueantes e inatacáveis para inimigos; obras abandonadas degradam HP até dissolução se nenhum construtor/Soberano retomar; múltiplos construtores + Soberano aceleram a obra até `3.0×` com martelo 3D animado (`🔨`) ao passar o mouse.

@@ -6,7 +6,7 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.7.0%2B34-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.8.0%2B36-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v5.7.0+34`):**
-  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v5.7.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.7.0+34`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v5.8.0+36`):**
+  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v5.8.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.8.0+36`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,14 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.7.0+34`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.8.0+36`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **🛞 Projeção Cilíndrica 3D Real de Rodas & Lagartas em `360°`, Oclusão *Painter's Algorithm* em 3 Passes & Chassis Dedicados (`v5.8.0+36`):**
+  - **📐 Cilindros 3D Extrudados sem Círculos 2D Planos nem Camadas Duplicadas (`VehicleWheelSystem3D`):** Envoltória tangente analítica $\alpha_{\perp} = \text{atan2}(\vec{U}\cdot\vec{N}_A, \vec{F}\cdot\vec{N}_A)$ que preserva largura real de banda de rodagem (`W`) e simetria espelhada em **todas as 8 direções** (`0°`, `45°`, `90° Frente`, `135°`, `180°`, `225°`, `270° Costas`, `315°`), com sulcos e raios girando sempre no sentido físico do avanço dentro do cache `O(1)` Zero-GC.
+  - **🧱 Oclusão Estrita em 3 Passes (`Pass 1 Far-Side` → `Pass 2 Chassi & Caixas de Roda` → `Pass 3 Near-Side`) & Zero Rodas Fantasmas no Menu HD:** Erradicação completa dos círculos 2D sobrepostos em `Units3DModels` e das rodas flutuantes sob sprites pré-renderizados em `HdIsometricAtlasRenderer`.
+  - **🚜 Censo Exato & Modelos 3D Exclusivos para Todas as 10 Tropas de Rodas/Lagartas:** Reclassificação de `mnt_cyborg` (lobo quadrúpede) e `mac_cyborg` (mecha bípede) + chassis 3D dedicados para `bld_solar` (`6×6`), `veh_solar` (`6×6`), `bld_cyborg` (`8×8`), `veh_cyborg` (`8×8`), `veh_alien` (`4×4` anéis giroscópicos), `veh_gaia` (`6×6` bio-rodas quitinosas), `veh_virus` (`6×6` bio-rodas capsídeas), `veh_axiom` (tanque sobre lagartas Gauss), `mac_solar` e `mac_virus` — auditados em [`docs/assets/wheeled_troops_360_turnaround_v580.png`](./docs/assets/wheeled_troops_360_turnaround_v580.png).
 
 - **🏰 Menu AAA, Seleção Cirúrgica + Arraste RMB Contínuo, Areia Orgânica com Poeira, Rodas 3D `360°`, Ícones Autorais, Tooltip de Hover, 6 Muros Exclusivos & Ciclo Realista de Obras (`v5.7.0+34` • `5.7.0|fa0f5136|125`):**
   - **✨ Menu Inicial AAA, Dificuldades Criativas com Nível na Frente & Vitrine HD/3D Fluida:** Novos níveis explícitos (`FÁCIL — Aprendiz do Vale` ultra-acessível, `NORMAL — Sentinela das Veias`, `DIFÍCIL — Estrategista Soberano`, `EXTREMO — Arconte da Singularidade`) + pedestal holográfico animado `60–144 FPS` com todos os 12 slots (`3D Soberano` até `3D Muro` e `3D Suprema`).

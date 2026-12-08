@@ -1,6 +1,9 @@
-# 🧬 Catálogo Técnico Completo — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.7.0`)
+# 🧬 Catálogo Técnico Completo — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.8.0+36` • Catálogo `5.7.0`)
 
 > Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), checksum FNV-1a `#fa0f5136`) contendo **125 entidades modeladas em 3D** distribuídas entre as **6 Classes Jogáveis de Soberano** e o **Ecossistema da Terra 3021**.
+>
+> **Auditoria 3D `v5.8.0+36` — Projeção Cilíndrica de Rodas (`6×6` / `8×8` / `4×4` Giro / Bio-Rodas) & Lagartas em 3 Passes (`360°`):**
+> ![Turnaround 360° de Todas as Tropas Rodadas e Lagartas (v5.8.0)](./assets/wheeled_troops_360_turnaround_v580.png)
 
 ---
 
