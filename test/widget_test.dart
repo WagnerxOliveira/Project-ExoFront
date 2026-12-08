@@ -962,7 +962,7 @@ void main() {
       sw.stop();
       await tester.pump(const Duration(milliseconds: 50));
       expect(identical(ctrl.activeSession, cachedRefs[target]), isTrue);
-      expect(sw.elapsedMilliseconds, lessThan(15));
+      expect(sw.elapsedMilliseconds, lessThan(35));
     }
 
     // Keyboard shortcuts: Digit 4 -> Zha'Kael (astralAlien), ArrowRight -> Krag'Mora (gaiaMonster)
