@@ -51,9 +51,10 @@ Future<void> main() async {
   final rawCatalog = await rootBundle.loadString('assets/data/game_objects.json');
   final catalog = GameCatalog.fromJsonString(rawCatalog);
 
-  // Preload HD 2.5D Sovereign Atlases, Intro Shader/Earth 3021, PBR Biomes, Botanical Flora & GPU Water Shader in parallel O(1) at boot
+  // Preload HD 2.5D Sovereign Atlases, Blender 3D Sovereign Hero Sheets, Intro Shader/Earth 3021, PBR Biomes & GPU Water Shader in parallel O(1) at boot
   await Future.wait<void>(<Future<void>>[
     HdIsometricAtlasRenderer.instance.preloadFromBundle(),
+    SovereignHeroBlenderRenderer.instance.preloadFromBundle(),
     IntroCinematicAssets.instance.preloadFromBundle(),
     BiomeTerrainRenderer.instance.preloadFromBundle(),
     WaterShaderRenderer.instance.preloadFromBundle(),

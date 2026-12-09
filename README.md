@@ -6,7 +6,7 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.8.0%2B36-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.9.0%2B37-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v5.8.0+36`):**
-  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v5.8.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.8.0+36`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v5.9.0+37`):**
+  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v5.9.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.9.0+37`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,15 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.8.0+36`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.9.0+37`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **🎬 Pipeline Blender `3.6.23` 3D PBR (`6` Soberanos 1:1), Locomoção Fluida `60–144 FPS` Sem *Ice-Skating*, Braços Animados ao Construir & Coreografia de Poderes `[Q]` (`v5.9.0+37`):**
+  - **🗿 6 Soberanos Esculpidos e Rigados em Blender `3.6.23` (`720` Frames EEVEE PBR RGBA • `15×8` por Herói):** [`tool/blender_build_sovereign_heroes_v590.py`](./tool/blender_build_sovereign_heroes_v590.py) esculpe, aplica materiais PBR e gera planilhas 3D de 8 direções (`0°–315°`) 1:1 com as pranchas oficiais para **Aurélio Vance (`hero_solar`)**, **AXIOM-0 (`hero_axiom`)**, **Valéria Kross (`hero_cyborg`)**, **Krag'Mora (`hero_gaia`)**, **Nyx-Phage (`hero_virus`)** e **Zha'Kael (`hero_alien`)**, pré-carregadas em paralelo `O(1)` via `SovereignHeroBlenderRenderer`.
+  - **🏃 Locomoção Fluida `60–144 FPS` Integrada à Distância (*Zero Sliding*):** Substituição total do passo travado de `5 FPS` por fase de passada contínua acoplada ao deslocamento real (`ds`), amortecimento exponencial `Walk ↔ Idle`, inclinação dinâmica e *banking* em curvas — tanto em partida quanto no pedestal `3D Soberano` do Menu Inicial.
+  - **🛠️ Articulação Dual-Arm ao Construir com Soquetes 3D Exatos (`Hand.L` & `Hand.R`):** Ao construir qualquer estrutura ou cristal, o Soberano vira-se suavemente para a obra e movimenta ambos os braços em contra-fase enquanto raios duplos de plasma saem diretamente das coordenadas 3D projetadas de cada mão!
+  - **⚡ Coreografia Cinematográfica de Poder `[Q]` em 4 Estágios (`Antecipação → Impulso → Ápice → Recuperação`):** Detecção automática para jogador e IA com ascensão/impacto sísmico, esferas energéticas nas mãos e onda de choque radial no solo — auditada pixel-a-pixel em [`docs/assets/sovereign_heroes_blender_360_and_actions_v590.png`](./docs/assets/sovereign_heroes_blender_360_and_actions_v590.png).
 
 - **🛞 Projeção Cilíndrica 3D Real de Rodas & Lagartas em `360°`, Oclusão *Painter's Algorithm* em 3 Passes & Chassis Dedicados (`v5.8.0+36`):**
   - **📐 Cilindros 3D Extrudados sem Círculos 2D Planos nem Camadas Duplicadas (`VehicleWheelSystem3D`):** Envoltória tangente analítica $\alpha_{\perp} = \text{atan2}(\vec{U}\cdot\vec{N}_A, \vec{F}\cdot\vec{N}_A)$ que preserva largura real de banda de rodagem (`W`) e simetria espelhada em **todas as 8 direções** (`0°`, `45°`, `90° Frente`, `135°`, `180°`, `225°`, `270° Costas`, `315°`), com sulcos e raios girando sempre no sentido físico do avanço dentro do cache `O(1)` Zero-GC.

@@ -315,6 +315,36 @@ class _Model3DPreviewPainter extends CustomPainter {
             ? false
             : ((effectivePhase % (4.0 * math.pi)) < (3.0 * math.pi)));
 
+    // v5.9.0+37: Showcase sculpted Blender 3.6.23 3D Sovereign in full smooth 360° turntable on the pedestal!
+    if (spec.isCommander &&
+        !heroMounted &&
+        SovereignHeroBlenderRenderer.instance.hasHero(spec.id)) {
+      final heroTurntableYaw = phaseListenable != null
+          ? ((math.pi * 0.5 + effectivePhase * 0.68) % (2.0 * math.pi))
+          : (math.pi * 0.5);
+      final blenderOk = SovereignHeroBlenderRenderer.instance.renderSovereignHero(
+        canvas,
+        spec: spec,
+        faction: spec.faction,
+        cx: size.width * 0.50,
+        cy: size.height * 0.78,
+        radius: size.width * 0.175,
+        yaw: heroTurntableYaw,
+        primary: primary,
+        accent: accent,
+        visualTime: effectivePhase,
+        stridePhase: effectivePhase * 3.4,
+        locomotionBlend: effectiveMoving ? 0.92 : 0.0,
+        heroHasUltimate: heroHasUltimate,
+        abilityReady: true,
+        shieldRatio: shieldRatio,
+        hpRatio: hpRatio,
+        seedSlot: 0,
+        drawGroundShadow: true,
+      );
+      if (blenderOk) return;
+    }
+
     final hdUnit = HdIsometricAtlasRenderer.instance.renderUnitOrWeapon(
       canvas,
       spec: spec,

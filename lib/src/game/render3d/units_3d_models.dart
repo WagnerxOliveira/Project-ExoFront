@@ -12,6 +12,7 @@ import 'hd_isometric_atlas_renderer.dart';
 import 'iso_volumetric_primitives.dart';
 import 'phage_omega_skeleton_rig.dart';
 import 'solar_skeletal_rig.dart';
+import 'sovereign_hero_blender_renderer.dart';
 import 'vehicle_wheel_system_3d.dart';
 
 /// Procedural Isometric/Dimetric 3D Modeler for all Sovereign Heroes, Constructors,
@@ -222,8 +223,51 @@ class Units3DModels {
     bool isFiring = false,
     double recoilProgress = 0.0,
     double wheelPhase = 0.0,
+    double stridePhase = 0.0,
+    double locomotionBlend = 0.0,
+    double turnBank = 0.0,
+    bool isConstructing = false,
+    double constructPhase = 0.0,
+    double castProgress = 0.0,
   }) {
     if (radius <= 0.05) return;
+
+    // v5.9.0+37: Sculpted Blender 3.6.23 3D PBR Sprite-Sheet Pipeline for all 6 Solo Sovereigns!
+    // Renders at continuous 60–144 FPS with distance-integrated stride, dual-arm construction & [Q] cast choreography.
+    if (spec.isCommander &&
+        !heroMounted &&
+        SovereignHeroBlenderRenderer.instance.hasHero(spec.id)) {
+      final effBlend =
+          locomotionBlend > 0.001 ? locomotionBlend : (isMoving ? 1.0 : 0.0);
+      final effStride = stridePhase != 0.0 ? stridePhase : (visualTime * 5.2);
+      final effConstruct =
+          constructPhase != 0.0 ? constructPhase : (visualTime * 5.6);
+      final rendered = SovereignHeroBlenderRenderer.instance.renderSovereignHero(
+        canvas,
+        spec: spec,
+        faction: faction,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        yaw: yaw,
+        primary: primary,
+        accent: accent,
+        visualTime: visualTime,
+        stridePhase: effStride,
+        locomotionBlend: effBlend,
+        turnBank: turnBank,
+        isConstructing: isConstructing,
+        constructPhase: effConstruct,
+        castProgress: castProgress,
+        heroHasUltimate: heroHasUltimate,
+        abilityReady: abilityReady,
+        shieldRatio: shieldRatio,
+        hpRatio: hpRatio,
+        seedSlot: seedSlot,
+        drawGroundShadow: drawGroundShadow,
+      );
+      if (rendered) return;
+    }
     // Canonical 360° 32-angle Volumetric & Skeletal 3D Renderer (`Iso3D._modelPictureCache` O(1) Zero-GC):
     // guarantees true physical 3D rotation in all 360° directions (North dorsal, South ventral,
     // East/West profile, and diagonals) for all 6 Sovereigns and all troop categories!

@@ -170,3 +170,11 @@
 - [Bíblia da Terra 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md)
 - [Dossiê Canônico do Vale da Singularidade Viva (`SINGULARITY_VALLEY_NEXUS.md`)](./SINGULARITY_VALLEY_NEXUS.md)
 - [Regras de Negócio (`BUSINESS_RULES.md`)](./BUSINESS_RULES.md)
+
+
+---
+
+## 🎬 Auditoria Blender `3.6.23` 3D PBR dos 6 Soberanos (`v5.9.0+37` • Catálogo `5.7.0|fa0f5136|125` Preservado)
+
+- Todos os **6 Soberanos Jogáveis** (`hero_solar`, `hero_axiom`, `hero_cyborg`, `hero_gaia`, `hero_virus`, `hero_alien`) agora possuem spritesheets 3D PBR esculpidos em Blender `3.6.23` (`15×8 @ 128px`, 720 frames RGBA + 384 soquetes 3D `Hand.L`/`Hand.R`) renderizados em `O(1)` Zero-GC pelo [`SovereignHeroBlenderRenderer`](../lib/src/game/render3d/sovereign_hero_blender_renderer.dart) com locomoção integrada à distância, construção dual-arm e coreografia `[Q]`.
+- ![Auditoria Visual 360° e Ações dos 6 Soberanos v5.9.0](./assets/sovereign_heroes_blender_360_and_actions_v590.png)

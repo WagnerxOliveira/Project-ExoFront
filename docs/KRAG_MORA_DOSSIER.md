@@ -370,3 +370,12 @@ Sua filosofia soberana é **O Despertar da Mãe Feral**:
 ![Os 6 Muros Defensivos Exclusivos — v5.7.0](./assets/sovereign_walls_v570.png)
 
 ![Fases Progressivas de Destruição dos Muros por HP — v5.7.0](./assets/sovereign_walls_damage_stages_v570.png)
+
+
+---
+
+## 🎬 Evolução Blender `3.6.23` 3D PBR & Cinemática `60–144 FPS` (`v5.9.0+37`)
+
+- **Pipeline 3D Oficial:** [`tool/blender_build_sovereign_heroes_v590.py`](../tool/blender_build_sovereign_heroes_v590.py) → [`assets/atlases/heroes_v590/hero_gaia_sheet.png`](../assets/atlases/heroes_v590/hero_gaia_sheet.png) (`15×8 @ 128px` EEVEE PBR RGBA) com crânio dracônico marfim, chifres/garras esmeralda, núcleo âmbar e cauda S articulada em 3 segmentos.
+- **Locomoção, Construção & `[Q]`:** Passo titânico sincronizado à distância percorrida (`ds`), bio-construção com ambas as garras (`Hand.L`/`Hand.R`) e impacto sísmico `[Q]` com chicoteamento de cauda.
+- **Prancha de Auditoria Visual (`v5.9.0+37`):** ![Auditoria Blender 3D Soberanos v5.9.0](./assets/sovereign_heroes_blender_360_and_actions_v590.png)

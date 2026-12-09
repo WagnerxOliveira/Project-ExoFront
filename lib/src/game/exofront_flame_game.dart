@@ -429,6 +429,22 @@ class ExoFrontFlameGame extends FlameGame {
   /// Read-only `O(1)` wheel angular phase accessor (radians) for testing & telemetry.
   double wheelPhaseForSlot(int slot) =>
       (slot >= 0 && slot < _wheelPhaseRad.length) ? _wheelPhaseRad[slot] : 0.0;
+
+  // v5.9.0+37 Zero-GC 60-144 FPS Sovereign Hero locomotion, stride & turn-bank buffers (client-only!)
+  final Int32List _heroAnimEntityId = Int32List(SimulationWorld.maxEntities);
+  final Float32List _heroStridePhaseRad = Float32List(SimulationWorld.maxEntities);
+  final Float32List _heroLocomotionBlend = Float32List(SimulationWorld.maxEntities);
+  final Float32List _heroLastWorldX = Float32List(SimulationWorld.maxEntities);
+  final Float32List _heroLastWorldY = Float32List(SimulationWorld.maxEntities);
+  final Float32List _heroTurnBank = Float32List(SimulationWorld.maxEntities);
+
+  /// Read-only `O(1)` Sovereign distance-integrated stride phase (radians) for testing & telemetry.
+  double heroStridePhaseForSlot(int slot) =>
+      (slot >= 0 && slot < _heroStridePhaseRad.length) ? _heroStridePhaseRad[slot] : 0.0;
+
+  /// Read-only `O(1)` Sovereign locomotion blend (`0.0` Idle .. `1.0` Full Stride).
+  double heroLocomotionBlendForSlot(int slot) =>
+      (slot >= 0 && slot < _heroLocomotionBlend.length) ? _heroLocomotionBlend[slot] : 0.0;
   final WindFieldDP windField = WindFieldDP();
   static const int _yBuckets = 256;
   static const List<int> _ciuraGaps = <int>[132, 57, 23, 10, 4, 1];
@@ -2282,7 +2298,29 @@ class ExoFrontFlameGame extends FlameGame {
       final id = simWorld.entityIds[i];
       final fx = Fix32.fromRaw(simWorld.facingXRaw[i]).toDouble();
       final fy = Fix32.fromRaw(simWorld.facingYRaw[i]).toDouble();
-      final targetYaw = math.atan2(fy, fx);
+      double targetYaw = math.atan2(fy, fx);
+
+      // v5.9.0+37: When a Sovereign Hero is actively constructing a nearby structure,
+      // orient them smoothly toward the blueprint so both animated arms face the weld site!
+      if (spec.isCommander &&
+          EntityOrder.values[simWorld.orders[i]] == EntityOrder.constructStructure) {
+        final bSlot = simWorld.findSlotByEntityId(simWorld.targetEntityIds[i]);
+        if (bSlot >= 0 && simWorld.underConstruction[bSlot] != 0) {
+          final bSpec = catalog.byIndex(simWorld.specIndices[bSlot]);
+          final wx = simWorld.posXRaw[i] / Fix32.scaleFactor;
+          final wy = simWorld.posYRaw[i] / Fix32.scaleFactor;
+          final bx = simWorld.posXRaw[bSlot] / Fix32.scaleFactor;
+          final by = simWorld.posYRaw[bSlot] / Fix32.scaleFactor;
+          final reachCells =
+              (bSpec.collisionRadiusMilliCells + spec.collisionRadiusMilliCells + 1500) /
+                  1000.0;
+          final dx = bx - wx;
+          final dy = by - wy;
+          if (dx * dx + dy * dy <= reachCells * reachCells && (dx * dx + dy * dy) > 0.0001) {
+            targetYaw = math.atan2(dy, dx);
+          }
+        }
+      }
 
       double targetTurretYaw = targetYaw;
       if (spec.isStructure) {
@@ -2298,6 +2336,7 @@ class ExoFrontFlameGame extends FlameGame {
             targetYaw + math.sin(_visualTime * 1.65 + i * 1.1) * 0.30;
       }
 
+      final prevYaw = _visualYaw[i];
       if (_visualYawEntityId[i] != id) {
         _visualYawEntityId[i] = id;
         _visualYaw[i] = targetYaw;
@@ -2315,6 +2354,61 @@ class ExoFrontFlameGame extends FlameGame {
           dt,
           sharpness: 22.0,
         );
+      }
+
+      // v5.9.0+37: Distance-integrated 60–144 FPS Sovereign Hero stride phase, Walk↔Idle damping & turn bank!
+      if (spec.isCommander) {
+        final alpha = (_accumulator / fixedStepSeconds).clamp(0.0, 1.0);
+        final curX = simWorld.posXRaw[i] / Fix32.scaleFactor;
+        final curY = simWorld.posYRaw[i] / Fix32.scaleFactor;
+        final interpX = _prevPosEntityId[i] == id
+            ? ((_prevPosXRaw[i] / Fix32.scaleFactor) +
+                (curX - (_prevPosXRaw[i] / Fix32.scaleFactor)) * alpha)
+            : curX;
+        final interpY = _prevPosEntityId[i] == id
+            ? ((_prevPosYRaw[i] / Fix32.scaleFactor) +
+                (curY - (_prevPosYRaw[i] / Fix32.scaleFactor)) * alpha)
+            : curY;
+
+        if (_heroAnimEntityId[i] != id) {
+          _heroAnimEntityId[i] = id;
+          _heroLastWorldX[i] = interpX;
+          _heroLastWorldY[i] = interpY;
+          _heroStridePhaseRad[i] = 0.0;
+          _heroLocomotionBlend[i] = 0.0;
+          _heroTurnBank[i] = 0.0;
+        } else {
+          final ddx = interpX - _heroLastWorldX[i];
+          final ddy = interpY - _heroLastWorldY[i];
+          final ds = math.sqrt(ddx * ddx + ddy * ddy);
+          _heroLastWorldX[i] = interpX;
+          _heroLastWorldY[i] = interpY;
+
+          // Lock 1 full 6-frame contrapposto stride cycle to every 2.20 world cells traveled (Zero ice-skating!)
+          const double strideLengthCells = 2.20;
+          if (ds > 0.0005 && ds < 4.0) {
+            _heroStridePhaseRad[i] =
+                (_heroStridePhaseRad[i] + (ds / strideLengthCells) * (2.0 * math.pi)) %
+                    (math.pi * 200.0);
+          }
+
+          final speedCellsPerSec = dt > 0.0001 ? (ds / dt) : 0.0;
+          final targetBlend = (speedCellsPerSec / 1.35).clamp(0.0, 1.0);
+          final damp = 1.0 - math.exp(-12.5 * dt);
+          _heroLocomotionBlend[i] =
+              _heroLocomotionBlend[i] + (targetBlend - _heroLocomotionBlend[i]) * damp;
+
+          // Smooth angular velocity turn-bank
+          double dyaw = _visualYaw[i] - prevYaw;
+          while (dyaw > math.pi) {
+            dyaw -= 2.0 * math.pi;
+          }
+          while (dyaw < -math.pi) {
+            dyaw += 2.0 * math.pi;
+          }
+          final targetBank = ((dyaw / math.max(dt, 0.008)) * 0.032).clamp(-0.14, 0.14);
+          _heroTurnBank[i] = _heroTurnBank[i] + (targetBank - _heroTurnBank[i]) * damp;
+        }
       }
     }
   }
@@ -4648,6 +4742,48 @@ class ExoFrontFlameGame extends FlameGame {
               (order == EntityOrder.move || order == EntityOrder.attackMove));
       final tankTurretYaw = spec.isMachine ? _visualTurretYaw[i] : angle;
 
+      // Pre-evaluate active construction target so Sovereign Heroes raise & articulate BOTH arms while building!
+      bool isActivelyConstructing = false;
+      double buildBx = 0.0;
+      double buildBy = 0.0;
+      double buildPct = 0.0;
+      if (order == EntityOrder.constructStructure) {
+        final bSlot = simWorld.findSlotByEntityId(simWorld.targetEntityIds[i]);
+        if (bSlot >= 0 && simWorld.underConstruction[bSlot] != 0) {
+          final bSpec = catalog.byIndex(simWorld.specIndices[bSlot]);
+          final bx = Fix32.fromRaw(simWorld.posXRaw[bSlot]).toDouble() * cellSize;
+          final by = Fix32.fromRaw(simWorld.posYRaw[bSlot]).toDouble() * cellSize;
+          final reachPx =
+              ((bSpec.collisionRadiusMilliCells + spec.collisionRadiusMilliCells + 1500) /
+                      1000.0) *
+                  cellSize;
+          if ((Offset(bx, by) - Offset(px, py)).distance <= reachPx) {
+            isActivelyConstructing = true;
+            buildBx = bx;
+            buildBy = by;
+            final totalB = math.max(1, simWorld.constructionTotalTicks[bSlot]);
+            buildPct =
+                1.0 - (simWorld.constructionTicksLeft[bSlot] / totalB).clamp(0.0, 1.0);
+          }
+        }
+      }
+
+      // Detect active [Q] Sovereign Power Cast window (~1.0s / 20 ticks) for BOTH player and AI Sovereigns!
+      double heroCastProgress = 0.0;
+      if (spec.isCommander && spec.abilityCooldownTicks > 0) {
+        final cdLeft = simWorld.abilityCooldownLeft[i];
+        if (cdLeft > 0) {
+          final subTickAlpha = (_accumulator / fixedStepSeconds).clamp(0.0, 1.0);
+          final ticksSinceCast = (spec.abilityCooldownTicks - cdLeft) + subTickAlpha;
+          if (ticksSinceCast >= 0.0 && ticksSinceCast <= 20.0) {
+            heroCastProgress = (ticksSinceCast / 20.0).clamp(0.001, 1.0);
+          }
+        }
+      }
+
+      final isMounted = simWorld.heroMounted[i] != 0;
+      final constructPhase = _visualTime * 5.8 + i * 0.73;
+
       Units3DModels.renderUnitOrWeapon3D(
         canvas,
         spec: spec,
@@ -4661,7 +4797,7 @@ class ExoFrontFlameGame extends FlameGame {
         accent: accent,
         visualTime: _visualTime,
         isMoving: isMoving,
-        heroMounted: simWorld.heroMounted[i] != 0,
+        heroMounted: isMounted,
         heroHasUltimate: simWorld.heroUltimateEquipped[i] != 0,
         abilityReady: simWorld.abilityCooldownLeft[i] == 0,
         shieldRatio: shieldRatio,
@@ -4671,49 +4807,67 @@ class ExoFrontFlameGame extends FlameGame {
         isFiring: isFiring,
         recoilProgress: recoilProgress,
         wheelPhase: _wheelPhaseRad[i],
+        stridePhase: spec.isCommander ? _heroStridePhaseRad[i] : 0.0,
+        locomotionBlend: spec.isCommander ? _heroLocomotionBlend[i] : 0.0,
+        turnBank: spec.isCommander ? _heroTurnBank[i] : 0.0,
+        isConstructing: isActivelyConstructing,
+        constructPhase: constructPhase,
+        castProgress: heroCastProgress,
       );
 
-      // Active 3D plasma welding beam & spark shower when Builder/Hero is assembling a nearby structure!
-      if (order == EntityOrder.constructStructure) {
-        final bSlot = simWorld.findSlotByEntityId(simWorld.targetEntityIds[i]);
-        if (bSlot >= 0 && simWorld.underConstruction[bSlot] != 0) {
-          final bSpec = catalog.byIndex(simWorld.specIndices[bSlot]);
-          final bx = Fix32.fromRaw(simWorld.posXRaw[bSlot]).toDouble() * cellSize;
-          final by = Fix32.fromRaw(simWorld.posYRaw[bSlot]).toDouble() * cellSize;
-          final reachPx =
-              ((bSpec.collisionRadiusMilliCells + spec.collisionRadiusMilliCells + 1500) /
-                      1000.0) *
-                  cellSize;
-          if ((Offset(bx, by) - Offset(px, py)).distance <= reachPx) {
-            final totalB = math.max(1, simWorld.constructionTotalTicks[bSlot]);
-            final pctB = 1.0 - (simWorld.constructionTicksLeft[bSlot] / totalB).clamp(0.0, 1.0);
-            final weldY = by - (6.0 + pctB * radius * 1.45);
-            final sparkJitter = math.sin(_visualTime * 28.0 + i) * 4.5;
-            final targetPt = Offset(bx + sparkJitter, weldY);
-            Iso3D.drawLineRound(
-              canvas,
-              Offset(px, py - 10),
-              targetPt,
-              Iso3D.withAlpha(primary, 0.45),
-              5.0,
-            );
-            Iso3D.drawLineRound(
-              canvas,
-              Offset(px, py - 10),
-              targetPt,
-              Iso3D.withAlpha(accent, 0.92),
-              2.2,
-            );
-            Iso3D.drawLineButt(
-              canvas,
-              Offset(px, py - 10),
-              targetPt,
-              Colors.white,
-              1.0,
-            );
-            Iso3D.fillCircle(canvas, targetPt, 5.2, Iso3D.withAlpha(accent, 0.55));
-            Iso3D.fillCircle(canvas, targetPt, 2.6, Colors.white);
-          }
+      // Active 3D plasma welding beams & spark shower when Sovereign Hero (dual animated 3D hands!) or Builder constructs!
+      if (isActivelyConstructing) {
+        final weldY = buildBy - (6.0 + buildPct * radius * 1.45);
+        final sparkJitter = math.sin(_visualTime * 28.0 + i) * 4.5;
+        if (spec.isCommander &&
+            !isMounted &&
+            SovereignHeroBlenderRenderer.lastHandScreenCoordsValid) {
+          final leftHand = Offset(
+            SovereignHeroBlenderRenderer.lastHandScreenCoords[0],
+            SovereignHeroBlenderRenderer.lastHandScreenCoords[1],
+          );
+          final rightHand = Offset(
+            SovereignHeroBlenderRenderer.lastHandScreenCoords[2],
+            SovereignHeroBlenderRenderer.lastHandScreenCoords[3],
+          );
+          final targetL = Offset(buildBx - 4.2 + sparkJitter * 0.7, weldY - 2.0);
+          final targetR = Offset(buildBx + 4.2 - sparkJitter * 0.7, weldY + 2.0);
+          // Dual plasma beams streaming directly from animated 3D Hand.L & Hand.R sockets!
+          Iso3D.drawLineRound(canvas, leftHand, targetL, Iso3D.withAlpha(primary, 0.42), 4.6);
+          Iso3D.drawLineRound(canvas, leftHand, targetL, Iso3D.withAlpha(accent, 0.92), 2.0);
+          Iso3D.drawLineButt(canvas, leftHand, targetL, Colors.white, 0.9);
+          Iso3D.drawLineRound(canvas, rightHand, targetR, Iso3D.withAlpha(primary, 0.42), 4.6);
+          Iso3D.drawLineRound(canvas, rightHand, targetR, Iso3D.withAlpha(accent, 0.92), 2.0);
+          Iso3D.drawLineButt(canvas, rightHand, targetR, Colors.white, 0.9);
+          Iso3D.fillCircle(canvas, targetL, 4.6, Iso3D.withAlpha(accent, 0.55));
+          Iso3D.fillCircle(canvas, targetL, 2.2, Colors.white);
+          Iso3D.fillCircle(canvas, targetR, 4.6, Iso3D.withAlpha(accent, 0.55));
+          Iso3D.fillCircle(canvas, targetR, 2.2, Colors.white);
+        } else {
+          final targetPt = Offset(buildBx + sparkJitter, weldY);
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(px, py - 10),
+            targetPt,
+            Iso3D.withAlpha(primary, 0.45),
+            5.0,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(px, py - 10),
+            targetPt,
+            Iso3D.withAlpha(accent, 0.92),
+            2.2,
+          );
+          Iso3D.drawLineButt(
+            canvas,
+            Offset(px, py - 10),
+            targetPt,
+            Colors.white,
+            1.0,
+          );
+          Iso3D.fillCircle(canvas, targetPt, 5.2, Iso3D.withAlpha(accent, 0.55));
+          Iso3D.fillCircle(canvas, targetPt, 2.6, Colors.white);
         }
       }
 
