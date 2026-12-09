@@ -1,0 +1,201 @@
+{
+  "dragons": {
+    "spc_alien_nebula_dragon": {
+      "anchorX": 0.5,
+      "anchorY": 0.62,
+      "asset": "assets/atlases/v600/dragons_a_v600_sheet.png",
+      "dirs": 8,
+      "frameSize": 112,
+      "posesPerDir": 3,
+      "row": 3
+    },
+    "spc_alien_quasar_serpent": {
+      "anchorX": 0.5,
+      "anchorY": 0.62,
+      "asset": "assets/atlases/v600/dragons_b_v600_sheet.png",
+      "dirs": 8,
+      "frameSize": 112,
+      "posesPerDir": 3,
+      "row": 3
+    },
+    "spc_axiom_kronos_archon": {
+      "anchorX": 0.5,
+      "anchorY": 0.62,
+      "asset": "assets/atlases/v600/dragons_b_v600_sheet.png",
+      "dirs": 8,
+      "frameSize": 112,
+      "posesPerDir": 3,
+      "row": 1
+    },
+    "spc_axiom_ouroboros_drake": {
+      "anchorX": 0.5,
+      "anchorY": 0.62,
+      "asset": "assets/atlases/v600/dragons_a_v600_sheet.png",
+      "dirs": 8,
+      "frameSize": 112,
+      "posesPerDir": 3,
+      "row": 1
+    },
+    "spc_cyborg_helheim_wyvern": {
+      "anchorX": 0.5,
+      "anchorY": 0.62,
+      "asset": "assets/atlases/v600/dragons_a_v600_sheet.png",
+      "dirs": 8,
+      "frameSize": 112,
+      "posesPerDir": 3,
+      "row": 2
+    },
+    "spc_cyborg_surtur_behemoth": {
+      "anchorX": 0.5,
+      "anchorY": 0.62,
+      "asset": "assets/atlases/v600/dragons_b_v600_sheet.png",
+      "dirs": 8,
+      "frameSize": 112,
+      "posesPerDir": 3,
+      "row": 2
+    },
+    "spc_gaia_abyssal_drake": {
+      "anchorX": 0.5,
+      "anchorY": 0.62,
+      "asset": "assets/atlases/v600/dragons_b_v600_sheet.png",
+      "dirs": 8,
+      "frameSize": 112,
+      "posesPerDir": 3,
+      "row": 4
+    },
+    "spc_gaia_ignis_dragon": {
+      "anchorX": 0.5,
+      "anchorY": 0.62,
+      "asset": "assets/atlases/v600/dragons_a_v600_sheet.png",
+      "dirs": 8,
+      "frameSize": 112,
+      "posesPerDir": 3,
+      "row": 4
+    },
+    "spc_solar_draco_eclipse": {
+      "anchorX": 0.5,
+      "anchorY": 0.62,
+      "asset": "assets/atlases/v600/dragons_a_v600_sheet.png",
+      "dirs": 8,
+      "frameSize": 112,
+      "posesPerDir": 3,
+      "row": 0
+    },
+    "spc_solar_draco_solaris": {
+      "anchorX": 0.5,
+      "anchorY": 0.62,
+      "asset": "assets/atlases/v600/dragons_b_v600_sheet.png",
+      "dirs": 8,
+      "frameSize": 112,
+      "posesPerDir": 3,
+      "row": 0
+    },
+    "spc_virus_necro_drake": {
+      "anchorX": 0.5,
+      "anchorY": 0.62,
+      "asset": "assets/atlases/v600/dragons_a_v600_sheet.png",
+      "dirs": 8,
+      "frameSize": 112,
+      "posesPerDir": 3,
+      "row": 5
+    },
+    "spc_virus_virome_dragon": {
+      "anchorX": 0.5,
+      "anchorY": 0.62,
+      "asset": "assets/atlases/v600/dragons_b_v600_sheet.png",
+      "dirs": 8,
+      "frameSize": 112,
+      "posesPerDir": 3,
+      "row": 5
+    }
+  },
+  "generatedBy": "tool/blender_build_weapons_and_dragons_v600.py (Blender 3.6.23 EEVEE)",
+  "schemaVersion": "6.0.0",
+  "weapons": {
+    "ult_alien_veyr_neutron_core": {
+      "anchorX": 0.5,
+      "anchorY": 0.78,
+      "cols": 4,
+      "frameSize": 144,
+      "row": 7
+    },
+    "ult_axiom_tesseract_singularity": {
+      "anchorX": 0.5,
+      "anchorY": 0.78,
+      "cols": 4,
+      "frameSize": 144,
+      "row": 3
+    },
+    "ult_cyborg_ragnarok_reactor": {
+      "anchorX": 0.5,
+      "anchorY": 0.78,
+      "cols": 4,
+      "frameSize": 144,
+      "row": 5
+    },
+    "ult_gaia_tectonic_heart": {
+      "anchorX": 0.5,
+      "anchorY": 0.78,
+      "cols": 4,
+      "frameSize": 144,
+      "row": 9
+    },
+    "ult_solar_vance_helionova": {
+      "anchorX": 0.5,
+      "anchorY": 0.78,
+      "cols": 4,
+      "frameSize": 144,
+      "row": 1
+    },
+    "ult_virus_pandemic_reactor": {
+      "anchorX": 0.5,
+      "anchorY": 0.78,
+      "cols": 4,
+      "frameSize": 144,
+      "row": 11
+    },
+    "wep_alien_auriga_zenith": {
+      "anchorX": 0.5,
+      "anchorY": 0.78,
+      "cols": 4,
+      "frameSize": 144,
+      "row": 6
+    },
+    "wep_axiom_zenith_gauss": {
+      "anchorX": 0.5,
+      "anchorY": 0.78,
+      "cols": 4,
+      "frameSize": 144,
+      "row": 2
+    },
+    "wep_cyborg_thermobaric_bastion": {
+      "anchorX": 0.5,
+      "anchorY": 0.78,
+      "cols": 4,
+      "frameSize": 144,
+      "row": 4
+    },
+    "wep_gaia_gorgon_spire": {
+      "anchorX": 0.5,
+      "anchorY": 0.78,
+      "cols": 4,
+      "frameSize": 144,
+      "row": 8
+    },
+    "wep_solar_siege_colossus": {
+      "anchorX": 0.5,
+      "anchorY": 0.78,
+      "cols": 4,
+      "frameSize": 144,
+      "row": 0
+    },
+    "wep_virus_helix_zenith": {
+      "anchorX": 0.5,
+      "anchorY": 0.78,
+      "cols": 4,
+      "frameSize": 144,
+      "row": 10
+    }
+  },
+  "weaponsAsset": "assets/atlases/v600/weapons_v600_sheet.png"
+}

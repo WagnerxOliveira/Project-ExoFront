@@ -13,6 +13,7 @@ import 'iso_volumetric_primitives.dart';
 import 'phage_omega_skeleton_rig.dart';
 import 'solar_skeletal_rig.dart';
 import 'sovereign_hero_blender_renderer.dart';
+import 'v600_blender_arsenal_renderer.dart';
 import 'vehicle_wheel_system_3d.dart';
 
 /// Procedural Isometric/Dimetric 3D Modeler for all Sovereign Heroes, Constructors,
@@ -231,6 +232,28 @@ class Units3DModels {
     double castProgress = 0.0,
   }) {
     if (radius <= 0.05) return;
+
+    // v6.0.0+38: Sculpted Blender 3.6.23 3D PBR Pipeline for all 12 Special Apex Flying Dragons!
+    if (spec.isApexDragon &&
+        V600BlenderArsenalRenderer.instance.hasDragon(spec.id)) {
+      final rendered = V600BlenderArsenalRenderer.instance.renderApexDragon(
+        canvas,
+        spec: spec,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        yaw: yaw,
+        primary: primary,
+        accent: accent,
+        visualTime: visualTime,
+        isFiring: isFiring,
+        shieldRatio: shieldRatio,
+        hpRatio: hpRatio,
+        seedSlot: seedSlot,
+        drawGroundShadow: drawGroundShadow,
+      );
+      if (rendered) return;
+    }
 
     // v5.9.0+37: Sculpted Blender 3.6.23 3D PBR Sprite-Sheet Pipeline for all 6 Solo Sovereigns!
     // Renders at continuous 60–144 FPS with distance-integrated stride, dual-arm construction & [Q] cast choreography.

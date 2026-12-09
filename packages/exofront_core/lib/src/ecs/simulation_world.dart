@@ -40,6 +40,11 @@ enum SimEventType {
   unitUnderAttack,
   baseUnderAttack,
   entityDestroyed,
+  orbitalLaserStrike,
+  radialBombBarrage,
+  nuclearLockStart,
+  nuclearMissileLaunch,
+  nuclearCataclysmImpact,
 }
 
 /// Lightweight read-only visual/audio event emitted during [SimulationWorld.stepTick].
@@ -52,6 +57,8 @@ class SimVfxEvent {
   final Fix32 y;
   final Fix32 radius;
   final String specId;
+  final Fix32 fromX;
+  final Fix32 fromY;
 
   const SimVfxEvent({
     required this.type,
@@ -61,6 +68,8 @@ class SimVfxEvent {
     required this.y,
     required this.radius,
     this.specId = '',
+    this.fromX = Fix32.zero,
+    this.fromY = Fix32.zero,
   });
 }
 
@@ -156,6 +165,16 @@ sealed class CommandIntent {
               .map((e) => (e as num).toInt())
               .toList(growable: false),
           abilitySlot: ((json['slot'] as num?)?.toInt() ?? 0).clamp(0, 2),
+        );
+      case 'launch_icbm':
+        return LaunchUltimateMissileCommand(
+          scheduledTick: tick,
+          teamId: team,
+          sequence: seq,
+          reactorEntityId: (json['rid'] as num).toInt(),
+          targetEntityId: (json['tid'] as num?)?.toInt() ?? 0,
+          targetX: Fix32.fromRaw((json['tx'] as num).toInt()),
+          targetY: Fix32.fromRaw((json['ty'] as num).toInt()),
         );
       case 'stop':
         return StopUnitsCommand(
@@ -322,6 +341,35 @@ class BuildStructureCommand extends CommandIntent {
       };
 }
 
+class LaunchUltimateMissileCommand extends CommandIntent {
+  final int reactorEntityId;
+  final int targetEntityId;
+  final Fix32 targetX;
+  final Fix32 targetY;
+
+  const LaunchUltimateMissileCommand({
+    required super.scheduledTick,
+    required super.teamId,
+    required super.sequence,
+    required this.reactorEntityId,
+    this.targetEntityId = 0,
+    required this.targetX,
+    required this.targetY,
+  });
+
+  @override
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        't': 'launch_icbm',
+        'tick': scheduledTick,
+        'team': teamId,
+        'seq': sequence,
+        'rid': reactorEntityId,
+        'tid': targetEntityId,
+        'tx': targetX.raw,
+        'ty': targetY.raw,
+      };
+}
+
 class CastAbilityCommand extends CommandIntent {
   final int casterEntityId;
 
@@ -426,6 +474,114 @@ class TroopTacticalAbilitySpec {
     int abilitySlot,
   ) {
     if (abilitySlot < 0 || abilitySlot > 2) return null;
+    // v6.0.0: Bimodal automated artillery ONLY has its 2 automatic abilities;
+    // ULTIMATE-Ω subterranean reactors ONLY have their 1 manual [Q] homing ICBM!
+    if (spec.isBimodalArtillery || spec.isUltimateReactor) return null;
+    // v6.0.0: Dedicated bespoke abilities & cooldowns for the 12 Apex Special Dragons!
+    if (spec.isApexDragon) {
+      if (spec.isQuasarMeteorDragon) {
+        return switch (abilitySlot) {
+          0 => TroopTacticalAbilitySpec(
+              slot: 0,
+              keyLabel: 'W',
+              shortNamePtBr: 'Quasar',
+              fullTitlePtBr: 'Meteoros Quasar Negro-Roxo',
+              summaryPtBr:
+                  'Dispara rajada acelerada de meteoros de quasar com fogo negro e roxo (CD 12s).',
+              cooldownTicks: 240,
+              fireBuffTicks: 100,
+              speedBuffTicks: 0,
+              instantResetFireCd: true,
+              hpRestore: 0,
+              shieldRestore: 0,
+              constructionPulseTicks: 0,
+              vfxTag: 'dragon_quasar_burst',
+            ),
+          1 => const TroopTacticalAbilitySpec(
+              slot: 1,
+              keyLabel: 'E',
+              shortNamePtBr: 'Égide',
+              fullTitlePtBr: 'Sobrecarga Fotônica',
+              summaryPtBr:
+                  'Escudo prismático instantâneo (+260) e aceleração aérea (CD 18s).',
+              cooldownTicks: 360,
+              fireBuffTicks: 0,
+              speedBuffTicks: 110,
+              instantResetFireCd: false,
+              hpRestore: 0,
+              shieldRestore: 260,
+              constructionPulseTicks: 0,
+              vfxTag: 'dragon_photon_overdrive',
+            ),
+          _ => const TroopTacticalAbilitySpec(
+              slot: 2,
+              keyLabel: 'R',
+              shortNamePtBr: 'Rugido',
+              fullTitlePtBr: 'Rugido Astral-Noosférico',
+              summaryPtBr:
+                  'Pulso sônico de regeneração (+240 HP) e domínio aéreo em 4.2 cél. (CD 24s).',
+              cooldownTicks: 480,
+              fireBuffTicks: 60,
+              speedBuffTicks: 80,
+              instantResetFireCd: false,
+              hpRestore: 240,
+              shieldRestore: 140,
+              constructionPulseTicks: 0,
+              vfxTag: 'dragon_astral_roar',
+            ),
+        };
+      }
+      return switch (abilitySlot) {
+        0 => const TroopTacticalAbilitySpec(
+            slot: 0,
+            keyLabel: 'W',
+            shortNamePtBr: 'Laser',
+            fullTitlePtBr: 'Raio Laser Carmesim Eclipse',
+            summaryPtBr:
+                'Concentra feixe laser vermelho perfurante de alta cadência (CD 14s).',
+            cooldownTicks: 280,
+            fireBuffTicks: 105,
+            speedBuffTicks: 0,
+            instantResetFireCd: true,
+            hpRestore: 0,
+            shieldRestore: 0,
+            constructionPulseTicks: 0,
+            vfxTag: 'dragon_crimson_laser',
+          ),
+        1 => const TroopTacticalAbilitySpec(
+            slot: 1,
+            keyLabel: 'E',
+            shortNamePtBr: 'Umbra',
+            fullTitlePtBr: 'Sobrecarga de Umbra',
+            summaryPtBr:
+                'Escudo cinético sombrio (+240) e surto de velocidade de ataque (CD 20s).',
+            cooldownTicks: 400,
+            fireBuffTicks: 70,
+            speedBuffTicks: 90,
+            instantResetFireCd: false,
+            hpRestore: 0,
+            shieldRestore: 240,
+            constructionPulseTicks: 0,
+            vfxTag: 'dragon_umbra_shield',
+          ),
+        _ => const TroopTacticalAbilitySpec(
+            slot: 2,
+            keyLabel: 'R',
+            shortNamePtBr: 'Rugido',
+            fullTitlePtBr: 'Rugido do Vácuo & Voo Noturno',
+            summaryPtBr:
+                'Voo supersônico de supressão (+220 HP / +120 Escudo) em 4.5 cél. (CD 26s).',
+            cooldownTicks: 520,
+            fireBuffTicks: 0,
+            speedBuffTicks: 140,
+            instantResetFireCd: false,
+            hpRestore: 220,
+            shieldRestore: 120,
+            constructionPulseTicks: 0,
+            vfxTag: 'dragon_void_roar',
+          ),
+      };
+    }
     final base = switch (spec.category) {
       ObjectCategory.machine => _machineSlots[abilitySlot],
       ObjectCategory.monster => _monsterSlots[abilitySlot],
@@ -924,6 +1080,47 @@ class SimulationWorld {
   final Int32List projTotalTicks = Int32List(maxProjectiles);
   final Uint8List projFromAir = Uint8List(maxProjectiles);
   final Uint8List projCategory = Uint8List(maxProjectiles);
+
+  // --- v6.0.0: Bimodal Artillery Lock, ULTIMATE-Ω 1/1 MAX Bitmask & Active Homing ICBM Pool (Zero-GC!) ---
+  static const int maxHomingIcbms = 16;
+  /// `1` if team `t` (`0` or `1`) has initiated/built its unique `1/1 MAX` ULTIMATE-Ω reactor in this match.
+  final Uint8List teamUltimateReactorBuilt = Uint8List(3);
+  /// `0 = none`, `1 = long-range orbital laser lock`, `2 = close-range 6-bomb lock`, `3 = manual [Q] ICBM lock`.
+  final Uint8List weaponLockMode = Uint8List(maxEntities);
+  final Int32List weaponLockTicksLeft = Int32List(maxEntities);
+  final Int32List weaponLockTargetId = Int32List(maxEntities);
+  final Int32List weaponLockXRaw = Int32List(maxEntities);
+  final Int32List weaponLockYRaw = Int32List(maxEntities);
+  final Int32List weaponCloseCooldownTicks = Int32List(maxEntities);
+
+  final Uint8List icbmActive = Uint8List(maxHomingIcbms);
+  final Uint8List icbmTeam = Uint8List(maxHomingIcbms);
+  final Int32List icbmSpecIndex = Int32List(maxHomingIcbms);
+  final Int32List icbmStartXRaw = Int32List(maxHomingIcbms);
+  final Int32List icbmStartYRaw = Int32List(maxHomingIcbms);
+  final Int32List icbmXRaw = Int32List(maxHomingIcbms);
+  final Int32List icbmYRaw = Int32List(maxHomingIcbms);
+  final Int32List icbmTargetEntityId = Int32List(maxHomingIcbms);
+  final Int32List icbmTargetXRaw = Int32List(maxHomingIcbms);
+  final Int32List icbmTargetYRaw = Int32List(maxHomingIcbms);
+  final Int32List icbmFlightTick = Int32List(maxHomingIcbms);
+  final Int32List icbmTotalTicks = Int32List(maxHomingIcbms);
+  final Int32List icbmDamage = Int32List(maxHomingIcbms);
+  final Int32List icbmSplashMilli = Int32List(maxHomingIcbms);
+  final Int32List icbmCraterMilli = Int32List(maxHomingIcbms);
+
+  /// `O(1)` check whether [teamId] has already built its unique `1/1 MAX` ULTIMATE-Ω superweapon this match.
+  bool hasTeamBuiltUltimateReactor(int teamId) =>
+      teamId >= 0 &&
+      teamId < teamUltimateReactorBuilt.length &&
+      teamUltimateReactorBuilt[teamId] != 0;
+
+  /// `O(1)` authoritative check combining crystal unlock & `1/1 MAX` superweapon match limit.
+  bool canTeamBuildSpec(int teamId, GameObjectSpec spec) {
+    if (!isSpecUnlockedForTeam(teamId, spec)) return false;
+    if (spec.maxOnePerTeam && hasTeamBuiltUltimateReactor(teamId)) return false;
+    return true;
+  }
 
   // --- Shared Flow Field Pool, O(1) Memoization, Fog of War, Reference-Counted Collision & O(1) SAT DP ---
   late final List<FlowFieldGrid> flowFields;
@@ -1817,7 +2014,7 @@ class SimulationWorld {
     final specIdx = catalog.indexOfId(structureSpecId);
     final spec = catalog.byIndex(specIdx);
     if (!spec.isStructure) return false;
-    if (!isSpecUnlockedForTeam(teamId, spec)) return false;
+    if (!canTeamBuildSpec(teamId, spec)) return false;
 
     // Energy Crystals MUST plug into an unoccupied TerraVein Socket!
     if (spec.isEnergyCrystal) {
@@ -1928,6 +2125,17 @@ class SimulationWorld {
     shield[slot] = startUnderConstruction ? 0 : spec.maxShield;
     cooldownTicks[slot] = 0;
     abilityCooldownLeft[slot] = 0;
+    weaponLockMode[slot] = 0;
+    weaponLockTicksLeft[slot] = 0;
+    weaponLockTargetId[slot] = 0;
+    weaponLockXRaw[slot] = 0;
+    weaponLockYRaw[slot] = 0;
+    weaponCloseCooldownTicks[slot] = 0;
+    if (spec.maxOnePerTeam &&
+        teamId >= 0 &&
+        teamId < teamUltimateReactorBuilt.length) {
+      teamUltimateReactorBuilt[teamId] = 1;
+    }
     troopAbilityCd0[slot] = 0;
     troopAbilityCd1[slot] = 0;
     troopAbilityCd2[slot] = 0;
@@ -2358,6 +2566,7 @@ class SimulationWorld {
     _updateBuildersAndHarvesters();
     _updateMovementAndCombat();
     _updateProjectiles();
+    _updateHomingIcbms();
     if (currentTick % 5 == 0) {
       _recomputeFogOfWar();
     }
@@ -2754,7 +2963,7 @@ class SimulationWorld {
           return;
         }
 
-        if (!isSpecUnlockedForTeam(t, structSpec)) return;
+        if (!canTeamBuildSpec(t, structSpec)) return;
         if (teamMinerals[t] < structSpec.manaCost) return;
 
         teamMinerals[t] -= structSpec.manaCost;
@@ -2788,6 +2997,61 @@ class SimulationWorld {
             flowSlots[workerSlot] = -1;
           }
         }
+
+      case LaunchUltimateMissileCommand():
+        final rSlot = findSlotByEntityId(cmd.reactorEntityId);
+        if (rSlot < 0 ||
+            teamIds[rSlot] != cmd.teamId ||
+            underConstruction[rSlot] != 0) {
+          return;
+        }
+        final rSpec = catalog.byIndex(specIndices[rSlot]);
+        if (!rSpec.isUltimateReactor) return;
+        if (abilityCooldownLeft[rSlot] > 0) return;
+        if (weaponLockMode[rSlot] == 3 && weaponLockTicksLeft[rSlot] > 0) {
+          return;
+        }
+        var lockTid = cmd.targetEntityId;
+        var lockX = cmd.targetX.raw;
+        var lockY = cmd.targetY.raw;
+        if (lockTid > 0) {
+          final ts = findSlotByEntityId(lockTid);
+          if (ts >= 0 && teamIds[ts] != cmd.teamId) {
+            lockX = posXRaw[ts];
+            lockY = posYRaw[ts];
+          } else {
+            lockTid = 0;
+          }
+        }
+        if (lockTid == 0) {
+          // Snap onto nearest live enemy within 8.5 cells of player's click for reliable homing!
+          final snapSlot = _findNearestEnemyToRaw(cmd.teamId, lockX, lockY, 8500);
+          if (snapSlot >= 0) {
+            lockTid = entityIds[snapSlot];
+            lockX = posXRaw[snapSlot];
+            lockY = posYRaw[snapSlot];
+          }
+        }
+        final lockTicks =
+            rSpec.longRangeLockTicks > 0 ? rSpec.longRangeLockTicks : 36;
+        weaponLockMode[rSlot] = 3;
+        weaponLockTicksLeft[rSlot] = lockTicks;
+        weaponLockTargetId[rSlot] = lockTid;
+        weaponLockXRaw[rSlot] = lockX;
+        weaponLockYRaw[rSlot] = lockY;
+        recentEvents.add(
+          SimVfxEvent(
+            type: SimEventType.nuclearLockStart,
+            tick: currentTick,
+            teamId: cmd.teamId,
+            x: Fix32.fromRaw(lockX),
+            y: Fix32.fromRaw(lockY),
+            fromX: Fix32.fromRaw(posXRaw[rSlot]),
+            fromY: Fix32.fromRaw(posYRaw[rSlot]),
+            radius: Fix32.fromMilli(rSpec.splashRadiusMilliCells),
+            specId: rSpec.id,
+          ),
+        );
 
       case CastAbilityCommand():
         final slot = findSlotByEntityId(cmd.casterEntityId);
@@ -4319,8 +4583,20 @@ class SimulationWorld {
       final flying = _isEntityFlying(i, spec);
       final moveSpeed = _effectiveSpeedMilli(i, spec);
 
+      // 0. v6.0.0 Special Structure Weapon Controllers (Zero-GC Fix32!)
+      if (spec.isUltimateReactor) {
+        _stepUltimateReactor(i, spec);
+        continue;
+      }
+      if (spec.isBimodalArtillery) {
+        _stepBimodalArtillery(i, spec);
+        continue;
+      }
+
       // 1. Combat target resolution for armed units, Heroes, Mounts & Weapons
-      if (weaponSpec.canAttack && order != EntityOrder.constructStructure) {
+      if (weaponSpec.autoAttack &&
+          weaponSpec.canAttack &&
+          order != EntityOrder.constructStructure) {
         var enemySlot = -1;
         if (order == EntityOrder.attackTarget) {
           enemySlot = findSlotByEntityId(targetEntityIds[i]);
@@ -5310,6 +5586,391 @@ class SimulationWorld {
   }
 
   /// Computes a bit-exact 32-bit FNV-1a checksum of the entire deterministic simulation state.
+  /// `O(E)` / bounded spatial helper returning nearest alive targetable enemy to raw `(rx, ry)`.
+  int _findNearestEnemyToRaw(int myTeam, int rx, int ry, int radiusMilliCells) {
+    final center = FixVec2.fromRaw(rx, ry);
+    final maxDist = Fix32.fromMilli(radiusMilliCells);
+    var bestSlot = -1;
+    var bestDistSq = maxDist.raw * maxDist.raw;
+    final minCx = (Fix32.fromRaw(rx).toIntFloor() - (radiusMilliCells ~/ 1000) - 2)
+        .clamp(0, mapWidth - 1);
+    final maxCx = (Fix32.fromRaw(rx).toIntFloor() + (radiusMilliCells ~/ 1000) + 2)
+        .clamp(0, mapWidth - 1);
+    final minCy = (Fix32.fromRaw(ry).toIntFloor() - (radiusMilliCells ~/ 1000) - 2)
+        .clamp(0, mapHeight - 1);
+    final maxCy = (Fix32.fromRaw(ry).toIntFloor() + (radiusMilliCells ~/ 1000) + 2)
+        .clamp(0, mapHeight - 1);
+
+    // If search window is small, iterate spatial hash; otherwise linear active high-water scan.
+    if ((maxCx - minCx) * (maxCy - minCy) <= 640) {
+      for (var cy = minCy; cy <= maxCy; cy++) {
+        final rowBase = cy * mapWidth;
+        for (var cx = minCx; cx <= maxCx; cx++) {
+          var s = _cellHead[rowBase + cx];
+          while (s >= 0) {
+            if (active[s] != 0 &&
+                teamIds[s] != myTeam &&
+                teamIds[s] != teamNeutral &&
+                !(underConstruction[s] != 0 && constructionStarted[s] == 0)) {
+              final dx = posXRaw[s] - center.x.raw;
+              final dy = posYRaw[s] - center.y.raw;
+              final dSq = dx * dx + dy * dy;
+              if (dSq <= bestDistSq) {
+                bestDistSq = dSq;
+                bestSlot = s;
+              }
+            }
+            s = _cellNext[s];
+          }
+        }
+      }
+      return bestSlot;
+    }
+
+    for (var s = 0; s <= _activeHighWater; s++) {
+      if (active[s] == 0) continue;
+      final st = teamIds[s];
+      if (st == myTeam || st == teamNeutral) continue;
+      if (underConstruction[s] != 0 && constructionStarted[s] == 0) continue;
+      final dx = posXRaw[s] - center.x.raw;
+      final dy = posYRaw[s] - center.y.raw;
+      final dSq = dx * dx + dy * dy;
+      if (dSq <= bestDistSq) {
+        bestDistSq = dSq;
+        bestSlot = s;
+      }
+    }
+    return bestSlot;
+  }
+
+  /// Applies deterministic `Fix32` radial splash damage centered at `(cxRaw, cyRaw)`.
+  void _applyAreaSplashDamage(
+    int attackerTeam,
+    int cxRaw,
+    int cyRaw,
+    int radiusMilli,
+    int baseDamage, {
+    int minEdgePercent = 50,
+  }) {
+    final radRaw = Fix32.fromMilli(radiusMilli).raw;
+    if (radRaw <= 0 || baseDamage <= 0) return;
+    final radSq = radRaw * radRaw;
+    for (var s = 0; s <= _activeHighWater; s++) {
+      if (active[s] == 0) continue;
+      final st = teamIds[s];
+      if (st == attackerTeam || st == teamNeutral) continue;
+      if (underConstruction[s] != 0 && constructionStarted[s] == 0) continue;
+      final dx = posXRaw[s] - cxRaw;
+      final dy = posYRaw[s] - cyRaw;
+      final dSq = dx * dx + dy * dy;
+      if (dSq <= radSq) {
+        final distRatioPct = ((dSq * 100) ~/ radSq).clamp(0, 100);
+        final scalePct = 100 - (((100 - minEdgePercent) * distRatioPct) ~/ 100);
+        final dmg = (baseDamage * scalePct) ~/ 100;
+        if (dmg > 0) {
+          _applyDamage(s, dmg, attackerTeam);
+        }
+      }
+    }
+  }
+
+  /// v6.0.0: Deterministic Dual-Mode Automated Siege Artillery (`wep_solar_siege_colossus` & 5 counterparts).
+  /// - Priority 1 (Close Range `<= 3.2` cells): 0.6s (`12 ticks`) reaction -> 6 radial plasma bombs (`360°`, CD `6.0s`).
+  /// - Priority 2 (Default Long Range `<= 15.5` cells): 1.5s (`30 ticks`) lock -> vertical orbital laser sky-strike (CD `10.0s`).
+  void _stepBimodalArtillery(int slot, GameObjectSpec spec) {
+    if (weaponCloseCooldownTicks[slot] > 0) {
+      weaponCloseCooldownTicks[slot]--;
+    }
+    final myTeam = teamIds[slot];
+    final closeRange = spec.closeDefenseRangeMilliCells > 0
+        ? spec.closeDefenseRangeMilliCells
+        : 3200;
+    final enemyClose = _findNearestEnemyInSight(slot, closeRange);
+
+    if (enemyClose >= 0) {
+      // Enemy inside close perimeter -> immediately switch to SHORT-RANGE RADIAL BOMB BARRAGE!
+      final aim = (FixVec2.fromRaw(posXRaw[enemyClose], posYRaw[enemyClose]) -
+              FixVec2.fromRaw(posXRaw[slot], posYRaw[slot]))
+          .normalized();
+      if (aim != FixVec2.zero) {
+        facingXRaw[slot] = aim.x.raw;
+        facingYRaw[slot] = aim.y.raw;
+      }
+      if (weaponCloseCooldownTicks[slot] > 0) {
+        if (weaponLockMode[slot] != 2) {
+          weaponLockMode[slot] = 0;
+          weaponLockTicksLeft[slot] = 0;
+        }
+        return;
+      }
+      if (weaponLockMode[slot] != 2) {
+        weaponLockMode[slot] = 2;
+        weaponLockTicksLeft[slot] =
+            spec.closeDefenseLockTicks > 0 ? spec.closeDefenseLockTicks : 12;
+        weaponLockTargetId[slot] = entityIds[enemyClose];
+        weaponLockXRaw[slot] = posXRaw[slot];
+        weaponLockYRaw[slot] = posYRaw[slot];
+        return;
+      }
+      if (weaponLockTicksLeft[slot] > 1) {
+        weaponLockTicksLeft[slot]--;
+        return;
+      }
+      // Fire 6 radial solar-plasma bombs around base!
+      weaponLockMode[slot] = 0;
+      weaponLockTicksLeft[slot] = 0;
+      final bombSplash = spec.closeDefenseSplashMilliCells > 0
+          ? spec.closeDefenseSplashMilliCells
+          : 2800;
+      final bombDmg =
+          spec.closeDefenseDamage > 0 ? spec.closeDefenseDamage : 105;
+      _applyAreaSplashDamage(
+        myTeam,
+        posXRaw[slot],
+        posYRaw[slot],
+        closeRange + 600,
+        bombDmg,
+        minEdgePercent: 65,
+      );
+      weaponCloseCooldownTicks[slot] = spec.closeDefenseCooldownTicks > 0
+          ? spec.closeDefenseCooldownTicks
+          : 120;
+      recentEvents.add(
+        SimVfxEvent(
+          type: SimEventType.radialBombBarrage,
+          tick: currentTick,
+          teamId: myTeam,
+          x: Fix32.fromRaw(posXRaw[slot]),
+          y: Fix32.fromRaw(posYRaw[slot]),
+          radius: Fix32.fromMilli(bombSplash),
+          specId: spec.id,
+        ),
+      );
+      return;
+    }
+
+    // No enemy nearby -> default LONG-RANGE VERTICAL ORBITAL LASER mode!
+    final enemyFar = _findNearestEnemyInSight(slot, spec.attackRangeMilliCells);
+    if (enemyFar < 0) {
+      weaponLockMode[slot] = 0;
+      weaponLockTicksLeft[slot] = 0;
+      return;
+    }
+    final aim = (FixVec2.fromRaw(posXRaw[enemyFar], posYRaw[enemyFar]) -
+            FixVec2.fromRaw(posXRaw[slot], posYRaw[slot]))
+        .normalized();
+    if (aim != FixVec2.zero) {
+      facingXRaw[slot] = aim.x.raw;
+      facingYRaw[slot] = aim.y.raw;
+    }
+    if (cooldownTicks[slot] > 0) {
+      weaponLockMode[slot] = 0;
+      weaponLockTicksLeft[slot] = 0;
+      return;
+    }
+    if (weaponLockMode[slot] != 1) {
+      weaponLockMode[slot] = 1;
+      weaponLockTicksLeft[slot] =
+          spec.longRangeLockTicks > 0 ? spec.longRangeLockTicks : 30;
+      weaponLockTargetId[slot] = entityIds[enemyFar];
+      weaponLockXRaw[slot] = posXRaw[enemyFar];
+      weaponLockYRaw[slot] = posYRaw[enemyFar];
+      return;
+    }
+    // Track locked enemy smoothly during the 1.5s orbital charge
+    final trackedSlot = findSlotByEntityId(weaponLockTargetId[slot]);
+    final strikeSlot = trackedSlot >= 0 ? trackedSlot : enemyFar;
+    weaponLockTargetId[slot] = entityIds[strikeSlot];
+    weaponLockXRaw[slot] = posXRaw[strikeSlot];
+    weaponLockYRaw[slot] = posYRaw[strikeSlot];
+
+    if (weaponLockTicksLeft[slot] > 1) {
+      weaponLockTicksLeft[slot]--;
+      return;
+    }
+    // Execute vertical sky-laser launch -> orbital strike impact!
+    weaponLockMode[slot] = 0;
+    weaponLockTicksLeft[slot] = 0;
+    final splashMilli =
+        spec.splashRadiusMilliCells > 0 ? spec.splashRadiusMilliCells : 2400;
+    _applyAreaSplashDamage(
+      myTeam,
+      weaponLockXRaw[slot],
+      weaponLockYRaw[slot],
+      splashMilli,
+      spec.attackDamage,
+      minEdgePercent: 60,
+    );
+    cooldownTicks[slot] =
+        spec.attackCooldownTicks > 0 ? spec.attackCooldownTicks : 200;
+    recentEvents.add(
+      SimVfxEvent(
+        type: SimEventType.orbitalLaserStrike,
+        tick: currentTick,
+        teamId: myTeam,
+        x: Fix32.fromRaw(weaponLockXRaw[slot]),
+        y: Fix32.fromRaw(weaponLockYRaw[slot]),
+        fromX: Fix32.fromRaw(posXRaw[slot]),
+        fromY: Fix32.fromRaw(posYRaw[slot]),
+        radius: Fix32.fromMilli(splashMilli),
+        specId: spec.id,
+      ),
+    );
+  }
+
+  /// v6.0.0: 100% Manual Subterranean Nuclear Superweapon (`ult_solar_vance_helionova` & 5 counterparts).
+  /// NEVER auto-fires! Only executes when triggered by [LaunchUltimateMissileCommand].
+  void _stepUltimateReactor(int slot, GameObjectSpec spec) {
+    if (weaponLockMode[slot] != 3 || weaponLockTicksLeft[slot] <= 0) return;
+
+    // Continuously track moving target with optical designator laser during 1.8s (36 ticks) lock
+    final myTeam = teamIds[slot];
+    final tSlot = findSlotByEntityId(weaponLockTargetId[slot]);
+    if (tSlot >= 0 && teamIds[tSlot] != myTeam) {
+      weaponLockXRaw[slot] = posXRaw[tSlot];
+      weaponLockYRaw[slot] = posYRaw[tSlot];
+      final aim = (FixVec2.fromRaw(posXRaw[tSlot], posYRaw[tSlot]) -
+              FixVec2.fromRaw(posXRaw[slot], posYRaw[slot]))
+          .normalized();
+      if (aim != FixVec2.zero) {
+        facingXRaw[slot] = aim.x.raw;
+        facingYRaw[slot] = aim.y.raw;
+      }
+    }
+
+    if (weaponLockTicksLeft[slot] > 1) {
+      weaponLockTicksLeft[slot]--;
+      return;
+    }
+
+    // Optical lock complete -> launch infallible Active Homing ICBM straight upward!
+    weaponLockMode[slot] = 0;
+    weaponLockTicksLeft[slot] = 0;
+    abilityCooldownLeft[slot] =
+        spec.abilityCooldownTicks > 0 ? spec.abilityCooldownTicks : 900;
+
+    var freeIdx = -1;
+    for (var m = 0; m < maxHomingIcbms; m++) {
+      if (icbmActive[m] == 0) {
+        freeIdx = m;
+        break;
+      }
+    }
+    if (freeIdx < 0) freeIdx = 0;
+
+    icbmActive[freeIdx] = 1;
+    icbmTeam[freeIdx] = myTeam;
+    icbmSpecIndex[freeIdx] = specIndices[slot];
+    icbmStartXRaw[freeIdx] = posXRaw[slot];
+    icbmStartYRaw[freeIdx] = posYRaw[slot];
+    icbmXRaw[freeIdx] = posXRaw[slot];
+    icbmYRaw[freeIdx] = posYRaw[slot];
+    icbmTargetEntityId[freeIdx] = weaponLockTargetId[slot];
+    icbmTargetXRaw[freeIdx] = weaponLockXRaw[slot];
+    icbmTargetYRaw[freeIdx] = weaponLockYRaw[slot];
+    icbmFlightTick[freeIdx] = 0;
+    icbmTotalTicks[freeIdx] = 54; // 2.7s dramatic vertical ascent + supersonic homing dive
+    icbmDamage[freeIdx] = spec.abilityPower > 0 ? spec.abilityPower : 720;
+    icbmSplashMilli[freeIdx] =
+        spec.splashRadiusMilliCells > 0 ? spec.splashRadiusMilliCells : 6500;
+    icbmCraterMilli[freeIdx] =
+        spec.craterRadiusMilliCells > 0 ? spec.craterRadiusMilliCells : 5500;
+
+    recentEvents.add(
+      SimVfxEvent(
+        type: SimEventType.nuclearMissileLaunch,
+        tick: currentTick,
+        teamId: myTeam,
+        x: Fix32.fromRaw(icbmTargetXRaw[freeIdx]),
+        y: Fix32.fromRaw(icbmTargetYRaw[freeIdx]),
+        fromX: Fix32.fromRaw(posXRaw[slot]),
+        fromY: Fix32.fromRaw(posYRaw[slot]),
+        radius: Fix32.fromMilli(icbmSplashMilli[freeIdx]),
+        specId: spec.id,
+      ),
+    );
+  }
+
+  /// v6.0.0: Steps all active homing ICBMs in `Fix32` Q16.16 — tracks moving targets infallibly
+  /// and automatically re-acquires nearest live enemy if primary target dies mid-flight!
+  void _updateHomingIcbms() {
+    for (var m = 0; m < maxHomingIcbms; m++) {
+      if (icbmActive[m] == 0) continue;
+      final team = icbmTeam[m];
+      final tId = icbmTargetEntityId[m];
+      if (tId > 0) {
+        final ts = findSlotByEntityId(tId);
+        if (ts >= 0 && teamIds[ts] != team) {
+          icbmTargetXRaw[m] = posXRaw[ts];
+          icbmTargetYRaw[m] = posYRaw[ts];
+        } else {
+          // Primary target died mid-flight -> re-lock onto nearest live enemy automatically!
+          final nextSlot = _findNearestEnemyToRaw(
+            team,
+            icbmTargetXRaw[m],
+            icbmTargetYRaw[m],
+            32000,
+          );
+          if (nextSlot >= 0) {
+            icbmTargetEntityId[m] = entityIds[nextSlot];
+            icbmTargetXRaw[m] = posXRaw[nextSlot];
+            icbmTargetYRaw[m] = posYRaw[nextSlot];
+          } else {
+            icbmTargetEntityId[m] = 0;
+          }
+        }
+      }
+
+      icbmFlightTick[m]++;
+      final ft = icbmFlightTick[m];
+      final total = icbmTotalTicks[m] > 0 ? icbmTotalTicks[m] : 54;
+      // Smooth integer easing: holds near silo during vertical climb (`ft <= 14`), then tracks live target!
+      final climbTicks = (total * 26) ~/ 100;
+      if (ft <= climbTicks) {
+        icbmXRaw[m] = icbmStartXRaw[m];
+        icbmYRaw[m] = icbmStartYRaw[m];
+      } else {
+        final remSpan = total - climbTicks;
+        final prog = ((ft - climbTicks) * 1024) ~/ remSpan;
+        final clamped = prog.clamp(0, 1024);
+        icbmXRaw[m] = icbmStartXRaw[m] +
+            (((icbmTargetXRaw[m] - icbmStartXRaw[m]) * clamped) >> 10);
+        icbmYRaw[m] = icbmStartYRaw[m] +
+            (((icbmTargetYRaw[m] - icbmStartYRaw[m]) * clamped) >> 10);
+      }
+
+      if (ft >= total) {
+        // CATACLYSMIC NUCLEAR DETONATION: exact hit on moving target!
+        final hitX = icbmTargetXRaw[m];
+        final hitY = icbmTargetYRaw[m];
+        final spec = catalog.byIndex(icbmSpecIndex[m]);
+        icbmActive[m] = 0;
+
+        _applyAreaSplashDamage(
+          team,
+          hitX,
+          hitY,
+          icbmSplashMilli[m],
+          icbmDamage[m],
+          minEdgePercent: 48,
+        );
+        recentEvents.add(
+          SimVfxEvent(
+            type: SimEventType.nuclearCataclysmImpact,
+            tick: currentTick,
+            teamId: team,
+            x: Fix32.fromRaw(hitX),
+            y: Fix32.fromRaw(hitY),
+            fromX: Fix32.fromRaw(icbmStartXRaw[m]),
+            fromY: Fix32.fromRaw(icbmStartYRaw[m]),
+            radius: Fix32.fromMilli(icbmCraterMilli[m]),
+            specId: spec.id,
+          ),
+        );
+      }
+    }
+  }
+
   int computeStateHash() {
     int hash = 0x811C9DC5;
     void mix(int value) {
@@ -5329,9 +5990,19 @@ class SimulationWorld {
       mix(teamPluggedCrystals[t]);
       mix(teamSupplyUsed[t]);
       mix(teamSupplyCap[t]);
+      mix(teamUltimateReactorBuilt[t]);
       mix(_aiLastCrystalPlugTick[t]);
       mix(_aiWavesSent[t]);
       mix(_aiProvoked[t]);
+    }
+    for (var m = 0; m < maxHomingIcbms; m++) {
+      if (icbmActive[m] == 0) continue;
+      mix(icbmTeam[m]);
+      mix(icbmSpecIndex[m]);
+      mix(icbmXRaw[m]);
+      mix(icbmYRaw[m]);
+      mix(icbmTargetEntityId[m]);
+      mix(icbmFlightTick[m]);
     }
     for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] == 0) continue;
@@ -5353,6 +6024,9 @@ class SimulationWorld {
       mix(constructionTicksLeft[i]);
       mix(cooldownTicks[i]);
       mix(abilityCooldownLeft[i]);
+      mix(weaponLockMode[i]);
+      mix(weaponLockTicksLeft[i]);
+      mix(weaponCloseCooldownTicks[i]);
       mix(troopAbilityCd0[i]);
       mix(troopAbilityCd1[i]);
       mix(troopAbilityCd2[i]);

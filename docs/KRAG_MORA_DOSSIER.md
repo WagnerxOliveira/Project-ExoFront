@@ -379,3 +379,20 @@ Sua filosofia soberana é **O Despertar da Mãe Feral**:
 - **Pipeline 3D Oficial:** [`tool/blender_build_sovereign_heroes_v590.py`](../tool/blender_build_sovereign_heroes_v590.py) → [`assets/atlases/heroes_v590/hero_gaia_sheet.png`](../assets/atlases/heroes_v590/hero_gaia_sheet.png) (`15×8 @ 128px` EEVEE PBR RGBA) com crânio dracônico marfim, chifres/garras esmeralda, núcleo âmbar e cauda S articulada em 3 segmentos.
 - **Locomoção, Construção & `[Q]`:** Passo titânico sincronizado à distância percorrida (`ds`), bio-construção com ambas as garras (`Hand.L`/`Hand.R`) e impacto sísmico `[Q]` com chicoteamento de cauda.
 - **Prancha de Auditoria Visual (`v5.9.0+37`):** ![Auditoria Blender 3D Soberanos v5.9.0](./assets/sovereign_heroes_blender_360_and_actions_v590.png)
+
+---
+
+## Atualização `v6.0.0+38` — Novas Super-Armas, Dragões Apex Blender 3D & 4 Vozes de Estúdio de Krag'Mora
+
+- **Muro (`wal_gaia`)**, **Artilharia Bimodal (`wep_gaia_gorgon_spire`)** e **Super-Arma Subterrânea `1/1 MAX` (`ult_gaia_tectonic_heart`)** disponíveis diretamente em `bld_gaia` e `hero_gaia` via `TacticalArsenalWindow`.
+- **2 Dragões Apex Exclusivos** invocáveis pelo Soberano `hero_gaia`: **`spc_gaia_ignis_dragon`** (Laser Vermelho Carmesim `#FF1744`, recargas `[W][E][R]` `14s/20s/26s`) e **`spc_gaia_abyssal_drake`** (Meteoros de Fogo Quasar Preto & Roxo `#090414`/`#9333EA`, recargas `[W][E][R]` `12s/18s/24s`).
+- **4 Clipes de Voz de Estúdio (`pt-BR`, EBU R128 `-16 LUFS`)** integrados em `TacticalAudioService`.
+
+| ID | Nome | Cristais | Mana | HP / Escudo | Dano | Alcance |
+|---|---|---:|---:|---:|---:|---:|
+| `wep_gaia_gorgon_spire` | **Obelisco Bio-Vulcânico "Gorgon-V"** | 2💎 | 420 | 2100 / 650 | 185 | 15.5 cél. |
+| `ult_gaia_tectonic_heart` | **ULTIMATE: Coração Tectônico "Gaia-Ω"** | 1💎 | 650 | 3200 / 900 | 0 | 95.0 cél. |
+| `spc_gaia_ignis_dragon` | **Arqui-Draco "Ignis-Feral IV"** | 2💎 | 340 | 1350 / 480 | 64 | 7.6 cél. |
+| `spc_gaia_abyssal_drake` | **Draco-Abissal "Mora-III"** | 3💎 | 380 | 1520 / 560 | 86 | 8.2 cél. |
+
+![Prancha Blender 3.6.23 — v6.0.0+38](./assets/v600_weapons_dragons_and_emergence_audit.png)

@@ -273,6 +273,26 @@ class _Model3DPreviewPainter extends CustomPainter {
                   : ((isAstral || isCyborg) && spec.canAttack
                       ? 0.215
                       : (spec.isMainBase ? 0.25 : 0.23))));
+      // v6.0.0+38: Showcase sculpted Blender 3.6.23 Super-Weapons (Bimodal Artillery & ULTIMATE-Ω Reactors!)
+      if ((spec.isBimodalArtillery || spec.isUltimateReactor) &&
+          V600BlenderArsenalRenderer.instance.hasWeapon(spec.id)) {
+        final previewState = phaseListenable == null
+            ? 0
+            : (((effectivePhase * 0.55).floor()) % 4);
+        final ok = V600BlenderArsenalRenderer.instance.renderSuperWeapon(
+          canvas,
+          spec: spec,
+          cx: cx,
+          cy: size.height * 0.72,
+          radius: size.width * 0.24,
+          primary: primary,
+          accent: accent,
+          visualTime: effectivePhase,
+          weaponStateCol: previewState,
+          hpRatio: hpRatio,
+        );
+        if (ok) return;
+      }
       final hdStruct = HdIsometricAtlasRenderer.instance.renderStructure(
         canvas,
         spec: spec,
@@ -314,6 +334,32 @@ class _Model3DPreviewPainter extends CustomPainter {
         (phaseListenable == null
             ? false
             : ((effectivePhase % (4.0 * math.pi)) < (3.0 * math.pi)));
+
+    // v6.0.0+38: Showcase sculpted Blender 3.6.23 Special Apex Flying Dragons rotating 360°!
+    if (spec.isApexDragon &&
+        V600BlenderArsenalRenderer.instance.hasDragon(spec.id)) {
+      final dragonYaw = phaseListenable != null
+          ? ((math.pi * 0.25 + effectivePhase * 0.72) % (2.0 * math.pi))
+          : (math.pi * 0.25);
+      final dragonFiring = phaseListenable != null &&
+          ((effectivePhase % 4.0) > 2.9);
+      final ok = V600BlenderArsenalRenderer.instance.renderApexDragon(
+        canvas,
+        spec: spec,
+        cx: size.width * 0.50,
+        cy: size.height * 0.68,
+        radius: size.width * 0.185,
+        yaw: dragonYaw,
+        primary: primary,
+        accent: accent,
+        visualTime: effectivePhase,
+        isFiring: dragonFiring,
+        shieldRatio: shieldRatio,
+        hpRatio: hpRatio,
+        drawGroundShadow: true,
+      );
+      if (ok) return;
+    }
 
     // v5.9.0+37: Showcase sculpted Blender 3.6.23 3D Sovereign in full smooth 360° turntable on the pedestal!
     if (spec.isCommander &&

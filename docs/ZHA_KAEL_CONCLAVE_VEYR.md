@@ -381,3 +381,20 @@ Aplicada deterministicamente a cada ciclo de economia (`4 Hz`) e pulso passivo (
 - **Pipeline 3D Oficial:** [`tool/blender_build_sovereign_heroes_v590.py`](../tool/blender_build_sovereign_heroes_v590.py) → [`assets/atlases/heroes_v590/hero_alien_sheet.png`](../assets/atlases/heroes_v590/hero_alien_sheet.png) (`15×8 @ 128px` EEVEE PBR RGBA) com halo estelar triplo, ombreiras crescentes flutuantes, núcleo estrela-de-nêutrons e manto cerimonial bipartido.
 - **Locomoção, Construção & `[Q]`:** Deslizamento gravitacional acoplado ao deslocamento real (`ds`), canalização psíquica dual-arm (`Hand.L`/`Hand.R`) e ascensão astral `[Q]` em 4 estágios.
 - **Prancha de Auditoria Visual (`v5.9.0+37`):** ![Auditoria Blender 3D Soberanos v5.9.0](./assets/sovereign_heroes_blender_360_and_actions_v590.png)
+
+---
+
+## Atualização `v6.0.0+38` — Novas Super-Armas, Dragões Apex Blender 3D & 4 Vozes de Estúdio de Zha'Kael
+
+- **Muro (`wal_alien`)**, **Artilharia Bimodal (`wep_alien_auriga_zenith`)** e **Super-Arma Subterrânea `1/1 MAX` (`ult_alien_veyr_neutron_core`)** disponíveis diretamente em `bld_alien` e `hero_alien` via `TacticalArsenalWindow`.
+- **2 Dragões Apex Exclusivos** invocáveis pelo Soberano `hero_alien`: **`spc_alien_nebula_dragon`** (Laser Vermelho Carmesim `#FF1744`, recargas `[W][E][R]` `14s/20s/26s`) e **`spc_alien_quasar_serpent`** (Meteoros de Fogo Quasar Preto & Roxo `#090414`/`#9333EA`, recargas `[W][E][R]` `12s/18s/24s`).
+- **4 Clipes de Voz de Estúdio (`pt-BR`, EBU R128 `-16 LUFS`)** integrados em `TacticalAudioService`.
+
+| ID | Nome | Cristais | Mana | HP / Escudo | Dano | Alcance |
+|---|---|---:|---:|---:|---:|---:|
+| `wep_alien_auriga_zenith` | **Pináculo Estelar Zenital "Áuriga-V"** | 2💎 | 420 | 2100 / 650 | 185 | 15.5 cél. |
+| `ult_alien_veyr_neutron_core` | **ULTIMATE: Matriz de Nêutrons "Veyr-Ω"** | 1💎 | 650 | 3200 / 900 | 0 | 95.0 cél. |
+| `spc_alien_nebula_dragon` | **Draco-Astral "Nebulosa-IV"** | 2💎 | 340 | 1350 / 480 | 64 | 7.6 cél. |
+| `spc_alien_quasar_serpent` | **Leviatã Alado "Quasar-III"** | 3💎 | 380 | 1520 / 560 | 86 | 8.2 cél. |
+
+![Prancha Blender 3.6.23 — v6.0.0+38](./assets/v600_weapons_dragons_and_emergence_audit.png)

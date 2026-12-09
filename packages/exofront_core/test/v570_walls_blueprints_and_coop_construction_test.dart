@@ -12,9 +12,9 @@ void main() {
   });
 
   test('v5.7.0 Catalog defines 6 unique Sovereign Defensive Walls (wal_*) buildable by all Builders & Sovereigns', () {
-    expect(catalog.schemaVersion, '5.7.0');
-    expect(catalog.objects.length, 125);
-    expect(catalog.checksumHex, 'fa0f5136');
+    expect(catalog.schemaVersion, '6.0.0');
+    expect(catalog.objects.length, 149);
+    expect(catalog.checksumHex, 'c0c621d8');
 
     for (final f in catalog.playableFactions) {
       expect(f.wallSpecId, startsWith('wal_'));

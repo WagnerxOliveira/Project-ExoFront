@@ -294,3 +294,20 @@ Em **3021**, diante da abertura do **13º Santuário `Cor-Nexus` em `(32, 21)`**
 - **Pipeline 3D Oficial:** [`tool/blender_build_sovereign_heroes_v590.py`](../tool/blender_build_sovereign_heroes_v590.py) → [`assets/atlases/heroes_v590/hero_solar_sheet.png`](../assets/atlases/heroes_v590/hero_solar_sheet.png) (`15×8 @ 128px` EEVEE PBR RGBA) + manifesto [`sovereign_heroes_v590_manifest.json`](../assets/atlases/sovereign_heroes_v590_manifest.json).
 - **Locomoção, Construção & `[Q]`:** Fase de passada integrada à distância percorrida (`ds`, Zero *Ice-Skating*), articulação dual-arm em contra-fase com raios de plasma ancorados nos soquetes 3D projetados `Hand.L` e `Hand.R`, e coreografia `[Q]` de ascensão com manto fotônico aberto.
 - **Prancha de Auditoria Visual (`v5.9.0+37`):** ![Auditoria Blender 3D Soberanos v5.9.0](./assets/sovereign_heroes_blender_360_and_actions_v590.png)
+
+---
+
+## Atualização `v6.0.0+38` — Novas Super-Armas, Dragões Apex Blender 3D & 4 Vozes de Estúdio de Aurélio Vance
+
+- **Muro (`wal_solar`)**, **Artilharia Bimodal (`wep_solar_siege_colossus`)** e **Super-Arma Subterrânea `1/1 MAX` (`ult_solar_vance_helionova`)** disponíveis diretamente em `bld_solar` e `hero_solar` via `TacticalArsenalWindow`.
+- **2 Dragões Apex Exclusivos** invocáveis pelo Soberano `hero_solar`: **`spc_solar_draco_eclipse`** (Laser Vermelho Carmesim `#FF1744`, recargas `[W][E][R]` `14s/20s/26s`) e **`spc_solar_draco_solaris`** (Meteoros de Fogo Quasar Preto & Roxo `#090414`/`#9333EA`, recargas `[W][E][R]` `12s/18s/24s`).
+- **4 Clipes de Voz de Estúdio (`pt-BR`, EBU R128 `-16 LUFS`)** integrados em `TacticalAudioService`.
+
+| ID | Nome | Cristais | Mana | HP / Escudo | Dano | Alcance |
+|---|---|---:|---:|---:|---:|---:|
+| `wep_solar_siege_colossus` | **Obelisco Colossal Hélio-Sentinela MK-V** | 2💎 | 420 | 2100 / 650 | 185 | 15.5 cél. |
+| `ult_solar_vance_helionova` | **ULTIMATE: Reator Helionova Vance-Ω** | 1💎 | 650 | 3200 / 900 | 0 | 95.0 cél. |
+| `spc_solar_draco_eclipse` | **Draco-Eclipse Umbra MK-IV** | 2💎 | 340 | 1350 / 480 | 64 | 7.6 cél. |
+| `spc_solar_draco_solaris` | **Draco-Solaris Aureon MK-III** | 3💎 | 380 | 1520 / 560 | 86 | 8.2 cél. |
+
+![Prancha Blender 3.6.23 — v6.0.0+38](./assets/v600_weapons_dragons_and_emergence_audit.png)

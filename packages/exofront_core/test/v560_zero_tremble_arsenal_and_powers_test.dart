@@ -12,13 +12,13 @@ void main() {
   });
 
   test('v5.7.0 Catalog exposes 125 objects (+18 producer structures, +18 troops, +6 unique walls) with canonical checksum fa0f5136', () {
-    expect(catalog.schemaVersion, '5.7.0');
-    expect(catalog.objects.length, 125);
-    expect(catalog.checksumHex, 'fa0f5136');
+    expect(catalog.schemaVersion, '6.0.0');
+    expect(catalog.objects.length, 149);
+    expect(catalog.checksumHex, 'c0c621d8');
 
     for (final f in catalog.playableFactions) {
-      expect(f.allBuildableStructureIds.length, 8);
-      expect(f.allTrainableArsenalIds.length, 9);
+      expect(f.allBuildableStructureIds.length, 10);
+      expect(f.allTrainableArsenalIds.length, 11);
 
       final bar = catalog.byId(f.barracksSpecId);
       final fac = catalog.byId(f.factorySpecId);

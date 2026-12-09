@@ -91,12 +91,14 @@ class TacticalAudioService {
     FactionId.solarHuman: 'assets/audio/voices/aurelio_vance_battle_cry.mp3',
     FactionId.axiomMachine: 'assets/audio/voices/axiom_0_calculo_concluido.mp3',
     FactionId.chromeCyborg: 'assets/audio/voices/valeria_0_sangue_quente.mp3',
+    FactionId.astralAlien: 'assets/audio/voices/zhakael_0_estrelas_reclamam.mp3',
+    FactionId.gaiaMonster: 'assets/audio/voices/kragmora_0_terra_ruge.mp3',
+    FactionId.phageVirus: 'assets/audio/voices/nyxphage_0_codigo_vivo.mp3',
   };
 
   /// Fixed-size `O(1)` Multi-Clip Character Voice Deck indexed by `FactionId.index`.
-  /// Clips `0..3` for Aurélio Vance, AXIOM-0, and Valéria Kross are broadcast-mastered
-  /// studio MP3s from `audios/personagens/`; Zha'Kael, Krag'Mora, and Nyx-Phage provide
-  /// 4 distinct `pt-BR` tactical transmissions with faction sonic signatures + TTS.
+  /// All 6 playable Sovereigns (`24 / 24` clips!) use broadcast-mastered EBU R128
+  /// studio MP3s (`-16 LUFS`, `44.1 kHz`, `128 kbps`) from `audios/personagens/`.
   static const List<List<SovereignVoiceClip>> voiceDeckByFaction =
       <List<SovereignVoiceClip>>[
     // 0: FactionId.solarHuman — Aurélio Vance (4 studio clips)
@@ -187,82 +189,93 @@ class TacticalAudioService {
         phrasePtBr: 'Reator no limite — esmaguem a linha deles agora!',
       ),
     ],
-    // 3: FactionId.astralAlien — Zha'Kael (4 distinct pt-BR tactical lines)
+    // 3: FactionId.astralAlien — Zha'Kael (4 studio clips, v6.0.0+38)
     <SovereignVoiceClip>[
       SovereignVoiceClip(
         faction: FactionId.astralAlien,
         clipIndex: 0,
+        assetPath: 'assets/audio/voices/zhakael_0_estrelas_reclamam.mp3',
         phrasePtBr: 'As estrelas reclamam este mundo — marchemos pelo cosmos!',
       ),
       SovereignVoiceClip(
         faction: FactionId.astralAlien,
         clipIndex: 1,
-        phrasePtBr:
-            'Portal de Áuriga sintonizado — que a Estrela de Veyr ilumine o vale!',
+        assetPath: 'assets/audio/voices/zhakael_1_veu_de_auriga.mp3',
+        phrasePtBr: 'Peguem o véu de Áuriga — o Conclave Astral desperta!',
       ),
       SovereignVoiceClip(
         faction: FactionId.astralAlien,
         clipIndex: 2,
+        assetPath: 'assets/audio/voices/zhakael_2_sol_morto.mp3',
         phrasePtBr:
-            'Dobrem o espaço-tempo — nenhuma barreira deterá nossos trípodes!',
+            'Quatrocentos anos carregamos um sol morto — agora o vale brilhará!',
       ),
       SovereignVoiceClip(
         faction: FactionId.astralAlien,
         clipIndex: 3,
+        assetPath: 'assets/audio/voices/zhakael_3_silencio_termina.mp3',
         phrasePtBr:
-            'O Conclave Astral avança — canalizem as veias quânticas agora!',
+            'Quatro séculos de silêncio terminam — que a Estrela de Veyr reine!',
       ),
     ],
-    // 4: FactionId.gaiaMonster — Krag'Mora (4 distinct pt-BR tactical lines)
+    // 4: FactionId.gaiaMonster — Krag'Mora (4 studio clips, v6.0.0+38)
     <SovereignVoiceClip>[
       SovereignVoiceClip(
         faction: FactionId.gaiaMonster,
         clipIndex: 0,
+        assetPath: 'assets/audio/voices/kragmora_0_terra_ruge.mp3',
         phrasePtBr: 'A Terra ruge por nossas presas — esmaguem os invasores!',
       ),
       SovereignVoiceClip(
         faction: FactionId.gaiaMonster,
         clipIndex: 1,
+        assetPath: 'assets/audio/voices/kragmora_1_tres_raizes.mp3',
         phrasePtBr:
-            'As raízes sencientes despertam — retomem o Vale da Singularidade!',
+            'As três raízes despertam — retomem o Vale da Singularidade!',
       ),
       SovereignVoiceClip(
         faction: FactionId.gaiaMonster,
         clipIndex: 2,
+        assetPath: 'assets/audio/voices/kragmora_2_floresta_lembra.mp3',
         phrasePtBr:
-            'Coração de Gaia pulsando — devorem o aço dos usurpadores!',
+            'A floresta lembra cada ferida — nenhuma muralha nos conterá!',
       ),
       SovereignVoiceClip(
         faction: FactionId.gaiaMonster,
         clipIndex: 3,
+        assetPath: 'assets/audio/voices/kragmora_3_crosta_magma.mp3',
         phrasePtBr:
-            'Nenhuma muralha resiste à selva primordial — avancem, colossos!',
+            'Abram a crosta em magma — o Coração de Gaia exige vitória!',
       ),
     ],
-    // 5: FactionId.phageVirus — Nyx-Phage (4 distinct pt-BR tactical lines)
+    // 5: FactionId.phageVirus — Nyx-Phage (4 studio clips, v6.0.0+38)
     <SovereignVoiceClip>[
       SovereignVoiceClip(
         faction: FactionId.phageVirus,
         clipIndex: 0,
+        assetPath: 'assets/audio/voices/nyxphage_0_codigo_vivo.mp3',
         phrasePtBr: 'Nós somos o código vivo — espalhem a infecção perfeita!',
       ),
       SovereignVoiceClip(
         faction: FactionId.phageVirus,
         clipIndex: 1,
+        assetPath: 'assets/audio/voices/nyxphage_1_dissolvam_fronteiras.mp3',
         phrasePtBr:
-            'Transdução Ômega ativa — reescrevam cada célula e circuito!',
+            'Dissolvam as fronteiras — reescrevam cada célula e circuito!',
       ),
       SovereignVoiceClip(
         faction: FactionId.phageVirus,
         clipIndex: 2,
+        assetPath: 'assets/audio/voices/nyxphage_2_ninguem_sozinho.mp3',
         phrasePtBr:
-            'Um único enxame imortal — propaguem o Paciente Zero pelo vale!',
+            'Ninguém mais morrerá sozinho — unam-se ao enxame imortal!',
       ),
       SovereignVoiceClip(
         faction: FactionId.phageVirus,
         clipIndex: 3,
+        assetPath: 'assets/audio/voices/nyxphage_3_coro_solar.mp3',
         phrasePtBr:
-            'Sintonia nanoviral completa — converjam sobre os santuários!',
+            'Seu coro solar ainda teme a união — propaguem o Paciente Zero!',
       ),
     ],
     // 6: FactionId.neutral

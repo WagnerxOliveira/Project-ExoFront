@@ -374,3 +374,20 @@ Psicologicamente, Valéria Kross é uma **aristocrata marcial meritocrática**: 
 - **Pipeline 3D Oficial:** [`tool/blender_build_sovereign_heroes_v590.py`](../tool/blender_build_sovereign_heroes_v590.py) → [`assets/atlases/heroes_v590/hero_cyborg_sheet.png`](../assets/atlases/heroes_v590/hero_cyborg_sheet.png) (`15×8 @ 128px` EEVEE PBR RGBA) com 6 asas-lâminas carmesim, 4 jatos térmicos, coração nuclear e canhões duplos de antebraço.
 - **Locomoção, Construção & `[Q]`:** Passada integrada à distância real (`O(1)` Zero-GC), forja termo-cinética dual-arm nos soquetes `Hand.L`/`Hand.R` e descarga `[Q]` em 4 estágios.
 - **Prancha de Auditoria Visual (`v5.9.0+37`):** ![Auditoria Blender 3D Soberanos v5.9.0](./assets/sovereign_heroes_blender_360_and_actions_v590.png)
+
+---
+
+## Atualização `v6.0.0+38` — Novas Super-Armas, Dragões Apex Blender 3D & 4 Vozes de Estúdio de Valéria Kross
+
+- **Muro (`wal_cyborg`)**, **Artilharia Bimodal (`wep_cyborg_thermobaric_bastion`)** e **Super-Arma Subterrânea `1/1 MAX` (`ult_cyborg_ragnarok_reactor`)** disponíveis diretamente em `bld_cyborg` e `hero_cyborg` via `TacticalArsenalWindow`.
+- **2 Dragões Apex Exclusivos** invocáveis pelo Soberano `hero_cyborg`: **`spc_cyborg_helheim_wyvern`** (Laser Vermelho Carmesim `#FF1744`, recargas `[W][E][R]` `14s/20s/26s`) e **`spc_cyborg_surtur_behemoth`** (Meteoros de Fogo Quasar Preto & Roxo `#090414`/`#9333EA`, recargas `[W][E][R]` `12s/18s/24s`).
+- **4 Clipes de Voz de Estúdio (`pt-BR`, EBU R128 `-16 LUFS`)** integrados em `TacticalAudioService`.
+
+| ID | Nome | Cristais | Mana | HP / Escudo | Dano | Alcance |
+|---|---|---:|---:|---:|---:|---:|
+| `wep_cyborg_thermobaric_bastion` | **Morteiro Orbital Termobárico "Valquíria-V"** | 2💎 | 420 | 2100 / 650 | 185 | 15.5 cél. |
+| `ult_cyborg_ragnarok_reactor` | **ULTIMATE: Fornalha Nuclear "Ragnarok-Ω"** | 1💎 | 650 | 3200 / 900 | 0 | 95.0 cél. |
+| `spc_cyborg_helheim_wyvern` | **Draco-Blindado "Helheim-IV"** | 2💎 | 340 | 1350 / 480 | 64 | 7.6 cél. |
+| `spc_cyborg_surtur_behemoth` | **Titã Alado "Surtur-III"** | 3💎 | 380 | 1520 / 560 | 86 | 8.2 cél. |
+
+![Prancha Blender 3.6.23 — v6.0.0+38](./assets/v600_weapons_dragons_and_emergence_audit.png)

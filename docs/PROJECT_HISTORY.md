@@ -105,3 +105,14 @@ O projeto nasceu da paixão pelos grandes clássicos da era de ouro dos jogos de
 - **Blender `3.6.23` (`bpy` EEVEE Headless):** Criado [`tool/blender_build_sovereign_heroes_v590.py`](../tool/blender_build_sovereign_heroes_v590.py) gerando `720` frames PBR RGBA (`15×8 @ 128px`) e `384` soquetes 3D projetados `Hand.L` / `Hand.R` em [`assets/atlases/sovereign_heroes_v590_manifest.json`](../assets/atlases/sovereign_heroes_v590_manifest.json) para todos os 6 Soberanos 1:1 com as pranchas oficiais.
 - **Renderizador `O(1)` Zero-GC & Física `60–144 FPS`:** Implementado [`SovereignHeroBlenderRenderer`](../lib/src/game/render3d/sovereign_hero_blender_renderer.dart) integrado a `lib/main.dart`, `Units3DModels`, `Model3DPreviewWidget` (Menu Inicial `3D Soberano`) e `ExoFrontFlameGame` com fase de passada acoplada à distância real (`ds`), amortecimento `Walk ↔ Idle`, *turn banking*, raios duplos saindo das mãos 3D animadas ao construir e coreografia de 4 estágios ao conjurar `[Q]`.
 - **Verificação:** Suíte `test/v590_blender_sovereign_heroes_locomotion_build_cast_test.dart`, prancha [`sovereign_heroes_blender_360_and_actions_v590.png`](./assets/sovereign_heroes_blender_360_and_actions_v590.png), catálogo `5.7.0|fa0f5136|125` 100% preservado, WebAssembly Vercel e Mobile OTA `SHA-256` em produção.
+
+---
+
+## Atualização `v6.0.0+38` — Super-Armas Subterrâneas `ULTIMATE-Ω`, Artilharias Bimodais, 12 Dragões Blender 3D, `24/24` Vozes & `TacticalArsenalWindow`
+
+- **Catálogo `6.0.0|c0c621d8|149` (`+24` entidades):** 6 Artilharias Automáticas Bimodais (`wep_*`), 6 Super-Armas Nucleares Subterrâneas `ULTIMATE-Ω` (`ult_*`, `1/1 MAX`, `autoAttack: false`, emersão em 5 estágios, míssil teleguiado ativo em `Fix32`, cratera `5.5` cél. e tremor global `1.60s`) e 12 Dragões Apex (`spc_*`, 6 de laser vermelho `#FF1744` + 6 de fogo quasar preto & roxo `#090414`/`#9333EA`).
+- **Pipeline Blender `3.6.23` (`336` frames EEVEE PBR RGBA):** `weapons_v600_sheet.png`, `dragons_a_v600_sheet.png` e `dragons_b_v600_sheet.png` (`~2.0 MB` total) carregados em `O(1)` Zero-GC via `V600BlenderArsenalRenderer`.
+- **`24/24` Vozes de Estúdio `pt-BR`:** Masterização EBU R128 (`-16 LUFS`) dos 12 clipes finais de Zha'Kael, Krag'Mora e Nyx-Phage em `assets/audio/voices/`.
+- **Janela Holográfica Ampla e Centralizada (`TacticalArsenalWindow`):** Substituiu a faixa horizontal apertada para Construtores (agora exibindo Muros `wal_*`), Soberanos, Cidadelas/Produtores, Artilharias Bimodais (2 cartões auto), `ULTIMATE-Ω` (botão manual `[Q]`) e tecla `[B]`.
+
+![Auditoria Visual v6.0.0+38](./assets/v600_weapons_dragons_and_emergence_audit.png)

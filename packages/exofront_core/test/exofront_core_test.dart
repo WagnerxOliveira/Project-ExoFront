@@ -13,10 +13,10 @@ void main() {
   });
 
   test('Catalog v5.1.0 validates all 6 Playable Sovereign Classes and 83 entities', () {
-    expect(catalog.schemaVersion, equals('5.7.0'));
+    expect(catalog.schemaVersion, equals('6.0.0'));
     expect(catalog.playableFactions.length, equals(6));
-    expect(catalog.objects.length, equals(125));
-    expect(catalog.checksumHex, equals('fa0f5136'));
+    expect(catalog.objects.length, equals(149));
+    expect(catalog.checksumHex, equals('c0c621d8'));
 
     final axiomFac = catalog.factionById(FactionId.axiomMachine);
     expect(axiomFac.primaryColorHex, equals('#38BDF8'));
@@ -4146,8 +4146,8 @@ void main() {
   test(
     'v4.8.0 phageVirus vs phageVirus mirror-match Lockstep: b1f361fa checksum, >32 crystal emitters, Q16.16 6.49 vs 6.51 Homeostasis boundary, scaffold guard, Serpente water flight & MatchReplay hash',
     () {
-      expect(catalog.checksumHex, equals('fa0f5136'));
-      expect(catalog.objects.length, equals(125));
+      expect(catalog.checksumHex, equals('c0c621d8'));
+      expect(catalog.objects.length, equals(149));
 
       // Verify canonical 1:1 stats of all 13 `phageVirus` entities in `game_objects.json`
       expect(catalog.byId('hero_virus').maxHp, equals(3550));
@@ -4354,8 +4354,8 @@ void main() {
   test(
     'v4.8.0 astralAlien vs astralAlien mirror-match Lockstep: b1f361fa checksum, 13 Veyr specs, Q16.16 6.49 vs 6.51 Véu Dimensional boundary, scaffold guard, simultaneous Tempestade Astral & MatchReplay hash',
     () {
-      expect(catalog.checksumHex, equals('fa0f5136'));
-      expect(catalog.objects.length, equals(125));
+      expect(catalog.checksumHex, equals('c0c621d8'));
+      expect(catalog.objects.length, equals(149));
 
       // Verify canonical 1:1 stats of all 13 `astralAlien` entities in `game_objects.json`
       expect(catalog.byId('hero_alien').maxHp, equals(3200));
@@ -4489,8 +4489,8 @@ void main() {
   test(
     'v4.8.0 chromeCyborg vs chromeCyborg mirror-match Lockstep: b1f361fa checksum, 13 Cromo-Valquíria specs, Q16.16 6.49 vs 6.51 Forja Viva boundary, Frenesi <75% HP, Impacto Adrenal-Titânio + Ragnarok-Prime & MatchReplay hash',
     () {
-      expect(catalog.checksumHex, equals('fa0f5136'));
-      expect(catalog.objects.length, equals(125));
+      expect(catalog.checksumHex, equals('c0c621d8'));
+      expect(catalog.objects.length, equals(149));
 
       // Verify canonical 1:1 stats of all 13 `chromeCyborg` entities in `game_objects.json`
       expect(catalog.byId('hero_cyborg').maxHp, equals(3900));

@@ -36,14 +36,25 @@ CANONICAL_CLIP_MAP: list[tuple[str, str]] = [
     ("valeria_kross/valeria_kross_forjas_de_ascensão_acesas.wav", "valeria_1_forjas_ascensao.mp3"),
     ("valeria_kross/valeria_kross_nem_carne_fragil.wav", "valeria_2_nem_carne_fragil.mp3"),
     ("valeria_kross/valeria_kross_reator_no_limite.wav", "valeria_3_reator_no_limite.mp3"),
+    # Zha'Kael (FactionId.astralAlien — 4 studio WAVs, v6.0.0+38)
+    ("zha_kael/zha_kael_estrelas_reclamam_master.wav", "zhakael_0_estrelas_reclamam.mp3"),
+    ("zha_kael/zha_kael_peguem_o_veu_de_auriga.wav", "zhakael_1_veu_de_auriga.mp3"),
+    ("zha_kael/zha_kael_quatrocentos_anos_carregamos_um_sol_morto.wav", "zhakael_2_sol_morto.mp3"),
+    ("zha_kael/zha_kael_quatro_seculos_de_silencio_terminam.wav", "zhakael_3_silencio_termina.mp3"),
+    # Krag'Mora (FactionId.gaiaMonster — 4 studio WAVs, v6.0.0+38)
+    ("krag_mora/krag_mora_terra_ruge.wav", "kragmora_0_terra_ruge.mp3"),
+    ("krag_mora/krag_mora_tres_raizes_despertam.wav", "kragmora_1_tres_raizes.mp3"),
+    ("krag_mora/krag_mora_a_floresta_lembra.wav", "kragmora_2_floresta_lembra.mp3"),
+    ("krag_mora/krag_mora_abram_a_crosta_em_magma.wav", "kragmora_3_crosta_magma.mp3"),
+    # Nyx-Phage (FactionId.phageVirus — 4 studio WAVs, v6.0.0+38)
+    ("Nyx_Phage/nyx_phage_codigo_vivo_master.wav", "nyxphage_0_codigo_vivo.mp3"),
+    ("Nyx_Phage/nyx_phage_dissolvam_as_fronteiras.wav", "nyxphage_1_dissolvam_fronteiras.mp3"),
+    ("Nyx_Phage/nyx_phage_ninguem_mais_morrera_sozinho.wav", "nyxphage_2_ninguem_sozinho.mp3"),
+    ("Nyx_Phage/nyx_phage_seu_coro_solar_ainda_teme_a_uniao.wav", "nyxphage_3_coro_solar.mp3"),
 ]
 
-# Future-proof auto-ingestion folders for Zha'Kael, Krag'Mora, and Nyx-Phage
-FUTURE_FOLDERS: dict[str, str] = {
-    "zha_kael": "zhakael",
-    "krag_mora": "kragmora",
-    "nyx_phage": "nyxphage",
-}
+# All 6 playable Sovereigns now have explicit canonical studio WAV mappings above!
+FUTURE_FOLDERS: dict[str, str] = {}
 
 
 def resolve_ffmpeg() -> str:

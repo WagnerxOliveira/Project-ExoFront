@@ -94,6 +94,10 @@ class FactionSpec {
   final String vehicleSpecId;
   final String eliteSpecId;
   final String wallSpecId;
+  final String siegeArtillerySpecId;
+  final String ultimateReactorSpecId;
+  final String apexDragonASpecId;
+  final String apexDragonBSpecId;
 
   const FactionSpec({
     required this.id,
@@ -126,9 +130,13 @@ class FactionSpec {
     this.vehicleSpecId = '',
     this.eliteSpecId = '',
     this.wallSpecId = '',
+    this.siegeArtillerySpecId = '',
+    this.ultimateReactorSpecId = '',
+    this.apexDragonASpecId = '',
+    this.apexDragonBSpecId = '',
   });
 
-  /// Canonical ordered list of all buildable structures for this Sovereign (`8` in v5.7.0).
+  /// Canonical ordered list of all buildable structures & weapons for this Sovereign (`10` in v6.0.0).
   List<String> get allBuildableStructureIds => <String>[
         crystalSpecId,
         baseSpecId,
@@ -138,9 +146,11 @@ class FactionSpec {
         if (barracksSpecId.isNotEmpty) barracksSpecId,
         if (factorySpecId.isNotEmpty) factorySpecId,
         if (hangarSpecId.isNotEmpty) hangarSpecId,
+        if (siegeArtillerySpecId.isNotEmpty) siegeArtillerySpecId,
+        if (ultimateReactorSpecId.isNotEmpty) ultimateReactorSpecId,
       ];
 
-  /// Canonical ordered list of all trainable troops & weapons in this Sovereign's arsenal (`9` in v5.6.0).
+  /// Canonical ordered list of all trainable troops, dragons & relics in this Sovereign's arsenal (`11` in v6.0.0).
   List<String> get allTrainableArsenalIds => <String>[
         mountSpecId,
         builderSpecId,
@@ -150,6 +160,8 @@ class FactionSpec {
         if (vehicleSpecId.isNotEmpty) vehicleSpecId,
         aircraftSpecId,
         if (eliteSpecId.isNotEmpty) eliteSpecId,
+        if (apexDragonASpecId.isNotEmpty) apexDragonASpecId,
+        if (apexDragonBSpecId.isNotEmpty) apexDragonBSpecId,
         ultimateWeaponSpecId,
       ];
 
@@ -186,6 +198,10 @@ class FactionSpec {
       vehicleSpecId: (json['vehicleSpecId'] as String?) ?? '',
       eliteSpecId: (json['eliteSpecId'] as String?) ?? '',
       wallSpecId: (json['wallSpecId'] as String?) ?? '',
+      siegeArtillerySpecId: (json['siegeArtillerySpecId'] as String?) ?? '',
+      ultimateReactorSpecId: (json['ultimateReactorSpecId'] as String?) ?? '',
+      apexDragonASpecId: (json['apexDragonASpecId'] as String?) ?? '',
+      apexDragonBSpecId: (json['apexDragonBSpecId'] as String?) ?? '',
     );
   }
 }
@@ -213,6 +229,18 @@ class GameObjectSpec {
   final bool isMainBase;
   final bool isWall;
   final bool isFlyingUnit;
+  final bool autoAttack;
+  final bool maxOnePerTeam;
+  final bool isSubterraneanEmergence;
+  final bool isBimodalArtillery;
+  final int closeDefenseRangeMilliCells;
+  final int closeDefenseDamage;
+  final int closeDefenseSplashMilliCells;
+  final int closeDefenseLockTicks;
+  final int closeDefenseCooldownTicks;
+  final int longRangeMinMilliCells;
+  final int longRangeLockTicks;
+  final int craterRadiusMilliCells;
   final int supplyCost;
   final int supplyProvided;
   final int buildTicks;
@@ -257,6 +285,18 @@ class GameObjectSpec {
     this.isMainBase = false,
     this.isWall = false,
     this.isFlyingUnit = false,
+    this.autoAttack = true,
+    this.maxOnePerTeam = false,
+    this.isSubterraneanEmergence = false,
+    this.isBimodalArtillery = false,
+    this.closeDefenseRangeMilliCells = 0,
+    this.closeDefenseDamage = 0,
+    this.closeDefenseSplashMilliCells = 0,
+    this.closeDefenseLockTicks = 0,
+    this.closeDefenseCooldownTicks = 0,
+    this.longRangeMinMilliCells = 0,
+    this.longRangeLockTicks = 0,
+    this.craterRadiusMilliCells = 0,
     required this.supplyCost,
     required this.supplyProvided,
     required this.buildTicks,
@@ -288,6 +328,35 @@ class GameObjectSpec {
   bool get canAttack => attackDamage > 0 && attackCooldownTicks > 0;
   bool get isStructure => category == ObjectCategory.structure;
   bool get isDefensiveWall => isWall || id.startsWith('wal_');
+  bool get isUltimateReactor =>
+      isStructure && (maxOnePerTeam || isSubterraneanEmergence);
+  bool get isApexDragon =>
+      id == 'spc_solar_draco_eclipse' ||
+      id == 'spc_solar_draco_solaris' ||
+      id == 'spc_axiom_ouroboros_drake' ||
+      id == 'spc_axiom_kronos_archon' ||
+      id == 'spc_cyborg_helheim_wyvern' ||
+      id == 'spc_cyborg_surtur_behemoth' ||
+      id == 'spc_alien_nebula_dragon' ||
+      id == 'spc_alien_quasar_serpent' ||
+      id == 'spc_gaia_ignis_dragon' ||
+      id == 'spc_gaia_abyssal_drake' ||
+      id == 'spc_virus_necro_drake' ||
+      id == 'spc_virus_virome_dragon';
+  bool get isRedLaserDragon =>
+      id == 'spc_solar_draco_eclipse' ||
+      id == 'spc_axiom_ouroboros_drake' ||
+      id == 'spc_cyborg_helheim_wyvern' ||
+      id == 'spc_alien_nebula_dragon' ||
+      id == 'spc_gaia_ignis_dragon' ||
+      id == 'spc_virus_necro_drake';
+  bool get isQuasarMeteorDragon =>
+      id == 'spc_solar_draco_solaris' ||
+      id == 'spc_axiom_kronos_archon' ||
+      id == 'spc_cyborg_surtur_behemoth' ||
+      id == 'spc_alien_quasar_serpent' ||
+      id == 'spc_gaia_abyssal_drake' ||
+      id == 'spc_virus_virome_dragon';
   bool get isCommander => category == ObjectCategory.commander;
   bool get isHarvester => category == ObjectCategory.harvester;
   bool get isBuilder => buildsIds.isNotEmpty;
@@ -392,6 +461,22 @@ class GameObjectSpec {
       isMainBase: (json['isMainBase'] as bool?) ?? false,
       isWall: (json['isWall'] as bool?) ?? id.startsWith('wal_'),
       isFlyingUnit: (json['isFlying'] as bool?) ?? false,
+      autoAttack: (json['autoAttack'] as bool?) ?? true,
+      maxOnePerTeam: (json['maxOnePerTeam'] as bool?) ?? false,
+      isSubterraneanEmergence:
+          (json['isSubterraneanEmergence'] as bool?) ?? false,
+      isBimodalArtillery: (json['isBimodalArtillery'] as bool?) ?? false,
+      closeDefenseRangeMilliCells:
+          (json['closeDefenseRangeMilliCells'] as int?) ?? 0,
+      closeDefenseDamage: (json['closeDefenseDamage'] as int?) ?? 0,
+      closeDefenseSplashMilliCells:
+          (json['closeDefenseSplashMilliCells'] as int?) ?? 0,
+      closeDefenseLockTicks: (json['closeDefenseLockTicks'] as int?) ?? 0,
+      closeDefenseCooldownTicks:
+          (json['closeDefenseCooldownTicks'] as int?) ?? 0,
+      longRangeMinMilliCells: (json['longRangeMinMilliCells'] as int?) ?? 0,
+      longRangeLockTicks: (json['longRangeLockTicks'] as int?) ?? 0,
+      craterRadiusMilliCells: (json['craterRadiusMilliCells'] as int?) ?? 0,
       supplyCost: (json['supplyCost'] as int?) ?? 0,
       supplyProvided: (json['supplyProvided'] as int?) ?? 0,
       buildTicks: (json['buildTicks'] as int?) ?? 0,
@@ -550,6 +635,10 @@ class GameCatalog {
         if (f.vehicleSpecId.isNotEmpty) f.vehicleSpecId,
         if (f.eliteSpecId.isNotEmpty) f.eliteSpecId,
         if (f.wallSpecId.isNotEmpty) f.wallSpecId,
+        if (f.siegeArtillerySpecId.isNotEmpty) f.siegeArtillerySpecId,
+        if (f.ultimateReactorSpecId.isNotEmpty) f.ultimateReactorSpecId,
+        if (f.apexDragonASpecId.isNotEmpty) f.apexDragonASpecId,
+        if (f.apexDragonBSpecId.isNotEmpty) f.apexDragonBSpecId,
       ]) {
         if (ref.isEmpty || !indexById.containsKey(ref)) {
           throw FormatException(

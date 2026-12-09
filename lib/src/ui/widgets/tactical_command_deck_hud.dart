@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../../config/app_config.dart';
 import '../../game/exofront_flame_game.dart';
 import '../../game/render3d/render3d.dart';
+import 'tactical_arsenal_window.dart';
 import 'tactical_art_icons.dart';
 import 'tactical_minimap.dart';
 
@@ -23,15 +24,50 @@ import 'tactical_minimap.dart';
 /// - Zero `RenderFlex` overflow across `1920×1080` down to `800×360` (even under `TextScaler 2.0x`).
 class TacticalCommandDeckHud extends StatelessWidget {
   static const double maxConsoleWidth = 980.0;
-  static const List<String> buildHotkeys = <String>['Z', 'X', 'C', 'V', 'G', 'N', 'J', 'K'];
+  static const List<String> buildHotkeys = <String>[
+    'Z',
+    'X',
+    'C',
+    'V',
+    'G',
+    'N',
+    'J',
+    'K',
+    'L',
+    'U',
+  ];
   static int get frameCacheHits => _CommandDeckFramePainter._cacheHits;
 
+  /// Returns `true` when the currently selected entity has a contextual arsenal/weapon panel
+  /// (`Builder`, `Sovereign Hero`, `Citadel/Producer`, `Bimodal Artillery`, or `ULTIMATE-Ω Reactor`).
+  static bool hasContextualArsenal(
+    ExoFrontFlameGame game,
+    GameCatalog catalog,
+    HudTelemetry hud, {
+    bool includeCommander = false,
+  }) {
+    final specId = hud.selectedPrimarySpecId;
+    if (specId == null) return false;
+    final spec = catalog.tryById(specId);
+    if (spec == null) return false;
+    if (spec.isUltimateReactor) return true;
+    final eid = hud.selectedStructureEntityId ??
+        (game.selectedEntityIds.isNotEmpty ? game.selectedEntityIds.first : null);
+    final slot = eid != null ? game.simWorld.findSlotByEntityId(eid) : -1;
+    final underConst = slot >= 0 && game.simWorld.underConstruction[slot] != 0;
+    if (underConst) return false;
+    if (spec.isBimodalArtillery) return true;
+    if (spec.isCommander) return includeCommander;
+    return spec.buildsIds.isNotEmpty || spec.producesIds.isNotEmpty;
+  }
+
   /// Computes in `O(1)` the exact screen-space bounding rectangle occupied by the bottom-center
-  /// `TacticalCommandDeckHud` (including optional 2-row `_BuildStructuresPopover` height and [inflatePx] safety margin)
+  /// `TacticalCommandDeckHud` (including optional centered `TacticalArsenalWindow` height and [inflatePx] safety margin)
   /// so `BattleScreen._updateMouseEdgePan` suppresses accidental downward edge-scroll over the HUD!
   static Rect computeHudSafeZoneRect(
     Size screenSize, {
     required bool showBuildMenu,
+    bool showContextArsenal = false,
     double inflatePx = 10.0,
   }) {
     final screenW = screenSize.width;
@@ -41,7 +77,9 @@ class TacticalCommandDeckHud extends StatelessWidget {
     final totalWidth =
         math.min(maxConsoleWidth, math.max(280.0, screenW - 12.0));
     final deckHeight = compact ? 112.0 : 154.0;
-    final popoverExtra = showBuildMenu ? (compact ? 68.0 : 88.0) : 0.0;
+    final arsenalOpen = showBuildMenu || showContextArsenal;
+    final popoverExtra =
+        arsenalOpen ? (compact ? math.min(168.0, screenH * 0.46) : math.min(272.0, screenH * 0.42)) : 0.0;
     final bottomPad = isCompactLandscape ? 3.0 : 6.0;
     final totalH = deckHeight + popoverExtra + bottomPad;
     final left = (screenW - totalWidth) * 0.5;
@@ -54,11 +92,14 @@ class TacticalCommandDeckHud extends StatelessWidget {
   final HudTelemetry hud;
   final TacticalTouchMode touchMode;
   final bool showBuildMenu;
+  final bool showContextArsenal;
   final List<String> factionBuildStructures;
   final List<String> factionCraftAndTrainIds;
   final VoidCallback onToggleAttackMove;
   final VoidCallback onToggleBuildMenu;
   final ValueChanged<String> onSelectBuildStructure;
+  final ValueChanged<int>? onTriggerManualIcbm;
+  final VoidCallback? onCloseArsenal;
 
   const TacticalCommandDeckHud({
     super.key,
@@ -67,11 +108,14 @@ class TacticalCommandDeckHud extends StatelessWidget {
     required this.hud,
     required this.touchMode,
     required this.showBuildMenu,
+    this.showContextArsenal = false,
     required this.factionBuildStructures,
     required this.factionCraftAndTrainIds,
     required this.onToggleAttackMove,
     required this.onToggleBuildMenu,
     required this.onSelectBuildStructure,
+    this.onTriggerManualIcbm,
+    this.onCloseArsenal,
   });
 
   @override
@@ -87,6 +131,11 @@ class TacticalCommandDeckHud extends StatelessWidget {
     final deckHeight = compact ? 112.0 : 154.0;
     final centerWidth = ultraNarrow ? 88.0 : (compact ? 118.0 : 156.0);
     final wingWidth = math.max(80.0, (totalWidth - centerWidth - 2.0) * 0.5);
+    final arsenalOpen = showBuildMenu || showContextArsenal;
+    final maxArsenalH = math.max(
+      96.0,
+      screenH - deckHeight - (compact ? 74.0 : 124.0),
+    );
 
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.0,
@@ -95,17 +144,35 @@ class TacticalCommandDeckHud extends StatelessWidget {
         width: totalWidth,
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            if (showBuildMenu)
-              _BuildStructuresPopover(
-                game: game,
-                catalog: catalog,
-                hud: hud,
-                compact: compact,
-                maxWidth: totalWidth,
-                structureIds: factionBuildStructures,
-                onSelectStructure: onSelectBuildStructure,
+            if (arsenalOpen)
+              KeyedSubtree(
+                key: showBuildMenu
+                    ? const Key('tactical_build_popover')
+                    : const Key('tactical_context_arsenal_popover'),
+                child: TacticalArsenalWindow(
+                  game: game,
+                  catalog: catalog,
+                  hud: hud,
+                  compact: compact,
+                  maxWidth: totalWidth,
+                  maxHeight: math.min(
+                    maxArsenalH,
+                    compact ? 176.0 : 316.0,
+                  ),
+                  forceBuildMenu: showBuildMenu,
+                  factionBuildStructures: factionBuildStructures,
+                  onSelectBuildStructure: onSelectBuildStructure,
+                  onTriggerManualIcbm: (eid) {
+                    if (onTriggerManualIcbm != null) {
+                      onTriggerManualIcbm!(eid);
+                    } else {
+                      game.enterIcbmTargetMode(eid);
+                    }
+                  },
+                  onClose: onCloseArsenal ?? onToggleBuildMenu,
+                ),
               ),
             SizedBox(
               width: totalWidth,
@@ -580,275 +647,6 @@ class _CommandDeckFramePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _CommandDeckFramePainter oldDelegate) {
     return oldDelegate.faction != faction || oldDelegate.chamfer != chamfer;
-  }
-}
-
-/// Two-row Tactical Arsenal & Construction Popover opened by `[B]` for ALL 6 Sovereigns:
-/// - Row 1: All 7 Faction Structures (`Z, X, C, V, G, N, J` — including the 3 Crystal-Tier Producer Buildings!)
-/// - Row 2: Full Sovereign Troop & Weapon Arsenal (`allTrainableArsenalIds`) for 1-click recruitment!
-class _BuildStructuresPopover extends StatelessWidget {
-  final ExoFrontFlameGame game;
-  final GameCatalog catalog;
-  final HudTelemetry hud;
-  final bool compact;
-  final double maxWidth;
-  final List<String> structureIds;
-  final ValueChanged<String> onSelectStructure;
-
-  const _BuildStructuresPopover({
-    required this.game,
-    required this.catalog,
-    required this.hud,
-    required this.compact,
-    required this.maxWidth,
-    required this.structureIds,
-    required this.onSelectStructure,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final fSpec = catalog.factionById(hud.localFaction);
-    final arsenalIds = fSpec.allTrainableArsenalIds;
-
-    return Container(
-      key: const Key('tactical_build_popover'),
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      margin: const EdgeInsets.only(bottom: 4.0),
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 7.0 : 10.0,
-        vertical: compact ? 4.0 : 6.0,
-      ),
-      decoration: BoxDecoration(
-        color: const Color(0xF60A1828),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: AppConfig.emeraldOk.withValues(alpha: 0.65),
-          width: 1.2,
-        ),
-        boxShadow: const [
-          BoxShadow(color: Colors.black54, blurRadius: 12),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Row 1: All 7 Buildable Structures (`Z, X, C, V, G, N, J`)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 6.0),
-                  child: Text(
-                    'CONSTRUIR:',
-                    style: AppConfig.displayStyle(
-                      fontSize: compact ? 8.2 : 9.2,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.6,
-                      color: AppConfig.emeraldOk,
-                    ),
-                  ),
-                ),
-                for (var idx = 0; idx < structureIds.length; idx++) ...[
-                  Builder(
-                    builder: (_) {
-                      final sId = structureIds[idx];
-                      final sSpec = catalog.byId(sId);
-                      final unlocked = game.simWorld.isSpecUnlockedForTeam(
-                        game.localTeam,
-                        sSpec,
-                      );
-                      final canAfford = hud.mana >= sSpec.manaCost;
-                      final enabled = unlocked && canAfford;
-                      final reqTag = sSpec.requiredCrystals > 0
-                          ? ' [${sSpec.requiredCrystals}💎]'
-                          : '';
-                      final hotkey =
-                          idx < TacticalCommandDeckHud.buildHotkeys.length
-                              ? TacticalCommandDeckHud.buildHotkeys[idx]
-                              : '';
-                      final borderCol = sSpec.isEnergyCrystal
-                          ? AppConfig.amberCore
-                          : AppConfig.emeraldOk;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 5.0),
-                        child: Opacity(
-                          opacity: enabled ? 1.0 : 0.50,
-                          child: InkWell(
-                            key: Key('build_menu_struct_$sId'),
-                            borderRadius: BorderRadius.circular(7),
-                            onTap: enabled ? () => onSelectStructure(sId) : null,
-                            child: Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: compact ? 5.5 : 7.5,
-                                vertical: compact ? 3.0 : 4.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF102338),
-                                borderRadius: BorderRadius.circular(7),
-                                border: Border.all(
-                                  color: borderCol.withValues(
-                                    alpha: enabled ? 0.78 : 0.35,
-                                  ),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (hotkey.isNotEmpty) ...[
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 3.5,
-                                        vertical: 1.0,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.black38,
-                                        borderRadius: BorderRadius.circular(4),
-                                        border: Border.all(
-                                          color: borderCol.withValues(alpha: 0.55),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        hotkey,
-                                        style: AppConfig.monoStyle(
-                                          fontSize: compact ? 8.0 : 9.0,
-                                          fontWeight: FontWeight.w700,
-                                          color: borderCol,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4.0),
-                                  ],
-                                  BespokeStructureIconWidget(
-                                    spec: sSpec,
-                                    size: compact ? 24.0 : 30.0,
-                                    locked: !unlocked,
-                                  ),
-                                  const SizedBox(width: 5.5),
-                                  Text(
-                                    unlocked
-                                        ? '${sSpec.name} (${sSpec.manaCost}M)'
-                                        : '🔒 ${sSpec.name}$reqTag',
-                                    style: AppConfig.uiStyle(
-                                      fontSize: compact ? 9.6 : 10.8,
-                                      fontWeight: FontWeight.w600,
-                                      color: enabled
-                                          ? AppConfig.textPrimary
-                                          : AppConfig.textMuted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ],
-            ),
-          ),
-          SizedBox(height: compact ? 3.5 : 5.0),
-          // Row 2: Full Sovereign Troop & Weapon Arsenal (`allTrainableArsenalIds`)
-          SingleChildScrollView(
-            key: const Key('tactical_build_troop_arsenal_row'),
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 6.0),
-                  child: Text(
-                    'TROPAS (${fSpec.name.split(' ').first.toUpperCase()}):',
-                    style: AppConfig.displayStyle(
-                      fontSize: compact ? 8.2 : 9.2,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.6,
-                      color: AppConfig.cyanTactical,
-                    ),
-                  ),
-                ),
-                for (var tIdx = 0; tIdx < arsenalIds.length; tIdx++) ...[
-                  Builder(
-                    builder: (_) {
-                      final uId = arsenalIds[tIdx];
-                      final uSpec = catalog.byId(uId);
-                      final unlocked = game.simWorld.isSpecUnlockedForTeam(
-                        game.localTeam,
-                        uSpec,
-                      );
-                      final canAfford = hud.mana >= uSpec.manaCost;
-                      final hasSup =
-                          hud.supplyUsed + uSpec.supplyCost <= hud.supplyCap;
-                      final enabled = unlocked && canAfford && hasSup;
-                      final borderCol = uSpec.isUltimateWeapon
-                          ? const Color(0xFFC084FC)
-                          : AppConfig.cyanTactical;
-                      final reqTag = uSpec.requiredCrystals > 0
-                          ? ' [${uSpec.requiredCrystals}💎]'
-                          : '';
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 5.0),
-                        child: Opacity(
-                          opacity: enabled ? 1.0 : 0.48,
-                          child: InkWell(
-                            key: Key('build_menu_troop_$uId'),
-                            borderRadius: BorderRadius.circular(7),
-                            onTap: enabled
-                                ? () => game.queueUnitProduction(uId)
-                                : null,
-                            child: Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: compact ? 5.5 : 7.5,
-                                vertical: compact ? 3.0 : 4.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0D2036),
-                                borderRadius: BorderRadius.circular(7),
-                                border: Border.all(
-                                  color: borderCol.withValues(
-                                    alpha: enabled ? 0.78 : 0.32,
-                                  ),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  BespokeTroopIconWidget(
-                                    spec: uSpec,
-                                    size: compact ? 22.0 : 26.0,
-                                  ),
-                                  const SizedBox(width: 5.0),
-                                  Text(
-                                    unlocked
-                                        ? '${uSpec.name} (${uSpec.manaCost}M)'
-                                        : '🔒 ${uSpec.name}$reqTag',
-                                    style: AppConfig.uiStyle(
-                                      fontSize: compact ? 9.5 : 10.6,
-                                      fontWeight: FontWeight.w600,
-                                      color: enabled
-                                          ? AppConfig.textPrimary
-                                          : AppConfig.textMuted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 

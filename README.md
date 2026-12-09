@@ -6,11 +6,11 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v5.9.0%2B37-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.0.0%2B38-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
-  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-125%20Entidades%20(v5.7.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
+  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-149%20Entidades%20(v6.0.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
 </div>
 
 ---
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v5.9.0+37`):**
-  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v5.9.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v5.9.0+37`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v6.0.0+38`):**
+  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.0.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.0.0+38`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,16 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v5.9.0+37`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.0.0+38`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **☢️ Super-Armas Subterrâneas `ULTIMATE-Ω` (`1/1 MAX`), Artilharias Automáticas Bimodais, 12 Dragões Apex Blender 3D, `24/24` Vozes de Estúdio `pt-BR` & Janela Holográfica Ampla (`v6.0.0+38` • `6.0.0|c0c621d8|149`):**
+  - **🛰️ 6 Artilharias Gigantes Automáticas Bimodais (`wep_*` • Atalho `L`):** Encabeçadas pelo **`Obelisco Colossal Hélio-Sentinela MK-V` (`wep_solar_siege_colossus`)** de Aurélio Vance e 5 contrapartes assimétricas — com **exatamente 2 habilidades 100% automáticas em `Fix32`**: **Disparo Vertical Orbital** (`> 4.0..15.5` cél., travamento `1.5s`, recarga `10.0s`) quando o inimigo está longe, e **Barragem de 6 Bombas Radiais (`360°`)** (`<= 3.2` cél., reação `0.6s`, recarga `6.0s`) assim que qualquer tropa rival invade o perímetro próximo!
+  - **☢️ 6 Super-Armas Nucleares Subterrâneas `ULTIMATE-Ω` (`ult_*` • Atalho `U` • `1/1 MAX`):** Encabeçadas pelo **`ULTIMATE: Reator Helionova Vance-Ω` (`ult_solar_vance_helionova`)** — desbloqueio inicial com **`1+💎`**, construção longa de **`45.0s` (`900 ticks`)** com **emersão subterrânea realista em 5 estágios** (`0–20%` fissuras Cherenkov → `20–40%` poço blindado aberto → `40–65%` torres em vapor ionizado → `65–90%` elevação telescópica → `90–100%` 6 garras sísmicas + silo aberto), limite rígido **`1/1 MAX` por time na partida inteira**, disparo **100% manual (`[Q]` — nunca atira sozinha!)**, **míssil balístico teleguiado ativo** que persegue tropas inimigas em movimento (re-travando no inimigo mais próximo se o alvo morrer em voo!), **cratera vitrificada gigante (`5.5` cél.)** e **tremor sísmico global no mapa inteiro por `1.60s`**!
+  - **🐉 12 Dragões Especiais Apex (`spc_*` • Exclusivos dos Soberanos `hero_*`):** Encabeçados por **`Draco-Eclipse Umbra MK-IV`** (**lasers vermelhos carmesim `#FF1744`** + habilidades `[W][E][R]` de `14s/20s/26s`) e **`Draco-Solaris Aureon MK-III`** (**meteoros de fogo quasar preto & roxo `#090414`/`#9333EA`** + `[W][E][R]` de `12s/18s/24s`), com paridade assimétrica para todos os 6 Soberanos — **336 frames EEVEE PBR** gerados no Blender `3.6.23` ([`tool/blender_build_weapons_and_dragons_v600.py`](./tool/blender_build_weapons_and_dragons_v600.py)) e auditados em [`docs/assets/v600_weapons_dragons_and_emergence_audit.png`](./docs/assets/v600_weapons_dragons_and_emergence_audit.png).
+  - **🎙️ `24/24` Vozes de Estúdio Masterizadas em `pt-BR`:** Conclusão dos 12 clipes finais de **Zha'Kael**, **Krag'Mora** e **Nyx-Phage** em EBU R128 `-16 LUFS` (`assets/audio/voices/`), totalizando **4 falas reais de estúdio** para cada um dos 6 Soberanos!
+  - **🧱 Muros em Todos os Construtores & Janela Holográfica Ampla e Centralizada (`TacticalArsenalWindow`):** Todos os Construtores (`bld_*`) e Soberanos (`hero_*`) exibem **Muros (`wal_*`)**, Artilharia Bimodal e `ULTIMATE-Ω`; ao clicar em qualquer Construtor, Soberano, Cidadela/Produtor, Artilharia, `ULTIMATE-Ω` ou pressionar `[B]`, abre-se uma janela chanfrada centralizada com cartões de tamanho rigorosamente uniforme e zero *overflow* (`800×360` até `1920×1080`).
 
 - **🎬 Pipeline Blender `3.6.23` 3D PBR (`6` Soberanos 1:1), Locomoção Fluida `60–144 FPS` Sem *Ice-Skating*, Braços Animados ao Construir & Coreografia de Poderes `[Q]` (`v5.9.0+37`):**
   - **🗿 6 Soberanos Esculpidos e Rigados em Blender `3.6.23` (`720` Frames EEVEE PBR RGBA • `15×8` por Herói):** [`tool/blender_build_sovereign_heroes_v590.py`](./tool/blender_build_sovereign_heroes_v590.py) esculpe, aplica materiais PBR e gera planilhas 3D de 8 direções (`0°–315°`) 1:1 com as pranchas oficiais para **Aurélio Vance (`hero_solar`)**, **AXIOM-0 (`hero_axiom`)**, **Valéria Kross (`hero_cyborg`)**, **Krag'Mora (`hero_gaia`)**, **Nyx-Phage (`hero_virus`)** e **Zha'Kael (`hero_alien`)**, pré-carregadas em paralelo `O(1)` via `SovereignHeroBlenderRenderer`.

@@ -223,3 +223,13 @@ Cada um dos **6 Soberanos** pode construir seu **Muro Defensivo Exclusivo** a pa
 - **Plantas Não-Iniciadas (`constructionStarted == 0`) Invisíveis e Invulneráveis a Rivais:** Ao posicionar um Cristal ou qualquer construção no mapa, enquanto nenhum Construtor ou Soberano tiver chegado fisicamente para iniciar a obra, **os inimigos não enxergam, não colidem, não miram e não podem destruir a planta** — nada existe fisicamente para o rival até a construção começar.
 - **Decaimento Lento de HP em Obras Abandonadas:** Se o Construtor ou o Soberano iniciar a obra (`constructionStarted == 1`) e abandonar o canteiro antes de concluir, após `1.0 s` de carência o HP da construção inacabada **decai suavemente (~`3% maxHp/s`) até sumir por completo** (liberando o solo/soquete), parando instantaneamente caso qualquer Construtor ou o Soberano retorne!
 - **Construção Cooperativa Acelerada + Animação de Martelo (`🔨`):** Selecionar **qualquer outro Construtor**, **vários Construtores simultâneos** ou o **Soberano Principal** acelera a obra deterministicamente (`1 → 1.00×`, `2 → 1.65×`, `3 → 2.25×`, `4+ → 3.00×`). Ao passar o mouse sobre uma planta pendente ou obra inacabada com um Construtor/Soberano selecionado, uma **animação de Martelo/Marreta dourado** aparece pulsando diretamente acima da construção!
+
+---
+
+## Atualização `v6.0.0+38` — Artilharias Bimodais (`wep_*`), Reatores Subterrâneos `ULTIMATE-Ω` (`ult_*` • `1/1 MAX`) & Muros nos Construtores
+
+- **Muros em 100% dos Construtores (`bld_*`) e Soberanos (`hero_*`):** Expostos diretamente na janela centralizada `TacticalArsenalWindow` (com suporte a construção em cadeia via `Shift+Clique`).
+- **Artilharias Automáticas Bimodais (`wep_*` • Atalho `L`):** Exatamente **2 habilidades automáticas** em `Fix32`: **Disparo Vertical Orbital** (`> 4.0..15.5` cél., travamento `1.5s / 30 ticks`, recarga `10.0s / 200 ticks`) e **Barragem de 6 Bombas Radiais `360°`** (`<= 3.2` cél., reação `0.6s / 12 ticks`, recarga `6.0s / 120 ticks`).
+- **Super-Armas Subterrâneas `ULTIMATE-Ω` (`ult_*` • Atalho `U` • `1/1 MAX`):** Liberadas com **`1+💎`**, construção longa de **`45.0s` (`900 ticks`)** com **emersão subterrânea em 5 estágios (`Horizon Clip-Plane`)**: `0–20%` fissuras Cherenkov, `20–40%` abertura do poço blindado, `40–65%` torres em vapor ionizado, `65–90%` elevação telescópica hidráulica, `90–100%` 6 garras sísmicas + abertura do silo. **Disparo 100% manual (`[Q]`)** com travamento óptico de `1.8s`, **míssil teleguiado ativo** que persegue alvos móveis, cratera vitrificada gigante (`5.5` cél.) e **tremor sísmico global de `1.60s`**.
+
+![Auditoria Visual Blender 3.6.23 — Emersão 5 Estágios e Armas v6.0.0+38](./assets/v600_weapons_dragons_and_emergence_audit.png)

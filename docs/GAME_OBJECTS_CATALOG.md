@@ -178,3 +178,38 @@
 
 - Todos os **6 Soberanos Jogáveis** (`hero_solar`, `hero_axiom`, `hero_cyborg`, `hero_gaia`, `hero_virus`, `hero_alien`) agora possuem spritesheets 3D PBR esculpidos em Blender `3.6.23` (`15×8 @ 128px`, 720 frames RGBA + 384 soquetes 3D `Hand.L`/`Hand.R`) renderizados em `O(1)` Zero-GC pelo [`SovereignHeroBlenderRenderer`](../lib/src/game/render3d/sovereign_hero_blender_renderer.dart) com locomoção integrada à distância, construção dual-arm e coreografia `[Q]`.
 - ![Auditoria Visual 360° e Ações dos 6 Soberanos v5.9.0](./assets/sovereign_heroes_blender_360_and_actions_v590.png)
+
+---
+
+## Atualização `v6.0.0+38` — Super-Armas Subterrâneas `ULTIMATE-Ω`, Artilharias Bimodais & 12 Dragões Apex (`6.0.0|c0c621d8|149`)
+
+O catálogo foi expandido de **125 → 149 entidades** (`+24` objetos: `6` Artilharias Automáticas Bimodais `wep_*`, `6` Super-Armas Subterrâneas `ULTIMATE-Ω` `ult_*` com limite estrito `1/1 MAX` e emersão em 5 estágios, e `12` Dragões Especiais Apex `spc_*` invocáveis pelos Soberanos). Todos os `bld_*` e `hero_*` agora incluem **Muros (`wal_*`)**, Artilharia Bimodal e `ULTIMATE-Ω` em `buildsIds`.
+
+![Auditoria Visual Blender 3.6.23 — v6.0.0+38](./assets/v600_weapons_dragons_and_emergence_audit.png)
+
+| ID | Nome | Cristais | Mana | HP / Escudo | Dano | Alcance |
+|---|---|---:|---:|---:|---:|---:|
+| `wep_solar_siege_colossus` | **Obelisco Colossal Hélio-Sentinela MK-V** | 2💎 | 420 | 2100 / 650 | 185 | 15.5 cél. |
+| `ult_solar_vance_helionova` | **ULTIMATE: Reator Helionova Vance-Ω** | 1💎 | 650 | 3200 / 900 | 0 | 95.0 cél. |
+| `spc_solar_draco_eclipse` | **Draco-Eclipse Umbra MK-IV** | 2💎 | 340 | 1350 / 480 | 64 | 7.6 cél. |
+| `spc_solar_draco_solaris` | **Draco-Solaris Aureon MK-III** | 3💎 | 380 | 1520 / 560 | 86 | 8.2 cél. |
+| `wep_axiom_zenith_gauss` | **Canhão Zenital Gauss "Arquimedes-V"** | 2💎 | 420 | 2100 / 650 | 185 | 15.5 cél. |
+| `ult_axiom_tesseract_singularity` | **ULTIMATE: Reator de Singularidade "Tesseract-Ω"** | 1💎 | 650 | 3200 / 900 | 0 | 95.0 cél. |
+| `spc_axiom_ouroboros_drake` | **Draco-Quântico "Ouroboros-IV"** | 2💎 | 340 | 1350 / 480 | 64 | 7.6 cél. |
+| `spc_axiom_kronos_archon` | **Arqui-Serafim "Kronos-III"** | 3💎 | 380 | 1520 / 560 | 86 | 8.2 cél. |
+| `wep_cyborg_thermobaric_bastion` | **Morteiro Orbital Termobárico "Valquíria-V"** | 2💎 | 420 | 2100 / 650 | 185 | 15.5 cél. |
+| `ult_cyborg_ragnarok_reactor` | **ULTIMATE: Fornalha Nuclear "Ragnarok-Ω"** | 1💎 | 650 | 3200 / 900 | 0 | 95.0 cél. |
+| `spc_cyborg_helheim_wyvern` | **Draco-Blindado "Helheim-IV"** | 2💎 | 340 | 1350 / 480 | 64 | 7.6 cél. |
+| `spc_cyborg_surtur_behemoth` | **Titã Alado "Surtur-III"** | 3💎 | 380 | 1520 / 560 | 86 | 8.2 cél. |
+| `wep_alien_auriga_zenith` | **Pináculo Estelar Zenital "Áuriga-V"** | 2💎 | 420 | 2100 / 650 | 185 | 15.5 cél. |
+| `ult_alien_veyr_neutron_core` | **ULTIMATE: Matriz de Nêutrons "Veyr-Ω"** | 1💎 | 650 | 3200 / 900 | 0 | 95.0 cél. |
+| `spc_alien_nebula_dragon` | **Draco-Astral "Nebulosa-IV"** | 2💎 | 340 | 1350 / 480 | 64 | 7.6 cél. |
+| `spc_alien_quasar_serpent` | **Leviatã Alado "Quasar-III"** | 3💎 | 380 | 1520 / 560 | 86 | 8.2 cél. |
+| `wep_gaia_gorgon_spire` | **Obelisco Bio-Vulcânico "Gorgon-V"** | 2💎 | 420 | 2100 / 650 | 185 | 15.5 cél. |
+| `ult_gaia_tectonic_heart` | **ULTIMATE: Coração Tectônico "Gaia-Ω"** | 1💎 | 650 | 3200 / 900 | 0 | 95.0 cél. |
+| `spc_gaia_ignis_dragon` | **Arqui-Draco "Ignis-Feral IV"** | 2💎 | 340 | 1350 / 480 | 64 | 7.6 cél. |
+| `spc_gaia_abyssal_drake` | **Draco-Abissal "Mora-III"** | 3💎 | 380 | 1520 / 560 | 86 | 8.2 cél. |
+| `wep_virus_helix_zenith` | **Torre Estratoférica "Hélice-V"** | 2💎 | 420 | 2100 / 650 | 185 | 15.5 cél. |
+| `ult_virus_pandemic_reactor` | **ULTIMATE: Reator Pandêmico "Phage-Ω"** | 1💎 | 650 | 3200 / 900 | 0 | 95.0 cél. |
+| `spc_virus_necro_drake` | **Draco-Capsídeo "Necro-IV"** | 2💎 | 340 | 1350 / 480 | 64 | 7.6 cél. |
+| `spc_virus_virome_dragon` | **Quimera Quasar "Viroma-III"** | 3💎 | 380 | 1520 / 560 | 86 | 8.2 cél. |

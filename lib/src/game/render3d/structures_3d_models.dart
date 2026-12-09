@@ -14,6 +14,7 @@ import 'wind_field_dp.dart';
 import 'phage_omega_skeleton_rig.dart';
 import 'solar_skeletal_rig.dart';
 import 'sovereign_walls_3d_renderer.dart';
+import 'v600_blender_arsenal_renderer.dart';
 
 /// Procedural Isometric/Dimetric 3D Architectural Modeler for all Neutral Landmarks,
 /// TerraVein Crystal Sockets, Plugged Mana Crystals, Main Citadels, Power-Hangars,
@@ -2130,8 +2131,28 @@ class Structures3DModels {
     double recoilProgress = 0.0,
     int windQ = 1,
     int wallConnectMask = 0,
+    int weaponStateCol = 0,
   }) {
     if (radius <= 0.05) return;
+    if ((spec.isBimodalArtillery || spec.isUltimateReactor) &&
+        V600BlenderArsenalRenderer.instance.hasWeapon(spec.id)) {
+      final rendered = V600BlenderArsenalRenderer.instance.renderSuperWeapon(
+        canvas,
+        spec: spec,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        primary: primary,
+        accent: accent,
+        visualTime: visualTime,
+        underConstruction: underConstruction,
+        constructionProgress: constructionProgress,
+        weaponStateCol: weaponStateCol,
+        hpRatio: hpRatio,
+        seedSlot: seedSlot,
+      );
+      if (rendered) return;
+    }
     if (!underConstruction && spec.isDefensiveWall) {
       SovereignWalls3DRenderer.renderWall3D(
         canvas,

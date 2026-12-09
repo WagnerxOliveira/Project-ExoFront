@@ -42,8 +42,8 @@ void main() {
   test(
       '2D Summed-Area Table DP (blockedCountInRectO1 & isAreaClearO1) matches brute force across 100% of rectangles, edge cases, and dynamic mutations',
       () {
-    expect(catalog.checksumHex, equals('fa0f5136'));
-    expect(catalog.objects.length, equals(125));
+    expect(catalog.checksumHex, equals('c0c621d8'));
+    expect(catalog.objects.length, equals(149));
 
     final world = SimulationWorld.forMap(
       catalog: catalog,

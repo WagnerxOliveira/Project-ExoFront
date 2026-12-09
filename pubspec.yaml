@@ -1,7 +1,7 @@
 name: exofront
 description: "TERRAVEIN: SOVEREIGNS OF 3021 — Estratégia em Tempo Real (RTS) na Terra Pós-Singularidade (Android, iOS e WebAssembly)."
 publish_to: 'none'
-version: 5.9.0+37
+version: 6.0.0+38
 
 environment:
   sdk: ^3.13.4
@@ -52,6 +52,18 @@ flutter:
     - assets/audio/voices/valeria_1_forjas_ascensao.mp3
     - assets/audio/voices/valeria_2_nem_carne_fragil.mp3
     - assets/audio/voices/valeria_3_reator_no_limite.mp3
+    - assets/audio/voices/zhakael_0_estrelas_reclamam.mp3
+    - assets/audio/voices/zhakael_1_veu_de_auriga.mp3
+    - assets/audio/voices/zhakael_2_sol_morto.mp3
+    - assets/audio/voices/zhakael_3_silencio_termina.mp3
+    - assets/audio/voices/kragmora_0_terra_ruge.mp3
+    - assets/audio/voices/kragmora_1_tres_raizes.mp3
+    - assets/audio/voices/kragmora_2_floresta_lembra.mp3
+    - assets/audio/voices/kragmora_3_crosta_magma.mp3
+    - assets/audio/voices/nyxphage_0_codigo_vivo.mp3
+    - assets/audio/voices/nyxphage_1_dissolvam_fronteiras.mp3
+    - assets/audio/voices/nyxphage_2_ninguem_sozinho.mp3
+    - assets/audio/voices/nyxphage_3_coro_solar.mp3
     - assets/branding/terravein_crest_1024.png
     - assets/branding/terravein_panorama_1024.png
     - assets/intro/earth_3021_equirect.png
@@ -90,6 +102,10 @@ flutter:
     - assets/atlases/heroes_v590/hero_gaia_sheet.png
     - assets/atlases/heroes_v590/hero_virus_sheet.png
     - assets/atlases/heroes_v590/hero_alien_sheet.png
+    - assets/atlases/v600_arsenal_manifest.json
+    - assets/atlases/v600/weapons_v600_sheet.png
+    - assets/atlases/v600/dragons_a_v600_sheet.png
+    - assets/atlases/v600/dragons_b_v600_sheet.png
   fonts:
     - family: Orbitron
       fonts:

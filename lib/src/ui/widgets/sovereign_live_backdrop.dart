@@ -516,15 +516,37 @@ class SovereignShowcaseSession {
           }
         case SimEventType.structureCompleted:
         case SimEventType.ultimateForged:
+        case SimEventType.nuclearLockStart:
+        case SimEventType.nuclearMissileLaunch:
           if (pings.length >= 24) pings.removeAt(0);
           pings.add(
             OrderPing(
               worldCell: pos,
-              color: ev.type == SimEventType.ultimateForged
-                  ? const Color(0xFFFACC15)
-                  : const Color(0xFF10B981),
+              color: ev.type == SimEventType.nuclearLockStart
+                  ? const Color(0xFFFF1744)
+                  : (ev.type == SimEventType.ultimateForged ||
+                          ev.type == SimEventType.nuclearMissileLaunch
+                      ? const Color(0xFFFACC15)
+                      : const Color(0xFF10B981)),
               maxRadiusPx: 44.0,
               totalTtl: 0.85,
+            ),
+          );
+        case SimEventType.orbitalLaserStrike:
+        case SimEventType.radialBombBarrage:
+        case SimEventType.nuclearCataclysmImpact:
+          final vRad = ev.radius.toDouble().clamp(1.2, 6.5);
+          if (volumetricVfxs.length >= 20) volumetricVfxs.removeAt(0);
+          volumetricVfxs.add(
+            VolumetricVfxInstance(
+              kind: VolumetricVfxKind.mushroomExplosion,
+              worldCell: pos,
+              maxRadiusCells: vRad,
+              primary: ev.type == SimEventType.orbitalLaserStrike
+                  ? const Color(0xFF00E5FF)
+                  : const Color(0xFFF97316),
+              accent: const Color(0xFFFEF08A),
+              totalTtl: ev.type == SimEventType.nuclearCataclysmImpact ? 1.4 : 0.85,
             ),
           );
         case SimEventType.troopTacticalAbility:

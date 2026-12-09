@@ -178,7 +178,7 @@ void main() {
     expect(find.text('DIFÍCIL'), findsOneWidget);
     expect(find.text('EXTREMO'), findsOneWidget);
     expect(find.text('3D Muro'), findsOneWidget);
-    expect(find.textContaining('125 Entidades'), findsOneWidget);
+    expect(find.textContaining('149 Entidades'), findsOneWidget);
 
     // Tap 3D Muro preview slot & Fácil difficulty chip
     final muroChip = find.text('3D Muro');
@@ -241,8 +241,11 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 60));
-    expect(find.byKey(const Key('build_menu_struct_wal_solar')), findsOneWidget);
-    expect(find.byType(BespokeStructureIconWidget), findsNWidgets(8));
+    expect(find.byKey(const Key('tactical_arsenal_window')), findsOneWidget);
+    for (final sId in fSpec.allBuildableStructureIds) {
+      expect(find.byKey(Key('build_menu_struct_$sId')), findsOneWidget);
+    }
+    expect(fSpec.allBuildableStructureIds.length, equals(10));
     expect(find.byType(BespokeAbilityIconWidget), findsWidgets);
     expect(tester.takeException(), isNull);
   });

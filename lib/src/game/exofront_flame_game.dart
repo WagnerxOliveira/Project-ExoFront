@@ -17,6 +17,36 @@ enum TacticalTouchMode {
   move,
   attackMove,
   buildPlace,
+  icbmTarget,
+}
+
+enum _V600SkyVfxKind {
+  orbitalLaser,
+  radialBombBarrage,
+  nuclearCataclysm,
+  dragonCrimsonLaser,
+  dragonQuasarMeteor,
+}
+
+class _V600SkyVfx {
+  final _V600SkyVfxKind kind;
+  final Offset fromCell;
+  final Offset toCell;
+  final double radiusCells;
+  final Color primary;
+  final Color accent;
+  final double totalTtl;
+  double ttl;
+
+  _V600SkyVfx({
+    required this.kind,
+    required this.fromCell,
+    required this.toCell,
+    required this.radiusCells,
+    required this.primary,
+    required this.accent,
+    required this.totalTtl,
+  }) : ttl = totalTtl;
 }
 
 /// Active player selection focus driving `O(1)` Sovereign ↔ Troop alternating voice responses.
@@ -414,7 +444,85 @@ class ExoFrontFlameGame extends FlameGame {
   };
   final List<OrderPing> _pings = <OrderPing>[];
   final List<VolumetricVfxInstance> _volumetricVfxs = <VolumetricVfxInstance>[];
+  final List<_V600SkyVfx> _v600SkyVfxs = <_V600SkyVfx>[];
   final List<CombatLightningAlert> combatAlerts = <CombatLightningAlert>[];
+
+  // v6.0.0+38: Client-only 1.60s Full-Map Perlin-Trauma Seismic Camera Shake (Zero simulation mutation!)
+  double _seismicShakeTimeLeft = 0.0;
+  double _seismicShakeMaxSec = 1.60;
+  double _seismicShakeAmpPx = 18.0;
+  double _nuclearFlashAlpha = 0.0;
+  int? pendingIcbmReactorEntityId;
+
+  /// Read-only remaining full-map seismic camera shake duration (seconds).
+  double get seismicShakeTimeLeft => _seismicShakeTimeLeft;
+
+  /// Enters manual `[Q]` target-lock mode for a player's `ULTIMATE-Ω` reactor.
+  bool enterIcbmTargetMode(int reactorEntityId) {
+    if (isReplayMode || simWorld.matchStatus != MatchStatus.ongoing) return false;
+    final slot = simWorld.findSlotByEntityId(reactorEntityId);
+    if (slot < 0 ||
+        simWorld.teamIds[slot] != localTeam ||
+        simWorld.underConstruction[slot] != 0) {
+      return false;
+    }
+    final spec = catalog.byIndex(simWorld.specIndices[slot]);
+    if (!spec.isUltimateReactor) return false;
+    if (simWorld.abilityCooldownLeft[slot] > 0) return false;
+    pendingBuildSpecId = null;
+    pendingIcbmReactorEntityId = reactorEntityId;
+    _publishHudTelemetry();
+    return true;
+  }
+
+  void cancelIcbmTargetMode() {
+    if (pendingIcbmReactorEntityId == null) return;
+    pendingIcbmReactorEntityId = null;
+    _publishHudTelemetry();
+  }
+
+  /// Dispatches manual [LaunchUltimateMissileCommand] onto the clicked enemy or map coordinate!
+  bool tryConfirmIcbmTargetAtScreen(Offset screenPos) {
+    final rid = pendingIcbmReactorEntityId;
+    if (rid == null || isReplayMode) return false;
+    final rSlot = simWorld.findSlotByEntityId(rid);
+    if (rSlot < 0 || simWorld.teamIds[rSlot] != localTeam) {
+      cancelIcbmTargetMode();
+      return false;
+    }
+    final worldCell = screenToWorldCell(screenPos);
+    final pickedSlot = _pickEntityAtScreen(screenPos);
+    int targetEid = 0;
+    double tx = worldCell.dx.clamp(1.0, simWorld.mapWidth - 2.0);
+    double ty = worldCell.dy.clamp(1.0, simWorld.mapHeight - 2.0);
+    if (pickedSlot >= 0 &&
+        simWorld.teamIds[pickedSlot] != localTeam &&
+        simWorld.teamIds[pickedSlot] != SimulationWorld.teamNeutral) {
+      targetEid = simWorld.entityIds[pickedSlot];
+      tx = simWorld.posXRaw[pickedSlot] / Fix32.scaleFactor;
+      ty = simWorld.posYRaw[pickedSlot] / Fix32.scaleFactor;
+    }
+    _dispatchLocalCommand(
+      LaunchUltimateMissileCommand(
+        scheduledTick: simWorld.currentTick + commandDelayTicks,
+        teamId: localTeam,
+        sequence: _commandSequence++,
+        reactorEntityId: rid,
+        targetEntityId: targetEid,
+        targetX: Fix32.fromDouble(tx),
+        targetY: Fix32.fromDouble(ty),
+      ),
+    );
+    _pings.add(OrderPing(
+      worldCell: Offset(tx, ty),
+      color: const Color(0xFFFF1744),
+      maxRadiusPx: cellSize * 4.5,
+      totalTtl: 1.85,
+    ));
+    pendingIcbmReactorEntityId = null;
+    _publishHudTelemetry();
+    return true;
+  }
   final GroundCraterRingBuffer groundCraters = GroundCraterRingBuffer(capacity: 192);
   final GroundTreadTrailRingBuffer treadTrails = GroundTreadTrailRingBuffer(capacity: 2048);
   final SandDustPuffRingBuffer sandDustPuffs = SandDustPuffRingBuffer(capacity: 256);
@@ -1503,7 +1611,9 @@ class ExoFrontFlameGame extends FlameGame {
     for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) continue;
       final spec = catalog.byIndex(simWorld.specIndices[i]);
-      if (spec.hasActiveAbility && simWorld.abilityCooldownLeft[i] == 0) {
+      if (spec.isCommander &&
+          spec.hasActiveAbility &&
+          simWorld.abilityCooldownLeft[i] == 0) {
         heroId = simWorld.entityIds[i];
         break;
       }
@@ -2044,7 +2154,9 @@ class ExoFrontFlameGame extends FlameGame {
           ? TacticalCursorKind.build
           : TacticalCursorKind.invalid;
     }
-    if (touchMode == TacticalTouchMode.attackMove) {
+    if (pendingIcbmReactorEntityId != null ||
+        touchMode == TacticalTouchMode.icbmTarget ||
+        touchMode == TacticalTouchMode.attackMove) {
       return TacticalCursorKind.attack;
     }
     if (touchMode == TacticalTouchMode.move) {
@@ -2230,6 +2342,18 @@ class ExoFrontFlameGame extends FlameGame {
       if (_volumetricVfxs[i].ttl <= 0) {
         _volumetricVfxs.removeAt(i);
       }
+    }
+    for (var i = _v600SkyVfxs.length - 1; i >= 0; i--) {
+      _v600SkyVfxs[i].ttl -= dt;
+      if (_v600SkyVfxs[i].ttl <= 0) {
+        _v600SkyVfxs.removeAt(i);
+      }
+    }
+    if (_seismicShakeTimeLeft > 0.0) {
+      _seismicShakeTimeLeft = math.max(0.0, _seismicShakeTimeLeft - clampedDt);
+    }
+    if (_nuclearFlashAlpha > 0.0) {
+      _nuclearFlashAlpha = math.max(0.0, _nuclearFlashAlpha - clampedDt * 1.65);
     }
 
     for (var i = combatAlerts.length - 1; i >= 0; i--) {
@@ -2544,7 +2668,46 @@ class ExoFrontFlameGame extends FlameGame {
         case SimEventType.weaponShot:
           if (isVisible) {
             if (catalog.containsId(ev.specId)) {
-              audio.playTroopWeaponShot(catalog.byId(ev.specId));
+              final wSpec = catalog.byId(ev.specId);
+              audio.playTroopWeaponShot(wSpec);
+              // v6.0.0: Distinct Crimson Red Laser & Black-Purple Quasar Meteor Dragon attack VFX!
+              if (wSpec.isApexDragon) {
+                final origin = Offset(ev.x.toDouble(), ev.y.toDouble());
+                // Find closest live enemy near origin for visual ray/meteor direction
+                var dst = origin + const Offset(2.2, 0.5);
+                var bestD = 1e9;
+                for (var s = 0; s <= simWorld.activeHighWaterSlot; s++) {
+                  if (simWorld.active[s] == 0) continue;
+                  final st = simWorld.teamIds[s];
+                  if (st == ev.teamId || st == SimulationWorld.teamNeutral) continue;
+                  final ex = simWorld.posXRaw[s] / Fix32.scaleFactor;
+                  final ey = simWorld.posYRaw[s] / Fix32.scaleFactor;
+                  final dd = (ex - origin.dx) * (ex - origin.dx) +
+                      (ey - origin.dy) * (ey - origin.dy);
+                  if (dd < bestD && dd <= 90.0) {
+                    bestD = dd;
+                    dst = Offset(ex, ey);
+                  }
+                }
+                if (_v600SkyVfxs.length >= 28) _v600SkyVfxs.removeAt(0);
+                _v600SkyVfxs.add(
+                  _V600SkyVfx(
+                    kind: wSpec.isQuasarMeteorDragon
+                        ? _V600SkyVfxKind.dragonQuasarMeteor
+                        : _V600SkyVfxKind.dragonCrimsonLaser,
+                    fromCell: origin,
+                    toCell: dst,
+                    radiusCells: wSpec.isQuasarMeteorDragon ? 2.1 : 1.0,
+                    primary: wSpec.isQuasarMeteorDragon
+                        ? const Color(0xFF090414)
+                        : const Color(0xFFFF1744),
+                    accent: wSpec.isQuasarMeteorDragon
+                        ? const Color(0xFFA855F7)
+                        : const Color(0xFFFF5252),
+                    totalTtl: wSpec.isQuasarMeteorDragon ? 0.58 : 0.34,
+                  ),
+                );
+              }
             } else {
               audio.play(TacticalSfx.weaponShot);
             }
@@ -2814,6 +2977,125 @@ class ExoFrontFlameGame extends FlameGame {
               ));
             }
           }
+
+        case SimEventType.orbitalLaserStrike:
+          final fx = ev.fromX.toDouble();
+          final fy = ev.fromY.toDouble();
+          final tx = ev.x.toDouble();
+          final ty = ev.y.toDouble();
+          final oRad = ev.radius.toDouble();
+          final oFac = simWorld.factionOfTeam(ev.teamId);
+          final oSurf = BiomeTerrainRenderer.instance.surfaceBiomeAtWorld(
+            tx,
+            ty,
+            mapWidth: simWorld.mapWidth,
+            mapHeight: simWorld.mapHeight,
+          );
+          groundCraters.recordImpact(
+            kind: GroundScarKind.quantumVeinCrater,
+            wx: tx,
+            wy: ty,
+            radius: 1.85,
+            faction: oFac,
+            surfaceBiome: oSurf,
+          );
+          windField.injectExplosionGust(worldX: tx, worldY: ty, radiusCells: oRad, impulse: 1.5);
+          if (_v600SkyVfxs.length >= 28) _v600SkyVfxs.removeAt(0);
+          _v600SkyVfxs.add(
+            _V600SkyVfx(
+              kind: _V600SkyVfxKind.orbitalLaser,
+              fromCell: Offset(fx, fy),
+              toCell: Offset(tx, ty),
+              radiusCells: oRad,
+              primary: AppConfig.factionPrimaryColor(oFac),
+              accent: AppConfig.factionAccentColor(oFac),
+              totalTtl: 0.95,
+            ),
+          );
+          if (isVisible) {
+            audio.play(TacticalSfx.explosion);
+          }
+
+        case SimEventType.radialBombBarrage:
+          final bx = ev.x.toDouble();
+          final by = ev.y.toDouble();
+          final bRad = ev.radius.toDouble();
+          final bFac = simWorld.factionOfTeam(ev.teamId);
+          if (_v600SkyVfxs.length >= 28) _v600SkyVfxs.removeAt(0);
+          _v600SkyVfxs.add(
+            _V600SkyVfx(
+              kind: _V600SkyVfxKind.radialBombBarrage,
+              fromCell: Offset(bx, by),
+              toCell: Offset(bx, by),
+              radiusCells: bRad,
+              primary: AppConfig.factionPrimaryColor(bFac),
+              accent: const Color(0xFFFACC15),
+              totalTtl: 0.78,
+            ),
+          );
+          if (isVisible) {
+            audio.play(TacticalSfx.mechanicalExplosion);
+          }
+
+        case SimEventType.nuclearLockStart:
+          _pings.add(OrderPing(
+            worldCell: Offset(ev.x.toDouble(), ev.y.toDouble()),
+            color: const Color(0xFFFF1744),
+            maxRadiusPx: ev.radius.toDouble() * cellSize * 0.75,
+            totalTtl: 1.80,
+          ));
+          audio.play(TacticalSfx.tacticalAbility);
+
+        case SimEventType.nuclearMissileLaunch:
+          audio.play(TacticalSfx.ultimateForged);
+          windField.injectExplosionGust(
+            worldX: ev.fromX.toDouble(),
+            worldY: ev.fromY.toDouble(),
+            radiusCells: 4.0,
+            impulse: 1.8,
+          );
+
+        case SimEventType.nuclearCataclysmImpact:
+          final nx = ev.x.toDouble();
+          final ny = ev.y.toDouble();
+          final craterRad = ev.radius.toDouble().clamp(4.0, 6.2);
+          final nFac = simWorld.factionOfTeam(ev.teamId);
+          final nSurf = BiomeTerrainRenderer.instance.surfaceBiomeAtWorld(
+            nx,
+            ny,
+            mapWidth: simWorld.mapWidth,
+            mapHeight: simWorld.mapHeight,
+          );
+          // Carve GIANT persistent vitrified fractured nuclear crater (5.5 cells!)
+          groundCraters.recordImpact(
+            kind: GroundScarKind.quantumVeinCrater,
+            wx: nx,
+            wy: ny,
+            radius: craterRad,
+            faction: nFac,
+            surfaceBiome: nSurf,
+          );
+          windField.injectExplosionGust(worldX: nx, worldY: ny, radiusCells: 9.0, impulse: 3.2);
+          // Trigger FULL-MAP SEISMIC CAMERA SHAKE (1.60s Perlin Trauma Shake!) + white-gold atmospheric flash!
+          _seismicShakeTimeLeft = 1.60;
+          _seismicShakeMaxSec = 1.60;
+          _seismicShakeAmpPx = 22.0;
+          _nuclearFlashAlpha = 0.42;
+          _registerCombatLightning(Offset(nx, ny), isBase: true, victimTeam: 1 - ev.teamId);
+          if (_v600SkyVfxs.length >= 28) _v600SkyVfxs.removeAt(0);
+          _v600SkyVfxs.add(
+            _V600SkyVfx(
+              kind: _V600SkyVfxKind.nuclearCataclysm,
+              fromCell: Offset(nx, ny),
+              toCell: Offset(nx, ny),
+              radiusCells: 6.5,
+              primary: AppConfig.factionPrimaryColor(nFac),
+              accent: const Color(0xFFFEF08A),
+              totalTtl: 2.35,
+            ),
+          );
+          audio.play(TacticalSfx.mechanicalExplosion);
+          audio.play(TacticalSfx.explosion);
 
         case SimEventType.unitTrained:
           break;
@@ -3391,7 +3673,16 @@ class ExoFrontFlameGame extends FlameGame {
     canvas.drawRect(Rect.fromLTWH(0, 0, size.x, size.y), _outerVoidPaint);
 
     canvas.save();
-    canvas.translate(-cameraOriginPx.dx, -cameraOriginPx.dy);
+    double shakeX = 0.0;
+    double shakeY = 0.0;
+    if (_seismicShakeTimeLeft > 0.0) {
+      final norm = (_seismicShakeTimeLeft / _seismicShakeMaxSec).clamp(0.0, 1.0);
+      final trauma = norm * norm;
+      final t = _visualTime * 28.0;
+      shakeX = (math.sin(t * 2.1) + 0.55 * math.cos(t * 4.7)) * _seismicShakeAmpPx * trauma;
+      shakeY = (math.cos(t * 2.6) + 0.50 * math.sin(t * 5.3)) * _seismicShakeAmpPx * 0.82 * trauma;
+    }
+    canvas.translate(-cameraOriginPx.dx + shakeX, -cameraOriginPx.dy + shakeY);
 
     final mapW = simWorld.mapWidth * cellSize;
     final mapH = simWorld.mapHeight * cellSize;
@@ -3611,6 +3902,10 @@ class ExoFrontFlameGame extends FlameGame {
         visualTime: _visualTime,
       );
     }
+
+    // 5b. v6.0.0: Render Optical Target-Lock Lasers, In-Flight Homing ICBMs, Vertical Orbital Lasers,
+    // 6-Bomb Radial Barrages, Dragon Red Lasers / Black-Purple Quasar Meteors & Nuclear Mushroom Clouds!
+    _renderV600SuperWeaponAndDragonVfxs(canvas);
 
     // 6. Soft-Edge Feathered Fog of War Shroud via Horizontal Scanline RLE (`O(V_viewport)` Zero-GC!)
     if (!revealAllFog) {
@@ -4664,6 +4959,31 @@ class ExoFrontFlameGame extends FlameGame {
       final effectiveTurretYaw = isSentryTurret ? _visualTurretYaw[i] : angle;
       final wallMask = spec.isDefensiveWall ? _computeWallConnectMaskO1(i) : 0;
 
+      int weaponStateCol = 0;
+      if (!building && spec.isBimodalArtillery) {
+        final mode = simWorld.weaponLockMode[i];
+        if (mode == 1) {
+          weaponStateCol = simWorld.weaponLockTicksLeft[i] <= 4 ? 2 : 1;
+        } else if (mode == 2 ||
+            (spec.closeDefenseCooldownTicks > 0 &&
+                simWorld.weaponCloseCooldownTicks[i] >
+                    spec.closeDefenseCooldownTicks - 14)) {
+          weaponStateCol = 3;
+        } else if (spec.attackCooldownTicks > 0 &&
+            simWorld.cooldownTicks[i] > spec.attackCooldownTicks - 16) {
+          weaponStateCol = 2;
+        }
+      } else if (!building && spec.isUltimateReactor) {
+        if (simWorld.weaponLockMode[i] == 3) {
+          weaponStateCol = 1; // Optical laser lock active!
+        } else if (spec.abilityCooldownTicks > 0 &&
+            simWorld.abilityCooldownLeft[i] > spec.abilityCooldownTicks - 20) {
+          weaponStateCol = 2; // Vertical ICBM launch plume!
+        } else if (simWorld.abilityCooldownLeft[i] > 0) {
+          weaponStateCol = 3; // Empty cooling silo during 45s reload!
+        }
+      }
+
       Structures3DModels.renderFactionStructure3D(
         canvas,
         spec: spec,
@@ -4684,6 +5004,7 @@ class ExoFrontFlameGame extends FlameGame {
         recoilProgress: recoilProgress,
         windQ: windQ,
         wallConnectMask: wallMask,
+        weaponStateCol: weaponStateCol,
       );
 
       // Visual indicator for pending unstarted blueprints, cooperative builders (`×2..×4`), or abandoned decay!
@@ -5047,6 +5368,257 @@ class ExoFrontFlameGame extends FlameGame {
           1.4,
         );
       }
+    }
+  }
+
+  /// Renders all `v6.0.0+38` Super-Weapon & Apex Dragon combat VFX in `O(1)` Zero-GC:
+  /// - Live `1.8s` optical laser target-lock beams from `ULTIMATE-Ω` reactors
+  /// - Live in-flight Active Homing ICBMs climbing vertically and chasing moving troops
+  /// - Vertical Orbital Laser sky-strikes & 6-bomb 360° perimeter mortar barrages
+  /// - Multi-stage Helionova-Ω nuclear mushroom clouds & shockwaves
+  /// - Apex Dragon Crimson Red Lasers & Black-Purple Quasar Fire Meteors!
+  void _renderV600SuperWeaponAndDragonVfxs(Canvas canvas) {
+    // 1. Live Optical Target-Lock Laser Beams (`weaponLockMode == 3` or `1`)
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
+      if (simWorld.active[i] == 0) continue;
+      final mode = simWorld.weaponLockMode[i];
+      if (mode != 3 && mode != 1) continue;
+      if (simWorld.weaponLockTicksLeft[i] <= 0) continue;
+      final sx = (simWorld.posXRaw[i] / Fix32.scaleFactor) * cellSize;
+      final sy = (simWorld.posYRaw[i] / Fix32.scaleFactor) * cellSize;
+      final tx = (simWorld.weaponLockXRaw[i] / Fix32.scaleFactor) * cellSize;
+      final ty = (simWorld.weaponLockYRaw[i] / Fix32.scaleFactor) * cellSize;
+      final fac = simWorld.factionOfTeam(simWorld.teamIds[i]);
+      final accent = AppConfig.factionAccentColor(fac);
+
+      if (mode == 3) {
+        // 1.8s Optical Target-Lock Laser + rotating nuclear crosshairs over moving target!
+        final srcPt = Offset(sx, sy - cellSize * 1.05);
+        final dstPt = Offset(tx, ty);
+        Iso3D.drawLineRound(canvas, srcPt, dstPt, Iso3D.withAlpha(accent, 0.35), 4.2);
+        Iso3D.drawLineButt(canvas, srcPt, dstPt, const Color(0xCCFF1744), 1.4);
+        final retR = cellSize * (1.2 + 0.28 * math.sin(_visualTime * 18.0));
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(center: dstPt, width: retR * 2.0, height: retR * 2.0 * Iso3D.tiltY),
+          const Color(0xEEFF1744),
+          2.2,
+        );
+        Iso3D.strokeCircle(canvas, dstPt, retR * 0.45, const Color(0xFFFACC15), 1.6);
+      } else {
+        // 1.5s Orbital Sky-Laser charge reticle on distant target
+        final dstPt = Offset(tx, ty);
+        final pulse = 0.5 + 0.5 * math.sin(_visualTime * 16.0);
+        final rr = cellSize * (1.55 - 0.35 * pulse);
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(center: dstPt, width: rr * 2.0, height: rr * 2.0 * Iso3D.tiltY),
+          Iso3D.withAlpha(accent, 0.72),
+          1.9,
+        );
+      }
+    }
+
+    // 2. Live In-Flight Active Homing ICBMs (vertical climb -> stratosphere -> infallible homing dive!)
+    for (var m = 0; m < SimulationWorld.maxHomingIcbms; m++) {
+      if (simWorld.icbmActive[m] == 0) continue;
+      final total = math.max(1, simWorld.icbmTotalTicks[m]);
+      final t = (simWorld.icbmFlightTick[m] / total).clamp(0.0, 1.0);
+      final mx = (simWorld.icbmXRaw[m] / Fix32.scaleFactor) * cellSize;
+      final my = (simWorld.icbmYRaw[m] / Fix32.scaleFactor) * cellSize;
+      final tx = (simWorld.icbmTargetXRaw[m] / Fix32.scaleFactor) * cellSize;
+      final ty = (simWorld.icbmTargetYRaw[m] / Fix32.scaleFactor) * cellSize;
+      final fac = simWorld.factionOfTeam(simWorld.icbmTeam[m]);
+      final primary = AppConfig.factionPrimaryColor(fac);
+      final accent = AppConfig.factionAccentColor(fac);
+
+      // Parabolic stratospheric altitude arc peaking at 340px!
+      final altPx = math.sin(t * math.pi) * math.max(240.0, cellSize * 8.5);
+      final missilePt = Offset(mx, my - altPx);
+      final prevAlt = math.sin(math.max(0.0, t - 0.08) * math.pi) * math.max(240.0, cellSize * 8.5);
+      final tailPt = Offset(
+        mx - (tx - mx) * 0.06,
+        my - prevAlt + (t < 0.5 ? 28.0 : -24.0),
+      );
+
+      // Pulsing nuclear danger zone over live moving target!
+      final warnR = cellSize * 3.8;
+      Iso3D.strokeOval(
+        canvas,
+        Rect.fromCenter(center: Offset(tx, ty), width: warnR * 2.0, height: warnR * 2.0 * Iso3D.tiltY),
+        const Color(0xCCFF1744),
+        2.4,
+      );
+      Iso3D.fillOval(
+        canvas,
+        Rect.fromCenter(center: Offset(tx, ty), width: warnR * 2.0, height: warnR * 2.0 * Iso3D.tiltY),
+        const Color(0x22FF1744),
+      );
+
+      // Plasma exhaust contrail & guided ICBM warhead body
+      Iso3D.drawLineRound(canvas, tailPt, missilePt, Iso3D.withAlpha(accent, 0.42), 9.0);
+      Iso3D.drawLineRound(canvas, tailPt, missilePt, const Color(0xEEFF9800), 4.2);
+      Iso3D.drawLineButt(canvas, tailPt, missilePt, Colors.white, 1.8);
+      Iso3D.fillCircle(canvas, missilePt, 7.5, primary);
+      Iso3D.fillCircle(canvas, missilePt, 4.4, const Color(0xFFFACC15));
+      Iso3D.fillCircle(canvas, missilePt, 2.2, Colors.white);
+    }
+
+    // 3. Timed Sky/Weapon/Dragon VFX Instances
+    for (final vfx in _v600SkyVfxs) {
+      final p = (1.0 - (vfx.ttl / math.max(0.01, vfx.totalTtl))).clamp(0.0, 1.0);
+      final fade = (1.0 - p).clamp(0.0, 1.0);
+      final fx = vfx.fromCell.dx * cellSize;
+      final fy = vfx.fromCell.dy * cellSize;
+      final tx = vfx.toCell.dx * cellSize;
+      final ty = vfx.toCell.dy * cellSize;
+
+      switch (vfx.kind) {
+        case _V600SkyVfxKind.orbitalLaser:
+          // Ascending vertical laser beam from artillery + descending orbital beam onto target!
+          final skyH = math.max(460.0, cellSize * 14.0);
+          final wBeam = (14.0 * fade + 3.0);
+          final upStart = Offset(fx, fy - cellSize * 1.15);
+          final upEnd = Offset(fx, fy - skyH);
+          Iso3D.drawLineRound(canvas, upStart, upEnd, Iso3D.withAlpha(vfx.accent, 0.45 * fade), wBeam * 1.8);
+          Iso3D.drawLineRound(canvas, upStart, upEnd, Iso3D.withAlpha(vfx.primary, 0.85 * fade), wBeam);
+          Iso3D.drawLineButt(canvas, upStart, upEnd, Iso3D.withAlpha(Colors.white, fade), wBeam * 0.42);
+
+          final downTop = Offset(tx, ty - skyH);
+          final downHit = Offset(tx, ty);
+          Iso3D.drawLineRound(canvas, downTop, downHit, Iso3D.withAlpha(vfx.accent, 0.50 * fade), wBeam * 2.1);
+          Iso3D.drawLineRound(canvas, downTop, downHit, Iso3D.withAlpha(vfx.primary, 0.92 * fade), wBeam * 1.1);
+          Iso3D.drawLineButt(canvas, downTop, downHit, Iso3D.withAlpha(Colors.white, fade), wBeam * 0.48);
+          final blastR = vfx.radiusCells * cellSize * (0.45 + 0.75 * p);
+          Iso3D.strokeOval(
+            canvas,
+            Rect.fromCenter(center: downHit, width: blastR * 2.0, height: blastR * 2.0 * Iso3D.tiltY),
+            Iso3D.withAlpha(vfx.accent, fade * 0.9),
+            3.2,
+          );
+          Iso3D.fillCircle(canvas, downHit, blastR * 0.35 * fade, Iso3D.withAlpha(Colors.white, fade * 0.85));
+
+        case _V600SkyVfxKind.radialBombBarrage:
+          // 6 glowing solar-plasma bombs arcing outward 360° around base and detonating!
+          final radPx = vfx.radiusCells * cellSize;
+          for (var k = 0; k < 6; k++) {
+            final ang = k * (math.pi / 3.0) + 0.3;
+            final bx = fx + math.cos(ang) * radPx * p;
+            final by = fy + math.sin(ang) * radPx * Iso3D.tiltY * p;
+            final arcZ = math.sin(p * math.pi) * cellSize * 1.85;
+            final pt = Offset(bx, by - arcZ);
+            Iso3D.fillCircle(canvas, pt, 8.5 * (0.5 + 0.5 * fade), Iso3D.withAlpha(vfx.accent, 0.55 * fade));
+            Iso3D.fillCircle(canvas, pt, 4.5, Iso3D.withAlpha(vfx.primary, 0.95 * fade));
+            Iso3D.fillCircle(canvas, pt, 2.2, Iso3D.withAlpha(Colors.white, fade));
+            if (p > 0.65) {
+              final ep = ((p - 0.65) / 0.35).clamp(0.0, 1.0);
+              final er = cellSize * (0.65 + ep * 1.05);
+              Iso3D.strokeOval(
+                canvas,
+                Rect.fromCenter(center: Offset(bx, by), width: er * 2.0, height: er * 2.0 * Iso3D.tiltY),
+                Iso3D.withAlpha(const Color(0xFFFF9800), (1.0 - ep) * 0.9),
+                2.5,
+              );
+            }
+          }
+
+        case _V600SkyVfxKind.nuclearCataclysm:
+          // Colossal Helionova-Ω multi-stage golden-cyan nuclear mushroom cloud + giant shockwave!
+          final maxR = vfx.radiusCells * cellSize;
+          final shockR = maxR * (0.25 + p * 1.35);
+          Iso3D.strokeOval(
+            canvas,
+            Rect.fromCenter(center: Offset(tx, ty), width: shockR * 2.0, height: shockR * 2.0 * Iso3D.tiltY),
+            Iso3D.withAlpha(vfx.accent, fade * 0.95),
+            6.5 * fade + 1.5,
+          );
+          Iso3D.strokeOval(
+            canvas,
+            Rect.fromCenter(center: Offset(tx, ty), width: shockR * 1.45, height: shockR * 1.45 * Iso3D.tiltY),
+            Iso3D.withAlpha(vfx.primary, fade * 0.85),
+            4.2 * fade + 1.0,
+          );
+          // Rising incandescent stem + mushroom crown cap!
+          final stemH = cellSize * (1.2 + p * 4.4);
+          final capCenter = Offset(tx, ty - stemH);
+          final capR = cellSize * (1.1 + math.sin(math.min(1.0, p * 1.6) * math.pi * 0.5) * 2.6);
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(tx, ty),
+            capCenter,
+            Iso3D.withAlpha(const Color(0xFFFF8C1A), fade * 0.72),
+            cellSize * (0.85 + 0.45 * p),
+          );
+          Iso3D.fillOval(
+            canvas,
+            Rect.fromCenter(center: capCenter, width: capR * 2.35, height: capR * 1.45),
+            Iso3D.withAlpha(const Color(0xFFFF6A00), fade * 0.80),
+          );
+          Iso3D.fillOval(
+            canvas,
+            Rect.fromCenter(center: capCenter.translate(0, -capR * 0.16), width: capR * 1.72, height: capR * 0.95),
+            Iso3D.withAlpha(vfx.accent, fade * 0.92),
+          );
+          Iso3D.fillCircle(canvas, capCenter, capR * 0.52, Iso3D.withAlpha(Colors.white, fade * 0.90));
+          // Cluster plasma sub-bombs ringing the blast edge!
+          for (var b = 0; b < 8; b++) {
+            final a = b * (math.pi * 0.25) + p * 0.4;
+            final subPt = Offset(
+              tx + math.cos(a) * maxR * 0.65 * math.min(1.0, p * 1.5),
+              ty + math.sin(a) * maxR * 0.65 * Iso3D.tiltY * math.min(1.0, p * 1.5),
+            );
+            Iso3D.fillCircle(canvas, subPt, cellSize * 0.42 * fade, Iso3D.withAlpha(vfx.primary, fade * 0.85));
+          }
+
+        case _V600SkyVfxKind.dragonCrimsonLaser:
+          // Draco-Eclipse Umbra MK-IV: Blazing CRIMSON RED LASER beam from dragon jaw!
+          final jawPt = Offset(fx, fy - 22.0);
+          final hitPt = Offset(tx, ty - 6.0);
+          Iso3D.drawLineRound(canvas, jawPt, hitPt, Iso3D.withAlpha(const Color(0xFFFF1744), 0.45 * fade), 9.5);
+          Iso3D.drawLineRound(canvas, jawPt, hitPt, Iso3D.withAlpha(const Color(0xFFFF2A58), 0.96 * fade), 4.2);
+          Iso3D.drawLineButt(canvas, jawPt, hitPt, Iso3D.withAlpha(const Color(0xFFFFCDD2), fade), 1.6);
+          Iso3D.fillCircle(canvas, hitPt, 10.5 * fade, Iso3D.withAlpha(const Color(0xFFFF1744), 0.72 * fade));
+          Iso3D.fillCircle(canvas, hitPt, 4.2 * fade, Iso3D.withAlpha(Colors.white, fade));
+
+        case _V600SkyVfxKind.dragonQuasarMeteor:
+          // Draco-Solaris Aureon MK-III: BLACK & PURPLE FIRE QUASAR METEOR!
+          final startPt = Offset(fx, fy - 24.0);
+          final endPt = Offset(tx, ty - 4.0);
+          final cur = Offset.lerp(startPt, endPt, math.min(1.0, p * 1.35))!;
+          final arcY = math.sin(math.min(1.0, p * 1.35) * math.pi) * cellSize * 1.25;
+          final meteorPt = Offset(cur.dx, cur.dy - arcY);
+          // Trailing purple-black cosmic fire tail
+          Iso3D.drawLineRound(canvas, startPt, meteorPt, Iso3D.withAlpha(const Color(0xFF9333EA), 0.42 * fade), 11.0);
+          Iso3D.drawLineRound(canvas, startPt, meteorPt, Iso3D.withAlpha(const Color(0xFF090414), 0.85 * fade), 5.5);
+          // Outer neon-purple flame corona + abyssal black-fire core!
+          Iso3D.fillCircle(canvas, meteorPt, 12.0 * (0.6 + 0.4 * fade), Iso3D.withAlpha(const Color(0xFFD946EF), 0.65 * fade));
+          Iso3D.fillCircle(canvas, meteorPt, 8.2, Iso3D.withAlpha(const Color(0xFF7E22CE), 0.95 * fade));
+          Iso3D.fillCircle(canvas, meteorPt, 5.2, const Color(0xFF090414));
+          if (p > 0.62) {
+            final ep = ((p - 0.62) / 0.38).clamp(0.0, 1.0);
+            final er = vfx.radiusCells * cellSize * (0.35 + ep * 0.75);
+            Iso3D.fillOval(
+              canvas,
+              Rect.fromCenter(center: endPt, width: er * 1.6, height: er * 1.6 * Iso3D.tiltY),
+              Iso3D.withAlpha(const Color(0xFF090414), (1.0 - ep) * 0.55),
+            );
+            Iso3D.strokeOval(
+              canvas,
+              Rect.fromCenter(center: endPt, width: er * 2.0, height: er * 2.0 * Iso3D.tiltY),
+              Iso3D.withAlpha(const Color(0xFFC084FC), (1.0 - ep) * 0.95),
+              3.4,
+            );
+          }
+      }
+    }
+
+    // 4. Subtle brief atmospheric flash on nuclear detonation
+    if (_nuclearFlashAlpha > 0.01) {
+      canvas.drawRect(
+        Rect.fromLTWH(cameraOriginPx.dx - 40, cameraOriginPx.dy - 40, size.x + 80, size.y + 80),
+        Paint()..color = Color.fromRGBO(255, 248, 210, _nuclearFlashAlpha.clamp(0.0, 0.42)),
+      );
     }
   }
 }

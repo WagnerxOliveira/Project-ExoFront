@@ -73,6 +73,8 @@ class _BattleScreenState extends State<BattleScreen>
 
   TacticalTouchMode _touchMode = TacticalTouchMode.select;
   bool _showBuildMenu = false;
+  bool _userExplicitHeroClick = false;
+  int? _dismissedArsenalEntityId;
   bool _showCampaignBriefing = false;
   bool _userPaused = false;
   bool _dismissedPortraitGuard = false;
@@ -248,6 +250,37 @@ class _BattleScreenState extends State<BattleScreen>
     ];
   }
 
+  int? _currentSelectedArsenalEntityId(HudTelemetry hud) =>
+      hud.selectedStructureEntityId ??
+      (_game.selectedEntityIds.isNotEmpty ? _game.selectedEntityIds.first : null);
+
+  bool _shouldShowContextArsenal(HudTelemetry hud) {
+    if (_showBuildMenu) return false;
+    if (_game.pendingBuildSpecId != null ||
+        _game.pendingIcbmReactorEntityId != null) {
+      return false;
+    }
+    final eid = _currentSelectedArsenalEntityId(hud);
+    if (eid != null && eid == _dismissedArsenalEntityId) {
+      return false;
+    }
+    return TacticalCommandDeckHud.hasContextualArsenal(
+      _game,
+      widget.catalog,
+      hud,
+      includeCommander: _userExplicitHeroClick,
+    );
+  }
+
+  void _enterManualIcbmTargetMode(int reactorEntityId) {
+    _game.enterIcbmTargetMode(reactorEntityId);
+    setState(() {
+      _showBuildMenu = false;
+      _touchMode = TacticalTouchMode.icbmTarget;
+    });
+    _syncContextualCursor();
+  }
+
   bool _trySelectBuildStructureByIndex(int bIdx) {
     final structs = _factionBuildStructures;
     if (bIdx < 0 || bIdx >= structs.length) return false;
@@ -257,10 +290,12 @@ class _BattleScreenState extends State<BattleScreen>
       _game.localTeam,
       sSpec,
     );
+    final withinLimit = _game.simWorld.canTeamBuildSpec(_game.localTeam, sSpec);
     final canAfford =
         _game.simWorld.teamMinerals[_game.localTeam] >= sSpec.manaCost;
-    if (!unlocked || !canAfford) return false;
+    if (!unlocked || !withinLimit || !canAfford) return false;
     setState(() {
+      _game.cancelIcbmTargetMode();
       _game.startBuildingPlacement(sId);
       _touchMode = TacticalTouchMode.buildPlace;
       _showBuildMenu = false;
@@ -321,7 +356,11 @@ class _BattleScreenState extends State<BattleScreen>
       if (event.logicalKey == LogicalKeyboardKey.escape) {
         setState(() {
           _game.cancelBuildingPlacement();
+          _game.cancelIcbmTargetMode();
           _showBuildMenu = false;
+          _userExplicitHeroClick = false;
+          _dismissedArsenalEntityId =
+              _currentSelectedArsenalEntityId(_game.hudNotifier.value);
           _touchMode = TacticalTouchMode.select;
         });
         _syncContextualCursor();
@@ -368,7 +407,9 @@ class _BattleScreenState extends State<BattleScreen>
               event.logicalKey == LogicalKeyboardKey.keyG ||
               event.logicalKey == LogicalKeyboardKey.keyN ||
               event.logicalKey == LogicalKeyboardKey.keyJ ||
-              event.logicalKey == LogicalKeyboardKey.keyK)) {
+              event.logicalKey == LogicalKeyboardKey.keyK ||
+              event.logicalKey == LogicalKeyboardKey.keyL ||
+              event.logicalKey == LogicalKeyboardKey.keyU)) {
         final bIdx = switch (event.logicalKey) {
           LogicalKeyboardKey.keyZ => 0,
           LogicalKeyboardKey.keyX => 1,
@@ -378,6 +419,8 @@ class _BattleScreenState extends State<BattleScreen>
           LogicalKeyboardKey.keyN => 5,
           LogicalKeyboardKey.keyJ => 6,
           LogicalKeyboardKey.keyK => 7,
+          LogicalKeyboardKey.keyL => 8,
+          LogicalKeyboardKey.keyU => 9,
           _ => -1,
         };
         _trySelectBuildStructureByIndex(bIdx);
@@ -385,6 +428,7 @@ class _BattleScreenState extends State<BattleScreen>
           event.logicalKey == LogicalKeyboardKey.keyF) {
         _game.pulseHotkeyFlash('A');
         setState(() {
+          _game.cancelIcbmTargetMode();
           _touchMode = _touchMode == TacticalTouchMode.attackMove
               ? TacticalTouchMode.select
               : TacticalTouchMode.attackMove;
@@ -396,10 +440,28 @@ class _BattleScreenState extends State<BattleScreen>
         _game.issueStopSelected();
       } else if (event.logicalKey == LogicalKeyboardKey.keyB) {
         _game.pulseHotkeyFlash('B');
-        setState(() => _showBuildMenu = !_showBuildMenu);
+        setState(() {
+          _dismissedArsenalEntityId = null;
+          _showBuildMenu = !_showBuildMenu;
+        });
       } else if (event.logicalKey == LogicalKeyboardKey.keyQ) {
         _game.pulseHotkeyFlash('Q');
-        _game.triggerCommanderAbility();
+        final hudNow = _game.hudNotifier.value;
+        final selSpec = hudNow.selectedPrimarySpecId != null
+            ? widget.catalog.tryById(hudNow.selectedPrimarySpecId!)
+            : null;
+        final selEid = _currentSelectedArsenalEntityId(hudNow);
+        final selSlot =
+            selEid != null ? _game.simWorld.findSlotByEntityId(selEid) : -1;
+        if (selSpec != null &&
+            selSpec.isUltimateReactor &&
+            selEid != null &&
+            selSlot >= 0 &&
+            _game.simWorld.underConstruction[selSlot] == 0) {
+          _enterManualIcbmTargetMode(selEid);
+        } else {
+          _game.triggerCommanderAbility();
+        }
       } else if (!altHeld && event.logicalKey == LogicalKeyboardKey.keyW) {
         _game.pulseHotkeyFlash('W');
         _game.triggerSelectedTroopAbility(0);
@@ -492,6 +554,7 @@ class _BattleScreenState extends State<BattleScreen>
     final hudSafeRect = TacticalCommandDeckHud.computeHudSafeZoneRect(
       screenSize,
       showBuildMenu: _showBuildMenu,
+      showContextArsenal: _shouldShowContextArsenal(_game.hudNotifier.value),
       inflatePx: 10.0,
     );
     return hudSafeRect.contains(localPos);
@@ -506,7 +569,9 @@ class _BattleScreenState extends State<BattleScreen>
     if (pos == null) {
       if (_middleDown) {
         TacticalCursorService.instance.setCursor(TacticalCursorKind.move);
-      } else if (_touchMode == TacticalTouchMode.attackMove) {
+      } else if (_game.pendingIcbmReactorEntityId != null ||
+          _touchMode == TacticalTouchMode.icbmTarget ||
+          _touchMode == TacticalTouchMode.attackMove) {
         TacticalCursorService.instance.setCursor(TacticalCursorKind.attack);
       } else if (_touchMode == TacticalTouchMode.move) {
         TacticalCursorService.instance.setCursor(TacticalCursorKind.move);
@@ -576,6 +641,8 @@ class _BattleScreenState extends State<BattleScreen>
       _showCampaignBriefing = nextConfig.campaignAct != null;
       _userPaused = false;
       _showBuildMenu = false;
+      _userExplicitHeroClick = false;
+      _dismissedArsenalEntityId = null;
       _touchMode = TacticalTouchMode.select;
       _initGameInstance();
     });
@@ -643,6 +710,16 @@ class _BattleScreenState extends State<BattleScreen>
     required bool additiveSelection,
     required bool keepBuildOnShift,
   }) {
+    if (_game.pendingIcbmReactorEntityId != null ||
+        _touchMode == TacticalTouchMode.icbmTarget) {
+      _game.tryConfirmIcbmTargetAtScreen(localPos);
+      setState(() {
+        _touchMode = TacticalTouchMode.select;
+      });
+      _syncContextualCursor();
+      return;
+    }
+
     if (_game.pendingBuildSpecId != null) {
       _game.buildHoverWorldCell = _game.screenToWorldCell(localPos);
       final placed = _game.tryConfirmBuildingAtScreen(
@@ -682,8 +759,17 @@ class _BattleScreenState extends State<BattleScreen>
       mode: _touchMode,
       additiveSelection: additiveSelection,
     );
+    final nextHud = _game.hudNotifier.value;
+    final nextSpec = nextHud.selectedPrimarySpecId != null
+        ? widget.catalog.tryById(nextHud.selectedPrimarySpecId!)
+        : null;
     if (_touchMode == TacticalTouchMode.attackMove) {
       setState(() => _touchMode = TacticalTouchMode.select);
+    } else if (_touchMode == TacticalTouchMode.select) {
+      setState(() {
+        _dismissedArsenalEntityId = null;
+        _userExplicitHeroClick = nextSpec != null && nextSpec.isCommander;
+      });
     }
   }
 
@@ -773,7 +859,14 @@ class _BattleScreenState extends State<BattleScreen>
                         _primaryDraggingBox = false;
                         _game.dragSelectStartScreen = null;
                         _game.dragSelectCurrentScreen = null;
-                        if (_game.pendingBuildSpecId != null) {
+                        if (_game.pendingIcbmReactorEntityId != null ||
+                            _touchMode == TacticalTouchMode.icbmTarget) {
+                          setState(() {
+                            _game.cancelIcbmTargetMode();
+                            _touchMode = TacticalTouchMode.select;
+                          });
+                          _syncContextualCursor(event.localPosition);
+                        } else if (_game.pendingBuildSpecId != null) {
                           setState(() => _game.cancelBuildingPlacement());
                           _syncContextualCursor(event.localPosition);
                         } else {
@@ -1304,16 +1397,20 @@ class _BattleScreenState extends State<BattleScreen>
                       : ValueListenableBuilder<HudTelemetry>(
                           valueListenable: _game.hudNotifier,
                           builder: (context, hud, _) {
+                            final showContextArsenal =
+                                _shouldShowContextArsenal(hud);
                             return TacticalCommandDeckHud(
                               game: _game,
                               catalog: widget.catalog,
                               hud: hud,
                               touchMode: _touchMode,
                               showBuildMenu: _showBuildMenu,
+                              showContextArsenal: showContextArsenal,
                               factionBuildStructures: _factionBuildStructures,
                               factionCraftAndTrainIds: _factionCraftAndTrainIds,
                               onToggleAttackMove: () {
                                 setState(() {
+                                  _game.cancelIcbmTargetMode();
                                   _touchMode =
                                       _touchMode == TacticalTouchMode.attackMove
                                           ? TacticalTouchMode.select
@@ -1322,15 +1419,28 @@ class _BattleScreenState extends State<BattleScreen>
                                 _syncContextualCursor();
                               },
                               onToggleBuildMenu: () {
-                                setState(() => _showBuildMenu = !_showBuildMenu);
+                                setState(() {
+                                  _dismissedArsenalEntityId = null;
+                                  _showBuildMenu = !_showBuildMenu;
+                                });
                               },
                               onSelectBuildStructure: (sId) {
                                 setState(() {
+                                  _game.cancelIcbmTargetMode();
                                   _game.startBuildingPlacement(sId);
                                   _touchMode = TacticalTouchMode.buildPlace;
                                   _showBuildMenu = false;
                                 });
                                 _syncContextualCursor();
+                              },
+                              onTriggerManualIcbm: _enterManualIcbmTargetMode,
+                              onCloseArsenal: () {
+                                setState(() {
+                                  _showBuildMenu = false;
+                                  _userExplicitHeroClick = false;
+                                  _dismissedArsenalEntityId =
+                                      _currentSelectedArsenalEntityId(hud);
+                                });
                               },
                             );
                           },
@@ -1338,6 +1448,55 @@ class _BattleScreenState extends State<BattleScreen>
                 ),
               ),
             ),
+
+            // 3.4. Active Manual Nuclear ICBM Targeting Banner (`v6.0.0+38`)
+            if (_game.pendingIcbmReactorEntityId != null && !showPortraitGuard)
+              SafeArea(
+                bottom: false,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: isCompactLandscape ? 38.0 : 54.0,
+                    ),
+                    child: IgnorePointer(
+                      child: Container(
+                        key: const Key('icbm_targeting_banner'),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isCompactLandscape ? 12.0 : 18.0,
+                          vertical: isCompactLandscape ? 5.0 : 7.0,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xE63B0712),
+                          borderRadius: BorderRadius.circular(20.0),
+                          border: Border.all(
+                            color: const Color(0xFFFF1744),
+                            width: 1.5,
+                          ),
+                          boxShadow: const <BoxShadow>[
+                            BoxShadow(
+                              color: Color(0x88FF1744),
+                              blurRadius: 14.0,
+                              spreadRadius: 1.0,
+                            ),
+                          ],
+                        ),
+                        child: Text(
+                          '🎯 MIRA NUCLEAR TELEGUIADA — CLIQUE EM UMA TROPA/ÁREA INIMIGA PARA LANÇAR [ESC / RMB CANCELAR]',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppConfig.displayStyle(
+                            fontSize: isCompactLandscape ? 9.0 : 10.6,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.7,
+                            color: const Color(0xFFFFD6DF),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
 
             // 3.5. Non-Blocking Floating Hover Tactical Inspector Card (Zero-GC ValueNotifier!)
             if (!showPortraitGuard)
