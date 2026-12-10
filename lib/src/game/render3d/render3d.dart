@@ -13,6 +13,7 @@ export 'sovereign_walls_3d_renderer.dart';
 export 'structures_3d_models.dart';
 export 'units_3d_models.dart';
 export 'v600_blender_arsenal_renderer.dart';
+export 'v610_blender_producers_renderer.dart';
 export 'vehicle_wheel_system_3d.dart';
 export 'vfx_3d_models.dart';
 export 'water_shader_renderer.dart';

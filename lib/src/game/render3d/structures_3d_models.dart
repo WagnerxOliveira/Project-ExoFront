@@ -14,6 +14,7 @@ import 'wind_field_dp.dart';
 import 'phage_omega_skeleton_rig.dart';
 import 'solar_skeletal_rig.dart';
 import 'sovereign_walls_3d_renderer.dart';
+import 'v610_blender_producers_renderer.dart';
 import 'v600_blender_arsenal_renderer.dart';
 
 /// Procedural Isometric/Dimetric 3D Architectural Modeler for all Neutral Landmarks,
@@ -2152,6 +2153,60 @@ class Structures3DModels {
         seedSlot: seedSlot,
       );
       if (rendered) return;
+    }
+    if (V610BlenderProducersRenderer.instance.hasProducer(spec.id)) {
+      if (underConstruction) {
+        final prog = constructionProgress.clamp(0.08, 1.0);
+        final drawSize = radius * 3.12;
+        final bottomY = cy + drawSize * 0.33;
+        final clipTop = bottomY - drawSize * prog;
+        canvas.save();
+        canvas.clipRect(Rect.fromLTRB(cx - drawSize, clipTop, cx + drawSize, bottomY + 4.0));
+        V610BlenderProducersRenderer.instance.renderProducer(
+          canvas,
+          specId: spec.id,
+          cx: cx,
+          cy: cy,
+          radius: radius,
+          primary: primary,
+          visualTime: visualTime,
+          isProducing: false,
+        );
+        canvas.restore();
+        Iso3D.drawLineRound(
+          canvas,
+          Offset(cx - radius * 1.15, clipTop),
+          Offset(cx + radius * 1.15, clipTop),
+          Iso3D.withAlpha(accent, 0.85),
+          2.0,
+        );
+        return;
+      }
+      final rendered = V610BlenderProducersRenderer.instance.renderProducer(
+        canvas,
+        specId: spec.id,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        primary: primary,
+        visualTime: visualTime,
+        isProducing: isProducing,
+      );
+      if (rendered) {
+        if (hpRatio < 0.78) {
+          Iso3D.drawBattleDamage3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            zRoof: radius * 0.86,
+            radius: radius,
+            hpRatio: hpRatio,
+            visualTime: visualTime,
+            seedSlot: seedSlot,
+          );
+        }
+        return;
+      }
     }
     if (!underConstruction && spec.isDefensiveWall) {
       SovereignWalls3DRenderer.renderWall3D(

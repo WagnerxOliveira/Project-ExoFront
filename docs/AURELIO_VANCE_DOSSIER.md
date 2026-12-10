@@ -311,3 +311,11 @@ Em **3021**, diante da abertura do **13º Santuário `Cor-Nexus` em `(32, 21)`**
 | `spc_solar_draco_solaris` | **Draco-Solaris Aureon MK-III** | 3💎 | 380 | 1520 / 560 | 86 | 8.2 cél. |
 
 ![Prancha Blender 3.6.23 — v6.0.0+38](./assets/v600_weapons_dragons_and_emergence_audit.png)
+
+---
+
+## Atualização `v6.1.0+39` — Remodelagem 3D Blender `3.6.23` (`bar_solar`, `fac_solar`, `hng_solar`) & Muralha `wal_solar` `1×1` Colada (Aurélio Vance)
+
+As 3 construções produtoras desbloqueadas por Cristais de **Aurélio Vance** (`bar_solar`, `fac_solar` e `hng_solar`) foram totalmente esculpidas e renderizadas em **Blender `3.6.23` EEVEE PBR** (estados *Idle* e *Ativo Produzindo*), integradas via `V610BlenderProducersRenderer` no mapa, ícones da matriz `Hold-[B]`, Menu Inicial e Códice. A muralha `wal_solar` agora encaixa-se **colada a `1` célula de distância** (`minClear = 0.92 cél.`) com fusão contínua em 8 direções e pintura por arraste.
+
+![Quartel, Fábrica e Hangar Blender 3.6.23 — Aurélio Vance](./assets/arsenal/structures_v560_solar.png)

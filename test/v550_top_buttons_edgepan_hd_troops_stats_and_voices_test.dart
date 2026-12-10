@@ -332,12 +332,12 @@ void main() {
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyB);
     expect(game.activeHotkeyFlashNotifier.value, equals('B'));
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyB);
     await tester.pump();
     expect(find.byKey(const Key('tactical_build_popover')), findsOneWidget);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyB);
     await tester.pump();
     expect(game.pendingBuildSpecId, equals('bas_solar'));
 

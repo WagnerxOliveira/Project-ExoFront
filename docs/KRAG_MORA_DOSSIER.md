@@ -396,3 +396,11 @@ Sua filosofia soberana é **O Despertar da Mãe Feral**:
 | `spc_gaia_abyssal_drake` | **Draco-Abissal "Mora-III"** | 3💎 | 380 | 1520 / 560 | 86 | 8.2 cél. |
 
 ![Prancha Blender 3.6.23 — v6.0.0+38](./assets/v600_weapons_dragons_and_emergence_audit.png)
+
+---
+
+## Atualização `v6.1.0+39` — Remodelagem 3D Blender `3.6.23` (`bar_gaia`, `fac_gaia`, `hng_gaia`) & Muralha `wal_gaia` `1×1` Colada (Krag'Mora)
+
+As 3 construções produtoras desbloqueadas por Cristais de **Krag'Mora** (`bar_gaia`, `fac_gaia` e `hng_gaia`) foram totalmente esculpidas e renderizadas em **Blender `3.6.23` EEVEE PBR** (estados *Idle* e *Ativo Produzindo*), integradas via `V610BlenderProducersRenderer` no mapa, ícones da matriz `Hold-[B]`, Menu Inicial e Códice. A muralha `wal_gaia` agora encaixa-se **colada a `1` célula de distância** (`minClear = 0.92 cél.`) com fusão contínua em 8 direções e pintura por arraste.
+
+![Quartel, Fábrica e Hangar Blender 3.6.23 — Krag'Mora](./assets/arsenal/structures_v560_gaia.png)

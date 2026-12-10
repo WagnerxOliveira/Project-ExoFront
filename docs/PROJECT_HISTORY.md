@@ -116,3 +116,14 @@ O projeto nasceu da paixão pelos grandes clássicos da era de ouro dos jogos de
 - **Janela Holográfica Ampla e Centralizada (`TacticalArsenalWindow`):** Substituiu a faixa horizontal apertada para Construtores (agora exibindo Muros `wal_*`), Soberanos, Cidadelas/Produtores, Artilharias Bimodais (2 cartões auto), `ULTIMATE-Ω` (botão manual `[Q]`) e tecla `[B]`.
 
 ![Auditoria Visual v6.0.0+38](./assets/v600_weapons_dragons_and_emergence_audit.png)
+
+---
+
+## Atualização `v6.1.0+39` — Muros `1×1` Colados Sem Buracos, Matriz Holográfica `Hold-[B]` AAA & 18 Quartéis, Fábricas e Hangares em Blender `3.6.23`
+
+- **Muralhas Contíguas `1×1` Sem Vãos (`SimulationWorld` + `SovereignWalls3DRenderer`):** Espaçamento mínimo ajustado de `1.35` → **`0.92` células** (`wall ↔ wall`) e `1.85` → **`1.35` células** (`wall ↔ estrutura`), bloqueando apenas sobreposição na mesma célula. Máscara `wallConnectMaskAtCellO1` em **`O(1)`** (`3×3` na grade espacial `_cellHead`, 8 direções), braços conectores volumétricos contínuos sem encolhimento `tiltY` no eixo N/S, preview fantasma conectado e **pintura contínua por arraste (Bresenham)**.
+- **Mecânica `Hold-[B]` & `Construir (B)` Inerte ao Mouse:** No desktop, clicar com o mouse em `Construir (B)` não realiza ação alguma (`ui.PointerDeviceKind.touch` preservado apenas para toque puro mobile). Segurar a tecla `[B]` mantém a matriz aberta; clicar em qualquer construção fecha o menu imediatamente (`_suppressBuildMenuUntilKeyBRelease`) para posicionamento normal no mapa; soltar `[B]` ou perder foco da janela fecha o menu instantaneamente.
+- **Matriz Holográfica Estruturada AAA (`TacticalArsenalWindow`):** Layout chanfrado em setores sem fileiras órfãs e sem corte vertical: **`I. Economia & Base` (3)** | **`II. Defesa & Muralhas` (3)** | **`III. Militar & Supremacia` (4)** + setores de tropas/invocações (`IV. Apoio, Montaria & Vanguarda` | `V. Blindados, Mechas & Aéreo` | `VI. Dragões Apex & Relíquia Ω`).
+- **18 Quartéis (`bar_*`), Fábricas (`fac_*`) e Hangares (`hng_*`) em Blender `3.6.23` EEVEE PBR:** `36` frames (`Idle` + `Ativo`, `208×208 px` RGBA em `assets/atlases/v610/producers_v610_sheet.png`) pré-carregados em `O(1)` via `V610BlenderProducersRenderer`.
+
+![Auditoria Visual v6.1.0+39 — 18 Edifícios Blender 3.6.23, Muros 1×1 Colados e Matriz Hold-[B]](./assets/v610_producers_walls_and_hold_b_matrix_audit.png)

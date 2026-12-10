@@ -73,6 +73,8 @@ class _BattleScreenState extends State<BattleScreen>
 
   TacticalTouchMode _touchMode = TacticalTouchMode.select;
   bool _showBuildMenu = false;
+  bool _isHoldingKeyB = false;
+  bool _suppressBuildMenuUntilKeyBRelease = false;
   bool _userExplicitHeroClick = false;
   int? _dismissedArsenalEntityId;
   bool _showCampaignBriefing = false;
@@ -115,6 +117,12 @@ class _BattleScreenState extends State<BattleScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ScreenOrientationService.instance.enforceLandscapeGameMode();
+    } else if (_isHoldingKeyB || _showBuildMenu) {
+      setState(() {
+        _isHoldingKeyB = false;
+        _suppressBuildMenuUntilKeyBRelease = false;
+        _showBuildMenu = false;
+      });
     }
   }
 
@@ -299,6 +307,9 @@ class _BattleScreenState extends State<BattleScreen>
       _game.startBuildingPlacement(sId);
       _touchMode = TacticalTouchMode.buildPlace;
       _showBuildMenu = false;
+      if (_isHoldingKeyB) {
+        _suppressBuildMenuUntilKeyBRelease = true;
+      }
     });
     _syncContextualCursor();
     return true;
@@ -358,6 +369,9 @@ class _BattleScreenState extends State<BattleScreen>
           _game.cancelBuildingPlacement();
           _game.cancelIcbmTargetMode();
           _showBuildMenu = false;
+          if (_isHoldingKeyB) {
+            _suppressBuildMenuUntilKeyBRelease = true;
+          }
           _userExplicitHeroClick = false;
           _dismissedArsenalEntityId =
               _currentSelectedArsenalEntityId(_game.hudNotifier.value);
@@ -439,11 +453,14 @@ class _BattleScreenState extends State<BattleScreen>
         _game.pulseHotkeyFlash('S');
         _game.issueStopSelected();
       } else if (event.logicalKey == LogicalKeyboardKey.keyB) {
-        _game.pulseHotkeyFlash('B');
-        setState(() {
-          _dismissedArsenalEntityId = null;
-          _showBuildMenu = !_showBuildMenu;
-        });
+        _isHoldingKeyB = true;
+        if (!_suppressBuildMenuUntilKeyBRelease && !_showBuildMenu) {
+          _game.pulseHotkeyFlash('B');
+          setState(() {
+            _dismissedArsenalEntityId = null;
+            _showBuildMenu = true;
+          });
+        }
       } else if (event.logicalKey == LogicalKeyboardKey.keyQ) {
         _game.pulseHotkeyFlash('Q');
         final hudNow = _game.hudNotifier.value;
@@ -519,6 +536,26 @@ class _BattleScreenState extends State<BattleScreen>
             }
           }
         }
+      }
+    } else if (event is KeyRepeatEvent &&
+        event.logicalKey == LogicalKeyboardKey.keyB) {
+      if (!_game.isReplayMode &&
+          !_showCampaignBriefing &&
+          _game.simWorld.matchStatus == MatchStatus.ongoing) {
+        _isHoldingKeyB = true;
+        if (!_suppressBuildMenuUntilKeyBRelease && !_showBuildMenu) {
+          setState(() {
+            _dismissedArsenalEntityId = null;
+            _showBuildMenu = true;
+          });
+        }
+      }
+    } else if (event is KeyUpEvent &&
+        event.logicalKey == LogicalKeyboardKey.keyB) {
+      _isHoldingKeyB = false;
+      _suppressBuildMenuUntilKeyBRelease = false;
+      if (_showBuildMenu) {
+        setState(() => _showBuildMenu = false);
       }
     }
     return KeyEventResult.handled;
@@ -641,6 +678,8 @@ class _BattleScreenState extends State<BattleScreen>
       _showCampaignBriefing = nextConfig.campaignAct != null;
       _userPaused = false;
       _showBuildMenu = false;
+      _isHoldingKeyB = false;
+      _suppressBuildMenuUntilKeyBRelease = false;
       _userExplicitHeroClick = false;
       _dismissedArsenalEntityId = null;
       _touchMode = TacticalTouchMode.select;
@@ -888,6 +927,13 @@ class _BattleScreenState extends State<BattleScreen>
                         _primaryIsMouse = true;
                         _primaryDraggingBox = false;
                         _primaryDownPos = event.localPosition;
+                        if (_game.isPlacingDefensiveWall) {
+                          final c = _game.screenToWorldCell(event.localPosition);
+                          _game.wallDragStartCellX = c.dx.round();
+                          _game.wallDragStartCellY = c.dy.round();
+                          _game.wallDragEndCellX = c.dx.round();
+                          _game.wallDragEndCellY = c.dy.round();
+                        }
                       }
                     },
                     onPointerMove: (event) {
@@ -940,8 +986,13 @@ class _BattleScreenState extends State<BattleScreen>
                         }
                       } else if (_primaryDown &&
                           _game.pendingBuildSpecId != null) {
-                        _game.buildHoverWorldCell =
-                            _game.screenToWorldCell(event.localPosition);
+                        final cell = _game.screenToWorldCell(event.localPosition);
+                        _game.buildHoverWorldCell = cell;
+                        if (_game.isPlacingDefensiveWall &&
+                            _game.wallDragStartCellX != null) {
+                          _game.wallDragEndCellX = cell.dx.round();
+                          _game.wallDragEndCellY = cell.dy.round();
+                        }
                       }
                     },
                     onPointerUp: (event) {
@@ -965,6 +1016,37 @@ class _BattleScreenState extends State<BattleScreen>
                       }
                       if (wasPrimaryMouse) {
                         final shiftHeld = HardwareKeyboard.instance.isShiftPressed;
+                        if (_game.isPlacingDefensiveWall &&
+                            _game.wallDragStartCellX != null &&
+                            _game.wallDragStartCellY != null &&
+                            _game.wallDragEndCellX != null &&
+                            _game.wallDragEndCellY != null) {
+                          final sx = _game.wallDragStartCellX!;
+                          final sy = _game.wallDragStartCellY!;
+                          final ex = _game.wallDragEndCellX!;
+                          final ey = _game.wallDragEndCellY!;
+                          if (sx != ex || sy != ey) {
+                            final placed = _game.tryConfirmWallLine(
+                              x0: sx,
+                              y0: sy,
+                              x1: ex,
+                              y1: ey,
+                              keepPlacementMode: shiftHeld,
+                            );
+                            if (placed > 0 && !shiftHeld) {
+                              setState(() {
+                                _showBuildMenu = false;
+                                _touchMode = TacticalTouchMode.select;
+                              });
+                            }
+                            _syncContextualCursor(event.localPosition);
+                            return;
+                          }
+                          _game.wallDragStartCellX = null;
+                          _game.wallDragStartCellY = null;
+                          _game.wallDragEndCellX = null;
+                          _game.wallDragEndCellY = null;
+                        }
                         if (wasDraggingBox &&
                             _game.dragSelectStartScreen != null) {
                           _game.completeBoxSelection(
@@ -1430,6 +1512,9 @@ class _BattleScreenState extends State<BattleScreen>
                                   _game.startBuildingPlacement(sId);
                                   _touchMode = TacticalTouchMode.buildPlace;
                                   _showBuildMenu = false;
+                                  if (_isHoldingKeyB) {
+                                    _suppressBuildMenuUntilKeyBRelease = true;
+                                  }
                                 });
                                 _syncContextualCursor();
                               },
@@ -1437,6 +1522,9 @@ class _BattleScreenState extends State<BattleScreen>
                               onCloseArsenal: () {
                                 setState(() {
                                   _showBuildMenu = false;
+                                  if (_isHoldingKeyB) {
+                                    _suppressBuildMenuUntilKeyBRelease = true;
+                                  }
                                   _userExplicitHeroClick = false;
                                   _dismissedArsenalEntityId =
                                       _currentSelectedArsenalEntityId(hud);

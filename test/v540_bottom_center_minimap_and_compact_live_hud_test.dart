@@ -456,14 +456,14 @@ void main() {
     await tester.pump();
     expect(game.hudNotifier.value.rightPanelSpecId, equals('air_solar'));
 
-    // 5. Press `B` to open Build Popover, then `Z` to initiate Energy Crystal placement, then `Escape` to cancel
+    // 5. Hold `B` to open Build Matrix, then press `Z` to initiate Energy Crystal placement, release `B`, then `Escape` to cancel
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyB);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyB);
     await tester.pump();
     expect(find.byKey(const Key('tactical_build_popover')), findsOneWidget);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyZ);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyB);
     await tester.pump();
     expect(game.pendingBuildSpecId, equals('str_crystal_solar'));
 

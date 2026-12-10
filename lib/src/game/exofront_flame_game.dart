@@ -635,6 +635,42 @@ class ExoFrontFlameGame extends FlameGame {
   // Base / Crystal placement preview state
   String? pendingBuildSpecId;
   Offset? buildHoverWorldCell;
+  int? wallDragStartCellX;
+  int? wallDragStartCellY;
+  int? wallDragEndCellX;
+  int? wallDragEndCellY;
+
+  bool get isPlacingDefensiveWall =>
+      pendingBuildSpecId != null &&
+      catalog.containsId(pendingBuildSpecId!) &&
+      catalog.byId(pendingBuildSpecId!).isDefensiveWall;
+
+  /// Computes a contiguous 1-cell Bresenham line between `(x0, y0)` and `(x1, y1)`
+  /// for click-and-drag fortress wall placement (capped at `32` contiguous tiles per stroke).
+  static List<(int, int)> computeWallLineCells(int x0, int y0, int x1, int y1) {
+    final out = <(int, int)>[];
+    var cx = x0;
+    var cy = y0;
+    final dx = (x1 - x0).abs();
+    final sx = x0 < x1 ? 1 : -1;
+    final dy = -(y1 - y0).abs();
+    final sy = y0 < y1 ? 1 : -1;
+    var err = dx + dy;
+    while (out.length < 32) {
+      out.add((cx, cy));
+      if (cx == x1 && cy == y1) break;
+      final e2 = 2 * err;
+      if (e2 >= dy) {
+        err += dy;
+        cx += sx;
+      }
+      if (e2 <= dx) {
+        err += dx;
+        cy += sy;
+      }
+    }
+    return out;
+  }
 
   // Camera state (world cell coordinates -> pixels)
   double cellSize = defaultZoomCellSize;
@@ -1053,7 +1089,89 @@ class ExoFrontFlameGame extends FlameGame {
     if (pendingBuildSpecId == null) return;
     pendingBuildSpecId = null;
     buildHoverWorldCell = null;
+    wallDragStartCellX = null;
+    wallDragStartCellY = null;
+    wallDragEndCellX = null;
+    wallDragEndCellY = null;
     _publishHudTelemetry();
+  }
+
+  /// Places a contiguous 1-cell line of defensive walls along `(x0, y0) -> (x1, y1)`.
+  int tryConfirmWallLine({
+    required int x0,
+    required int y0,
+    required int x1,
+    required int y1,
+    bool keepPlacementMode = false,
+  }) {
+    final specId = pendingBuildSpecId;
+    wallDragStartCellX = null;
+    wallDragStartCellY = null;
+    wallDragEndCellX = null;
+    wallDragEndCellY = null;
+    if (specId == null || isReplayMode || !catalog.containsId(specId)) return 0;
+    final spec = catalog.byId(specId);
+    if (!spec.isDefensiveWall) return 0;
+
+    int? builderId;
+    for (final id in selectedEntityIds) {
+      final s = simWorld.findSlotByEntityId(id);
+      if (s >= 0 && catalog.byIndex(simWorld.specIndices[s]).buildsIds.contains(specId)) {
+        builderId = id;
+        break;
+      }
+    }
+    if (builderId == null) {
+      var bestDist = 999999.0;
+      final maxSlot = simWorld.activeHighWaterSlot;
+      for (var i = 0; i <= maxSlot; i++) {
+        if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) continue;
+        if (!catalog.byIndex(simWorld.specIndices[i]).buildsIds.contains(specId)) continue;
+        final wx = Fix32.fromRaw(simWorld.posXRaw[i]).toDouble();
+        final wy = Fix32.fromRaw(simWorld.posYRaw[i]).toDouble();
+        final d = (wx - x0) * (wx - x0) + (wy - y0) * (wy - y0);
+        if (d < bestDist) {
+          bestDist = d;
+          builderId = simWorld.entityIds[i];
+        }
+      }
+    }
+    if (builderId == null) return 0;
+
+    final cells = computeWallLineCells(x0, y0, x1, y1);
+    var budget = simWorld.teamMinerals[localTeam];
+    var placed = 0;
+    for (final (cx, cy) in cells) {
+      if (budget < spec.manaCost) break;
+      if (!simWorld.canPlaceStructure(specId, localTeam, cx, cy)) continue;
+      _dispatchLocalCommand(
+        BuildStructureCommand(
+          scheduledTick: simWorld.currentTick + commandDelayTicks,
+          teamId: localTeam,
+          sequence: _commandSequence++,
+          workerEntityId: builderId,
+          structureSpecId: specId,
+          cellX: cx,
+          cellY: cy,
+        ),
+      );
+      budget -= spec.manaCost;
+      placed++;
+    }
+    if (placed > 0) {
+      audio.play(TacticalSfx.orderAck);
+      _pings.add(OrderPing(
+        worldCell: Offset(x1.toDouble(), y1.toDouble()),
+        color: const Color(0xFF10B981),
+        maxRadiusPx: 30,
+      ));
+    }
+    if (!keepPlacementMode) {
+      pendingBuildSpecId = null;
+      buildHoverWorldCell = null;
+    }
+    _publishHudTelemetry();
+    return placed;
   }
 
   bool tryConfirmBuildingAtScreen(
@@ -4661,7 +4779,76 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
 
-    if (buildHoverWorldCell == null) return;
+    if (buildHoverWorldCell == null && wallDragStartCellX == null) return;
+    final gSpec = catalog.containsId(specId) ? catalog.byId(specId) : null;
+    if (gSpec != null && gSpec.isDefensiveWall) {
+      final hasDrag = wallDragStartCellX != null &&
+          wallDragStartCellY != null &&
+          wallDragEndCellX != null &&
+          wallDragEndCellY != null;
+      final lineCells = hasDrag
+          ? computeWallLineCells(
+              wallDragStartCellX!,
+              wallDragStartCellY!,
+              wallDragEndCellX!,
+              wallDragEndCellY!,
+            )
+          : <(int, int)>[
+              (buildHoverWorldCell!.dx.round(), buildHoverWorldCell!.dy.round()),
+            ];
+      final fac = simWorld.factionOfTeam(localTeam);
+      final wallRadius = (gSpec.collisionRadiusMilliCells / 1000.0) * cellSize;
+      var remMana = simWorld.teamMinerals[localTeam];
+      for (var k = 0; k < lineCells.length; k++) {
+        final (wx, wy) = lineCells[k];
+        final canAffordSeg = remMana >= gSpec.manaCost;
+        final segValid =
+            canAffordSeg && simWorld.canPlaceStructure(specId, localTeam, wx, wy);
+        if (segValid) remMana -= gSpec.manaCost;
+        final segCol =
+            segValid ? const Color(0xFF10B981) : const Color(0xFFFF3D71);
+        final px = wx * cellSize;
+        final py = wy * cellSize;
+        final tileRect = Rect.fromCenter(
+          center: Offset(px, py),
+          width: cellSize * 0.98,
+          height: cellSize * 0.98,
+        );
+        Iso3D.scratchPath
+          ..reset()
+          ..addRect(tileRect);
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, Iso3D.withAlpha(segCol, 0.24));
+        Iso3D.strokePath(canvas, Iso3D.scratchPath, segCol, 1.8);
+        var mask = simWorld.wallConnectMaskAtCellO1(localTeam, wx, wy);
+        for (var j = 0; j < lineCells.length; j++) {
+          if (j == k) continue;
+          final dx = lineCells[j].$1 - wx;
+          final dy = lineCells[j].$2 - wy;
+          if (dx == 1 && dy == 0) mask |= 1;
+          if (dx == -1 && dy == 0) mask |= 2;
+          if (dx == 0 && dy == 1) mask |= 4;
+          if (dx == 0 && dy == -1) mask |= 8;
+          if (dx == 1 && dy == 1) mask |= 16;
+          if (dx == -1 && dy == 1) mask |= 32;
+          if (dx == 1 && dy == -1) mask |= 64;
+          if (dx == -1 && dy == -1) mask |= 128;
+        }
+        SovereignWalls3DRenderer.renderWall3D(
+          canvas,
+          faction: fac,
+          cx: px,
+          cy: py,
+          radius: wallRadius,
+          primary: segCol,
+          accent: Colors.white,
+          visualTime: _visualTime,
+          hpRatio: 1.0,
+          connectMask: mask,
+        );
+      }
+      return;
+    }
+
     var gx = buildHoverWorldCell!.dx.round();
     var gy = buildHoverWorldCell!.dy.round();
     bool valid;
@@ -4687,8 +4874,7 @@ class ExoFrontFlameGame extends FlameGame {
     );
     Iso3D.fillOval(canvas, ghostOval, Iso3D.withAlpha(ghostColor, 0.24));
     Iso3D.strokeOval(canvas, ghostOval, ghostColor, 2.2);
-    if (catalog.containsId(specId)) {
-      final gSpec = catalog.byId(specId);
+    if (gSpec != null) {
       canvas.saveLayer(
         Rect.fromCenter(
           center: Offset(gxPx, gyPx - cellSize),
@@ -5250,30 +5436,13 @@ class ExoFrontFlameGame extends FlameGame {
     }
   }
 
-  /// Computes a 4-bit cardinal connection bitmask (`E=1, W=2, S=4, N=8`) in `O(1)`
-  /// so adjacent friendly Sovereign Walls automatically fuse into continuous ramparts!
+  /// Computes an 8-bit neighbor bitmask (`E=1, W=2, S=4, N=8, SE=16, SW=32, NE=64, NW=128`)
+  /// in strict `O(1)` (`3×3` spatial grid query) so adjacent friendly walls fuse seamlessly!
   int _computeWallConnectMaskO1(int slot) {
     final myTeam = simWorld.teamIds[slot];
-    final wx = Fix32.fromRaw(simWorld.posXRaw[slot]).toDouble();
-    final wy = Fix32.fromRaw(simWorld.posYRaw[slot]).toDouble();
-    var mask = 0;
-    final maxSlot = simWorld.activeHighWaterSlot;
-    for (var j = 0; j <= maxSlot; j++) {
-      if (j == slot || simWorld.active[j] == 0 || simWorld.teamIds[j] != myTeam) {
-        continue;
-      }
-      final oSpec = catalog.byIndex(simWorld.specIndices[j]);
-      if (!oSpec.isDefensiveWall) continue;
-      final dx = Fix32.fromRaw(simWorld.posXRaw[j]).toDouble() - wx;
-      final dy = Fix32.fromRaw(simWorld.posYRaw[j]).toDouble() - wy;
-      if (dx.abs() > 2.3 || dy.abs() > 2.3) continue;
-      if (dx > 0.65 && dy.abs() <= 1.2) mask |= 1; // East
-      if (dx < -0.65 && dy.abs() <= 1.2) mask |= 2; // West
-      if (dy > 0.65 && dx.abs() <= 1.2) mask |= 4; // South
-      if (dy < -0.65 && dx.abs() <= 1.2) mask |= 8; // North
-      if (mask == 15) break;
-    }
-    return mask;
+    final cx = Fix32.fromRaw(simWorld.posXRaw[slot]).toIntRound();
+    final cy = Fix32.fromRaw(simWorld.posYRaw[slot]).toIntRound();
+    return simWorld.wallConnectMaskAtCellO1(myTeam, cx, cy, ignoreSlot: slot);
   }
 
   /// Renders a crisp, animated golden holographic Hammer / Mallet (`martelo/marreta`) swinging

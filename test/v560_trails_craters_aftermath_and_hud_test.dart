@@ -147,9 +147,8 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 100));
 
-    // Press B on keyboard -> opens both Structures (7 buildings) and Troop Arsenal row!
+    // Hold B on keyboard -> opens both Structures (10 buildings in 3 sectors) and Troop Arsenal row!
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyB);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyB);
     await tester.pump(const Duration(milliseconds: 80));
 
     expect(find.byKey(const Key('tactical_build_popover')), findsOneWidget);
@@ -157,5 +156,8 @@ void main() {
     expect(find.byKey(const Key('build_menu_struct_bar_solar')), findsOneWidget);
     expect(find.byKey(const Key('build_menu_struct_fac_solar')), findsOneWidget);
     expect(find.byKey(const Key('build_menu_struct_hng_solar')), findsOneWidget);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyB);
+    await tester.pump();
+    expect(find.byKey(const Key('tactical_build_popover')), findsNothing);
   });
 }

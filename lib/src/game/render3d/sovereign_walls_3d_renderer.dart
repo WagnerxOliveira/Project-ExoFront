@@ -135,6 +135,18 @@ class SovereignWalls3DRenderer {
     }
   }
 
+  static const List<(int, double, double)> _connectorDirs8 =
+      <(int, double, double)>[
+    (8, 0.0, -1.0), // North (drawn first for Painter depth)
+    (64, 1.0, -1.0), // North-East
+    (128, -1.0, -1.0), // North-West
+    (1, 1.0, 0.0), // East
+    (2, -1.0, 0.0), // West
+    (4, 0.0, 1.0), // South
+    (16, 1.0, 1.0), // South-East
+    (32, -1.0, 1.0), // South-West
+  ];
+
   static void _renderWallConnectors(
     Canvas canvas, {
     required FactionId faction,
@@ -148,46 +160,145 @@ class SovereignWalls3DRenderer {
     required int stage,
     required double pulse,
   }) {
-    final baseCol = switch (faction) {
-      FactionId.solarHuman => const Color(0xFFE2E8F0),
-      FactionId.axiomMachine => const Color(0xFF334155),
-      FactionId.chromeCyborg => const Color(0xFF3B4252),
-      FactionId.astralAlien => const Color(0xFF3B1D5E),
-      FactionId.gaiaMonster => const Color(0xFF3E4C32),
-      FactionId.phageVirus || FactionId.neutral => const Color(0xFF3D1745),
+    final (topCol, sideDark, sideMid, trimCol) = switch (faction) {
+      FactionId.solarHuman => (
+          const Color(0xFFF1F5F9),
+          const Color(0xFF94A3B8),
+          const Color(0xFFCBD5E1),
+          const Color(0xFFEAB308),
+        ),
+      FactionId.axiomMachine => (
+          const Color(0xFF64748B),
+          const Color(0xFF1E293B),
+          const Color(0xFF334155),
+          const Color(0xFF00E5FF),
+        ),
+      FactionId.chromeCyborg => (
+          const Color(0xFF525E70),
+          const Color(0xFF1A202C),
+          const Color(0xFF374151),
+          const Color(0xFFDC2626),
+        ),
+      FactionId.astralAlien => (
+          const Color(0xFF5B21B6),
+          const Color(0xFF1E1B4B),
+          const Color(0xFF3B1D6A),
+          const Color(0xFFC4B5FD),
+        ),
+      FactionId.gaiaMonster => (
+          const Color(0xFF3A7D44),
+          const Color(0xFF1B3420),
+          const Color(0xFF285231),
+          const Color(0xFFE6DBC3),
+        ),
+      FactionId.phageVirus || FactionId.neutral => (
+          const Color(0xFF6B21A8),
+          const Color(0xFF240B36),
+          const Color(0xFF441366),
+          const Color(0xFFF032E6),
+        ),
     };
-    final wallH = r * 0.88 * heightScale;
-    final dirs = <(int, double, double)>[
-      (1, r * 0.92, 0.0), // East
-      (2, -r * 0.92, 0.0), // West
-      (4, 0.0, r * 0.92), // South
-      (8, 0.0, -r * 0.92), // North
-    ];
-    for (final d in dirs) {
-      if ((connectMask & d.$1) == 0) continue;
-      final isHoriz = d.$2 != 0.0;
-      Iso3D.drawBox3D(
-        canvas,
-        cx: cx + d.$2 * 0.52,
-        cy: cy + d.$3 * 0.52 * Iso3D.tiltY,
-        halfLenX: isHoriz ? r * 0.56 : r * 0.24,
-        halfWidY: isHoriz ? r * 0.24 : r * 0.56,
-        zBottom: 0.0,
-        zTop: wallH,
-        yaw: 0.0,
-        baseColor: baseCol,
-      );
+
+    // Exact world grid step (`wal_*` has collisionRadiusMilliCells = 720 -> r = 0.72 * cellSize).
+    // Span slightly past 0.50 * cellPx (0.58 * cellPx) so contiguous 1x1 walls interlock with ZERO gap or seam!
+    final cellPx = r / 0.72;
+    final wallLift = r * 0.90 * heightScale * Iso3D.zScale;
+    final halfThick = r * 0.58;
+    final roofInset = r * 0.45;
+
+    for (var i = 0; i < _connectorDirs8.length; i++) {
+      final (bit, dx, dy) = _connectorDirs8[i];
+      if ((connectMask & bit) == 0) continue;
+      final isDiag = dx != 0.0 && dy != 0.0;
+      // Avoid noisy diagonal spurs when two orthogonal neighbors already form a crisp solid 90° L-corner.
+      if (isDiag) {
+        final hBit = dx > 0 ? 1 : 2;
+        final vBit = dy > 0 ? 4 : 8;
+        if ((connectMask & hBit) != 0 || (connectMask & vBit) != 0) continue;
+      }
+
+      final ex = cx + dx * cellPx * 0.58;
+      final ey = cy + dy * cellPx * 0.58;
+      final invLen = isDiag ? 0.70710678 : 1.0;
+      final nx = -dy * invLen;
+      final ny = dx * invLen;
+
+      final b0x = cx + nx * halfThick;
+      final b0y = cy + ny * halfThick;
+      final b1x = ex + nx * halfThick;
+      final b1y = ey + ny * halfThick;
+      final b2x = ex - nx * halfThick;
+      final b2y = ey - ny * halfThick;
+      final b3x = cx - nx * halfThick;
+      final b3y = cy - ny * halfThick;
+
+      final t0x = cx + nx * roofInset;
+      final t0y = cy + ny * roofInset - wallLift;
+      final t1x = ex + nx * roofInset;
+      final t1y = ey + ny * roofInset - wallLift;
+      final t2x = ex - nx * roofInset;
+      final t2y = ey - ny * roofInset - wallLift;
+      final t3x = cx - nx * roofInset;
+      final t3y = cy - ny * roofInset - wallLift;
+
+      // Ground skirt shadow anchoring the rampart seam cleanly
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(b0x + 1.5, b0y + 2.5)
+        ..lineTo(b1x + 1.5, b1y + 2.5)
+        ..lineTo(b2x + 1.5, b2y + 2.5)
+        ..lineTo(b3x + 1.5, b3y + 2.5)
+        ..close();
+      Iso3D.fillPath(canvas, Iso3D.scratchPath, const Color(0x55020617));
+
+      // Shaded vertical armor walls (both flanks for seamless cardinal/vertical/diagonal bevels)
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(b0x, b0y)
+        ..lineTo(b1x, b1y)
+        ..lineTo(t1x, t1y)
+        ..lineTo(t0x, t0y)
+        ..close();
+      Iso3D.fillPath(canvas, Iso3D.scratchPath, dy >= 0 ? sideMid : sideDark);
+
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(b2x, b2y)
+        ..lineTo(b3x, b3y)
+        ..lineTo(t3x, t3y)
+        ..lineTo(t2x, t2y)
+        ..close();
+      Iso3D.fillPath(canvas, Iso3D.scratchPath, dx >= 0 ? sideDark : sideMid);
+
+      // South-facing thick end cap skirt for N/S vertical ramparts
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(b1x, b1y)
+        ..lineTo(b2x, b2y)
+        ..lineTo(t2x, t2y)
+        ..lineTo(t1x, t1y)
+        ..close();
+      Iso3D.fillPath(canvas, Iso3D.scratchPath, sideDark);
+
+      // Lit upper armored parapet deck
+      Iso3D.scratchPath
+        ..reset()
+        ..moveTo(t0x, t0y)
+        ..lineTo(t1x, t1y)
+        ..lineTo(t2x, t2y)
+        ..lineTo(t3x, t3y)
+        ..close();
+      Iso3D.fillPath(canvas, Iso3D.scratchPath, topCol);
+      Iso3D.strokePath(canvas, Iso3D.scratchPath, Iso3D.withAlpha(trimCol, 0.72), 1.0);
+
+      // Continuous luminous crest barrier linking contiguous wall bastions
       if (stage <= 1) {
-        final topMid = Offset(
-          cx + d.$2 * 0.52,
-          cy + d.$3 * 0.52 * Iso3D.tiltY - wallH * Iso3D.zScale,
-        );
         Iso3D.drawLineRound(
           canvas,
-          Offset(cx, cy - wallH * Iso3D.zScale),
-          topMid,
-          Iso3D.withAlpha(stage == 0 ? primary : accent, 0.45 + 0.35 * pulse),
-          2.0,
+          Offset(cx, cy - wallLift),
+          Offset(ex, ey - wallLift),
+          Iso3D.withAlpha(stage == 0 ? primary : accent, 0.56 + 0.34 * pulse),
+          stage == 0 ? 2.6 : 1.8,
         );
       }
     }

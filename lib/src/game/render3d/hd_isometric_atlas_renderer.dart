@@ -14,6 +14,7 @@ import 'gaia_feral_skeleton_rig.dart';
 import 'iso_volumetric_primitives.dart';
 import 'phage_omega_skeleton_rig.dart';
 import 'solar_skeletal_rig.dart';
+import 'v610_blender_producers_renderer.dart';
 import 'sovereign_walls_3d_renderer.dart';
 
 /// Immutable typed sprite metadata entry parsed from `assets/atlases/hd_atlas_manifest.json`.
@@ -1030,6 +1031,17 @@ class HdIsometricAtlasRenderer {
         seedSlot: seedSlot,
       );
       return true;
+    }
+    if (V610BlenderProducersRenderer.instance.hasProducer(spec.id)) {
+      return V610BlenderProducersRenderer.instance.renderProducer(
+        canvas,
+        specId: spec.id,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        primary: primary,
+        visualTime: visualTime,
+      );
     }
     if (!isLoaded) return false;
     final entry = _sprites[spec.id];

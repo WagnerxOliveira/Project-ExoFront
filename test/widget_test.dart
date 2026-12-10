@@ -104,7 +104,13 @@ void main() {
     await tester.tap(find.text('Construir (B)'));
     await tester.pump();
     expect(find.byKey(const Key('tactical_arsenal_window')), findsOneWidget);
-    expect(find.textContaining('Heliporto Termo-Nuclear Valquíria-H'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('tactical_arsenal_window')),
+        matching: find.textContaining('Heliporto Termo-Nuclear Valquíria-H'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets(

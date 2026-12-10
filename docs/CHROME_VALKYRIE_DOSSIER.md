@@ -391,3 +391,11 @@ Psicologicamente, Valéria Kross é uma **aristocrata marcial meritocrática**: 
 | `spc_cyborg_surtur_behemoth` | **Titã Alado "Surtur-III"** | 3💎 | 380 | 1520 / 560 | 86 | 8.2 cél. |
 
 ![Prancha Blender 3.6.23 — v6.0.0+38](./assets/v600_weapons_dragons_and_emergence_audit.png)
+
+---
+
+## Atualização `v6.1.0+39` — Remodelagem 3D Blender `3.6.23` (`bar_cyborg`, `fac_cyborg`, `hng_cyborg`) & Muralha `wal_cyborg` `1×1` Colada (Valéria Kross)
+
+As 3 construções produtoras desbloqueadas por Cristais de **Valéria Kross** (`bar_cyborg`, `fac_cyborg` e `hng_cyborg`) foram totalmente esculpidas e renderizadas em **Blender `3.6.23` EEVEE PBR** (estados *Idle* e *Ativo Produzindo*), integradas via `V610BlenderProducersRenderer` no mapa, ícones da matriz `Hold-[B]`, Menu Inicial e Códice. A muralha `wal_cyborg` agora encaixa-se **colada a `1` célula de distância** (`minClear = 0.92 cél.`) com fusão contínua em 8 direções e pintura por arraste.
+
+![Quartel, Fábrica e Hangar Blender 3.6.23 — Valéria Kross](./assets/arsenal/structures_v560_cyborg.png)

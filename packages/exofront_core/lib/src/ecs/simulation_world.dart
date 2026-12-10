@@ -2055,10 +2055,10 @@ class SimulationWorld {
             final d = center.distanceTo(FixVec2.fromRaw(posXRaw[i], posYRaw[i]));
             final minClear = isWall
                 ? (otherSpec.isDefensiveWall
-                    ? Fix32.fromMilli(1350)
-                    : Fix32.fromMilli(1850))
+                    ? Fix32.fromMilli(920)
+                    : Fix32.fromMilli(1350))
                 : (otherSpec.isDefensiveWall
-                    ? Fix32.fromMilli(1850)
+                    ? Fix32.fromMilli(1350)
                     : Fix32.fromMilli(2350));
             if (d < minClear) return false;
           }
@@ -2066,6 +2066,50 @@ class SimulationWorld {
       }
     }
     return true;
+  }
+
+  /// Computes in strict `O(1)` (`3×3` uniform spatial grid lookup via `_cellHead`) an 8-bit
+  /// neighbor mask for friendly defensive walls surrounding cell `(cx, cy)`:
+  /// `E=1, W=2, S=4, N=8, SE=16, SW=32, NE=64, NW=128`.
+  int wallConnectMaskAtCellO1(int teamId, int cx, int cy, {int ignoreSlot = -1}) {
+    var mask = 0;
+    final minY = cy > 0 ? cy - 1 : 0;
+    final maxY = cy + 1 < mapHeight ? cy + 1 : mapHeight - 1;
+    final minX = cx > 0 ? cx - 1 : 0;
+    final maxX = cx + 1 < mapWidth ? cx + 1 : mapWidth - 1;
+    for (var gy = minY; gy <= maxY; gy++) {
+      final dy = gy - cy;
+      final rowOff = gy * mapWidth;
+      for (var gx = minX; gx <= maxX; gx++) {
+        final dx = gx - cx;
+        if (dx == 0 && dy == 0) continue;
+        for (var i = _cellHead[rowOff + gx]; i >= 0; i = _cellNext[i]) {
+          if (i == ignoreSlot || active[i] == 0 || teamIds[i] != teamId) {
+            continue;
+          }
+          if (!catalog.byIndex(specIndices[i]).isDefensiveWall) continue;
+          if (dx == 1 && dy == 0) {
+            mask |= 1; // East
+          } else if (dx == -1 && dy == 0) {
+            mask |= 2; // West
+          } else if (dx == 0 && dy == 1) {
+            mask |= 4; // South
+          } else if (dx == 0 && dy == -1) {
+            mask |= 8; // North
+          } else if (dx == 1 && dy == 1) {
+            mask |= 16; // South-East
+          } else if (dx == -1 && dy == 1) {
+            mask |= 32; // South-West
+          } else if (dx == 1 && dy == -1) {
+            mask |= 64; // North-East
+          } else if (dx == -1 && dy == -1) {
+            mask |= 128; // North-West
+          }
+          break;
+        }
+      }
+    }
+    return mask;
   }
 
   int spawnEntity({

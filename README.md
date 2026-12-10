@@ -6,7 +6,7 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.0.0%2B38-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.1.0%2B39-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v6.0.0+38`):**
-  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.0.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.0.0+38`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v6.1.0+39`):**
+  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.1.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.1.0+39`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,15 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.0.0+38`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.1.0+39`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **🏛️ Muralhas `1×1` 100% Coladas Sem Buracos, Matriz Holográfica `Hold-[B]` AAA & 18 Quartéis, Fábricas e Hangares Remodelados em Blender `3.6.23` (`v6.1.0+39`):**
+  - **🧱 Muros Contíguos Sem Vãos (`minClear = 0.92 cél.` + Fusão 8 Direções `O(1)` + Pincel de Arraste):** Corrigido o espaçamento em `SimulationWorld.canPlaceStructure` que impedia muros vizinhos a `1` célula; novos conectores volumétricos contínuos sem compressão `tiltY` fundem linhas horizontais, verticais, cantos `L`, junções `T` e diagonais sem nenhum buraco, com preview fantasma conectado e **traçado contínuo de Bresenham arrastando o mouse** ([`docs/assets/sovereign_walls_v570.png`](./docs/assets/sovereign_walls_v570.png)).
+  - **⌨️ Menu Momentâneo `Hold-[B]` & `Construir (B)` Inerte ao Mouse:** No desktop, clicar com o mouse em `Construir (B)` não dispara ação alguma; basta **segurar a tecla `B`** no teclado para manter a matriz aberta. Ao clicar com o mouse em qualquer construção (ou soltar `B`), o menu fecha imediatamente para posicionamento livre no mapa.
+  - **🎛️ Matriz Holográfica Estruturada em 6 Setores (`TacticalArsenalWindow`):** Redesign completo sem fileiras órfãs e sem cortes verticais (`I. Economia & Base` • `II. Defesa & Muralhas` • `III. Militar & Supremacia` + `IV. Apoio, Montaria & Vanguarda` • `V. Blindados, Mechas & Aéreo` • `VI. Dragões Apex & Relíquia Ω`), com visão dedicada para Construtores, Soberanos e Produtores FIFO.
+  - **🏗️ 18 Quartéis (`bar_*`), Fábricas (`fac_*`) e Hangares (`hng_*`) em Blender `3.6.23` EEVEE PBR (`36` Frames Idle/Ativo):** [`tool/blender_build_producer_structures_v610.py`](./tool/blender_build_producer_structures_v610.py) substitui integralmente as antigas geometrias blocadas por arquitetura 3D pré-renderizada fiel às Cidadelas e Usinas dos 6 Soberanos — auditada em [`docs/assets/v610_producers_walls_and_hold_b_matrix_audit.png`](./docs/assets/v610_producers_walls_and_hold_b_matrix_audit.png) e em todas as 6 pranchas `docs/assets/arsenal/structures_v560_*.png`.
 
 - **☢️ Super-Armas Subterrâneas `ULTIMATE-Ω` (`1/1 MAX`), Artilharias Automáticas Bimodais, 12 Dragões Apex Blender 3D, `24/24` Vozes de Estúdio `pt-BR` & Janela Holográfica Ampla (`v6.0.0+38` • `6.0.0|c0c621d8|149`):**
   - **🛰️ 6 Artilharias Gigantes Automáticas Bimodais (`wep_*` • Atalho `L`):** Encabeçadas pelo **`Obelisco Colossal Hélio-Sentinela MK-V` (`wep_solar_siege_colossus`)** de Aurélio Vance e 5 contrapartes assimétricas — com **exatamente 2 habilidades 100% automáticas em `Fix32`**: **Disparo Vertical Orbital** (`> 4.0..15.5` cél., travamento `1.5s`, recarga `10.0s`) quando o inimigo está longe, e **Barragem de 6 Bombas Radiais (`360°`)** (`<= 3.2` cél., reação `0.6s`, recarga `6.0s`) assim que qualquer tropa rival invade o perímetro próximo!

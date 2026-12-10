@@ -134,7 +134,7 @@ class TacticalCommandDeckHud extends StatelessWidget {
     final arsenalOpen = showBuildMenu || showContextArsenal;
     final maxArsenalH = math.max(
       96.0,
-      screenH - deckHeight - (compact ? 74.0 : 124.0),
+      screenH - deckHeight - (compact ? 64.0 : 88.0),
     );
 
     return MediaQuery.withClampedTextScaling(
@@ -159,7 +159,7 @@ class TacticalCommandDeckHud extends StatelessWidget {
                   maxWidth: totalWidth,
                   maxHeight: math.min(
                     maxArsenalH,
-                    compact ? 176.0 : 316.0,
+                    compact ? 182.0 : 420.0,
                   ),
                   forceBuildMenu: showBuildMenu,
                   factionBuildStructures: factionBuildStructures,
@@ -1653,67 +1653,78 @@ class _DeckBuildMenuKey extends StatelessWidget {
       builder: (_, flashKey, _) {
         final flashed = flashKey == 'B';
         final lit = active || flashed;
-        return InkWell(
-          borderRadius: BorderRadius.circular(4.5),
-          onTap: onTap,
-          child: Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? 3.6 : 4.6,
-              vertical: compact ? 1.5 : 2.0,
-            ),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: lit
-                  ? AppConfig.emeraldOk.withValues(alpha: flashed ? 0.36 : 0.24)
-                  : const Color(0xFF0E2233),
-              borderRadius: BorderRadius.circular(4.5),
-              border: Border.all(
-                color: flashed
-                    ? Colors.white
-                    : (active
-                        ? AppConfig.emeraldOk
-                        : AppConfig.cyanTactical.withValues(alpha: 0.72)),
-                width: lit ? 1.25 : 0.95,
-              ),
-              boxShadow: lit
-                  ? <BoxShadow>[
-                      BoxShadow(
-                        color: AppConfig.emeraldOk.withValues(alpha: 0.35),
-                        blurRadius: 5.5,
-                      ),
-                    ]
-                  : null,
-            ),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (!compact) ...[
-                    Text(
-                      '[B]',
-                      style: AppConfig.monoStyle(
-                        fontSize: 8.0,
-                        fontWeight: FontWeight.w700,
-                        height: 1.0,
-                        color: lit
+        return Tooltip(
+          message: 'Segure a tecla [B] no teclado para abrir o menu de construções (clique do mouse desativado)',
+          child: MouseRegion(
+            cursor: SystemMouseCursors.basic,
+            child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerUp: (event) {
+                // Strictly inert on desktop mouse/trackpad/stylus clicks per ergonomic Hold-[B] contract!
+                if (event.kind == ui.PointerDeviceKind.touch) {
+                  onTap();
+                }
+              },
+              child: Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 3.6 : 4.6,
+                  vertical: compact ? 1.5 : 2.0,
+                ),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: lit
+                      ? AppConfig.emeraldOk.withValues(alpha: flashed ? 0.36 : 0.24)
+                      : const Color(0xFF0E2233),
+                  borderRadius: BorderRadius.circular(4.5),
+                  border: Border.all(
+                    color: flashed
+                        ? Colors.white
+                        : (active
                             ? AppConfig.emeraldOk
-                            : AppConfig.cyanTactical,
-                      ),
-                    ),
-                    const SizedBox(height: 1.2),
-                  ],
-                  Text(
-                    'Construir (B)',
-                    maxLines: 1,
-                    style: AppConfig.uiStyle(
-                      fontSize: compact ? 7.0 : 6.7,
-                      fontWeight: FontWeight.w700,
-                      height: 1.0,
-                      color: lit ? AppConfig.emeraldOk : AppConfig.textPrimary,
-                    ),
+                            : AppConfig.cyanTactical.withValues(alpha: 0.72)),
+                    width: lit ? 1.25 : 0.95,
                   ),
-                ],
+                  boxShadow: lit
+                      ? <BoxShadow>[
+                          BoxShadow(
+                            color: AppConfig.emeraldOk.withValues(alpha: 0.35),
+                            blurRadius: 5.5,
+                          ),
+                        ]
+                      : null,
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (!compact) ...[
+                        Text(
+                          'SEGURE [B]',
+                          style: AppConfig.monoStyle(
+                            fontSize: 6.4,
+                            fontWeight: FontWeight.w700,
+                            height: 1.0,
+                            color: lit
+                                ? AppConfig.emeraldOk
+                                : AppConfig.cyanTactical,
+                          ),
+                        ),
+                        const SizedBox(height: 1.2),
+                      ],
+                      Text(
+                        'Construir (B)',
+                        maxLines: 1,
+                        style: AppConfig.uiStyle(
+                          fontSize: compact ? 7.0 : 6.5,
+                          fontWeight: FontWeight.w700,
+                          height: 1.0,
+                          color: lit ? AppConfig.emeraldOk : AppConfig.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),

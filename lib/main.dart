@@ -56,6 +56,7 @@ Future<void> main() async {
     HdIsometricAtlasRenderer.instance.preloadFromBundle(),
     SovereignHeroBlenderRenderer.instance.preloadFromBundle(),
     V600BlenderArsenalRenderer.instance.preloadFromBundle(),
+    V610BlenderProducersRenderer.instance.ensureLoaded(),
     IntroCinematicAssets.instance.preloadFromBundle(),
     BiomeTerrainRenderer.instance.preloadFromBundle(),
     WaterShaderRenderer.instance.preloadFromBundle(),

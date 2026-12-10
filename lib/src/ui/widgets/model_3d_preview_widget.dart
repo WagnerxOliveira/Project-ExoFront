@@ -293,6 +293,21 @@ class _Model3DPreviewPainter extends CustomPainter {
         );
         if (ok) return;
       }
+      // v6.1.0+39: Showcase sculpted Blender 3.6.23 Producer Structures (Barracks, Factories & Hangars!)
+      if (V610BlenderProducersRenderer.instance.hasProducer(spec.id)) {
+        final activePulse = phaseListenable != null && ((effectivePhase % 3.2) > 1.6);
+        final ok = V610BlenderProducersRenderer.instance.renderProducer(
+          canvas,
+          specId: spec.id,
+          cx: cx,
+          cy: size.height * 0.67,
+          radius: size.width * 0.255,
+          primary: primary,
+          visualTime: effectivePhase,
+          isProducing: activePulse,
+        );
+        if (ok) return;
+      }
       final hdStruct = HdIsometricAtlasRenderer.instance.renderStructure(
         canvas,
         spec: spec,

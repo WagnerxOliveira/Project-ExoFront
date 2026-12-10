@@ -1,0 +1,208 @@
+{
+  "version": "6.1.0",
+  "sheetAssetPath": "assets/atlases/v610/producers_v610_sheet.png",
+  "cols": 6,
+  "rows": 6,
+  "frameSize": 208,
+  "count": 18,
+  "entries": {
+    "bar_solar": {
+      "specId": "bar_solar",
+      "faction": "solarHuman",
+      "kind": "bar",
+      "row": 0,
+      "idleCol": 0,
+      "activeCol": 1,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "fac_solar": {
+      "specId": "fac_solar",
+      "faction": "solarHuman",
+      "kind": "fac",
+      "row": 0,
+      "idleCol": 2,
+      "activeCol": 3,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "hng_solar": {
+      "specId": "hng_solar",
+      "faction": "solarHuman",
+      "kind": "hng",
+      "row": 0,
+      "idleCol": 4,
+      "activeCol": 5,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "bar_axiom": {
+      "specId": "bar_axiom",
+      "faction": "axiomMachine",
+      "kind": "bar",
+      "row": 1,
+      "idleCol": 0,
+      "activeCol": 1,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "fac_axiom": {
+      "specId": "fac_axiom",
+      "faction": "axiomMachine",
+      "kind": "fac",
+      "row": 1,
+      "idleCol": 2,
+      "activeCol": 3,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "hng_axiom": {
+      "specId": "hng_axiom",
+      "faction": "axiomMachine",
+      "kind": "hng",
+      "row": 1,
+      "idleCol": 4,
+      "activeCol": 5,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "bar_cyborg": {
+      "specId": "bar_cyborg",
+      "faction": "chromeCyborg",
+      "kind": "bar",
+      "row": 2,
+      "idleCol": 0,
+      "activeCol": 1,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "fac_cyborg": {
+      "specId": "fac_cyborg",
+      "faction": "chromeCyborg",
+      "kind": "fac",
+      "row": 2,
+      "idleCol": 2,
+      "activeCol": 3,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "hng_cyborg": {
+      "specId": "hng_cyborg",
+      "faction": "chromeCyborg",
+      "kind": "hng",
+      "row": 2,
+      "idleCol": 4,
+      "activeCol": 5,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "bar_alien": {
+      "specId": "bar_alien",
+      "faction": "astralAlien",
+      "kind": "bar",
+      "row": 3,
+      "idleCol": 0,
+      "activeCol": 1,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "fac_alien": {
+      "specId": "fac_alien",
+      "faction": "astralAlien",
+      "kind": "fac",
+      "row": 3,
+      "idleCol": 2,
+      "activeCol": 3,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "hng_alien": {
+      "specId": "hng_alien",
+      "faction": "astralAlien",
+      "kind": "hng",
+      "row": 3,
+      "idleCol": 4,
+      "activeCol": 5,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "bar_gaia": {
+      "specId": "bar_gaia",
+      "faction": "gaiaMonster",
+      "kind": "bar",
+      "row": 4,
+      "idleCol": 0,
+      "activeCol": 1,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "fac_gaia": {
+      "specId": "fac_gaia",
+      "faction": "gaiaMonster",
+      "kind": "fac",
+      "row": 4,
+      "idleCol": 2,
+      "activeCol": 3,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "hng_gaia": {
+      "specId": "hng_gaia",
+      "faction": "gaiaMonster",
+      "kind": "hng",
+      "row": 4,
+      "idleCol": 4,
+      "activeCol": 5,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "bar_virus": {
+      "specId": "bar_virus",
+      "faction": "phageVirus",
+      "kind": "bar",
+      "row": 5,
+      "idleCol": 0,
+      "activeCol": 1,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "fac_virus": {
+      "specId": "fac_virus",
+      "faction": "phageVirus",
+      "kind": "fac",
+      "row": 5,
+      "idleCol": 2,
+      "activeCol": 3,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    },
+    "hng_virus": {
+      "specId": "hng_virus",
+      "faction": "phageVirus",
+      "kind": "hng",
+      "row": 5,
+      "idleCol": 4,
+      "activeCol": 5,
+      "frameSize": 208,
+      "anchorX": 0.5,
+      "anchorY": 0.67
+    }
+  }
+}

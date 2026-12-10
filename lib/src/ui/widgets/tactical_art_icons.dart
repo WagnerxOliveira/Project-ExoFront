@@ -88,6 +88,23 @@ class _BespokeStructureIconPainter extends CustomPainter {
       0.9,
     );
 
+    if (V610BlenderProducersRenderer.instance.hasProducer(spec.id)) {
+      V610BlenderProducersRenderer.instance.drawProducerIcon(
+        canvas,
+        specId: spec.id,
+        bounds: Rect.fromLTWH(2.0, 1.0, size.width - 4.0, size.height - 2.0),
+      );
+      return;
+    }
+    if ((spec.isBimodalArtillery || spec.isUltimateReactor) &&
+        V600BlenderArsenalRenderer.instance.hasWeapon(spec.id)) {
+      V600BlenderArsenalRenderer.instance.drawArsenalIcon(
+        canvas,
+        spec.id,
+        Rect.fromLTWH(2.0, 1.0, size.width - 4.0, size.height - 2.0),
+      );
+      return;
+    }
     if (spec.isDefensiveWall) {
       SovereignWalls3DRenderer.renderWall3D(
         canvas,
