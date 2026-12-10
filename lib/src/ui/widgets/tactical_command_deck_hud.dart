@@ -275,7 +275,8 @@ class _ProducerTroopQueueCard extends StatelessWidget {
       unitSpec,
     );
     final canAfford = hud.mana >= unitSpec.manaCost;
-    final hasSupply = hud.supplyUsed + unitSpec.supplyCost <= hud.supplyCap;
+    final hasSupply =
+        game.simWorld.canTeamReserveTroopSlot(game.localTeam, unitSpec);
     final canQueue = unlocked && canAfford && hasSupply;
     final primary = AppConfig.factionPrimaryColor(unitSpec.faction);
     final borderCol = queuedCount > 0
@@ -295,10 +296,15 @@ class _ProducerTroopQueueCard extends StatelessWidget {
                   game.queueUnitProductionOnStructure(
                     structureEntityId,
                     unitSpec.id,
+                    count: HardwareKeyboard.instance.isShiftPressed ? 5 : 1,
                   );
                 }
               : null,
-          onSecondaryTap: queuedCount > 0 ? game.cancelSelectedProduction : null,
+          onSecondaryTap: queuedCount > 0
+              ? () => game.cancelSelectedProduction(
+                    count: HardwareKeyboard.instance.isShiftPressed ? 5 : 1,
+                  )
+              : null,
           child: Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(

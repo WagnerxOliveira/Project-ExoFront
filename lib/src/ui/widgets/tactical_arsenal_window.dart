@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:exofront_core/exofront_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../config/app_config.dart';
 import '../../game/exofront_flame_game.dart';
@@ -80,37 +81,43 @@ class TacticalArsenalWindow extends StatelessWidget {
     final selectedUnderConst =
         selectedSlot >= 0 && game.simWorld.underConstruction[selectedSlot] != 0;
 
+    final isCoopGroup = game.isCooperativeEngineeringSelection;
+    final showContextualSelected = forceBuildMenu &&
+        !isCoopGroup &&
+        game.selectedEntityIds.length == 1 &&
+        selectedSpec != null;
+
     // 1. Selected Bimodal Automated Artillery (`wep_solar_siege_colossus` & 5 counterparts)
-    if (!forceBuildMenu &&
+    if ((!forceBuildMenu || showContextualSelected) &&
         selectedSpec != null &&
         selectedSpec.isBimodalArtillery &&
         !selectedUnderConst) {
       return _buildShell(
         primary: primary,
         accent: accent,
-        modeBadge: 'AUTO BIMODAL',
+        modeBadge: 'AUTO BIMODAL • [B]',
         modeBadgeColor: const Color(0xFFFACC15),
         title: selectedSpec.name.toUpperCase(),
-        subtitle: '2 Habilidades Exclusivas • Comutação 100% Automática por Distância',
-        showCloseButton: true,
+        subtitle: '2 Habilidades Exclusivas • Comutação Automática por Distância • Solte [B] para fechar',
+        showCloseButton: !forceBuildMenu,
         child: _buildBimodalArtilleryPanel(selectedSpec, selectedSlot, primary, accent),
       );
     }
 
     // 2. Selected ULTIMATE-Ω Subterranean Nuclear Superweapon (`1/1 MAX`)
-    if (!forceBuildMenu &&
+    if ((!forceBuildMenu || showContextualSelected) &&
         selectedSpec != null &&
         selectedSpec.isUltimateReactor) {
       return _buildShell(
         primary: primary,
         accent: accent,
-        modeBadge: '1/1 MAX',
+        modeBadge: '1/1 MAX • [B]',
         modeBadgeColor: const Color(0xFFFF3D71),
         title: selectedSpec.name.toUpperCase(),
         subtitle: selectedUnderConst
             ? 'Emersão Subterrânea em Progresso (5 Estágios • Poço Blindado)'
-            : 'Disparo 100% Manual [Q] • Míssil Teleguiado Ativo • Cratera 5.5 cél. • Tremor Global 1.6s',
-        showCloseButton: true,
+            : 'Disparo Manual [Q] • Míssil 3D Teleguiado • Cratera 5.5 cél. • Solte [B] para fechar',
+        showCloseButton: !forceBuildMenu,
         child: _buildUltimateReactorPanel(
           selectedSpec,
           selectedEid ?? -1,
@@ -122,7 +129,7 @@ class TacticalArsenalWindow extends StatelessWidget {
       );
     }
 
-    // 3. Determine Architectural & Unit Invocation Sectors by Active Context
+    // 3. Determine Architectural & Unit Invocation Sectors by Active LMB Selection (shown while holding [B]!)
     final List<String> buildIds;
     final List<String> trainIds;
     final String modeBadge;
@@ -130,14 +137,53 @@ class TacticalArsenalWindow extends StatelessWidget {
     final String title;
     final String subtitle;
 
-    if (forceBuildMenu) {
+    if (forceBuildMenu && isCoopGroup) {
+      final hasHero = game.hasCooperativeHeroInSelection;
+      final groupCount = game.selectedEntityIds.length;
+      buildIds = factionBuildStructures;
+      trainIds = factionSpec.allTrainableArsenalIds;
+      modeBadge = 'COOPERATIVO ×$groupCount';
+      modeBadgeColor = const Color(0xFFFACC15);
+      title = hasHero
+          ? 'MATRIZ COOPERATIVA — SOBERANO + CONSTRUTORES (×$groupCount)'
+          : 'MATRIZ COOPERATIVA — ESQUADRÃO DE ENGENHARIA (×$groupCount)';
+      subtitle =
+          'Todos os $groupCount selecionados constroem & aceleram tropas juntos • Shift+Clique = +5 • Solte [B] para fechar';
+    } else if (showContextualSelected &&
+        !selectedUnderConst &&
+        (selectedSpec.buildsIds.isNotEmpty || selectedSpec.producesIds.isNotEmpty)) {
+      buildIds = selectedSpec.buildsIds;
+      trainIds = selectedSpec.isCommander
+          ? factionSpec.allTrainableArsenalIds
+          : selectedSpec.producesIds;
+      if (selectedSpec.isCommander) {
+        modeBadge = 'SEGURE [B]';
+        modeBadgeColor = AppConfig.emeraldOk;
+        title = '${selectedSpec.name.toUpperCase()} — COMANDO & ARSENAL';
+        subtitle =
+            'Mantenha [B] pressionado • Clique numa construção para fechar e posicionar • Shift+Clique tropa = +5';
+      } else if (selectedSpec.isHarvester) {
+        modeBadge = 'ENGENHARIA • [B]';
+        modeBadgeColor = AppConfig.cyanTactical;
+        title = '${selectedSpec.name.toUpperCase()} — MATRIZ DE CONSTRUÇÃO';
+        subtitle =
+            'Selecione uma estrutura para fechar e erguer • Arraste Muros 1×1 colados • Solte [B] para fechar';
+      } else {
+        modeBadge = 'PRODUÇÃO • [B]';
+        modeBadgeColor = accent;
+        title = '${selectedSpec.name.toUpperCase()} — FILA DE TROPAS (ATÉ 99)';
+        subtitle =
+            'Clique ou [1..N] enfileira (+1) • Shift+Clique (+5) • Clique direito cancela • Solte [B] para fechar';
+      }
+    } else if (forceBuildMenu) {
       buildIds = factionBuildStructures;
       trainIds = factionSpec.allTrainableArsenalIds;
       modeBadge = 'SEGURE [B]';
       modeBadgeColor = AppConfig.emeraldOk;
       final heroTitle = catalog.byId(factionSpec.heroSpecId).name.toUpperCase();
       title = 'MATRIZ DE CONSTRUÇÃO & ARSENAL — $heroTitle';
-      subtitle = 'Mantenha [B] pressionado • Clique em uma construção para fechar e posicionar • Arraste Muros 1×1 colados';
+      subtitle =
+          'Mantenha [B] pressionado • Clique em uma construção para fechar e posicionar • Shift+Clique tropa = +5';
     } else if (selectedSpec != null &&
         !selectedUnderConst &&
         (selectedSpec.buildsIds.isNotEmpty || selectedSpec.producesIds.isNotEmpty)) {
@@ -156,8 +202,8 @@ class TacticalArsenalWindow extends StatelessWidget {
       } else {
         modeBadge = 'PRODUÇÃO';
         modeBadgeColor = accent;
-        title = '${selectedSpec.name.toUpperCase()} — FILA DE TROPAS';
-        subtitle = 'Clique esquerdo ou tecla [1..N] para enfileirar (FIFO) • Clique direito cancela a última ordem';
+        title = '${selectedSpec.name.toUpperCase()} — FILA DE TROPAS (ATÉ 99)';
+        subtitle = 'Clique esquerdo ou [1..N] enfileira • Shift+Clique (+5) • Clique direito cancela';
       }
     } else {
       return const SizedBox.shrink();
@@ -875,7 +921,8 @@ class TacticalArsenalWindow extends StatelessWidget {
   }) {
     final unlocked = game.simWorld.isSpecUnlockedForTeam(hud.localTeam, spec);
     final canAfford = hud.mana >= spec.manaCost;
-    final hasSupply = hud.supplyUsed + spec.supplyCost <= hud.supplyCap;
+    final hasSupply =
+        game.simWorld.canTeamReserveTroopSlot(hud.localTeam, spec);
     final enabled = unlocked && canAfford && hasSupply;
     final isDragon = spec.isApexDragon;
     final queued = hud.rightPanelProdQueueBySpecId[spec.id] ?? 0;
@@ -905,14 +952,23 @@ class TacticalArsenalWindow extends StatelessWidget {
         onTap: enabled
             ? () {
                 if (hotkey.isNotEmpty) game.pulseHotkeyFlash(hotkey);
+                final batch = HardwareKeyboard.instance.isShiftPressed ? 5 : 1;
                 if (producerEntityId != null) {
-                  game.queueUnitProductionOnStructure(producerEntityId, spec.id);
+                  game.queueUnitProductionOnStructure(
+                    producerEntityId,
+                    spec.id,
+                    count: batch,
+                  );
                 } else {
-                  game.queueUnitProduction(spec.id);
+                  game.queueUnitProduction(spec.id, count: batch);
                 }
               }
             : null,
-        onSecondaryTap: queued > 0 ? game.cancelSelectedProduction : null,
+        onSecondaryTap: queued > 0
+            ? () => game.cancelSelectedProduction(
+                  count: HardwareKeyboard.instance.isShiftPressed ? 5 : 1,
+                )
+            : null,
         child: Stack(
           fit: StackFit.expand,
           children: [

@@ -77,8 +77,92 @@ class TacticalAudioService {
     if (_muted) {
       stopPlatformLoopMusic();
       stopPlatformVoiceClip();
-    } else if (_musicActive) {
+      stopAllPlatformSfx();
+    } else if (_musicActive && !_matchAudioLocked) {
       _ensureAndStartMusic();
+    }
+  }
+
+  /// Broadcast-mastered Aurélio Vance troop & artillery DSP SFX (`-14 LUFS`, `0ms` transient).
+  static const String solarTankColossoShotAsset =
+      'assets/audio/sfx/mac_solar_colosso_prisma_shot.mp3';
+  static const String solarObeliscoImpactAsset =
+      'assets/audio/sfx/obelisco_helio_sentinela_impact.mp3';
+
+  static _EncodedWav? _solarTankShotSfx;
+  static _EncodedWav? _solarObeliscoImpactSfx;
+  static Future<void>? _studioSfxLoadFuture;
+
+  bool _matchAudioLocked = false;
+  int _stopAllSfxCallCount = 0;
+  int _solarTankShotTriggerCount = 0;
+  int _solarObeliscoImpactTriggerCount = 0;
+  int _lastSolarTankShotMs = 0;
+  int _lastSolarObeliscoImpactMs = 0;
+
+  bool get isMatchAudioLocked => _matchAudioLocked;
+  int get stopAllSfxCallCount => _stopAllSfxCallCount;
+  int get solarTankShotTriggerCount => _solarTankShotTriggerCount;
+  int get solarObeliscoImpactTriggerCount => _solarObeliscoImpactTriggerCount;
+  bool get hasSolarTankShotSfxLoaded => _solarTankShotSfx != null;
+  bool get hasSolarObeliscoImpactSfxLoaded => _solarObeliscoImpactSfx != null;
+
+  Future<void> ensureStudioSfxLoaded() {
+    if (_solarTankShotSfx != null && _solarObeliscoImpactSfx != null) {
+      return Future<void>.value();
+    }
+    return _studioSfxLoadFuture ??= _loadStudioSfx();
+  }
+
+  static Future<void> _loadStudioSfx() async {
+    Future<_EncodedWav?> loadMp3(String path) async {
+      try {
+        final data = await rootBundle.load(path);
+        final bytes = data.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
+        );
+        if (bytes.isEmpty) return null;
+        return _EncodedWav(bytes, 'data:audio/mpeg;base64,${base64Encode(bytes)}');
+      } on Object {
+        return null;
+      }
+    }
+
+    _solarTankShotSfx ??= await loadMp3(solarTankColossoShotAsset);
+    _solarObeliscoImpactSfx ??= await loadMp3(solarObeliscoImpactAsset);
+  }
+
+  /// Immediately pauses and rewinds every looping track, voice transmission, and active SFX channel.
+  void stopAllActiveSfxAndLoops() {
+    _musicActive = false;
+    _stopAllSfxCallCount++;
+    stopPlatformLoopMusic();
+    stopPlatformVoiceClip();
+    stopAllPlatformSfx();
+  }
+
+  /// Unlocks gameplay combat audio when starting/relaunching a fresh match.
+  void resetMatchAudioLock() {
+    _matchAudioLocked = false;
+  }
+
+  /// Idempotent terminal match-end handler: cuts ALL ongoing loops/SFX dead so nothing ever repeats
+  /// or stalls on the victory/defeat overlay, then plays the clean fanfare exactly once.
+  void onMatchConcluded({required bool won}) {
+    if (_matchAudioLocked) return;
+    _matchAudioLocked = true;
+    stopAllActiveSfxAndLoops();
+    if (_muted) return;
+    final sfx = won ? TacticalSfx.victory : TacticalSfx.defeat;
+    final wav = _wavCache[sfx];
+    if (wav != null) {
+      playPlatformAssetSfx(
+        dataUri: wav.dataUri,
+        audioBytes: wav.bytes,
+        volume: 0.42,
+        mimeType: 'audio/wav',
+      );
     }
   }
 
@@ -320,6 +404,7 @@ class TacticalAudioService {
 
   TacticalAudioService() {
     ensureStudioVoicesLoaded();
+    ensureStudioSfxLoaded();
     if (_staticCachesBuilt) return;
     _staticCachesBuilt = true;
     _wavCache[TacticalSfx.introTelemetry] = _buildMultiSegmentWav(
@@ -550,9 +635,26 @@ class TacticalAudioService {
   }
 
   /// Plays the unique faction + unit-class weapon shot SFX in `O(1)` with anti-clipping throttle.
+  /// Routes Aurélio Vance's `mac_solar` (Colosso Prisma-Titã MK-IX) exclusively to its mastered studio MP3.
   void playTroopWeaponShot(GameObjectSpec spec) {
-    if (_muted) return;
+    if (_muted || _matchAudioLocked) return;
     final now = DateTime.now().millisecondsSinceEpoch;
+    if (spec.id == 'mac_solar') {
+      if (now - _lastSolarTankShotMs < 110) return;
+      _lastSolarTankShotMs = now;
+      _solarTankShotTriggerCount++;
+      final studio = _solarTankShotSfx;
+      if (studio != null) {
+        playPlatformAssetSfx(
+          dataUri: studio.dataUri,
+          audioBytes: studio.bytes,
+          volume: 0.68,
+          mimeType: 'audio/mpeg',
+        );
+        return;
+      }
+      ensureStudioSfxLoaded();
+    }
     if (now - _lastTroopShotMs < 115) return;
     _lastTroopShotMs = now;
     final fIdx = spec.faction.index.clamp(0, 5);
@@ -575,9 +677,31 @@ class TacticalAudioService {
     );
   }
 
+  /// Plays the mastered studio detonation SFX when Aurélio Vance's `wep_solar_siege_colossus`
+  /// (Obelisco Colossal Hélio-Sentinela MK-V) missile strikes its target (`Δt = 0ms`).
+  void playSolarObeliscoImpact() {
+    if (_muted || _matchAudioLocked) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _lastSolarObeliscoImpactMs < 140) return;
+    _lastSolarObeliscoImpactMs = now;
+    _solarObeliscoImpactTriggerCount++;
+    final studio = _solarObeliscoImpactSfx;
+    if (studio != null) {
+      playPlatformAssetSfx(
+        dataUri: studio.dataUri,
+        audioBytes: studio.bytes,
+        volume: 0.88,
+        mimeType: 'audio/mpeg',
+      );
+      return;
+    }
+    ensureStudioSfxLoaded();
+    play(TacticalSfx.explosion);
+  }
+
   /// Plays the unique faction-specific troop power SFX (`[W]`, `[E]`, `[R]`) in `O(1)`.
   void playTroopPowerSfx(String vfxTag) {
-    if (_muted) return;
+    if (_muted || _matchAudioLocked) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     if (now - _lastTroopPowerMs < 90) return;
     _lastTroopPowerMs = now;
@@ -592,7 +716,7 @@ class TacticalAudioService {
   }
 
   void play(TacticalSfx sfx) {
-    if (_muted) return;
+    if (_muted || _matchAudioLocked) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     final minGapMs = switch (sfx) {
       TacticalSfx.weaponShot => 135,

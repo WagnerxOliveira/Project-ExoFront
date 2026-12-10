@@ -45,7 +45,7 @@ _JsAudio? _activeVoiceClip;
 
 /// Pre-allocated `O(1)` ring pool (`4` channels per WAV Data URI) to eliminate DOM `new Audio()`
 /// allocation & decode jank during intense RTS firefights in WebAssembly browsers.
-const int _sfxPoolChannels = 4;
+const int _sfxPoolChannels = 6;
 final Map<String, List<_JsAudio>> _sfxRingPool = <String, List<_JsAudio>>{};
 final Map<String, int> _sfxRingCursor = <String, int>{};
 
@@ -54,29 +54,61 @@ void playPlatformTone({
   required Uint8List wavBytes,
   required bool heavy,
 }) {
+  playPlatformAssetSfx(
+    dataUri: wavDataUri,
+    audioBytes: wavBytes,
+    volume: heavy ? 0.36 : 0.22,
+    mimeType: 'audio/wav',
+  );
+}
+
+void playPlatformAssetSfx({
+  required String dataUri,
+  required Uint8List audioBytes,
+  double volume = 0.72,
+  String mimeType = 'audio/mpeg',
+}) {
   // Opportunistically resume background music if browser blocked initial autoplay before gesture
   if (_bgmShouldBePlaying && _bgmAudio == null && _pendingBgmUri != null) {
-    startPlatformLoopMusic(wavDataUri: _pendingBgmUri!, wavBytes: wavBytes);
+    startPlatformLoopMusic(wavDataUri: _pendingBgmUri!, wavBytes: audioBytes);
   }
   try {
-    var pool = _sfxRingPool[wavDataUri];
+    var pool = _sfxRingPool[dataUri];
     if (pool == null) {
       pool = List<_JsAudio>.generate(
         _sfxPoolChannels,
-        (_) => _JsAudio(wavDataUri.toJS),
+        (_) => _JsAudio(dataUri.toJS),
         growable: false,
       );
-      _sfxRingPool[wavDataUri] = pool;
-      _sfxRingCursor[wavDataUri] = 0;
+      _sfxRingPool[dataUri] = pool;
+      _sfxRingCursor[dataUri] = 0;
     }
-    final cursor = _sfxRingCursor[wavDataUri] ?? 0;
-    _sfxRingCursor[wavDataUri] = (cursor + 1) & (_sfxPoolChannels - 1);
+    final cursor = _sfxRingCursor[dataUri] ?? 0;
+    _sfxRingCursor[dataUri] = (cursor + 1) % _sfxPoolChannels;
     final audio = pool[cursor];
     audio.currentTime = 0.0.toJS;
-    audio.volume = (heavy ? 0.36 : 0.22).toJS;
+    audio.volume = volume.clamp(0.0, 1.0).toJS;
     audio.play();
   } on Object {
     // Ignore browser autoplay restrictions before first gesture
+  }
+}
+
+/// Immediately halts and rewinds every pooled Web SFX channel (prevents any lingering/looping sound at match end).
+void stopAllPlatformSfx() {
+  try {
+    for (final pool in _sfxRingPool.values) {
+      for (var i = 0; i < pool.length; i++) {
+        try {
+          pool[i].pause();
+          pool[i].currentTime = 0.0.toJS;
+        } on Object {
+          // Ignore individual media element stop errors
+        }
+      }
+    }
+  } on Object {
+    // Ignore
   }
 }
 

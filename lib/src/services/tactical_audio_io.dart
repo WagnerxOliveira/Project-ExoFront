@@ -12,6 +12,7 @@ AudioPlayer? _bgmPlayer;
 AudioPlayer? _voicePlayer;
 final List<AudioPlayer> _sfxPool = <AudioPlayer>[];
 int _sfxCursor = 0;
+int _sfxGeneration = 0;
 
 Future<void> _ensureTts() async {
   if (_isHeadlessTest || _ttsInitialized) return;
@@ -37,27 +38,52 @@ void playPlatformTone({
   } else {
     HapticFeedback.selectionClick();
   }
+  playPlatformAssetSfx(
+    dataUri: wavDataUri,
+    audioBytes: wavBytes,
+    volume: heavy ? 0.36 : 0.22,
+    mimeType: 'audio/wav',
+  );
+}
 
+void playPlatformAssetSfx({
+  required String dataUri,
+  required Uint8List audioBytes,
+  double volume = 0.72,
+  String mimeType = 'audio/mpeg',
+}) {
+  if (_isHeadlessTest) return;
+  final gen = _sfxGeneration;
+  final vol = volume.clamp(0.0, 1.0);
   try {
-    if (_sfxPool.length < 4) {
+    if (_sfxPool.length < 6) {
       final p = AudioPlayer();
       _sfxPool.add(p);
-      p.play(
-        BytesSource(wavBytes),
-        volume: heavy ? 0.36 : 0.22,
-      );
+      p.setReleaseMode(ReleaseMode.stop);
+      p.play(BytesSource(audioBytes, mimeType: mimeType), volume: vol);
     } else {
       final p = _sfxPool[_sfxCursor % _sfxPool.length];
       _sfxCursor++;
       p.stop().then((_) {
-        p.play(
-          BytesSource(wavBytes),
-          volume: heavy ? 0.36 : 0.22,
-        );
+        if (gen != _sfxGeneration) return;
+        p.setReleaseMode(ReleaseMode.stop);
+        p.play(BytesSource(audioBytes, mimeType: mimeType), volume: vol);
       });
     }
   } on Object {
     // Ignore native audio device errors
+  }
+}
+
+void stopAllPlatformSfx() {
+  _sfxGeneration++;
+  if (_isHeadlessTest) return;
+  for (final p in _sfxPool) {
+    try {
+      p.stop();
+    } on Object {
+      // Ignore
+    }
   }
 }
 

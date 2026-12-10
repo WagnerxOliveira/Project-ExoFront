@@ -6,6 +6,15 @@ void playPlatformTone({
   required bool heavy,
 }) {}
 
+void playPlatformAssetSfx({
+  required String dataUri,
+  required Uint8List audioBytes,
+  double volume = 0.72,
+  String mimeType = 'audio/mpeg',
+}) {}
+
+void stopAllPlatformSfx() {}
+
 void playPlatformVoiceClip({
   required String dataUri,
   required Uint8List audioBytes,

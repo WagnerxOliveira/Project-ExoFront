@@ -22,6 +22,7 @@ enum TacticalTouchMode {
 
 enum _V600SkyVfxKind {
   orbitalLaser,
+  solarObeliscoHelionova,
   radialBombBarrage,
   nuclearCataclysm,
   dragonCrimsonLaser,
@@ -269,6 +270,10 @@ class HudTelemetry {
   final AiStrategicPhase aiStrategicPhase;
   final int peaceGraceTicksRemaining;
   final bool aiProvoked;
+  final int baseManaPerSec;
+  final int upkeepPercent;
+  final int queuedTroopCount;
+  final int cooperativeForgeBuilders;
 
   const HudTelemetry({
     this.tick = 0,
@@ -279,7 +284,7 @@ class HudTelemetry {
     this.manaPerSec = 6,
     this.pluggedCrystals = 0,
     this.supplyUsed = 0,
-    this.supplyCap = 16,
+    this.supplyCap = 20,
     this.selectedCount = 0,
     this.selectedStructureEntityId,
     this.selectedPrimarySpecId,
@@ -358,6 +363,10 @@ class HudTelemetry {
     this.aiStrategicPhase = AiStrategicPhase.foundationPact,
     this.peaceGraceTicksRemaining = 3600,
     this.aiProvoked = false,
+    this.baseManaPerSec = 6,
+    this.upkeepPercent = 100,
+    this.queuedTroopCount = 0,
+    this.cooperativeForgeBuilders = 0,
   });
 
   // Compatibility aliases
@@ -836,7 +845,10 @@ class ExoFrontFlameGame extends FlameGame {
   @override
   void onMount() {
     super.onMount();
-    if (!_isPaused && !isReplayMode) {
+    audio.resetMatchAudioLock();
+    audio.ensureStudioSfxLoaded();
+    V620SolarOrdnanceAndVfxRenderer.instance.ensureLoaded();
+    if (!_isPaused && !isReplayMode && simWorld.matchStatus == MatchStatus.ongoing) {
       audio.startBattleMusic();
       _speakLocalSovereignVoice(
         bypassCooldown: true,
@@ -923,10 +935,108 @@ class ExoFrontFlameGame extends FlameGame {
 
   @override
   void onRemove() {
-    audio.stopBattleMusic();
-    audio.stopVoiceClip();
+    audio.stopAllActiveSfxAndLoops();
     _disposeTerrainChunks();
     super.onRemove();
+  }
+
+  /// Returns `true` strictly when `>= 2` allied entities are selected and **EVERY** member
+  /// is a Builder (`isHarvester` / `buildsIds.isNotEmpty`) or the Main Sovereign (`isCommander`).
+  bool get isCooperativeEngineeringSelection {
+    if (selectedEntityIds.length < 2) return false;
+    var hasBuilder = false;
+    for (final id in selectedEntityIds) {
+      final s = simWorld.findSlotByEntityId(id);
+      if (s < 0 || simWorld.active[s] == 0 || simWorld.teamIds[s] != localTeam) {
+        return false;
+      }
+      final sp = catalog.byIndex(simWorld.specIndices[s]);
+      if (sp.isHarvester || (sp.isMobile && sp.buildsIds.isNotEmpty && !sp.isCommander)) {
+        hasBuilder = true;
+      } else if (!sp.isCommander) {
+        return false;
+      }
+    }
+    return hasBuilder;
+  }
+
+  /// Returns `true` when [isCooperativeEngineeringSelection] also contains the Main Sovereign.
+  bool get hasCooperativeHeroInSelection {
+    if (!isCooperativeEngineeringSelection) return false;
+    for (final id in selectedEntityIds) {
+      final s = simWorld.findSlotByEntityId(id);
+      if (s >= 0 && catalog.byIndex(simWorld.specIndices[s]).isCommander) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Returns the entity IDs of all allied builders currently selected alongside the primary entity.
+  List<int> selectedCooperativeBuilderIds({int? excludeEntityId}) {
+    final ids = <int>[];
+    for (final id in selectedEntityIds) {
+      if (id == excludeEntityId) continue;
+      final s = simWorld.findSlotByEntityId(id);
+      if (s < 0 || simWorld.active[s] == 0 || simWorld.teamIds[s] != localTeam) {
+        continue;
+      }
+      final sp = catalog.byIndex(simWorld.specIndices[s]);
+      if (sp.isHarvester || sp.isCommander || (sp.isMobile && sp.buildsIds.isNotEmpty)) {
+        ids.add(id);
+      }
+    }
+    return ids;
+  }
+
+  /// Strict `O(1)` eligibility guard for the momentary `Hold-[B]` build/production matrix (`v6.2.0+40`):
+  /// ONLY opens while holding `[B]` when the player has explicitly selected with LMB:
+  /// - Single Sovereign Hero (`hero_*`), OR
+  /// - Single Builder (`bld_*`), OR
+  /// - Single allied completed Producer / Bimodal Artillery structure (or `ULTIMATE-Ω` Reactor in any stage), OR
+  /// - Pure cooperative engineering group (`N × bld_*` OR `N × bld_* + hero_*`, no stray combat troops).
+  bool canOpenHoldBuildMenuForSelection() {
+    if (selectedEntityIds.isEmpty) return false;
+    if (selectedEntityIds.length == 1) {
+      final s = simWorld.findSlotByEntityId(selectedEntityIds.first);
+      if (s < 0 || simWorld.active[s] == 0 || simWorld.teamIds[s] != localTeam) {
+        return false;
+      }
+      final sp = catalog.byIndex(simWorld.specIndices[s]);
+      if (sp.isUltimateReactor) return true;
+      if (simWorld.underConstruction[s] != 0) return false;
+      return sp.isCommander ||
+          sp.isHarvester ||
+          sp.isBimodalArtillery ||
+          sp.buildsIds.isNotEmpty ||
+          sp.producesIds.isNotEmpty;
+    }
+    return isCooperativeEngineeringSelection;
+  }
+
+  /// Smart click-through check: during pending structure placement (when NOT snapping an Energy Crystal
+  /// onto an unoccupied neutral sanctuary socket), clicking directly over an existing allied unit,
+  /// builder, Sovereign, or structure cancels placement and selects that entity immediately instead
+  /// of trapping the player in a failed red-ping placement loop.
+  bool shouldClickThroughPlacementToSelect(Offset screenPos) {
+    final specId = pendingBuildSpecId;
+    if (specId == null || !catalog.containsId(specId)) return false;
+    final targetSpec = catalog.byId(specId);
+    if (targetSpec.isEnergyCrystal) {
+      final cell = screenToWorldCell(screenPos);
+      if (simWorld.findSnapCrystalSocket(
+            cell.dx.round(),
+            cell.dy.round(),
+            forTeam: localTeam,
+          ) !=
+          null) {
+        return false;
+      }
+    }
+    final hitSlot = _pickEntityAtScreen(screenPos, radiusTolerancePx: 22.0);
+    return hitSlot >= 0 &&
+        simWorld.active[hitSlot] != 0 &&
+        simWorld.teamIds[hitSlot] == localTeam;
   }
 
   void _selectInitialHeroAndSquad() {
@@ -1138,6 +1248,7 @@ class ExoFrontFlameGame extends FlameGame {
     }
     if (builderId == null) return 0;
 
+    final helpers = selectedCooperativeBuilderIds(excludeEntityId: builderId);
     final cells = computeWallLineCells(x0, y0, x1, y1);
     var budget = simWorld.teamMinerals[localTeam];
     var placed = 0;
@@ -1153,6 +1264,7 @@ class ExoFrontFlameGame extends FlameGame {
           structureSpecId: specId,
           cellX: cx,
           cellY: cy,
+          helperEntityIds: helpers,
         ),
       );
       budget -= spec.manaCost;
@@ -1236,6 +1348,7 @@ class ExoFrontFlameGame extends FlameGame {
 
     if (builderId == null) return false;
 
+    final coopHelpers = selectedCooperativeBuilderIds(excludeEntityId: builderId);
     _dispatchLocalCommand(
       BuildStructureCommand(
         scheduledTick: simWorld.currentTick + commandDelayTicks,
@@ -1245,6 +1358,7 @@ class ExoFrontFlameGame extends FlameGame {
         structureSpecId: specId,
         cellX: cx,
         cellY: cy,
+        helperEntityIds: coopHelpers,
       ),
     );
     audio.play(
@@ -1285,13 +1399,19 @@ class ExoFrontFlameGame extends FlameGame {
     bool additiveSelection = false,
     bool keepPlacementMode = false,
   }) {
-    if (pendingBuildSpecId != null || mode == TacticalTouchMode.buildPlace) {
-      tryConfirmBuildingAtScreen(
-        screenPos,
-        keepPlacementMode: keepPlacementMode,
-      );
-      return;
+    if (pendingBuildSpecId != null) {
+      if (!keepPlacementMode && shouldClickThroughPlacementToSelect(screenPos)) {
+        cancelBuildingPlacement();
+      } else {
+        tryConfirmBuildingAtScreen(
+          screenPos,
+          keepPlacementMode: keepPlacementMode,
+        );
+        return;
+      }
     }
+    // Note: if `mode == TacticalTouchMode.buildPlace` while `pendingBuildSpecId == null`,
+    // gracefully fall through to regular selection so stale placement state can NEVER lock clicks!
     if (mode == TacticalTouchMode.move) {
       issueSmartContextOrderAtScreen(screenPos, forceAttackMove: false);
       return;
@@ -1644,22 +1764,57 @@ class ExoFrontFlameGame extends FlameGame {
     );
   }
 
-  void queueUnitProductionOnStructure(int structureEntityId, String unitSpecId) {
-    if (isReplayMode) return;
-    _dispatchLocalCommand(
-      ProduceUnitCommand(
-        scheduledTick: simWorld.currentTick + commandDelayTicks,
-        teamId: localTeam,
-        sequence: _commandSequence++,
-        structureEntityId: structureEntityId,
-        unitSpecId: unitSpecId,
-      ),
-    );
+  void queueUnitProductionOnStructure(
+    int structureEntityId,
+    String unitSpecId, {
+    int count = 1,
+  }) {
+    if (isReplayMode || simWorld.matchStatus != MatchStatus.ongoing) return;
+    final batch = count.clamp(1, 20);
+    for (var n = 0; n < batch; n++) {
+      _dispatchLocalCommand(
+        ProduceUnitCommand(
+          scheduledTick: simWorld.currentTick + commandDelayTicks,
+          teamId: localTeam,
+          sequence: _commandSequence++,
+          structureEntityId: structureEntityId,
+          unitSpecId: unitSpecId,
+        ),
+      );
+    }
+    _rallyCooperativeBuildersToProducerIfSelected(structureEntityId);
     audio.play(TacticalSfx.orderAck);
   }
 
-  void queueUnitProduction(String unitSpecId) {
-    if (isReplayMode) return;
+  void _rallyCooperativeBuildersToProducerIfSelected(int producerEntityId) {
+    if (!isCooperativeEngineeringSelection) return;
+    final pSlot = simWorld.findSlotByEntityId(producerEntityId);
+    if (pSlot < 0 || !catalog.byIndex(simWorld.specIndices[pSlot]).isCommander) {
+      return;
+    }
+    final helperBuilders = <int>[];
+    for (final id in selectedEntityIds) {
+      if (id == producerEntityId) continue;
+      final s = simWorld.findSlotByEntityId(id);
+      if (s >= 0 && catalog.byIndex(simWorld.specIndices[s]).isHarvester) {
+        helperBuilders.add(id);
+      }
+    }
+    if (helperBuilders.isEmpty) return;
+    _dispatchLocalCommand(
+      MoveUnitsCommand(
+        scheduledTick: simWorld.currentTick + commandDelayTicks,
+        teamId: localTeam,
+        sequence: _commandSequence++,
+        entityIds: helperBuilders,
+        targetX: Fix32.fromRaw(simWorld.posXRaw[pSlot]),
+        targetY: Fix32.fromRaw(simWorld.posYRaw[pSlot]),
+      ),
+    );
+  }
+
+  void queueUnitProduction(String unitSpecId, {int count = 1}) {
+    if (isReplayMode || simWorld.matchStatus != MatchStatus.ongoing) return;
     int? targetProducerId;
     for (final id in selectedEntityIds) {
       final s = simWorld.findSlotByEntityId(id);
@@ -1673,7 +1828,7 @@ class ExoFrontFlameGame extends FlameGame {
     }
 
     if (targetProducerId == null) {
-      int bestQueueLen = 999;
+      int bestQueueLen = 9999;
       final maxSlot = simWorld.activeHighWaterSlot;
       for (var i = 0; i <= maxSlot; i++) {
         if (simWorld.active[i] == 0 ||
@@ -1693,32 +1848,30 @@ class ExoFrontFlameGame extends FlameGame {
     }
 
     if (targetProducerId != null) {
-      _dispatchLocalCommand(
-        ProduceUnitCommand(
-          scheduledTick: simWorld.currentTick + commandDelayTicks,
-          teamId: localTeam,
-          sequence: _commandSequence++,
-          structureEntityId: targetProducerId,
-          unitSpecId: unitSpecId,
-        ),
+      queueUnitProductionOnStructure(
+        targetProducerId,
+        unitSpecId,
+        count: count,
       );
-      audio.play(TacticalSfx.orderAck);
     }
   }
 
-  void cancelSelectedProduction() {
-    if (isReplayMode || selectedEntityIds.length != 1) return;
+  void cancelSelectedProduction({int count = 1}) {
+    if (isReplayMode || selectedEntityIds.isEmpty) return;
     final id = selectedEntityIds.first;
     final slot = simWorld.findSlotByEntityId(id);
     if (slot < 0 || simWorld.teamIds[slot] != localTeam) return;
-    _dispatchLocalCommand(
-      CancelProductionCommand(
-        scheduledTick: simWorld.currentTick + commandDelayTicks,
-        teamId: localTeam,
-        sequence: _commandSequence++,
-        structureEntityId: id,
-      ),
-    );
+    final batch = count.clamp(1, 20);
+    for (var n = 0; n < batch; n++) {
+      _dispatchLocalCommand(
+        CancelProductionCommand(
+          scheduledTick: simWorld.currentTick + commandDelayTicks,
+          teamId: localTeam,
+          sequence: _commandSequence++,
+          structureEntityId: id,
+        ),
+      );
+    }
   }
 
   void triggerCommanderAbility() {
@@ -2482,6 +2635,11 @@ class ExoFrontFlameGame extends FlameGame {
     }
 
     if (_isPaused) return;
+    if (simWorld.matchStatus != MatchStatus.ongoing) {
+      _accumulator = 0.0;
+      simWorld.recentEvents.clear();
+      return;
+    }
     if (isReplayMode &&
         replay != null &&
         simWorld.currentTick >= replay!.finalTick &&
@@ -2501,16 +2659,22 @@ class ExoFrontFlameGame extends FlameGame {
       _consumeSimEventsForVfxAndAudio();
       _accumulator -= fixedStepSeconds;
       stepped = true;
+      if (simWorld.matchStatus != MatchStatus.ongoing) {
+        _accumulator = 0.0;
+        simWorld.recentEvents.clear();
+        break;
+      }
     }
 
     if (prevStatus == MatchStatus.ongoing &&
         simWorld.matchStatus != MatchStatus.ongoing) {
-      audio.stopBattleMusic();
+      cancelBuildingPlacement();
+      cancelIcbmTargetMode();
       final won = (localTeam == SimulationWorld.team0 &&
               simWorld.matchStatus == MatchStatus.team0Victory) ||
           (localTeam == SimulationWorld.team1 &&
               simWorld.matchStatus == MatchStatus.team1Victory);
-      audio.play(won ? TacticalSfx.victory : TacticalSfx.defeat);
+      audio.onMatchConcluded(won: won);
       _publishHudTelemetry();
     }
 
@@ -3109,28 +3273,44 @@ class ExoFrontFlameGame extends FlameGame {
             mapWidth: simWorld.mapWidth,
             mapHeight: simWorld.mapHeight,
           );
+          final isSolarObelisco = ev.specId == 'wep_solar_siege_colossus';
           groundCraters.recordImpact(
             kind: GroundScarKind.quantumVeinCrater,
             wx: tx,
             wy: ty,
-            radius: 1.85,
+            radius: isSolarObelisco ? 2.45 : 1.85,
             faction: oFac,
             surfaceBiome: oSurf,
           );
-          windField.injectExplosionGust(worldX: tx, worldY: ty, radiusCells: oRad, impulse: 1.5);
+          windField.injectExplosionGust(
+            worldX: tx,
+            worldY: ty,
+            radiusCells: isSolarObelisco ? oRad * 1.65 : oRad,
+            impulse: isSolarObelisco ? 2.35 : 1.5,
+          );
+          if (isSolarObelisco) {
+            _seismicShakeTimeLeft = math.max(_seismicShakeTimeLeft, 0.72);
+            _seismicShakeMaxSec = math.max(_seismicShakeMaxSec, 0.72);
+            _seismicShakeAmpPx = math.max(_seismicShakeAmpPx, 10.5);
+            _nuclearFlashAlpha = math.max(_nuclearFlashAlpha, 0.22);
+          }
           if (_v600SkyVfxs.length >= 28) _v600SkyVfxs.removeAt(0);
           _v600SkyVfxs.add(
             _V600SkyVfx(
-              kind: _V600SkyVfxKind.orbitalLaser,
+              kind: isSolarObelisco
+                  ? _V600SkyVfxKind.solarObeliscoHelionova
+                  : _V600SkyVfxKind.orbitalLaser,
               fromCell: Offset(fx, fy),
               toCell: Offset(tx, ty),
-              radiusCells: oRad,
+              radiusCells: isSolarObelisco ? math.max(oRad, 3.1) : oRad,
               primary: AppConfig.factionPrimaryColor(oFac),
-              accent: AppConfig.factionAccentColor(oFac),
-              totalTtl: 0.95,
+              accent: const Color(0xFFFEF08A),
+              totalTtl: isSolarObelisco ? 4.40 : 0.95,
             ),
           );
-          if (isVisible) {
+          if (isSolarObelisco) {
+            audio.playSolarObeliscoImpact();
+          } else if (isVisible) {
             audio.play(TacticalSfx.explosion);
           }
 
@@ -3209,11 +3389,15 @@ class ExoFrontFlameGame extends FlameGame {
               radiusCells: 6.5,
               primary: AppConfig.factionPrimaryColor(nFac),
               accent: const Color(0xFFFEF08A),
-              totalTtl: 2.35,
+              totalTtl: 8.80,
             ),
           );
-          audio.play(TacticalSfx.mechanicalExplosion);
-          audio.play(TacticalSfx.explosion);
+          if (ev.specId == 'ult_solar_vance_helionova') {
+            audio.playSolarObeliscoImpact();
+          } else {
+            audio.play(TacticalSfx.mechanicalExplosion);
+            audio.play(TacticalSfx.explosion);
+          }
 
         case SimEventType.unitTrained:
           break;
@@ -3781,6 +3965,12 @@ class ExoFrontFlameGame extends FlameGame {
       peaceGraceTicksRemaining:
           simWorld.peaceGraceTicksRemainingForTeam(simWorld.aiTeam),
       aiProvoked: simWorld.isTeamProvoked(simWorld.aiTeam),
+      baseManaPerSec: simWorld.teamBaseManaPerSec[localTeam],
+      upkeepPercent: simWorld.teamUpkeepPercent[localTeam],
+      queuedTroopCount: simWorld.teamQueuedTroopCount[localTeam],
+      cooperativeForgeBuilders: heroSlot >= 0
+          ? simWorld.countCooperativeForgeBuilders(heroSlot)
+          : 0,
     );
   }
 
@@ -5589,49 +5779,34 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
 
-    // 2. Live In-Flight Active Homing ICBMs (vertical climb -> stratosphere -> infallible homing dive!)
+    // 2. Live In-Flight Active Homing Guided Missiles (Blender 3.6.23 3D PBR Helioprism missile!)
+    //    Interpolated cleanly with `subTickAlpha` for fluid 60–144 FPS cannon exit -> apex turnover -> dive!
+    final subTickAlpha = (_accumulator / fixedStepSeconds).clamp(0.0, 1.0);
     for (var m = 0; m < SimulationWorld.maxHomingIcbms; m++) {
       if (simWorld.icbmActive[m] == 0) continue;
       final total = math.max(1, simWorld.icbmTotalTicks[m]);
-      final t = (simWorld.icbmFlightTick[m] / total).clamp(0.0, 1.0);
-      final mx = (simWorld.icbmXRaw[m] / Fix32.scaleFactor) * cellSize;
-      final my = (simWorld.icbmYRaw[m] / Fix32.scaleFactor) * cellSize;
+      final t = ((simWorld.icbmFlightTick[m] + subTickAlpha) / total)
+          .clamp(0.0, 1.0);
+      final sx = (simWorld.icbmStartXRaw[m] / Fix32.scaleFactor) * cellSize;
+      final sy = (simWorld.icbmStartYRaw[m] / Fix32.scaleFactor) * cellSize;
       final tx = (simWorld.icbmTargetXRaw[m] / Fix32.scaleFactor) * cellSize;
       final ty = (simWorld.icbmTargetYRaw[m] / Fix32.scaleFactor) * cellSize;
       final fac = simWorld.factionOfTeam(simWorld.icbmTeam[m]);
-      final primary = AppConfig.factionPrimaryColor(fac);
-      final accent = AppConfig.factionAccentColor(fac);
-
-      // Parabolic stratospheric altitude arc peaking at 340px!
-      final altPx = math.sin(t * math.pi) * math.max(240.0, cellSize * 8.5);
-      final missilePt = Offset(mx, my - altPx);
-      final prevAlt = math.sin(math.max(0.0, t - 0.08) * math.pi) * math.max(240.0, cellSize * 8.5);
-      final tailPt = Offset(
-        mx - (tx - mx) * 0.06,
-        my - prevAlt + (t < 0.5 ? 28.0 : -24.0),
-      );
-
-      // Pulsing nuclear danger zone over live moving target!
-      final warnR = cellSize * 3.8;
-      Iso3D.strokeOval(
+      final isNuclear =
+          simWorld.icbmKind[m] == SimulationWorld.homingKindUltimateReactor;
+      V620SolarOrdnanceAndVfxRenderer.instance.renderGuidedMissile3D(
         canvas,
-        Rect.fromCenter(center: Offset(tx, ty), width: warnR * 2.0, height: warnR * 2.0 * Iso3D.tiltY),
-        const Color(0xCCFF1744),
-        2.4,
+        startX: sx,
+        startY: sy,
+        targetX: tx,
+        targetY: ty,
+        progress: t,
+        cellSize: cellSize,
+        visualTime: _visualTime,
+        primary: AppConfig.factionPrimaryColor(fac),
+        accent: AppConfig.factionAccentColor(fac),
+        isNuclearUltimate: isNuclear,
       );
-      Iso3D.fillOval(
-        canvas,
-        Rect.fromCenter(center: Offset(tx, ty), width: warnR * 2.0, height: warnR * 2.0 * Iso3D.tiltY),
-        const Color(0x22FF1744),
-      );
-
-      // Plasma exhaust contrail & guided ICBM warhead body
-      Iso3D.drawLineRound(canvas, tailPt, missilePt, Iso3D.withAlpha(accent, 0.42), 9.0);
-      Iso3D.drawLineRound(canvas, tailPt, missilePt, const Color(0xEEFF9800), 4.2);
-      Iso3D.drawLineButt(canvas, tailPt, missilePt, Colors.white, 1.8);
-      Iso3D.fillCircle(canvas, missilePt, 7.5, primary);
-      Iso3D.fillCircle(canvas, missilePt, 4.4, const Color(0xFFFACC15));
-      Iso3D.fillCircle(canvas, missilePt, 2.2, Colors.white);
     }
 
     // 3. Timed Sky/Weapon/Dragon VFX Instances
@@ -5692,53 +5867,35 @@ class ExoFrontFlameGame extends FlameGame {
             }
           }
 
+        case _V600SkyVfxKind.solarObeliscoHelionova:
+          // Tactical 4.40s 4-stage Blender volumetric Helionova detonation synced 1:1 with mastered impact SFX!
+          V620SolarOrdnanceAndVfxRenderer.instance.renderHelionovaExplosion4Stage(
+            canvas,
+            impactX: tx,
+            impactY: ty,
+            progress: p,
+            radiusCells: vfx.radiusCells,
+            cellSize: cellSize,
+            primary: vfx.primary,
+            accent: vfx.accent,
+            windShearRad: 0.066,
+            isNuclearUltimate: false,
+          );
+
         case _V600SkyVfxKind.nuclearCataclysm:
-          // Colossal Helionova-Ω multi-stage golden-cyan nuclear mushroom cloud + giant shockwave!
-          final maxR = vfx.radiusCells * cellSize;
-          final shockR = maxR * (0.25 + p * 1.35);
-          Iso3D.strokeOval(
+          // Colossal 8.80s 4-stage Blender volumetric Helionova-Ω detonation faithful 1:1 to reference sheet!
+          V620SolarOrdnanceAndVfxRenderer.instance.renderHelionovaExplosion4Stage(
             canvas,
-            Rect.fromCenter(center: Offset(tx, ty), width: shockR * 2.0, height: shockR * 2.0 * Iso3D.tiltY),
-            Iso3D.withAlpha(vfx.accent, fade * 0.95),
-            6.5 * fade + 1.5,
+            impactX: tx,
+            impactY: ty,
+            progress: p,
+            radiusCells: vfx.radiusCells,
+            cellSize: cellSize,
+            primary: vfx.primary,
+            accent: vfx.accent,
+            windShearRad: 0.066,
+            isNuclearUltimate: true,
           );
-          Iso3D.strokeOval(
-            canvas,
-            Rect.fromCenter(center: Offset(tx, ty), width: shockR * 1.45, height: shockR * 1.45 * Iso3D.tiltY),
-            Iso3D.withAlpha(vfx.primary, fade * 0.85),
-            4.2 * fade + 1.0,
-          );
-          // Rising incandescent stem + mushroom crown cap!
-          final stemH = cellSize * (1.2 + p * 4.4);
-          final capCenter = Offset(tx, ty - stemH);
-          final capR = cellSize * (1.1 + math.sin(math.min(1.0, p * 1.6) * math.pi * 0.5) * 2.6);
-          Iso3D.drawLineRound(
-            canvas,
-            Offset(tx, ty),
-            capCenter,
-            Iso3D.withAlpha(const Color(0xFFFF8C1A), fade * 0.72),
-            cellSize * (0.85 + 0.45 * p),
-          );
-          Iso3D.fillOval(
-            canvas,
-            Rect.fromCenter(center: capCenter, width: capR * 2.35, height: capR * 1.45),
-            Iso3D.withAlpha(const Color(0xFFFF6A00), fade * 0.80),
-          );
-          Iso3D.fillOval(
-            canvas,
-            Rect.fromCenter(center: capCenter.translate(0, -capR * 0.16), width: capR * 1.72, height: capR * 0.95),
-            Iso3D.withAlpha(vfx.accent, fade * 0.92),
-          );
-          Iso3D.fillCircle(canvas, capCenter, capR * 0.52, Iso3D.withAlpha(Colors.white, fade * 0.90));
-          // Cluster plasma sub-bombs ringing the blast edge!
-          for (var b = 0; b < 8; b++) {
-            final a = b * (math.pi * 0.25) + p * 0.4;
-            final subPt = Offset(
-              tx + math.cos(a) * maxR * 0.65 * math.min(1.0, p * 1.5),
-              ty + math.sin(a) * maxR * 0.65 * Iso3D.tiltY * math.min(1.0, p * 1.5),
-            );
-            Iso3D.fillCircle(canvas, subPt, cellSize * 0.42 * fade, Iso3D.withAlpha(vfx.primary, fade * 0.85));
-          }
 
         case _V600SkyVfxKind.dragonCrimsonLaser:
           // Draco-Eclipse Umbra MK-IV: Blazing CRIMSON RED LASER beam from dragon jaw!

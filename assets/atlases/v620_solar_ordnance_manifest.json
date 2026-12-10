@@ -1,0 +1,43 @@
+{
+  "schema": "6.2.0",
+  "generator": "tool/blender_build_solar_ordnance_and_helionova_vfx_v620.py",
+  "blenderVersion": "3.6.23",
+  "missileSheet": {
+    "asset": "assets/atlases/v620/solar_missile_v620_sheet.png",
+    "cols": 8,
+    "rows": 1,
+    "frameWidth": 160,
+    "frameHeight": 192,
+    "frames": 8,
+    "noseAnchorY": 0.14,
+    "centerAnchorY": 0.44
+  },
+  "explosionSheet": {
+    "asset": "assets/atlases/v620/helionova_explosion_v620_sheet.png",
+    "cols": 4,
+    "rows": 4,
+    "frameWidth": 320,
+    "frameHeight": 256,
+    "frames": 16,
+    "groundAnchorX": 0.5,
+    "groundAnchorY": 0.86,
+    "stages": {
+      "flash": [
+        0,
+        1
+      ],
+      "fireball": [
+        2,
+        4
+      ],
+      "wilsonToroidalRings": [
+        5,
+        9
+      ],
+      "matureMushroomCloud": [
+        10,
+        15
+      ]
+    }
+  }
+}

@@ -330,6 +330,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 120));
     expect(game.simWorld.abilityCooldownLeft[heroSlot], greaterThan(0));
 
+    game.selectSovereignHero();
+    await tester.pump();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyB);
     expect(game.activeHotkeyFlashNotifier.value, equals('B'));
     await tester.pump();

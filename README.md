@@ -6,7 +6,7 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.1.0%2B39-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.2.0%2B40-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v6.1.0+39`):**
-  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.1.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.1.0+39`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v6.2.0+40`):**
+  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.2.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.2.0+40`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,16 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.1.0+39`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.2.0+40`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **🚀 Contingente Estratégico até `99` Tropas, Relógio Analógico Real, Seleção Pura LMB + `Hold-[B]` Cooperativo, Áudio DSP & Míssil 3D Blender `Helionova-Ω` + Dossiê Pós-Partida AAA (`v6.2.0+40`):**
+  - **⚔️ Escalonamento até `99` Tropas & Fila FIFO `99` (`maxProdQueue = 98`):** Eliminado o gargalo anterior de `6` tropas/cliques — teto inicial de **`20` tropas** na Cidadela, expandindo por Cidadela (`+20`), Usina (`+15`), Quartel/Fábrica/Hangar (`+6`) e Cristal (`+5`) até o máximo de **`99/99`**, com **3 faixas determinísticas de logística (*upkeep*)**: `01–35` (`100%` Mana/s), `36–68` (`85%` Mana/s) e `69–99` (`70%` Mana/s), além de `Shift + Clique` para enfileirar/cancelar `±5`.
+  - **🕒 Relógio Analógico Real Discreto:** Mostrador circular translúcido com ponteiros reais de hora, minuto e segundo (`DateTime.now()`) no canto superior direito, isolado em `RepaintBoundary` (`1 Hz`, Zero-Rebuild).
+  - **🖱️ Seleção Pura LMB + `Hold-[B]` Contextual/Cooperativo & Cura do Travamento de Seleção:** Clicar com o botão esquerdo sobre qualquer Soberano, tropa, construtor ou construção apenas seleciona (zero abertura automática de menu). Segurar **`B`** abre a matriz contextual do selecionado — incluindo **seleções puras de múltiplos construtores (`N × bld_*`) ou construtores + Soberano**, que marcham juntos (`helperEntityIds`) para erguer estruturas mais rápido e canalizam **sinergia cooperativa de forja (`+20%..+60%`)** ao invocar tropas! Reset atômico `_cancelAllPendingPlacementAndTargetModes()` + *Smart Click-Through Selection Override* eliminam o travamento pós-construção.
+  - **🔊 Áudio DSP & Míssil 3D + Explosão 4-Estágios `Helionova-Ω` (Blender `3.6.23`):** Efeitos masterizados (`-14 LUFS`, transiente `0ms`) para cada disparo do `Colosso Prisma-Titã MK-IX` (`mac_solar`) e para o impacto exato (`Δt = 0ms`) do `Obelisco Colossal Hélio-Sentinela MK-V` (`wep_solar_siege_colossus`). Míssil balístico 3D Helioprism PBR (`8` frames) emergindo fisicamente da boca do canhão até o mergulho terminal, culminando na explosão volumétrica 4-estágios `Helionova-Ω` (`16` frames: *Ignição/Flash → Fireball → Anéis Toroidais Mach 3.4 → Pluma Madura*).
+  - **🏆 Dossiê Pós-Partida AAA, Fim do Som Travado & Download `.terravein.json`:** Tela final panorâmica com tempo de partida, tropas abatidas, dano causado, construções feitas, cristais colocados, tabela de tropas com características (`HP`/`ESC`/`ATK`/`ARM`/`ALC`) e barras proporcionais de dano, parada absoluta de loops/SFX ao terminar a batalha (`stopAllActiveSfxAndLoops` + limpeza imediata de `recentEvents`) e botão **Baixar Partida** em 1 clique — auditada em [`docs/assets/v620_helionova_missile_clock_and_postmatch_audit.png`](./docs/assets/v620_helionova_missile_clock_and_postmatch_audit.png).
 
 - **🏛️ Muralhas `1×1` 100% Coladas Sem Buracos, Matriz Holográfica `Hold-[B]` AAA & 18 Quartéis, Fábricas e Hangares Remodelados em Blender `3.6.23` (`v6.1.0+39`):**
   - **🧱 Muros Contíguos Sem Vãos (`minClear = 0.92 cél.` + Fusão 8 Direções `O(1)` + Pincel de Arraste):** Corrigido o espaçamento em `SimulationWorld.canPlaceStructure` que impedia muros vizinhos a `1` célula; novos conectores volumétricos contínuos sem compressão `tiltY` fundem linhas horizontais, verticais, cantos `L`, junções `T` e diagonais sem nenhum buraco, com preview fantasma conectado e **traçado contínuo de Bresenham arrastando o mouse** ([`docs/assets/sovereign_walls_v570.png`](./docs/assets/sovereign_walls_v570.png)).

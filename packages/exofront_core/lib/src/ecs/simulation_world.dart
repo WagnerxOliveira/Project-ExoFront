@@ -148,6 +148,9 @@ sealed class CommandIntent {
           structureSpecId: json['spec'] as String,
           cellX: (json['cx'] as num).toInt(),
           cellY: (json['cy'] as num).toInt(),
+          helperEntityIds: ((json['hids'] as List<dynamic>?) ?? const <dynamic>[])
+              .map((e) => (e as num).toInt())
+              .toList(growable: false),
         );
       case 'ability':
         return CastAbilityCommand(
@@ -317,6 +320,7 @@ class BuildStructureCommand extends CommandIntent {
   final String structureSpecId;
   final int cellX;
   final int cellY;
+  final List<int> helperEntityIds;
 
   const BuildStructureCommand({
     required super.scheduledTick,
@@ -326,6 +330,7 @@ class BuildStructureCommand extends CommandIntent {
     required this.structureSpecId,
     required this.cellX,
     required this.cellY,
+    this.helperEntityIds = const <int>[],
   });
 
   @override
@@ -338,6 +343,7 @@ class BuildStructureCommand extends CommandIntent {
         'spec': structureSpecId,
         'cx': cellX,
         'cy': cellY,
+        if (helperEntityIds.isNotEmpty) 'hids': helperEntityIds,
       };
 }
 
@@ -906,15 +912,49 @@ class TroopTacticalAbilitySpec {
   ];
 }
 
+/// Immutable per-spec combat performance snapshot exported for the post-match dossier & replay JSON.
+class TeamSpecCombatStat {
+  final String specId;
+  final int trainedCount;
+  final int aliveCount;
+  final int killsCount;
+  final int damageDealt;
+
+  const TeamSpecCombatStat({
+    required this.specId,
+    required this.trainedCount,
+    required this.aliveCount,
+    required this.killsCount,
+    required this.damageDealt,
+  });
+}
+
+/// Deterministic 3-tier macro-logistics upkeep band governing Mana efficiency from `1` to `99` troops.
+enum ArmyUpkeepTier {
+  nominal,
+  heavy,
+  supreme,
+}
+
 /// Data-Oriented Entity Component System (Struct-of-Arrays) running at fixed 20Hz ticks.
 /// Powers TERRAVEIN: SOVEREIGNS OF 3021 across all 6 Sovereign Classes, Mana/Crystal resonance,
-/// Hero Mounts, Ultimate Weapons, recursive construction, and bit-exact Lockstep/Replays.
+/// Hero Mounts, Ultimate Weapons, recursive construction, strategic 99-troop logistics,
+/// and bit-exact Lockstep/Replays.
 class SimulationWorld {
   static const int ticksPerSecond = 20;
   static const int maxEntities = 2048;
   static const int maxProjectiles = 768;
   static const int maxFlowFields = 48;
-  static const int maxProdQueue = 5;
+  /// Strategic headcount cap: up to **99 active mobile troops** per Sovereign team (`v6.2.0+40`).
+  static const int maxTroopsPerTeam = 99;
+  /// `1` actively training unit + `98` queued FIFO orders = **99** total queue depth per producer/Sovereign.
+  static const int maxProdQueue = 98;
+  static const int baseCitadelTroopCap = 20;
+  static const int reactorTroopCapBonus = 15;
+  static const int producerTroopCapBonus = 6;
+  static const int crystalTroopCapBonus = 5;
+  static const int upkeepNominalMaxTroops = 35;
+  static const int upkeepHeavyMaxTroops = 68;
 
   static const int team0 = 0;
   static const int team1 = 1;
@@ -994,11 +1034,26 @@ class SimulationWorld {
   final Int32List teamPlasma = Int32List(3);
   final Int32List teamPluggedCrystals = Int32List(3);
   final Int32List teamManaPerSec = Int32List(3);
+  final Int32List teamBaseManaPerSec = Int32List(3);
+  /// Deterministic Mana efficiency percentage (`100`, `85`, or `70`) based on active troop upkeep tier.
+  final Int32List teamUpkeepPercent = Int32List(3)..fillRange(0, 3, 100);
+  final Int32List teamActiveTroopCount = Int32List(3);
+  final Int32List teamQueuedTroopCount = Int32List(3);
+  final Int32List teamPeakTroopCount = Int32List(3);
   final Int32List teamSupplyUsed = Int32List(3);
   final Int32List teamSupplyCap = Int32List(3);
   final Int32List teamUnitsTrained = Int32List(3);
   final Int32List teamStructuresBuilt = Int32List(3);
+  final Int32List teamCrystalsPluggedTotal = Int32List(3);
+  final Int32List teamPeakCrystals = Int32List(3);
+  final Int32List teamTotalManaCollected = Int32List(3);
+  final Int32List teamTotalDamageDealt = Int32List(3);
+  final Int32List teamTroopsEliminated = Int32List(3);
+  final Int32List teamStructuresDestroyed = Int32List(3);
   final Int32List teamEnemiesEliminated = Int32List(3);
+  late final Int32List specTrainedByTeam;
+  late final Int32List specKillsByTeam;
+  late final Int32List specDamageDealtByTeam;
   final Uint8List _teamHadStructures = Uint8List(3);
   final Uint8List _teamHadCommander = Uint8List(3);
 
@@ -1057,6 +1112,7 @@ class SimulationWorld {
   final Int32List producingSpecIndex = Int32List(maxEntities)
     ..fillRange(0, maxEntities, -1);
   final Int32List productionTicksLeft = Int32List(maxEntities);
+  final Int32List _productionProgressAccum = Int32List(maxEntities);
   final Int32List prodQueueCount = Int32List(maxEntities);
   final Int32List prodQueueSpecs = Int32List(maxEntities * maxProdQueue)
     ..fillRange(0, maxEntities * maxProdQueue, -1);
@@ -1080,12 +1136,16 @@ class SimulationWorld {
   final Int32List projTotalTicks = Int32List(maxProjectiles);
   final Uint8List projFromAir = Uint8List(maxProjectiles);
   final Uint8List projCategory = Uint8List(maxProjectiles);
+  final Int32List projAttackerSpecIndex = Int32List(maxProjectiles)
+    ..fillRange(0, maxProjectiles, -1);
 
-  // --- v6.0.0: Bimodal Artillery Lock, ULTIMATE-Ω 1/1 MAX Bitmask & Active Homing ICBM Pool (Zero-GC!) ---
-  static const int maxHomingIcbms = 16;
+  // --- v6.0.0 / v6.2.0: Bimodal Artillery Lock, ULTIMATE-Ω 1/1 MAX Bitmask & Active Homing Missile Pool (Zero-GC!) ---
+  static const int maxHomingIcbms = 32;
+  static const int homingKindUltimateReactor = 0;
+  static const int homingKindSolarObeliscoMissile = 1;
   /// `1` if team `t` (`0` or `1`) has initiated/built its unique `1/1 MAX` ULTIMATE-Ω reactor in this match.
   final Uint8List teamUltimateReactorBuilt = Uint8List(3);
-  /// `0 = none`, `1 = long-range orbital laser lock`, `2 = close-range 6-bomb lock`, `3 = manual [Q] ICBM lock`.
+  /// `0 = none`, `1 = long-range orbital laser/missile lock`, `2 = close-range 6-bomb lock`, `3 = manual [Q] ICBM lock`.
   final Uint8List weaponLockMode = Uint8List(maxEntities);
   final Int32List weaponLockTicksLeft = Int32List(maxEntities);
   final Int32List weaponLockTargetId = Int32List(maxEntities);
@@ -1094,6 +1154,7 @@ class SimulationWorld {
   final Int32List weaponCloseCooldownTicks = Int32List(maxEntities);
 
   final Uint8List icbmActive = Uint8List(maxHomingIcbms);
+  final Uint8List icbmKind = Uint8List(maxHomingIcbms);
   final Uint8List icbmTeam = Uint8List(maxHomingIcbms);
   final Int32List icbmSpecIndex = Int32List(maxHomingIcbms);
   final Int32List icbmStartXRaw = Int32List(maxHomingIcbms);
@@ -1225,6 +1286,10 @@ class SimulationWorld {
           ..fillRange(0, mapWidth * mapHeight, -1) {
     _litCells0 = Int32List(mapWidth * mapHeight);
     _litCells1 = Int32List(mapWidth * mapHeight);
+    final ledgerLen = 3 * catalog.objects.length;
+    specTrainedByTeam = Int32List(ledgerLen);
+    specKillsByTeam = Int32List(ledgerLen);
+    specDamageDealtByTeam = Int32List(ledgerLen);
     final sharedFlowCosts = Uint8List(mapWidth * mapHeight)
       ..fillRange(0, mapWidth * mapHeight, 1);
     final sharedFlowScratch =
@@ -2209,6 +2274,7 @@ class SimulationWorld {
 
     producingSpecIndex[slot] = -1;
     productionTicksLeft[slot] = 0;
+    _productionProgressAccum[slot] = 0;
     prodQueueCount[slot] = 0;
     for (var q = 0; q < maxProdQueue; q++) {
       prodQueueSpecs[slot * maxProdQueue + q] = -1;
@@ -2372,21 +2438,169 @@ class SimulationWorld {
     }
   }
 
+  /// Returns `true` if [spec] consumes `1` headcount slot toward the `99`-troop strategic ceiling.
+  static bool countsAsTroopHead(GameObjectSpec spec) =>
+      spec.isMobile && !spec.isUltimateWeapon && spec.supplyCost > 0;
+
+  /// Strategic troop capacity granted by a completed [spec] structure toward [maxTroopsPerTeam] (`99`).
+  static int troopCapContributionForStructure(GameObjectSpec spec) {
+    if (!spec.isStructure) return 0;
+    if (spec.isMainBase) return baseCitadelTroopCap;
+    if (spec.id.startsWith('rea_')) return reactorTroopCapBonus;
+    if (spec.id.startsWith('bar_') ||
+        spec.id.startsWith('fac_') ||
+        spec.id.startsWith('hng_')) {
+      return producerTroopCapBonus;
+    }
+    if (spec.isEnergyCrystal) return crystalTroopCapBonus;
+    return spec.supplyProvided > 0 ? spec.supplyProvided : 0;
+  }
+
+  /// Deterministic 3-tier macro-logistics upkeep tier for [activeTroops] (`0..99`).
+  static ArmyUpkeepTier upkeepTierForTroopCount(int activeTroops) {
+    if (activeTroops <= upkeepNominalMaxTroops) return ArmyUpkeepTier.nominal;
+    if (activeTroops <= upkeepHeavyMaxTroops) return ArmyUpkeepTier.heavy;
+    return ArmyUpkeepTier.supreme;
+  }
+
+  /// Deterministic integer Mana efficiency percentage (`100`, `85`, or `70`) for [activeTroops].
+  static int upkeepPercentForTroopCount(int activeTroops) {
+    if (activeTroops <= upkeepNominalMaxTroops) return 100;
+    if (activeTroops <= upkeepHeavyMaxTroops) return 85;
+    return 70;
+  }
+
+  /// `O(1)` check whether [teamId] can reserve another headcount slot (`active + queued < cap <= 99`).
+  bool canTeamReserveTroopSlot(int teamId, GameObjectSpec unitSpec) {
+    if (!countsAsTroopHead(unitSpec)) return true;
+    if (teamId < 0 || teamId >= 3) return false;
+    final cap = teamSupplyCap[teamId] > maxTroopsPerTeam
+        ? maxTroopsPerTeam
+        : teamSupplyCap[teamId];
+    return teamActiveTroopCount[teamId] + teamQueuedTroopCount[teamId] + 1 <=
+        cap;
+  }
+
+  /// Counts allied builders standing near [heroSlot] (`<= 5.2` cells) channeling cooperative forge synergy (`0..3`).
+  int countCooperativeForgeBuilders(int heroSlot) {
+    if (heroSlot < 0 || heroSlot >= maxEntities || active[heroSlot] == 0) {
+      return 0;
+    }
+    final myTeam = teamIds[heroSlot];
+    final hx = posXRaw[heroSlot];
+    final hy = posYRaw[heroSlot];
+    final cx = Fix32.fromRaw(hx).toIntFloor().clamp(0, mapWidth - 1);
+    final cy = Fix32.fromRaw(hy).toIntFloor().clamp(0, mapHeight - 1);
+    final minX = (cx - 6).clamp(0, mapWidth - 1);
+    final maxX = (cx + 6).clamp(0, mapWidth - 1);
+    final minY = (cy - 6).clamp(0, mapHeight - 1);
+    final maxY = (cy + 6).clamp(0, mapHeight - 1);
+    final maxDistRaw = Fix32.fromMilli(5200).raw;
+    var count = 0;
+    for (var gy = minY; gy <= maxY; gy++) {
+      final rowOff = gy * mapWidth;
+      for (var gx = minX; gx <= maxX; gx++) {
+        for (var j = _cellHead[rowOff + gx]; j >= 0; j = _cellNext[j]) {
+          if (j == heroSlot || teamIds[j] != myTeam) continue;
+          final sp = catalog.byIndex(specIndices[j]);
+          if (!sp.isHarvester) continue;
+          if (FixVec2.distanceRaw(hx, hy, posXRaw[j], posYRaw[j]) <=
+              maxDistRaw) {
+            count++;
+            if (count >= 3) return 3;
+          }
+        }
+      }
+    }
+    return count;
+  }
+
+  /// Builds an immutable per-spec combat ledger for [teamId] (invoked on match completion / replay export).
+  List<TeamSpecCombatStat> buildCombatLedgerForTeam(int teamId) {
+    if (teamId < 0 || teamId >= 3) return const <TeamSpecCombatStat>[];
+    final specCount = catalog.objects.length;
+    final aliveCounts = Int32List(specCount);
+    for (var i = 0; i <= _activeHighWater; i++) {
+      if (active[i] == 0 || teamIds[i] != teamId) continue;
+      final si = specIndices[i];
+      if (si >= 0 && si < specCount) {
+        aliveCounts[si]++;
+      }
+    }
+    final baseOff = teamId * specCount;
+    final rows = <TeamSpecCombatStat>[];
+    for (var si = 0; si < specCount; si++) {
+      final spec = catalog.byIndex(si);
+      if (spec.isResource || spec.isObstacle || spec.isUltimateWeapon) continue;
+      final trained = specTrainedByTeam[baseOff + si];
+      final alive = aliveCounts[si];
+      final kills = specKillsByTeam[baseOff + si];
+      final dmg = specDamageDealtByTeam[baseOff + si];
+      if (trained == 0 && alive == 0 && kills == 0 && dmg == 0) continue;
+      rows.add(
+        TeamSpecCombatStat(
+          specId: spec.id,
+          trainedCount: trained,
+          aliveCount: alive,
+          killsCount: kills,
+          damageDealt: dmg,
+        ),
+      );
+    }
+    rows.sort((a, b) {
+      final sa = catalog.byId(a.specId);
+      final sb = catalog.byId(b.specId);
+      if (sa.isCommander != sb.isCommander) return sa.isCommander ? -1 : 1;
+      if (sa.isMobile != sb.isMobile) return sa.isMobile ? -1 : 1;
+      final dCmp = b.damageDealt.compareTo(a.damageDealt);
+      if (dCmp != 0) return dCmp;
+      final kCmp = b.killsCount.compareTo(a.killsCount);
+      if (kCmp != 0) return kCmp;
+      return (b.trainedCount + b.aliveCount)
+          .compareTo(a.trainedCount + a.aliveCount);
+    });
+    return rows;
+  }
+
   void _recomputeEconomyTelemetry() {
     for (var t = 0; t < 2; t++) {
       var crystals = 0;
       var manaRate = 0;
       var heroAlive = false;
+      var activeTroops = 0;
+      var queuedTroops = 0;
+      var troopCap = 0;
       final fId = factionOfTeam(t);
 
       for (var i = 0; i <= _activeHighWater; i++) {
-        if (active[i] == 0 || teamIds[i] != t || underConstruction[i] != 0) {
+        if (active[i] == 0 || teamIds[i] != t) {
           continue;
         }
         final spec = catalog.byIndex(specIndices[i]);
+        if (countsAsTroopHead(spec)) {
+          activeTroops++;
+        }
+        if (underConstruction[i] != 0) continue;
         if (spec.isCommander) heroAlive = true;
         if (spec.isEnergyCrystal) crystals++;
         manaRate += spec.manaPerSec;
+        if (spec.isStructure) {
+          troopCap += troopCapContributionForStructure(spec);
+        }
+        final curProd = producingSpecIndex[i];
+        if (curProd >= 0 && countsAsTroopHead(catalog.byIndex(curProd))) {
+          queuedTroops++;
+        }
+        final qCnt = prodQueueCount[i];
+        if (qCnt > 0) {
+          final qBase = i * maxProdQueue;
+          for (var q = 0; q < qCnt; q++) {
+            final qs = prodQueueSpecs[qBase + q];
+            if (qs >= 0 && countsAsTroopHead(catalog.byIndex(qs))) {
+              queuedTroops++;
+            }
+          }
+        }
       }
 
       // Faction Passive Economy Bonuses
@@ -2406,9 +2620,27 @@ class SimulationWorld {
         manaRate += crystals * 2; // Replicacao Exponencial (+2 Mana/s per Crystal)
       }
 
+      final clampedCap = troopCap.clamp(0, maxTroopsPerTeam);
+      final upkeepPct = upkeepPercentForTroopCount(activeTroops);
+      final effectiveMana = manaRate > 0
+          ? ((manaRate * upkeepPct + 50) ~/ 100).clamp(1, 999999)
+          : 0;
+
       teamPluggedCrystals[t] = crystals;
       teamPlasma[t] = crystals; // Mirrored for HUD/telemetry compatibility
-      teamManaPerSec[t] = manaRate;
+      if (crystals > teamPeakCrystals[t]) {
+        teamPeakCrystals[t] = crystals;
+      }
+      teamBaseManaPerSec[t] = manaRate;
+      teamUpkeepPercent[t] = upkeepPct;
+      teamManaPerSec[t] = effectiveMana;
+      teamActiveTroopCount[t] = activeTroops;
+      teamQueuedTroopCount[t] = queuedTroops;
+      if (activeTroops > teamPeakTroopCount[t]) {
+        teamPeakTroopCount[t] = activeTroops;
+      }
+      teamSupplyUsed[t] = activeTroops;
+      teamSupplyCap[t] = clampedCap;
     }
   }
 
@@ -2591,7 +2823,10 @@ class SimulationWorld {
 
   /// Advances the deterministic simulation by exactly 1 fixed tick (50ms at 20Hz).
   void stepTick() {
-    if (matchStatus != MatchStatus.ongoing) return;
+    if (matchStatus != MatchStatus.ongoing) {
+      recentEvents.clear();
+      return;
+    }
     recentEvents.clear();
 
     _processScheduledCommands();
@@ -2630,6 +2865,7 @@ class SimulationWorld {
         final grant = (rate + quarterIdx) ~/ 4;
         if (grant > 0) {
           teamMinerals[t] += grant;
+          teamTotalManaCollected[t] += grant;
         }
       }
     }
@@ -2935,15 +3171,19 @@ class SimulationWorld {
         if (teamMinerals[t] < unitSpec.manaCost) {
           return;
         }
-        if (teamSupplyUsed[t] + unitSpec.supplyCost > teamSupplyCap[t]) {
+        if (!canTeamReserveTroopSlot(t, unitSpec)) {
           return;
         }
 
         teamMinerals[t] -= unitSpec.manaCost;
+        if (countsAsTroopHead(unitSpec)) {
+          teamQueuedTroopCount[t]++;
+        }
 
         if (isIdleProd) {
           producingSpecIndex[structSlot] = unitIdx;
           productionTicksLeft[structSlot] = unitSpec.buildTicks;
+          _productionProgressAccum[structSlot] = 0;
         } else {
           final qPos = prodQueueCount[structSlot];
           prodQueueSpecs[structSlot * maxProdQueue + qPos] = unitIdx;
@@ -2963,13 +3203,20 @@ class SimulationWorld {
           if (lastIdx >= 0) {
             final spec = catalog.byIndex(lastIdx);
             teamMinerals[t] += spec.manaCost;
+            if (countsAsTroopHead(spec) && teamQueuedTroopCount[t] > 0) {
+              teamQueuedTroopCount[t]--;
+            }
           }
         } else if (producingSpecIndex[structSlot] >= 0) {
           final curIdx = producingSpecIndex[structSlot];
           producingSpecIndex[structSlot] = -1;
           productionTicksLeft[structSlot] = 0;
+          _productionProgressAccum[structSlot] = 0;
           final spec = catalog.byIndex(curIdx);
           teamMinerals[t] += spec.manaCost;
+          if (countsAsTroopHead(spec) && teamQueuedTroopCount[t] > 0) {
+            teamQueuedTroopCount[t]--;
+          }
         }
 
       case SetRallyPointCommand():
@@ -3020,25 +3267,49 @@ class SimulationWorld {
           startUnderConstruction: true,
         );
         if (newStructId > 0) {
-          orders[workerSlot] = EntityOrder.constructStructure.index;
-          targetEntityIds[workerSlot] = newStructId;
-          if (!_isEntityFlying(workerSlot, workerSpec)) {
-            final wx =
-                Fix32.fromRaw(posXRaw[workerSlot]).toIntFloor().clamp(0, mapWidth - 1);
-            final wy =
-                Fix32.fromRaw(posYRaw[workerSlot]).toIntFloor().clamp(0, mapHeight - 1);
-            flowSlots[workerSlot] = _allocateFlowField(
-              placeX,
-              placeY,
-              originMinX: wx,
-              originMinY: wy,
-              originMaxX: wx,
-              originMaxY: wy,
-              sampleOriginX: wx,
-              sampleOriginY: wy,
-            );
-          } else {
-            flowSlots[workerSlot] = -1;
+          var sharedFlowSlot = -1;
+          void assignBuilderSlot(int s, GameObjectSpec bSpec) {
+            orders[s] = EntityOrder.constructStructure.index;
+            targetEntityIds[s] = newStructId;
+            if (!_isEntityFlying(s, bSpec)) {
+              if (sharedFlowSlot < 0) {
+                final wx = Fix32.fromRaw(posXRaw[s])
+                    .toIntFloor()
+                    .clamp(0, mapWidth - 1);
+                final wy = Fix32.fromRaw(posYRaw[s])
+                    .toIntFloor()
+                    .clamp(0, mapHeight - 1);
+                sharedFlowSlot = _allocateFlowField(
+                  placeX,
+                  placeY,
+                  originMinX: wx,
+                  originMinY: wy,
+                  originMaxX: wx,
+                  originMaxY: wy,
+                  sampleOriginX: wx,
+                  sampleOriginY: wy,
+                );
+              }
+              flowSlots[s] = sharedFlowSlot;
+            } else {
+              flowSlots[s] = -1;
+            }
+          }
+
+          assignBuilderSlot(workerSlot, workerSpec);
+          for (var h = 0; h < cmd.helperEntityIds.length; h++) {
+            final hid = cmd.helperEntityIds[h];
+            if (hid == cmd.workerEntityId) continue;
+            final hSlot = findSlotByEntityId(hid);
+            if (hSlot < 0 || active[hSlot] == 0 || teamIds[hSlot] != t) {
+              continue;
+            }
+            final hSpec = catalog.byIndex(specIndices[hSlot]);
+            if (hSpec.isHarvester ||
+                hSpec.isCommander ||
+                hSpec.buildsIds.isNotEmpty) {
+              assignBuilderSlot(hSlot, hSpec);
+            }
           }
         }
 
@@ -3269,7 +3540,12 @@ class SimulationWorld {
             } else {
               effectiveAbilityPower = spec.abilityPower;
             }
-            _applyDamage(j, effectiveAbilityPower, cmd.teamId);
+            _applyDamage(
+              j,
+              effectiveAbilityPower,
+              cmd.teamId,
+              attackerSpecIndex: catalog.indexOfId(spec.id),
+            );
             if (active[j] != 0) {
               if (isAxiomEmp) {
                 cooldownTicks[j] +=
@@ -3603,8 +3879,11 @@ class SimulationWorld {
       hp[structSlot] = maxHp[structSlot];
       shield[structSlot] = maxShield[structSlot];
       if (teamIds[structSlot] < 3) {
-        teamSupplyCap[teamIds[structSlot]] += selfSpec.supplyProvided;
-        teamStructuresBuilt[teamIds[structSlot]]++;
+        final st = teamIds[structSlot];
+        teamStructuresBuilt[st]++;
+        if (selfSpec.isEnergyCrystal) {
+          teamCrystalsPluggedTotal[st]++;
+        }
       }
       _recomputeEconomyTelemetry();
       recentEvents.add(
@@ -4321,22 +4600,36 @@ class SimulationWorld {
         continue;
       }
 
-      // Tick unit / mount / ultimate weapon creation & advance multi-slot queue
+      // Tick unit / mount / ultimate weapon creation & advance multi-slot FIFO queue (up to 99!)
       final prodIdx = producingSpecIndex[i];
       if (prodIdx >= 0) {
-        productionTicksLeft[i]--;
+        final coopBuilders =
+            selfSpec.isCommander ? countCooperativeForgeBuilders(i) : 0;
+        final prodSpeedPct = 100 + coopBuilders * 20;
+        _productionProgressAccum[i] += prodSpeedPct;
+        final prodStep = _productionProgressAccum[i] ~/ 100;
+        _productionProgressAccum[i] %= 100;
+        if (prodStep > 0) {
+          productionTicksLeft[i] -= prodStep;
+        }
         if (productionTicksLeft[i] <= 0) {
           final unitSpec = catalog.byIndex(prodIdx);
           final t = teamIds[i];
 
-          // Hold completion at 0 ticks if supply is temporarily capped
-          if (unitSpec.supplyCost > 0 &&
-              teamSupplyUsed[t] + unitSpec.supplyCost > teamSupplyCap[t]) {
+          // Hold completion at 1 tick if active headcount is temporarily at cap (<= 99)
+          final cap = teamSupplyCap[t] > maxTroopsPerTeam
+              ? maxTroopsPerTeam
+              : teamSupplyCap[t];
+          if (countsAsTroopHead(unitSpec) && teamActiveTroopCount[t] >= cap) {
             productionTicksLeft[i] = 1;
             continue;
           }
 
           producingSpecIndex[i] = -1;
+          _productionProgressAccum[i] = 0;
+          if (countsAsTroopHead(unitSpec) && teamQueuedTroopCount[t] > 0) {
+            teamQueuedTroopCount[t]--;
+          }
           final sx = Fix32.fromRaw(posXRaw[i]);
           final sy = Fix32.fromRaw(posYRaw[i]);
 
@@ -4384,6 +4677,9 @@ class SimulationWorld {
             );
             if (spawnedId > 0) {
               teamUnitsTrained[t]++;
+              if (t < 3 && prodIdx >= 0 && prodIdx < catalog.objects.length) {
+                specTrainedByTeam[t * catalog.objects.length + prodIdx]++;
+              }
               recentEvents.add(
                 SimVfxEvent(
                   type: SimEventType.unitTrained,
@@ -5354,6 +5650,7 @@ class SimulationWorld {
         projTicksLeft[p] = travelTicks;
         projFromAir[p] = _isEntityFlying(attackerSlot, attackerBaseSpec) ? 1 : 0;
         projCategory[p] = attackerBaseSpec.category.index;
+        projAttackerSpecIndex[p] = specIndices[attackerSlot];
         return;
       }
     }
@@ -5364,6 +5661,7 @@ class SimulationWorld {
       damage: weaponSpec.attackDamage,
       splashMilli: weaponSpec.splashRadiusMilliCells,
       attackerTeam: teamIds[attackerSlot],
+      attackerSpecIndex: specIndices[attackerSlot],
     );
   }
 
@@ -5393,6 +5691,7 @@ class SimulationWorld {
           damage: projDamage[p],
           splashMilli: projSplashMilli[p],
           attackerTeam: projTeam[p],
+          attackerSpecIndex: projAttackerSpecIndex[p],
         );
       } else {
         final total = projTotalTicks[p];
@@ -5412,9 +5711,15 @@ class SimulationWorld {
     required int damage,
     required int splashMilli,
     required int attackerTeam,
+    int attackerSpecIndex = -1,
   }) {
     if (targetSlot >= 0) {
-      _applyDamage(targetSlot, damage, attackerTeam);
+      _applyDamage(
+        targetSlot,
+        damage,
+        attackerTeam,
+        attackerSpecIndex: attackerSpecIndex,
+      );
     }
 
     if (splashMilli > 0) {
@@ -5444,7 +5749,12 @@ class SimulationWorld {
               final pct = (60 - (40 * dRaw) ~/ splashRaw).clamp(20, 60);
               final splashDmg = (damage * pct) ~/ 100;
               if (splashDmg > 0) {
-                _applyDamage(j, splashDmg, attackerTeam);
+                _applyDamage(
+                  j,
+                  splashDmg,
+                  attackerTeam,
+                  attackerSpecIndex: attackerSpecIndex,
+                );
               }
             }
           }
@@ -5463,7 +5773,12 @@ class SimulationWorld {
     }
   }
 
-  void _applyDamage(int victimSlot, int rawDamage, int attackerTeam) {
+  void _applyDamage(
+    int victimSlot,
+    int rawDamage,
+    int attackerTeam, {
+    int attackerSpecIndex = -1,
+  }) {
     if (active[victimSlot] == 0) return;
     // Unstarted blueprints/crystals are completely invulnerable until a Builder/Sovereign starts them!
     if (isUnstartedBlueprint(victimSlot) && attackerTeam != teamIds[victimSlot]) {
@@ -5500,17 +5815,33 @@ class SimulationWorld {
     }
 
     var remaining = rawDamage;
+    var actualDealt = 0;
     if (shield[victimSlot] > 0) {
       final absorbed =
           remaining <= shield[victimSlot] ? remaining : shield[victimSlot];
       shield[victimSlot] -= absorbed;
       remaining -= absorbed;
+      actualDealt += absorbed;
     }
 
     if (remaining > 0) {
       final mitigated = remaining - victimSpec.armor;
       final finalDmg = mitigated < 1 ? 1 : mitigated;
+      final hpBefore = hp[victimSlot];
       hp[victimSlot] -= finalDmg;
+      actualDealt += finalDmg <= hpBefore ? finalDmg : (hpBefore > 0 ? hpBefore : 0);
+    }
+
+    if (actualDealt > 0 &&
+        attackerTeam >= 0 &&
+        attackerTeam < 2 &&
+        vTeam != attackerTeam &&
+        vTeam != teamNeutral) {
+      teamTotalDamageDealt[attackerTeam] += actualDealt;
+      if (attackerSpecIndex >= 0 && attackerSpecIndex < catalog.objects.length) {
+        specDamageDealtByTeam[
+            attackerTeam * catalog.objects.length + attackerSpecIndex] += actualDealt;
+      }
     }
 
     if (hp[victimSlot] <= 0) {
@@ -5530,8 +5861,21 @@ class SimulationWorld {
               (teamSupplyCap[vTeam] - victimSpec.supplyProvided).clamp(0, 999);
         }
       }
-      if (attackerTeam < 3 && vTeam != teamNeutral) {
+      if (attackerTeam >= 0 &&
+          attackerTeam < 3 &&
+          vTeam != teamNeutral &&
+          vTeam != attackerTeam) {
         teamEnemiesEliminated[attackerTeam]++;
+        if (victimSpec.isStructure) {
+          teamStructuresDestroyed[attackerTeam]++;
+        } else if (victimSpec.isMobile) {
+          teamTroopsEliminated[attackerTeam]++;
+        }
+        if (attackerSpecIndex >= 0 &&
+            attackerSpecIndex < catalog.objects.length) {
+          specKillsByTeam[
+              attackerTeam * catalog.objects.length + attackerSpecIndex]++;
+        }
       }
       if (victimSpec.isObstacle ||
           (victimSpec.isStructure &&
@@ -5695,6 +6039,7 @@ class SimulationWorld {
     int radiusMilli,
     int baseDamage, {
     int minEdgePercent = 50,
+    int attackerSpecIndex = -1,
   }) {
     final radRaw = Fix32.fromMilli(radiusMilli).raw;
     if (radRaw <= 0 || baseDamage <= 0) return;
@@ -5712,7 +6057,12 @@ class SimulationWorld {
         final scalePct = 100 - (((100 - minEdgePercent) * distRatioPct) ~/ 100);
         final dmg = (baseDamage * scalePct) ~/ 100;
         if (dmg > 0) {
-          _applyDamage(s, dmg, attackerTeam);
+          _applyDamage(
+            s,
+            dmg,
+            attackerTeam,
+            attackerSpecIndex: attackerSpecIndex,
+          );
         }
       }
     }
@@ -5775,6 +6125,7 @@ class SimulationWorld {
         closeRange + 600,
         bombDmg,
         minEdgePercent: 65,
+        attackerSpecIndex: specIndices[slot],
       );
       weaponCloseCooldownTicks[slot] = spec.closeDefenseCooldownTicks > 0
           ? spec.closeDefenseCooldownTicks
@@ -5832,28 +6183,76 @@ class SimulationWorld {
       weaponLockTicksLeft[slot]--;
       return;
     }
-    // Execute vertical sky-laser launch -> orbital strike impact!
+    // Execute vertical sky-laser launch OR (for Aurélio Vance's Obelisco Colossal MK-V)
+    // launch a physical in-flight 3D Helioprism ballistic guided missile so impact, crater,
+    // volumetric Helionova detonation, and mastered SFX synchronize at Δt = 0ms!
+    final lockedTargetId = weaponLockTargetId[slot];
+    final lockedX = weaponLockXRaw[slot];
+    final lockedY = weaponLockYRaw[slot];
     weaponLockMode[slot] = 0;
     weaponLockTicksLeft[slot] = 0;
     final splashMilli =
         spec.splashRadiusMilliCells > 0 ? spec.splashRadiusMilliCells : 2400;
+    cooldownTicks[slot] =
+        spec.attackCooldownTicks > 0 ? spec.attackCooldownTicks : 200;
+
+    if (spec.id == 'wep_solar_siege_colossus') {
+      var freeIdx = -1;
+      for (var m = 0; m < maxHomingIcbms; m++) {
+        if (icbmActive[m] == 0) {
+          freeIdx = m;
+          break;
+        }
+      }
+      if (freeIdx < 0) freeIdx = 0;
+      icbmActive[freeIdx] = 1;
+      icbmKind[freeIdx] = homingKindSolarObeliscoMissile;
+      icbmTeam[freeIdx] = myTeam;
+      icbmSpecIndex[freeIdx] = specIndices[slot];
+      icbmStartXRaw[freeIdx] = posXRaw[slot];
+      icbmStartYRaw[freeIdx] = posYRaw[slot];
+      icbmXRaw[freeIdx] = posXRaw[slot];
+      icbmYRaw[freeIdx] = posYRaw[slot];
+      icbmTargetEntityId[freeIdx] = lockedTargetId;
+      icbmTargetXRaw[freeIdx] = lockedX;
+      icbmTargetYRaw[freeIdx] = lockedY;
+      icbmFlightTick[freeIdx] = 0;
+      icbmTotalTicks[freeIdx] = 44; // 2.20s cannon emergence -> apex turnover -> terminal dive
+      icbmDamage[freeIdx] = spec.attackDamage;
+      icbmSplashMilli[freeIdx] = splashMilli;
+      icbmCraterMilli[freeIdx] = 2400;
+      recentEvents.add(
+        SimVfxEvent(
+          type: SimEventType.nuclearMissileLaunch,
+          tick: currentTick,
+          teamId: myTeam,
+          x: Fix32.fromRaw(lockedX),
+          y: Fix32.fromRaw(lockedY),
+          fromX: Fix32.fromRaw(posXRaw[slot]),
+          fromY: Fix32.fromRaw(posYRaw[slot]),
+          radius: Fix32.fromMilli(splashMilli),
+          specId: spec.id,
+        ),
+      );
+      return;
+    }
+
     _applyAreaSplashDamage(
       myTeam,
-      weaponLockXRaw[slot],
-      weaponLockYRaw[slot],
+      lockedX,
+      lockedY,
       splashMilli,
       spec.attackDamage,
       minEdgePercent: 60,
+      attackerSpecIndex: specIndices[slot],
     );
-    cooldownTicks[slot] =
-        spec.attackCooldownTicks > 0 ? spec.attackCooldownTicks : 200;
     recentEvents.add(
       SimVfxEvent(
         type: SimEventType.orbitalLaserStrike,
         tick: currentTick,
         teamId: myTeam,
-        x: Fix32.fromRaw(weaponLockXRaw[slot]),
-        y: Fix32.fromRaw(weaponLockYRaw[slot]),
+        x: Fix32.fromRaw(lockedX),
+        y: Fix32.fromRaw(lockedY),
         fromX: Fix32.fromRaw(posXRaw[slot]),
         fromY: Fix32.fromRaw(posYRaw[slot]),
         radius: Fix32.fromMilli(splashMilli),
@@ -5903,6 +6302,7 @@ class SimulationWorld {
     if (freeIdx < 0) freeIdx = 0;
 
     icbmActive[freeIdx] = 1;
+    icbmKind[freeIdx] = homingKindUltimateReactor;
     icbmTeam[freeIdx] = myTeam;
     icbmSpecIndex[freeIdx] = specIndices[slot];
     icbmStartXRaw[freeIdx] = posXRaw[slot];
@@ -5984,30 +6384,35 @@ class SimulationWorld {
       }
 
       if (ft >= total) {
-        // CATACLYSMIC NUCLEAR DETONATION: exact hit on moving target!
         final hitX = icbmTargetXRaw[m];
         final hitY = icbmTargetYRaw[m];
-        final spec = catalog.byIndex(icbmSpecIndex[m]);
+        final specIdx = icbmSpecIndex[m];
+        final spec = catalog.byIndex(specIdx);
+        final kind = icbmKind[m];
         icbmActive[m] = 0;
 
+        final isObelisco = kind == homingKindSolarObeliscoMissile;
         _applyAreaSplashDamage(
           team,
           hitX,
           hitY,
           icbmSplashMilli[m],
           icbmDamage[m],
-          minEdgePercent: 48,
+          minEdgePercent: isObelisco ? 60 : 48,
+          attackerSpecIndex: specIdx,
         );
         recentEvents.add(
           SimVfxEvent(
-            type: SimEventType.nuclearCataclysmImpact,
+            type: isObelisco
+                ? SimEventType.orbitalLaserStrike
+                : SimEventType.nuclearCataclysmImpact,
             tick: currentTick,
             teamId: team,
             x: Fix32.fromRaw(hitX),
             y: Fix32.fromRaw(hitY),
             fromX: Fix32.fromRaw(icbmStartXRaw[m]),
             fromY: Fix32.fromRaw(icbmStartYRaw[m]),
-            radius: Fix32.fromMilli(icbmCraterMilli[m]),
+            radius: Fix32.fromMilli(isObelisco ? icbmSplashMilli[m] : icbmCraterMilli[m]),
             specId: spec.id,
           ),
         );
@@ -6041,6 +6446,7 @@ class SimulationWorld {
     }
     for (var m = 0; m < maxHomingIcbms; m++) {
       if (icbmActive[m] == 0) continue;
+      mix(icbmKind[m]);
       mix(icbmTeam[m]);
       mix(icbmSpecIndex[m]);
       mix(icbmXRaw[m]);

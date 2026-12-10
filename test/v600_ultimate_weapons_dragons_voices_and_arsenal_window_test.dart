@@ -97,7 +97,7 @@ void main() {
         y: Fix32.fromInt(24),
         startUnderConstruction: false,
       );
-      // 1) Distant enemy at 9.0 cells -> fires orbitalLaserStrike after 30 ticks (1.5s)!
+      // 1) Distant enemy at 9.0 cells -> locks 30 ticks (1.5s) + flies 3D Helioprism missile 44 ticks -> orbitalLaserStrike impact!
       final farEnemy = w.spawnEntity(
         specId: 'mac_axiom',
         teamId: 1,
@@ -105,7 +105,7 @@ void main() {
         y: Fix32.fromInt(24),
       );
       var sawOrbital = false;
-      for (var t = 0; t < 40; t++) {
+      for (var t = 0; t < 85; t++) {
         w.stepTick();
         if (w.recentEvents.any((e) => e.type == SimEventType.orbitalLaserStrike)) {
           sawOrbital = true;

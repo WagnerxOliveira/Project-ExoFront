@@ -456,7 +456,10 @@ void main() {
     await tester.pump();
     expect(game.hudNotifier.value.rightPanelSpecId, equals('air_solar'));
 
-    // 5. Hold `B` to open Build Matrix, then press `Z` to initiate Energy Crystal placement, release `B`, then `Escape` to cancel
+    // 5. With Sovereign selected, hold `B` to open Build Matrix, then press `Z` to initiate Energy Crystal placement, release `B`, then `Escape` to cancel
+    final prevSquadSelection = Set<int>.of(game.selectedEntityIds);
+    game.selectSovereignHero();
+    await tester.pump();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyB);
     await tester.pump();
     expect(find.byKey(const Key('tactical_build_popover')), findsOneWidget);
@@ -469,6 +472,10 @@ void main() {
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+    game.selectedEntityIds
+      ..clear()
+      ..addAll(prevSquadSelection);
+    game.update(0.06);
     await tester.pump();
     expect(game.pendingBuildSpecId, isNull);
 
