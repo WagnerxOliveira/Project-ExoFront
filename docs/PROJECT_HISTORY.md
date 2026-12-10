@@ -185,3 +185,12 @@ O projeto nasceu da paixão pelos grandes clássicos da era de ouro dos jogos de
 - **Projeção Universal Ultra-Discreta Adaptativa ao Relevo (`TacticalRangeDecalRenderer` • `B.1`):** Substituição integral dos círculos tracejados/pontilhados, anel amarelo interno `7.5`, preenchimentos e caixas opacas `ALCANCE X.X` em 100% das 60 construções dos 6 Soberanos (aliados em matizes dessaturados exclusivos + inspeção LMB rival em `#E66771`) por fio contínuo `0.85–1.10px` (`alpha: 0.11–0.16`), difusão Fresnel, deformação topográfica `128`-vértices, corte de névoa inexplorada, Z-Order de decalque de solo (`Step 2.85`) e rótulo sem moldura **`[ ALCANCE: X.X ]`**, mantendo o catálogo **`6.5.0|eb81e3c9|149`** intacto.
 
 ![Auditoria Universal de Alcance Ultra-Discreto v6.6.0+44](./assets/v660_ultra_discreet_range_decal_audit.png)
+
+---
+
+## `v6.7.0+45` — Remodelagem Blender `3.6.23` PBR (`SOLO • hero_solar` Aurélio Vance), Rig `54+13 = 67` Ossos, Hover Kinematics & `V670HeroSolarRenderer`
+
+- **Escultura Hard-Surface Quad-Only & Rigging (`tool/blender_build_hero_solar_aurelio_vance.py`):** Construção em malha limpa (`quadRatio: 1.0`, `89.416` quads) de **Aurélio Vance (`hero_solar`)** em escala `1.89 m` com armadura modular completa, `5` dedos articulados por mão (`2` falanges), ombreiras aladas + joelheiras com *drivers* de `50%`, **Coroa Solar oca** (`crownClearanceMeters: 0.194 m`, `3 px` de vão em `256 px`, `crown_master` parenteado a `bone_root_ground` com `LIMIT_ROTATION` `±8°` em X/Z e rastreamento dinâmico em `bone_head.tail`, com `Mesh_Hero_Solar_Crown` rígida via `CHILD_OF`) e **capa fotônica única `30×28`** translúcida ciano com borda ouro (`4.431 px` ciano translúcido + `1.043 px` ouro na vista traseira, `maxCapePenetrationMeters: 0.0`).
+- **Atlas Duplo GPU-Safe & Renderizador `O(1)` (`V670HeroSolarRenderer`):** Empacotamento *BOX-premul* `512→256` em `hero_solar_v670_loco_sheet.png` (`2560×2048`, `1.483.584 B`) + `hero_solar_v670_action_sheet.png` (`2560×2048`, `1.549.637 B`, total `3.033.221 B` • `160` quadros em `8` direções e `20` poses com `minBorderMarginRatio: 0.0312` = `8 px` sem corte) e atualização isolada do sprite `v590` de `hero_solar` (`760.490 B`), preservando intactos os outros `5` Soberanos, `mnt_solar`, `bas_solar`, `TacticalRangeDecalRenderer` e o catálogo **`6.5.0|eb81e3c9|149`**.
+
+![Turnaround Blender 3.6.23 v6.7.0+45 — Aurélio Vance SOLO hero_solar](./assets/hero_solar_aurelio_vance_v670_turnaround_sheet.png)

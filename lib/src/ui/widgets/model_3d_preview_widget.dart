@@ -416,6 +416,36 @@ class _Model3DPreviewPainter extends CustomPainter {
       if (ok) return;
     }
 
+    // v6.7.0+45: Showcase AAA Blender 3.6.23 Aurélio Vance (SOLO • hero_solar) in full smooth 360° turntable!
+    if (spec.id == V670HeroSolarRenderer.specId &&
+        !heroMounted &&
+        V670HeroSolarRenderer.instance.isLoaded) {
+      final heroTurntableYaw = phaseListenable != null
+          ? ((math.pi * 0.5 + effectivePhase * 0.68) % (2.0 * math.pi))
+          : (math.pi * 0.5);
+      final v670Ok = V670HeroSolarRenderer.instance.renderHeroSolar(
+        canvas,
+        spec: spec,
+        cx: size.width * 0.50,
+        cy: size.height * 0.78,
+        radius: size.width * 0.165,
+        yaw: heroTurntableYaw,
+        primary: primary,
+        accent: accent,
+        visualTime: effectivePhase,
+        stridePhase: effectivePhase * 3.4,
+        locomotionBlend: effectiveMoving ? 0.92 : 0.0,
+        heroHasUltimate: heroHasUltimate,
+        abilityReady: true,
+        shieldRatio: shieldRatio,
+        hpRatio: hpRatio,
+        seedSlot: 0,
+        drawGroundShadow: true,
+        highQualityPreview: true,
+      );
+      if (v670Ok) return;
+    }
+
     // v5.9.0+37: Showcase sculpted Blender 3.6.23 3D Sovereign in full smooth 360° turntable on the pedestal!
     if (spec.isCommander &&
         !heroMounted &&

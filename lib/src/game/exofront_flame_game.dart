@@ -943,6 +943,8 @@ class ExoFrontFlameGame extends FlameGame {
     V640BlenderWorldRenderer.instance.ensureLoaded();
     V650SolarCitadelRenderer.instance.clearDynamicState();
     V650SolarCitadelRenderer.instance.ensureLoaded();
+    V670HeroSolarRenderer.instance.clearDynamicState();
+    V670HeroSolarRenderer.instance.ensureLoaded();
     if (!_isPaused && !isReplayMode && simWorld.matchStatus == MatchStatus.ongoing) {
       audio.startBattleMusic();
       _speakLocalSovereignVoice(
@@ -3238,6 +3240,7 @@ class ExoFrontFlameGame extends FlameGame {
 
     floatingDamage.update(clampedDt);
     V650SolarCitadelRenderer.instance.update(clampedDt);
+    V670HeroSolarRenderer.instance.update(clampedDt);
     _decayHpLagBars(clampedDt);
 
     if (_isPaused) return;

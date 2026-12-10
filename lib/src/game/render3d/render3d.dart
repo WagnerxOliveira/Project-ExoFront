@@ -20,6 +20,7 @@ export 'v610_blender_producers_renderer.dart';
 export 'v620_solar_ordnance_and_vfx_renderer.dart';
 export 'v640_blender_world_renderer.dart';
 export 'v650_solar_citadel_renderer.dart';
+export 'v670_hero_solar_renderer.dart';
 export 'vehicle_wheel_system_3d.dart';
 export 'vfx_3d_models.dart';
 export 'water_shader_renderer.dart';

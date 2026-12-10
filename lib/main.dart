@@ -60,6 +60,7 @@ Future<void> main() async {
     V620SolarOrdnanceAndVfxRenderer.instance.ensureLoaded(),
     V640BlenderWorldRenderer.instance.ensureLoaded(),
     V650SolarCitadelRenderer.instance.ensureLoaded(),
+    V670HeroSolarRenderer.instance.ensureLoaded(),
     IntroCinematicAssets.instance.preloadFromBundle(),
     BiomeTerrainRenderer.instance.preloadFromBundle(),
     WaterShaderRenderer.instance.preloadFromBundle(),

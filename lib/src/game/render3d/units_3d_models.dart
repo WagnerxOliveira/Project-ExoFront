@@ -14,6 +14,7 @@ import 'phage_omega_skeleton_rig.dart';
 import 'solar_skeletal_rig.dart';
 import 'sovereign_hero_blender_renderer.dart';
 import 'v600_blender_arsenal_renderer.dart';
+import 'v670_hero_solar_renderer.dart';
 import 'vehicle_wheel_system_3d.dart';
 
 /// Procedural Isometric/Dimetric 3D Modeler for all Sovereign Heroes, Constructors,
@@ -253,6 +254,43 @@ class Units3DModels {
         drawGroundShadow: drawGroundShadow,
       );
       if (rendered) return;
+    }
+
+    // v6.7.0+45: Dedicated Blender 3.6.23 AAA 54+13 bone rig & Hover Kinematics strictly for SOLO • hero_solar!
+    if (spec.id == V670HeroSolarRenderer.specId &&
+        !heroMounted &&
+        V670HeroSolarRenderer.instance.isLoaded) {
+      final effBlend =
+          locomotionBlend > 0.001 ? locomotionBlend : (isMoving ? 1.0 : 0.0);
+      final effStride = stridePhase != 0.0 ? stridePhase : (visualTime * 5.2);
+      final effConstruct =
+          constructPhase != 0.0 ? constructPhase : (visualTime * 5.6);
+      final renderedV670 = V670HeroSolarRenderer.instance.renderHeroSolar(
+        canvas,
+        spec: spec,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        yaw: yaw,
+        primary: primary,
+        accent: accent,
+        visualTime: visualTime,
+        stridePhase: effStride,
+        locomotionBlend: effBlend,
+        turnBank: turnBank,
+        isFiring: isFiring,
+        recoilProgress: recoilProgress,
+        isConstructing: isConstructing,
+        constructPhase: effConstruct,
+        castProgress: castProgress,
+        heroHasUltimate: heroHasUltimate,
+        abilityReady: abilityReady,
+        shieldRatio: shieldRatio,
+        hpRatio: hpRatio,
+        seedSlot: seedSlot,
+        drawGroundShadow: drawGroundShadow,
+      );
+      if (renderedV670) return;
     }
 
     // v5.9.0+37: Sculpted Blender 3.6.23 3D PBR Sprite-Sheet Pipeline for all 6 Solo Sovereigns!

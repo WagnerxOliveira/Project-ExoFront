@@ -180,3 +180,23 @@ Em [`ExoFrontFlameGame`](../lib/src/game/exofront_flame_game.dart) e [`Sovereign
 | **Propagação FK Topológica (`solveFkTopological` em cache miss)** | **`O(1)`** ($B \le 27$ constante) | **`O(B)`** estritamente linear no nº fixo de ossos | **`0 bytes`** |
 | **Interpolação Sub-Tick & Ordenação Painter 256-Buckets** | **`O(1)`** (câmera vazia / *early-exit*) | **`O(V)`** estrito sobre entidades visíveis no *frustum* | **`0 bytes`** |
 | **Impacto no Determinismo `Fix32` / `stateHashHex`** | **`0` mutações** | **`100%` bit-exato** entre Android ARM64, iOS e WasmGC | — |
+
+---
+
+## 6. Rigging Blender `3.6.23` AAA (`v6.7.0+45` — `SOLO • hero_solar`, `54 + 13 = 67` Ossos)
+
+Para eliminar a silhueta provisória em `SOLO • hero_solar` mantendo `100%` intocados o catálogo `6.5.0|eb81e3c9|149`, o motor `exofront_core` (`Fix32`) e os outros `5` Soberanos, [`tool/blender_build_hero_solar_aurelio_vance.py`](../tool/blender_build_hero_solar_aurelio_vance.py) define a armadura `Armature_Hero_Solar_V670` com **54 ossos de deformação + 13 ossos de controle = 67 ossos**:
+
+1. **54 Ossos de Deformação (`SPEC_DEFORM_BONES`):**
+   - **Coluna & Cabeça (`7`):** `bone_pelvis`, `bone_spine_01..03`, `bone_chest`, `bone_neck`, `bone_head`.
+   - **Cintura Escapular & Braços (`8`):** `bone_clavicle_L/R`, `bone_upper_arm_L/R`, `bone_forearm_L/R`, `bone_hand_L/R`.
+   - **Dedos Articulados `5×2` por Mão (`20`):** `bone_thumb_01..02_L/R`, `bone_index_01..02_L/R`, `bone_middle_01..02_L/R`, `bone_ring_01..02_L/R`, `bone_pinky_01..02_L/R`.
+   - **Membros Inferiores (`10`):** `bone_thigh_L/R`, `bone_knee_guard_L/R` (driver `COPY_ROTATION` `50%` de `bone_shin_L/R`), `bone_shin_L/R`, `bone_foot_L/R`, `bone_toe_L/R`.
+   - **Cadeia Única do Manto Fotônico (`9`):** `cape_01..03_L`, `cape_01..03_C`, `cape_01..03_R` sobre malha contínua `30×28` com `maxCapePenetrationMeters = 0.0`.
+2. **13 Ossos de Controle & Coroa (`SPEC_CONTROL_BONES`):**
+   - `bone_root_ground` (pivô de solo `Z = 0.00m`), `crown_master` (parenteado a `bone_root_ground`, com `LIMIT_ROTATION` `±8°` em local X/Z e giro livre em local Y correspondente ao eixo `+Z` mundial + rastreamento dinâmico em `bone_head.tail` a `+0.194m` de folga, enquanto `Mesh_Hero_Solar_Crown` segue rígida via `CHILD_OF` em `crown_master`), `bone_pauldron_L/R` (`COPY_ROTATION` `50%` de `bone_upper_arm_L/R`), `ik_hand_L/R`, `pole_elbow_L/R`, `ik_foot_L/R`, `pole_knee_L/R` e `ctrl_chest_pivot`.
+3. **Limites Biomecânicos (ROM), *Hover Kinematics* & Atlas Runtime Zero-GC:**
+   - **ROM:** `bone_neck`/`bone_head` (`Pitch ±45°`, `Yaw ±60°`, `Roll ±15°`), `bone_upper_arm_L/R` (`rx/rz ±155°`, `ry ±125°`), `bone_forearm_L/R` (`rx/rz ±135°`, `ry ±60°`), `bone_shin_L/R` (`rx ±140°`) e `bone_foot_L/R` (`Pitch ±35°`, `Yaw/Roll ±15°`).
+   - **Atlas Duplo GPU-Safe & [`V670HeroSolarRenderer`](../lib/src/game/render3d/v670_hero_solar_renderer.dart):** `160` quadros (`8` direções × `20` poses: `4` Hover Idle + `6` Hover Glide + `2` Primary Attack + `4` Dual-Arm Build + `4` `[Q]` Cast) em `hero_solar_v670_loco_sheet.png` (`2560×2048`, `1.483.584 B`) + `hero_solar_v670_action_sheet.png` (`2560×2048`, `1.549.637 B`), com atualização síncrona dos soquetes `Hand.L/R`, `Crown`, `Core` e `CapeTail` e pool de `40` brasas solares em tempo `O(1)`.
+
+![Prancha Turnaround & Rigging Blender 3.6.23 — Aurélio Vance SOLO hero_solar (v6.7.0+45)](./assets/hero_solar_aurelio_vance_v670_turnaround_sheet.png)

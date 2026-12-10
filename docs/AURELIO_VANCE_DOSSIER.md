@@ -330,3 +330,20 @@ As 3 construções produtoras desbloqueadas por Cristais de **Aurélio Vance** (
 - **Dossiê Pós-Partida AAA, Som Limpo ao Encerrar & Download `.terravein.json`:** `PostMatchDossierOverlay` com comparativo de tempo, abatidas, dano causado, construções, cristais, tropas + características (`HP`/`ESC`/`ATK`/`ARM`/`ALC`), bloqueio idempotente `audio.onMatchConcluded` + `stopAllActiveSfxAndLoops()` + limpeza de `recentEvents` em `SimulationWorld.stepTick()`, e `MatchDownloadService` exportando `MatchReplay` íntegro + `matchMetrics`.
 
 ![Auditoria Visual v6.2.0+40 — Míssil 3D Blender, Explosão 4-Estágios Helionova-Ω, Relógio Analógico e Dossiê Pós-Partida](./assets/v620_helionova_missile_clock_and_postmatch_audit.png)
+
+---
+
+## Atualização `v6.7.0+45` — Remodelagem 3D Completa Blender `3.6.23`, Rig `54+13 = 67` Ossos & Hover Kinematics (`SOLO • hero_solar`)
+
+O modelo de campo **Solo (`hero_solar`)** de **Aurélio Vance** foi inteiramente esculpido em topologia limpa *quad-only* e renderizado em **Blender `3.6.23` EEVEE PBR**, substituindo a silhueta provisória por armadura soberana em cerâmica perolada, filigrana de ouro `#E5C158`, núcleo torácico de energia ciano, ombreiras aladas duplas com *driver* de `50%`, mãos articuladas de `5` dedos (`2` falanges cada), joelheiras losangulares (`50%` *driver*), botas de levitação, **Coroa Solar aberta/oca** em levitação constante (`+0.194 m`) e **manto fotônico inteiriço em malha contínua `30×28` translúcida** com borda dourada e brasa solar (`Zero-GC`). Os demais `5` Soberanos, a forma montada `mnt_solar`, `bas_solar`, `TacticalRangeDecalRenderer` e o catálogo **`6.5.0|eb81e3c9|149`** permanecem integralmente preservados.
+
+| Métrica / Artefato `v6.7.0+45` | Especificação Verificada |
+| :--- | :--- |
+| **Escultura & Armature (`Armature_Hero_Solar_V670`)** | `54` ossos de deformação + `13` controles = `67` ossos (`quadRatio: 1.0`, `89.416` quads) |
+| **Escala Canônica & Levitação (*Hover Kinematics*)** | Altura `1.89 m`, `pelvisHoverBaseMeters: 0.18 m`, `hoverAmplitudeMeters: 0.12 m` |
+| **Coroa Solar & Fiação Dinâmica (`crown_master`)** | Parenteado a `bone_root_ground` com `LIMIT_ROTATION` (`±8°` em X/Z, giro livre em Y) e travado dinamicamente a `bone_head.tail` (`+0.194 m`, `3 px` de vão em `256 px`); malha `Mesh_Hero_Solar_Crown` acoplada via `CHILD_OF` |
+| **Manto Translúcido Contínuo (`30×28` quads)** | `maxCapePenetrationMeters: 0.0`, `rearTranslucentCyanPx256: 4.431`, `rearGoldHemPx256: 1.043` |
+| **Atlas Duplo GPU-Safe & Compatibilidade `v590`** | `hero_solar_v670_loco_sheet.png` (`2560×2048`, `1.483.584 B`) + `hero_solar_v670_action_sheet.png` (`2560×2048`, `1.549.637 B`) — `3.033.221 B` total (`160` quadros SSAA `BOX-premul`, `minBorderMarginRatio: 0.0312` / `8 px` sem corte) + `hero_solar_sheet.png` (`760.490 B`) |
+| **Renderizador Runtime `O(1)` Zero-GC** | [`V670HeroSolarRenderer`](../lib/src/game/render3d/v670_hero_solar_renderer.dart) (`160` entradas de `handSockets`, `crownSockets`, `coreSockets`, `capeTailSockets` + pool de `40` brasas solares Zero-GC) |
+
+![Prancha Turnaround & Auditoria Blender 3.6.23 — Aurélio Vance SOLO hero_solar (v6.7.0+45)](./assets/hero_solar_aurelio_vance_v670_turnaround_sheet.png)

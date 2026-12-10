@@ -6,7 +6,7 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.6.0%2B44-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.7.0%2B45-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v6.6.0+44`):**
-  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.6.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.6.0+44`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v6.7.0+45`):**
+  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.7.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.7.0+45`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,13 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.6.0+44`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.7.0+45`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **👑 Sculpt & Rigging Blender `3.6.23` PBR + Hover Kinematics (`60–144 FPS`) — Soberano Aurélio Vance (`SOLO • hero_solar` • `v6.7.0+45` • `6.5.0|eb81e3c9|149` intacto):**
+  - **Escultura Hard-Surface Quad-Only (`quadRatio: 1.0`, `89.416` quads) em Blender `3.6.23` EEVEE PBR:** Remodelagem completa e exclusiva de `hero_solar` em escala canônica `1.89m` (`pelvisHoverBaseMeters: +0.18m`, `hoverAmplitudeMeters: ±0.12m`), com feições esculpidas, aletas aurais douradas, gema frontal ciano, peitoral e abdômen segmentados, ombreiras aladas de camada dupla, mãos articuladas de 5 dedos (2 falanges), joelheiras losangulares com driver `50%`, botas de levitação, **Coroa Solar aberta/oca** (`crownClearanceMeters: 0.194m`, `3 px` de vão em `256px`, rotador giroscópico `15°/s`) e **manto fotônico inteiriço em malha contínua `30×28` translúcida** (`4.431 px` ciano translúcido e `1.043 px` de bainha dourada `#E5C158` na vista traseira, com `maxCapePenetrationMeters: 0.0`).
+  - **Armature Rig `54 Deform + 13 Control = 67 Ossos` & Atlas Duplo GPU-Safe (`160` Quadros SSAA + `160` Conjuntos de Soquetes):** Exportação por [`tool/blender_build_hero_solar_aurelio_vance.py`](./tool/blender_build_hero_solar_aurelio_vance.py) e [`tool/render_v670_hero_solar_plate.py`](./tool/render_v670_hero_solar_plate.py) via reamostragem *BOX-premul* `512→256` em dois atlas `2560×2048` (`hero_solar_v670_loco_sheet.png` `1.483.584 B` + `hero_solar_v670_action_sheet.png` `1.549.637 B`, total `3.033.221 B` + atualização exclusiva da folha `v590` `760.490 B`), carregados em `O(1)` Zero-GC pelo novo [`V670HeroSolarRenderer`](./lib/src/game/render3d/v670_hero_solar_renderer.dart) preservando 100% intactos os outros 5 Soberanos (`hero_axiom`, `hero_cyborg`, `hero_alien`, `hero_gaia`, `hero_virus`), a forma montada `mnt_solar`, `bas_solar` e `TacticalRangeDecalRenderer` ([`docs/assets/hero_solar_aurelio_vance_v670_turnaround_sheet.png`](./docs/assets/hero_solar_aurelio_vance_v670_turnaround_sheet.png)).
 
 - **🖱️🎯 Seleção Contínua por Varredura `RMB`, Destravamento `[H]` em Clique Vazio `LMB` & Projeção Universal Ultra-Discreta de Alcance (`TacticalRangeDecalRenderer` • `v6.6.0+44` • `6.5.0|eb81e3c9|149`):**
   - **Varredura Contínua com Botão Direito (`RMB Sweep-Select`):** Quando nenhuma tropa ou Soberano estiver selecionado, clicar e segurar o **Botão Direito** em região vazia do mapa e arrastar sobre tropas aliadas e/ou sobre o Soberano Principal seleciona todos continuamente em geometria cápsula/segmento anti-*tunneling* Zero-GC (sem disparar ordens de movimento durante o gesto); se o usuário tiver unidades móveis selecionadas, o arraste `RMB` preserva integralmente o `Drag-Follow` tático.
