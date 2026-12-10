@@ -276,6 +276,16 @@ class HudTelemetry {
   final int cooperativeForgeBuilders;
   final bool isCameraLocked;
   final String? cameraLockLabel;
+  final int? inspectedEnemyEntityId;
+  final String? inspectedEnemySpecId;
+  final String? inspectedEnemyName;
+  final FactionId? inspectedEnemyFaction;
+  final int inspectedEnemyHp;
+  final int inspectedEnemyMaxHp;
+  final int inspectedEnemyShield;
+  final int inspectedEnemyMaxShield;
+  final int inspectedEnemyAttackDamage;
+  final double inspectedEnemyRangeCells;
 
   const HudTelemetry({
     this.tick = 0,
@@ -371,6 +381,16 @@ class HudTelemetry {
     this.cooperativeForgeBuilders = 0,
     this.isCameraLocked = false,
     this.cameraLockLabel,
+    this.inspectedEnemyEntityId,
+    this.inspectedEnemySpecId,
+    this.inspectedEnemyName,
+    this.inspectedEnemyFaction,
+    this.inspectedEnemyHp = 0,
+    this.inspectedEnemyMaxHp = 1,
+    this.inspectedEnemyShield = 0,
+    this.inspectedEnemyMaxShield = 0,
+    this.inspectedEnemyAttackDamage = 0,
+    this.inspectedEnemyRangeCells = 0.0,
   });
 
   // Compatibility aliases
@@ -431,6 +451,18 @@ class ExoFrontFlameGame extends FlameGame {
   /// (drives the animated Hammer / Mallet indicator directly above the structure at `60–144 FPS`).
   int? hoveredAssistConstructionSlot;
   Offset? _lastHoverScreenPos;
+
+  /// Currently LMB-inspected visible enemy defense structure (read-only range ring & chip; NEVER grants control).
+  int? inspectedEnemyEntityId;
+
+  /// Zero-GC 256-slot floating combat damage readout pool rendered in one `drawRawAtlas` batch.
+  final FloatingDamageNumberRingBuffer floatingDamage =
+      FloatingDamageNumberRingBuffer();
+  final Int32List _prevHpCheckId = Int32List(SimulationWorld.maxEntities);
+  final Int32List _prevHpCheckVal = Int32List(SimulationWorld.maxEntities);
+  final Int32List _prevShieldCheckVal = Int32List(SimulationWorld.maxEntities);
+  final Int32List _hpLagEntityId = Int32List(SimulationWorld.maxEntities);
+  final Float32List _hpLagRatio = Float32List(SimulationWorld.maxEntities);
 
   SelectionVoiceFocus _activeVoiceFocus = SelectionVoiceFocus.none;
   int _focusedSubgroupIndex = 0;
@@ -726,11 +758,27 @@ class ExoFrontFlameGame extends FlameGame {
 
   int _voiceCadenceCounter = 0;
 
-  // O(1) Zero-GC cached overhead Nameplate TextPainters: `specIndex * 3 + style` (0=Hero, 1=Ally, 2=Enemy)
+  // O(1) Zero-GC cached overhead Nameplate TextPainters: `specIndex * 6 + style`
   late final List<TextPainter?> _overheadNamePainters =
-      List<TextPainter?>.filled(catalog.objects.length * 3, null);
-  final Paint _nameplateBgPaint = Paint()..color = const Color(0xA6020617);
+      List<TextPainter?>.filled(catalog.objects.length * 6, null);
+  final Map<int, TextPainter> _rangeBadgePainters = <int, TextPainter>{};
+  final Paint _nameplateBgPaint = Paint()..color = const Color(0xB8020617);
+  final Paint _nameplateBorderPaint = Paint()
+    ..color = const Color(0x5538BDF8)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 0.9;
   final Paint _enemyHpFillPaint = Paint()..color = const Color(0xFFEF4444);
+  final Paint _hpLagFillPaint = Paint()..color = const Color(0xFFFDE047);
+  final Paint _stealthFadePaint = Paint()..color = const Color(0x7AFFFFFF);
+  final Paint _stealthEyeStroke = Paint()
+    ..color = const Color(0xFF34D399)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.25;
+  final Paint _stealthEyeDot = Paint()..color = const Color(0xFF6EE7B7);
+  final Paint _rangeFillPaint = Paint();
+  final Paint _rangeStrokePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.0;
   final Paint _selectRingPaint = Paint()
     ..color = const Color(0x6E34D399)
     ..style = PaintingStyle.stroke
@@ -877,6 +925,7 @@ class ExoFrontFlameGame extends FlameGame {
     audio.resetMatchAudioLock();
     audio.ensureStudioSfxLoaded();
     V620SolarOrdnanceAndVfxRenderer.instance.ensureLoaded();
+    V640BlenderWorldRenderer.instance.ensureLoaded();
     if (!_isPaused && !isReplayMode && simWorld.matchStatus == MatchStatus.ongoing) {
       audio.startBattleMusic();
       _speakLocalSovereignVoice(
@@ -982,6 +1031,11 @@ class ExoFrontFlameGame extends FlameGame {
   @override
   void onRemove() {
     audio.stopAllActiveSfxAndLoops();
+    floatingDamage.dispose();
+    for (final tp in _rangeBadgePainters.values) {
+      tp.dispose();
+    }
+    _rangeBadgePainters.clear();
     _disposeTerrainChunks();
     super.onRemove();
   }
@@ -1493,6 +1547,7 @@ class ExoFrontFlameGame extends FlameGame {
 
     final hitSlot = _pickEntityAtScreen(screenPos, radiusTolerancePx: 26.0);
     if (hitSlot >= 0 && simWorld.teamIds[hitSlot] == localTeam) {
+      inspectedEnemyEntityId = null;
       final hitId = simWorld.entityIds[hitSlot];
       final hitSpec = catalog.byIndex(simWorld.specIndices[hitSlot]);
       // If clicking an unfinished allied structure while holding ONLY builders/Sovereign & NOT Shift,
@@ -1516,7 +1571,23 @@ class ExoFrontFlameGame extends FlameGame {
       return;
     }
 
+    if (hitSlot >= 0 && simWorld.teamIds[hitSlot] != localTeam) {
+      final hitSpec = catalog.byIndex(simWorld.specIndices[hitSlot]);
+      if (hitSpec.isStructure &&
+          hitSpec.canAttack &&
+          hitSpec.attackRangeMilliCells > 0) {
+        selectedEntityIds.clear();
+        _focusedSubgroupIndex = 0;
+        _focusedSubgroupSpecId = null;
+        _squadPageOffset = 0;
+        inspectedEnemyEntityId = simWorld.entityIds[hitSlot];
+        _publishHudTelemetry();
+        return;
+      }
+    }
+
     if (!isReplayMode && hitSlot >= 0 && selectedEntityIds.isNotEmpty) {
+      inspectedEnemyEntityId = null;
       final ordered = selectedEntityIds.toList(growable: false);
       _dispatchLocalCommand(
         TargetEntityCommand(
@@ -1545,6 +1616,7 @@ class ExoFrontFlameGame extends FlameGame {
 
     if (!additiveSelection) {
       selectedEntityIds.clear();
+      inspectedEnemyEntityId = null;
       _focusedSubgroupIndex = 0;
       _focusedSubgroupSpecId = null;
       _squadPageOffset = 0;
@@ -1570,6 +1642,7 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
     if (found.isEmpty) return false;
+    inspectedEnemyEntityId = null;
     selectedEntityIds
       ..clear()
       ..addAll(found);
@@ -1615,7 +1688,10 @@ class ExoFrontFlameGame extends FlameGame {
       final spec = catalog.byIndex(simWorld.specIndices[i]);
       final wx = Fix32.fromRaw(simWorld.posXRaw[i]).toDouble();
       final wy = Fix32.fromRaw(simWorld.posYRaw[i]).toDouble();
-      final groundPt = worldCellToScreen(wx, wy);
+      final terrainLift =
+          simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
+      final groundBase = worldCellToScreen(wx, wy);
+      final groundPt = Offset(groundBase.dx, groundBase.dy - terrainLift);
       final liftPx = _entityVisualLiftPx(i, spec);
       final radPx =
           math.max(12.0, (spec.collisionRadiusMilliCells / 1000.0) * cellSize);
@@ -2477,6 +2553,7 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
     if (chosen != null) {
+      inspectedEnemyEntityId = null;
       selectedEntityIds
         ..clear()
         ..add(chosen);
@@ -2766,7 +2843,10 @@ class ExoFrontFlameGame extends FlameGame {
       }
       final wx = Fix32.fromRaw(simWorld.posXRaw[i]).toDouble();
       final wy = Fix32.fromRaw(simWorld.posYRaw[i]).toDouble();
-      final groundPos = worldCellToScreen(wx, wy);
+      final terrainLift =
+          simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
+      final groundBase = worldCellToScreen(wx, wy);
+      final groundPos = Offset(groundBase.dx, groundBase.dy - terrainLift);
       final liftPx = _entityVisualLiftPx(i, spec);
       final radPx = (spec.collisionRadiusMilliCells / 1000.0) * cellSize;
       // 2.5D visual torso/body center so clicking directly on a ground troop's head/body NEVER misses!
@@ -2915,6 +2995,9 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
 
+    floatingDamage.update(clampedDt);
+    _decayHpLagBars(clampedDt);
+
     if (_isPaused) return;
     if (simWorld.matchStatus != MatchStatus.ongoing) {
       _accumulator = 0.0;
@@ -2936,6 +3019,7 @@ class ExoFrontFlameGame extends FlameGame {
     while (_accumulator >= fixedStepSeconds) {
       _snapshotPrevPositions();
       simWorld.stepTick();
+      _detectFloatingDamageDeltas();
       _stepWheelsAndGroundTrails();
       _consumeSimEventsForVfxAndAudio();
       _accumulator -= fixedStepSeconds;
@@ -3097,6 +3181,91 @@ class ExoFrontFlameGame extends FlameGame {
           final targetBank = ((dyaw / math.max(dt, 0.008)) * 0.032).clamp(-0.14, 0.14);
           _heroTurnBank[i] = _heroTurnBank[i] + (targetBank - _heroTurnBank[i]) * damp;
         }
+      }
+    }
+  }
+
+  void _decayHpLagBars(double dt) {
+    final maxSlot = simWorld.activeHighWaterSlot;
+    final step = dt * 0.62;
+    for (var i = 0; i <= maxSlot; i++) {
+      if (simWorld.active[i] == 0) {
+        _hpLagEntityId[i] = 0;
+        _hpLagRatio[i] = 0.0;
+        continue;
+      }
+      final eid = simWorld.entityIds[i];
+      final mHp = math.max(1, simWorld.maxHp[i]);
+      final curRatio = (simWorld.hp[i] / mHp).clamp(0.0, 1.0);
+      if (_hpLagEntityId[i] != eid) {
+        _hpLagEntityId[i] = eid;
+        _hpLagRatio[i] = curRatio;
+      } else if (_hpLagRatio[i] < curRatio) {
+        _hpLagRatio[i] = curRatio;
+      } else if (_hpLagRatio[i] > curRatio) {
+        final next = _hpLagRatio[i] - step;
+        _hpLagRatio[i] = next < curRatio ? curRatio : next;
+      }
+    }
+  }
+
+  void _detectFloatingDamageDeltas() {
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
+      if (simWorld.active[i] == 0) {
+        _prevHpCheckId[i] = 0;
+        continue;
+      }
+      final eid = simWorld.entityIds[i];
+      final curHp = simWorld.hp[i];
+      final curSh = simWorld.shield[i];
+      if (_prevHpCheckId[i] != eid) {
+        _prevHpCheckId[i] = eid;
+        _prevHpCheckVal[i] = curHp;
+        _prevShieldCheckVal[i] = curSh;
+        continue;
+      }
+      final shDrop = math.max(0, _prevShieldCheckVal[i] - curSh);
+      final hpDrop = math.max(0, _prevHpCheckVal[i] - curHp);
+      _prevHpCheckVal[i] = curHp;
+      _prevShieldCheckVal[i] = curSh;
+
+      if (shDrop == 0 && hpDrop == 0) continue;
+      if (!revealAllFog && !simWorld.isSlotVisibleToTeam(i, localTeam)) continue;
+      final spec = catalog.byIndex(simWorld.specIndices[i]);
+      if (spec.isResource || spec.id == 'obs_crystal_water') continue;
+      if (simWorld.underConstruction[i] != 0 &&
+          simWorld.activeBuildersOnSlot[i] == 0 &&
+          simWorld.abandonedConstructionTicks[i] > 20 &&
+          hpDrop <= 40) {
+        continue;
+      }
+
+      final wx = simWorld.posXRaw[i] / Fix32.scaleFactor;
+      final wy = simWorld.posYRaw[i] / Fix32.scaleFactor;
+      if (shDrop > 0) {
+        floatingDamage.spawnDamage(
+          wx: wx - (hpDrop > 0 ? 0.16 : 0.0),
+          wy: wy,
+          damage: shDrop,
+          color: const Color(0xFF38BDF8),
+          critical: false,
+        );
+      }
+      if (hpDrop > 0) {
+        final isCrit = hpDrop >= 80;
+        final col = isCrit
+            ? const Color(0xFFFACC15)
+            : ((spec.isCommander || spec.isStructure)
+                ? const Color(0xFFF87171)
+                : const Color(0xFFF8FAFC));
+        floatingDamage.spawnDamage(
+          wx: wx + (shDrop > 0 ? 0.16 : 0.0),
+          wy: wy,
+          damage: hpDrop,
+          color: col,
+          critical: isCrit,
+        );
       }
     }
   }
@@ -3340,23 +3509,6 @@ class ExoFrontFlameGame extends FlameGame {
             worldY: ay,
             radiusCells: aRad,
             impulse: 1.5,
-          );
-          final abSurface = BiomeTerrainRenderer.instance.surfaceBiomeAtWorld(
-            ax,
-            ay,
-            mapWidth: simWorld.mapWidth,
-            mapHeight: simWorld.mapHeight,
-          );
-          groundCraters.recordImpact(
-            kind: (_isHydroCanyonOrWater(ax, ay) ||
-                    abSurface == CraterBiomeSurface.water)
-                ? GroundScarKind.waterImpactRipple
-                : GroundScarKind.quantumVeinCrater,
-            wx: ax,
-            wy: ay,
-            radius: (aRad * 0.44).clamp(1.05, 2.5),
-            faction: fac,
-            surfaceBiome: abSurface,
           );
           if (ev.teamId == localTeam && !isReplayMode) {
             _speakLocalSovereignVoice(bypassCooldown: false);
@@ -4154,6 +4306,38 @@ class ExoFrontFlameGame extends FlameGame {
       _lastHashTick = simWorld.currentTick;
     }
 
+    int? inspEnemyId = inspectedEnemyEntityId;
+    String? inspSpecId;
+    String? inspName;
+    FactionId? inspFac;
+    int inspHp = 0;
+    int inspMaxHp = 1;
+    int inspShield = 0;
+    int inspMaxShield = 0;
+    int inspAtk = 0;
+    double inspRange = 0.0;
+    if (inspEnemyId != null) {
+      final iSlot = simWorld.findSlotByEntityId(inspEnemyId);
+      if (iSlot < 0 ||
+          simWorld.active[iSlot] == 0 ||
+          simWorld.teamIds[iSlot] == localTeam ||
+          (!revealAllFog && !simWorld.isSlotVisibleToTeam(iSlot, localTeam))) {
+        inspectedEnemyEntityId = null;
+        inspEnemyId = null;
+      } else {
+        final iSpec = catalog.byIndex(simWorld.specIndices[iSlot]);
+        inspSpecId = iSpec.id;
+        inspName = iSpec.name;
+        inspFac = simWorld.factionOfTeam(simWorld.teamIds[iSlot]);
+        inspHp = simWorld.hp[iSlot];
+        inspMaxHp = math.max(1, simWorld.maxHp[iSlot]);
+        inspShield = simWorld.shield[iSlot];
+        inspMaxShield = simWorld.maxShield[iSlot];
+        inspAtk = iSpec.attackDamage;
+        inspRange = iSpec.attackRangeMilliCells / 1000.0;
+      }
+    }
+
     hudNotifier.value = HudTelemetry(
       tick: simWorld.currentTick,
       localTeam: localTeam,
@@ -4256,6 +4440,16 @@ class ExoFrontFlameGame extends FlameGame {
           : 0,
       isCameraLocked: isCameraLocked,
       cameraLockLabel: _resolveCameraLockLabel(),
+      inspectedEnemyEntityId: inspEnemyId,
+      inspectedEnemySpecId: inspSpecId,
+      inspectedEnemyName: inspName,
+      inspectedEnemyFaction: inspFac,
+      inspectedEnemyHp: inspHp,
+      inspectedEnemyMaxHp: inspMaxHp,
+      inspectedEnemyShield: inspShield,
+      inspectedEnemyMaxShield: inspMaxShield,
+      inspectedEnemyAttackDamage: inspAtk,
+      inspectedEnemyRangeCells: inspRange,
     );
   }
 
@@ -4304,8 +4498,16 @@ class ExoFrontFlameGame extends FlameGame {
       cullBottom,
     );
 
-    // 2. Discreet Animated Veins of Technology (Blue, Green & Yellow Electric Currents)
+    // 2. Blender 3D Geological Fissures (`O(1)` CSR + single-batch drawRawAtlas, ZERO painted vein lines)
     _renderTerraVeins(canvas, mapW, mapH, cullLeft, cullRight, cullTop, cullBottom);
+
+    // 2.25. Two Buildable 3D Tactical Mountains (West Bastion & East Monolith)
+    V640BlenderWorldRenderer.instance.renderVisibleMountains(
+      canvas,
+      world: simWorld,
+      cellSize: cellSize,
+      visibleWorldRect: Rect.fromLTRB(cullLeft, cullTop, cullRight, cullBottom),
+    );
 
     // 2.5. Persistent 2.5D PBR Ground Craters (`grass`, `dirt`, `stone`) & Environmental Ruins (`O(1)` Zero-GC)
     Vfx3DModels.renderGroundCraterBuffer3D(
@@ -4322,6 +4524,63 @@ class ExoFrontFlameGame extends FlameGame {
       viewerTeam: localTeam,
       revealAllFog: revealAllFog,
     );
+
+    // 2.55. Permanent Sovereign [Q] Ability Craters (Blender 3D Sculpted Scars + Residual 1 Hz Hazard Rim)
+    if (simWorld.abilityCraterCount > 0) {
+      for (var c = 0; c < SimulationWorld.maxAbilityCraters; c++) {
+        if (simWorld.abilityCraterActive[c] == 0) continue;
+        final wx = Fix32.fromRaw(simWorld.abilityCraterXRaw[c]).toDouble();
+        final wy = Fix32.fromRaw(simWorld.abilityCraterYRaw[c]).toDouble();
+        if (!revealAllFog &&
+            simWorld.cellFogState(localTeam, wx.floor(), wy.floor()) ==
+                SimulationWorld.fogUnexplored) {
+          continue;
+        }
+        final radPx = (simWorld.abilityCraterRadiusMilli[c] / 1000.0) * cellSize;
+        final px = wx * cellSize;
+        final elevLift =
+            simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
+        final py = wy * cellSize - elevLift;
+        if (px + radPx < cullLeft ||
+            px - radPx > cullRight ||
+            py + radPx < cullTop ||
+            py - radPx > cullBottom) {
+          continue;
+        }
+        final facIdx = simWorld.abilityCraterFaction[c].clamp(0, FactionId.values.length - 1);
+        final fac = FactionId.values[facIdx];
+        final rendered = V640BlenderWorldRenderer.instance.renderAbilityCrater(
+          canvas,
+          factionIndex: facIdx,
+          cx: px,
+          cy: py,
+          radiusPx: radPx,
+          visualTime: _visualTime,
+          rimColor: AppConfig.factionPrimaryColor(fac),
+        );
+        if (!rendered) {
+          Iso3D.fillOval(
+            canvas,
+            Rect.fromCenter(
+              center: Offset(px, py),
+              width: radPx * 1.85,
+              height: radPx * 1.85 * Iso3D.tiltY,
+            ),
+            const Color(0x881C1917),
+          );
+          Iso3D.strokeOval(
+            canvas,
+            Rect.fromCenter(
+              center: Offset(px, py),
+              width: radPx * 1.85,
+              height: radPx * 1.85 * Iso3D.tiltY,
+            ),
+            Iso3D.withAlpha(AppConfig.factionPrimaryColor(fac), 0.55),
+            1.8,
+          );
+        }
+      }
+    }
 
     // 2.6. Permanent Faction Blood (Fresh -> Dried) & Broken Machine Wreckage (Rendered Over Terrain & Inside Craters!)
     battlefieldAftermath.renderVisible(
@@ -4435,8 +4694,12 @@ class ExoFrontFlameGame extends FlameGame {
     for (var k = 0; k < airCount; k++) {
       final slot = _airSlots[k];
       final spec = catalog.byIndex(simWorld.specIndices[slot]);
-      final px = _interpolatedWorldX(slot, subTickAlpha) * cellSize;
-      final py = _interpolatedWorldY(slot, subTickAlpha) * cellSize;
+      final wx = _interpolatedWorldX(slot, subTickAlpha);
+      final wy = _interpolatedWorldY(slot, subTickAlpha);
+      final terrainLift =
+          simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
+      final px = wx * cellSize;
+      final py = wy * cellSize - terrainLift;
       final radius =
           math.max(7.5, (spec.collisionRadiusMilliCells / 1000.0) * cellSize);
       Units3DModels.renderAirborneGroundShadow3D(
@@ -4452,12 +4715,30 @@ class ExoFrontFlameGame extends FlameGame {
       );
     }
 
+    // 3.15. Pass A of Flowering Tall Stealth Brushes (`3+3` Zones) Below Ground Entities
+    final visibleRect = Rect.fromLTRB(cullLeft, cullTop, cullRight, cullBottom);
+    V640BlenderWorldRenderer.instance.renderStealthBrushBase(
+      canvas,
+      world: simWorld,
+      cellSize: cellSize,
+      visibleWorldRect: visibleRect,
+    );
+
     // 3.2. Painter's Algorithm Depth-Sorted Ground 3D Entities (`posYRaw`)
     for (var k = 0; k < groundCount; k++) {
       final slot = _sortedSlots[k];
       final spec = catalog.byIndex(simWorld.specIndices[slot]);
       _renderEntity(canvas, slot, spec, isAir: false);
     }
+
+    // 3.25. Pass B of Flowering Tall Stealth Brushes (Wind-Swaying Canopy Above Grounded Units)
+    V640BlenderWorldRenderer.instance.renderStealthBrushCanopy(
+      canvas,
+      world: simWorld,
+      cellSize: cellSize,
+      visibleWorldRect: visibleRect,
+      visualTime: _visualTime,
+    );
 
     // 3.3. Painter's Algorithm Depth-Sorted Air 3D Entities (`posYRaw`)
     for (var k = 0; k < airCount; k++) {
@@ -4488,17 +4769,41 @@ class ExoFrontFlameGame extends FlameGame {
           vy - vr > cullBottom) {
         continue;
       }
-      Vfx3DModels.renderVolumetricVfx3D(
-        canvas,
-        vfx: vfx,
-        cellSize: cellSize,
-        visualTime: _visualTime,
-      );
+      final elevLift =
+          simWorld.terrainElevationAtWorld(vfx.worldCell.dx, vfx.worldCell.dy) *
+              cellSize *
+              1.45;
+      if (elevLift > 0.5) {
+        canvas.save();
+        canvas.translate(0.0, -elevLift);
+        Vfx3DModels.renderVolumetricVfx3D(
+          canvas,
+          vfx: vfx,
+          cellSize: cellSize,
+          visualTime: _visualTime,
+        );
+        canvas.restore();
+      } else {
+        Vfx3DModels.renderVolumetricVfx3D(
+          canvas,
+          vfx: vfx,
+          cellSize: cellSize,
+          visualTime: _visualTime,
+        );
+      }
     }
 
     // 5b. v6.0.0: Render Optical Target-Lock Lasers, In-Flight Homing ICBMs, Vertical Orbital Lasers,
     // 6-Bomb Radial Barrages, Dragon Red Lasers / Black-Purple Quasar Meteors & Nuclear Mushroom Clouds!
     _renderV600SuperWeaponAndDragonVfxs(canvas);
+
+    // 5c. v6.4.0: Zero-GC Pre-Baked Orbitron Floating Damage Numbers (below Fog of War)
+    floatingDamage.render(
+      canvas,
+      cellSize: cellSize,
+      world: simWorld,
+      visibleWorldRect: visibleRect,
+    );
 
     // 6. Seamless Zero-Line Single-Path Blurred Fog of War + 100% Pitch-Dark Unexplored Shroud (`O(V_viewport)` Zero-GC!)
     if (!revealAllFog) {
@@ -4610,6 +4915,9 @@ class ExoFrontFlameGame extends FlameGame {
 
     // 7. Render Placement Ghost & Highlight Free Crystal Sockets when plugging a Crystal!
     _renderPlacementPreview(canvas);
+
+    // 7.5. Circular True-Euclidean Defense Attack Range Rings (`ALCANCE X.X`) for Selected Ally & Inspected Enemy Towers
+    _renderDefenseRangeRings(canvas);
 
     // 8. Render Order Rings, Ability Shockwaves & Explosions
     for (final ping in _pings) {
@@ -4851,10 +5159,6 @@ class ExoFrontFlameGame extends FlameGame {
           _getOrRecordGroundChunk(cx, cy);
           return;
         }
-        if (_veinChunks[idx] == null) {
-          _getOrRecordVeinChunk(cx, cy);
-          return;
-        }
       }
     }
   }
@@ -4981,9 +5285,7 @@ class ExoFrontFlameGame extends FlameGame {
     }
   }
 
-  static final Float64List _sparkJitterTable = Float64List(8);
   static final Path _grassPathSun = Path();
-  static final Path _sparkHeadsPath = Path();
 
   void _renderEarth3021Ground(
     Canvas canvas,
@@ -5114,8 +5416,7 @@ class ExoFrontFlameGame extends FlameGame {
     canvas.drawRect(Rect.fromLTWH(0, 0, mapW, mapH), _borderPaint);
   }
 
-  /// Renders discreet sub-crustal Veins of Technology with animated blue, green, and yellow
-  /// electric currents flowing across the floor of Earth 3021.
+  /// Renders organic Blender 3D rocky geological fissures (`terrainBlocked == 0`) replacing painted vein lines.
   void _renderTerraVeins(
     Canvas canvas,
     double mapW,
@@ -5125,114 +5426,152 @@ class ExoFrontFlameGame extends FlameGame {
     double cullTop,
     double cullBottom,
   ) {
-    _drawVisibleChunks(
+    V640BlenderWorldRenderer.instance.renderVisibleFissures(
       canvas,
-      cullLeft: cullLeft,
-      cullRight: cullRight,
-      cullTop: cullTop,
-      cullBottom: cullBottom,
-      isVeinLayer: true,
+      world: simWorld,
+      cellSize: cellSize,
+      visibleWorldRect: Rect.fromLTRB(cullLeft, cullTop, cullRight, cullBottom),
     );
+  }
 
-    for (var j = 0; j < 8; j++) {
-      _sparkJitterTable[j] = math.sin(_visualTime * 14.0 + j * 0.9) * 1.8;
-    }
-    _sparkHeadsPath.reset();
-    var anySparkHeads = false;
-
-    final sxScale =
-        simWorld.mapWidth / Earth3021MapLayout.continentalWidth.toDouble();
-    final syScale =
-        simWorld.mapHeight / Earth3021MapLayout.continentalHeight.toDouble();
-
-    for (final channel in VeinCurrentChannel.values) {
-      final (Color haloCol, Color coreCol) = switch (channel) {
-        VeinCurrentChannel.cyanNoosphere => (
-          const Color(0x3D00E5FF),
-          const Color(0xB800E5FF),
-        ),
-        VeinCurrentChannel.emeraldBiogenesis => (
-          const Color(0x3D10B981),
-          const Color(0xB810B981),
-        ),
-        VeinCurrentChannel.solarMatter => (
-          const Color(0x3DFACC15),
-          const Color(0xB8FACC15),
-        ),
-      };
-
-      Iso3D.scratchPath.reset();
-      var hasSparks = false;
-
-      for (var segIdx = 0;
-          segIdx < Earth3021MapLayout.veinSegments.length;
-          segIdx++) {
-        final seg = Earth3021MapLayout.veinSegments[segIdx];
-        if (seg.channel != channel) continue;
-        final pts = seg.waypoints;
-        if (pts.length < 2) continue;
-
-        for (var i = 0; i < pts.length - 1; i++) {
-          final ax = pts[i].$1 * sxScale * cellSize;
-          final ay = pts[i].$2 * syScale * cellSize;
-          final bx = pts[i + 1].$1 * sxScale * cellSize;
-          final by = pts[i + 1].$2 * syScale * cellSize;
-          if ((ax < cullLeft && bx < cullLeft) ||
-              (ax > cullRight && bx > cullRight) ||
-              (ay < cullTop && by < cullTop) ||
-              (ay > cullBottom && by > cullBottom)) {
-            continue;
-          }
-          final dx = bx - ax;
-          final dy = by - ay;
-          final lenSq = dx * dx + dy * dy;
-          if (lenSq < 1.0) continue;
-          final invLen = 1.0 / math.sqrt(lenSq);
-          final perpX = -dy * invLen;
-          final perpY = dx * invLen;
-
-          for (var pulseIdx = 0; pulseIdx < 2; pulseIdx++) {
-            final rawPhase = (_visualTime * 0.42 +
-                i * 0.27 +
-                pulseIdx * 0.5 +
-                segIdx * 0.13);
-            final t = rawPhase - rawPhase.floorToDouble();
-            final hx = ax + dx * t;
-            final hy = ay + dy * t;
-            final tailT = (t - 0.14).clamp(0.0, 1.0);
-            final tx = ax + dx * tailT;
-            final ty = ay + dy * tailT;
-            final jit = _sparkJitterTable[(i + pulseIdx + segIdx) & 7];
-            final mx = (hx + tx) * 0.5 + perpX * jit;
-            final my = (hy + ty) * 0.5 + perpY * jit;
-
-            Iso3D.scratchPath
-              ..moveTo(tx, ty)
-              ..quadraticBezierTo(mx, my, hx, hy);
-            _sparkHeadsPath
-              ..moveTo(hx, hy)
-              ..lineTo(hx + 0.05, hy);
-            hasSparks = true;
-            anySparkHeads = true;
-          }
-        }
+  void _renderDefenseRangeRings(Canvas canvas) {
+    // 1. Allied selected defensive structures (`wep_*`, `str_crystal_*`, Bimodal Artillery)
+    for (final id in selectedEntityIds) {
+      final slot = simWorld.findSlotByEntityId(id);
+      if (slot < 0 ||
+          simWorld.active[slot] == 0 ||
+          simWorld.teamIds[slot] != localTeam) {
+        continue;
       }
-
-      if (hasSparks) {
-        Iso3D.strokePath(canvas, Iso3D.scratchPath, haloCol, 4.2, round: true);
-        Iso3D.strokePath(canvas, Iso3D.scratchPath, coreCol, 1.6, round: true);
+      final spec = catalog.byIndex(simWorld.specIndices[slot]);
+      if (!spec.isStructure ||
+          !spec.canAttack ||
+          spec.attackRangeMilliCells <= 0) {
+        continue;
       }
-    }
-
-    if (anySparkHeads) {
-      Iso3D.strokePath(
+      final wx = Fix32.fromRaw(simWorld.posXRaw[slot]).toDouble();
+      final wy = Fix32.fromRaw(simWorld.posYRaw[slot]).toDouble();
+      final cx = wx * cellSize;
+      final cy = wy * cellSize -
+          simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
+      _drawEuclideanAttackRangeCircle(
         canvas,
-        _sparkHeadsPath,
-        const Color(0xC7FFFFFF),
-        4.2,
-        round: true,
+        cx: cx,
+        cy: cy,
+        rangeCells: spec.attackRangeMilliCells / 1000.0,
+        primary: const Color(0xFF00E5FF),
+        accent: const Color(0xFFFACC15),
+        isEnemy: false,
       );
     }
+
+    // 2. Visible LMB-inspected enemy defense structure (read-only crimson-amber circle)
+    final inspId = inspectedEnemyEntityId;
+    if (inspId != null) {
+      final slot = simWorld.findSlotByEntityId(inspId);
+      if (slot >= 0 &&
+          simWorld.active[slot] != 0 &&
+          simWorld.teamIds[slot] != localTeam &&
+          (revealAllFog || simWorld.isSlotVisibleToTeam(slot, localTeam))) {
+        final spec = catalog.byIndex(simWorld.specIndices[slot]);
+        if (spec.isStructure &&
+            spec.canAttack &&
+            spec.attackRangeMilliCells > 0) {
+          final wx = Fix32.fromRaw(simWorld.posXRaw[slot]).toDouble();
+          final wy = Fix32.fromRaw(simWorld.posYRaw[slot]).toDouble();
+          final cx = wx * cellSize;
+          final cy = wy * cellSize -
+              simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
+          _drawEuclideanAttackRangeCircle(
+            canvas,
+            cx: cx,
+            cy: cy,
+            rangeCells: spec.attackRangeMilliCells / 1000.0,
+            primary: const Color(0xFFFF3D71),
+            accent: const Color(0xFFFB923C),
+            isEnemy: true,
+          );
+        }
+      }
+    }
+  }
+
+  void _drawEuclideanAttackRangeCircle(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double rangeCells,
+    required Color primary,
+    required Color accent,
+    required bool isEnemy,
+  }) {
+    if (rangeCells <= 0.1 || cellSize <= 0.1) return;
+    final radiusPx = rangeCells * cellSize;
+    final center = Offset(cx, cy);
+
+    _rangeFillPaint.color = Iso3D.withAlpha(primary, 0.065);
+    canvas.drawCircle(center, radiusPx, _rangeFillPaint);
+
+    // Outer subtle crisp halo
+    _rangeStrokePaint
+      ..color = Iso3D.withAlpha(primary, 0.72)
+      ..strokeWidth = 2.0;
+    canvas.drawCircle(center, radiusPx, _rangeStrokePaint);
+
+    // Rotating segmented inner radar ticks
+    const segs = 24;
+    const segStep = (math.pi * 2.0) / segs;
+    final rot = _visualTime * (isEnemy ? -0.45 : 0.45);
+    _rangeStrokePaint
+      ..color = Iso3D.withAlpha(accent, 0.68)
+      ..strokeWidth = 1.4;
+    for (var s = 0; s < segs; s++) {
+      if (s.isOdd) continue;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radiusPx - 3.5),
+        rot + s * segStep,
+        segStep * 0.62,
+        false,
+        _rangeStrokePaint,
+      );
+    }
+
+    // Compact `ALCANCE X.X` badge cached O(1) at north perimeter
+    final key = (rangeCells * 10).round() * 2 + (isEnemy ? 1 : 0);
+    final tp = _rangeBadgePainters.putIfAbsent(key, () {
+      return TextPainter(
+        text: TextSpan(
+          text: 'ALCANCE ${rangeCells.toStringAsFixed(1)}',
+          style: AppConfig.monoStyle(
+            fontSize: 8.6,
+            fontWeight: FontWeight.w800,
+            color: isEnemy ? const Color(0xFFFFCDD2) : const Color(0xFFBAE6FD),
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+    });
+    final badgeRect = Rect.fromCenter(
+      center: Offset(cx, cy - radiusPx),
+      width: tp.width + 12.0,
+      height: tp.height + 5.0,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(badgeRect, const Radius.circular(4.0)),
+      _nameplateBgPaint,
+    );
+    _rangeStrokePaint
+      ..color = Iso3D.withAlpha(accent, 0.85)
+      ..strokeWidth = 1.1;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(badgeRect, const Radius.circular(4.0)),
+      _rangeStrokePaint,
+    );
+    tp.paint(
+      canvas,
+      Offset(badgeRect.left + 6.0, badgeRect.top + 2.5),
+    );
   }
 
   void _renderPlacementPreview(Canvas canvas) {
@@ -5241,12 +5580,18 @@ class ExoFrontFlameGame extends FlameGame {
     final placingCrystal =
         catalog.containsId(specId) && catalog.byId(specId).isEnergyCrystal;
 
-    // Highlight all free Crystal Sockets in strict O(1) (`13` sockets) with pulsing golden-emerald beacons!
+    // Highlight explored/visible free Crystal Sockets with 3D holographic isometric docking reticles
+    // (NEVER render bright circles inside pitch-dark fogUnexplored!)
     if (placingCrystal) {
-      final pulse = 0.55 + 0.45 * math.sin(_visualTime * 6.0);
-      final beaconCol =
-          Iso3D.withAlpha(const Color(0xFFFACC15), 0.35 + pulse * 0.4);
-      final beaconR = cellSize * (1.25 + pulse * 0.25);
+      final viewW = hasLayout && size.x > 0 ? size.x : 1920.0;
+      final viewH = hasLayout && size.y > 0 ? size.y : 1080.0;
+      final visScreenRect = Rect.fromLTWH(16.0, 16.0, viewW - 32.0, viewH - 32.0);
+      final pulse = 0.5 + 0.5 * math.sin(_visualTime * 5.2);
+      var visibleFreeCount = 0;
+      double nearestOffX = 0.0;
+      double nearestOffY = 0.0;
+      double nearestDistSq = double.infinity;
+
       for (final sock in Earth3021MapLayout.crystalSockets) {
         final sx = sock.$1;
         final sy = sock.$2;
@@ -5256,13 +5601,136 @@ class ExoFrontFlameGame extends FlameGame {
         if (simWorld.findSnapCrystalSocket(sx, sy, maxDistMilli: 500) == null) {
           continue;
         }
+        if (!revealAllFog &&
+            simWorld.cellFogState(localTeam, sx, sy) ==
+                SimulationWorld.fogUnexplored) {
+          continue;
+        }
+
+        final wx = sx.toDouble();
+        final wy = sy.toDouble();
+        final elevLift =
+            simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
+        final px = wx * cellSize;
+        final py = wy * cellSize - elevLift;
+        final scPt = Offset(
+          px - cameraOriginPx.dx,
+          py - cameraOriginPx.dy,
+        );
+
+        if (visScreenRect.contains(scPt)) {
+          visibleFreeCount++;
+          final outerW = cellSize * (2.65 + pulse * 0.25);
+          final outerRect = Rect.fromCenter(
+            center: Offset(px, py),
+            width: outerW,
+            height: outerW * Iso3D.tiltY,
+          );
+          Iso3D.fillOval(
+            canvas,
+            outerRect,
+            Iso3D.withAlpha(const Color(0xFF10B981), 0.14 + pulse * 0.12),
+          );
+          Iso3D.strokeOval(
+            canvas,
+            outerRect,
+            Iso3D.withAlpha(const Color(0xFFFACC15), 0.55 + pulse * 0.30),
+            1.7,
+          );
+          // Rotating 4 segmented holographic docking arcs
+          final arcBase = _visualTime * 1.45;
+          for (var a = 0; a < 4; a++) {
+            Iso3D.strokeArc(
+              canvas,
+              outerRect.deflate(outerW * 0.12),
+              arcBase + a * (math.pi * 0.5),
+              math.pi * 0.26,
+              const Color(0xDD00E5FF),
+              2.2,
+            );
+          }
+          // 4 crisp corner snap brackets around socket center
+          final bRad = cellSize * 0.85;
+          final bLen = cellSize * 0.28;
+          for (final dir in const <(double, double)>[
+            (-1.0, -1.0),
+            (1.0, -1.0),
+            (-1.0, 1.0),
+            (1.0, 1.0),
+          ]) {
+            final bx = px + dir.$1 * bRad;
+            final by = py + dir.$2 * bRad * Iso3D.tiltY;
+            Iso3D.drawLineRound(
+              canvas,
+              Offset(bx, by),
+              Offset(bx - dir.$1 * bLen, by),
+              const Color(0xFFFDE047),
+              2.0,
+            );
+            Iso3D.drawLineRound(
+              canvas,
+              Offset(bx, by),
+              Offset(bx, by - dir.$2 * bLen * Iso3D.tiltY),
+              const Color(0xFFFDE047),
+              2.0,
+            );
+          }
+        } else {
+          final dx = scPt.dx - viewW * 0.5;
+          final dy = scPt.dy - viewH * 0.5;
+          final dSq = dx * dx + dy * dy;
+          if (dSq < nearestDistSq) {
+            nearestDistSq = dSq;
+            nearestOffX = px;
+            nearestOffY = py;
+          }
+        }
+      }
+
+      // If no explored free socket sits inside viewport, draw sleek edge direction chevron
+      if (visibleFreeCount == 0 && nearestDistSq < double.infinity) {
+        final centerWorldX = cameraOriginPx.dx + viewW * 0.5;
+        final centerWorldY = cameraOriginPx.dy + viewH * 0.5;
+        final ang = math.atan2(
+          nearestOffY - centerWorldY,
+          nearestOffX - centerWorldX,
+        );
+        final marginX = viewW * 0.5 - 46.0;
+        final marginY = viewH * 0.5 - 64.0;
+        final cosA = math.cos(ang);
+        final sinA = math.sin(ang);
+        final tX = cosA.abs() > 1e-4 ? (marginX / cosA.abs()) : 1e6;
+        final tY = sinA.abs() > 1e-4 ? (marginY / sinA.abs()) : 1e6;
+        final tMin = math.min(tX, tY);
+        final edgePx = Offset(
+          centerWorldX + cosA * tMin,
+          centerWorldY + sinA * tMin,
+        );
+        canvas.save();
+        canvas.translate(edgePx.dx, edgePx.dy);
+        canvas.rotate(ang);
+        Iso3D.fillCircle(
+          canvas,
+          Offset.zero,
+          13.5,
+          const Color(0xCC061220),
+        );
         Iso3D.strokeCircle(
           canvas,
-          Offset(sx * cellSize, sy * cellSize),
-          beaconR,
-          beaconCol,
-          2.6,
+          Offset.zero,
+          13.5,
+          const Color(0xFFFACC15),
+          1.8,
         );
+        Iso3D.scratchPath
+          ..reset()
+          ..moveTo(7.5, 0.0)
+          ..lineTo(-4.5, -5.8)
+          ..lineTo(-2.0, 0.0)
+          ..lineTo(-4.5, 5.8)
+          ..close();
+        Iso3D.fillPath(canvas, Iso3D.scratchPath, const Color(0xFF00E5FF));
+        canvas.restore();
       }
     }
 
@@ -5294,8 +5762,12 @@ class ExoFrontFlameGame extends FlameGame {
         if (segValid) remMana -= gSpec.manaCost;
         final segCol =
             segValid ? const Color(0xFF10B981) : const Color(0xFFFF3D71);
+        final elevLift =
+            simWorld.terrainElevationAtWorld(wx.toDouble(), wy.toDouble()) *
+                cellSize *
+                1.45;
         final px = wx * cellSize;
-        final py = wy * cellSize;
+        final py = wy * cellSize - elevLift;
         final tileRect = Rect.fromCenter(
           center: Offset(px, py),
           width: cellSize * 0.98,
@@ -5352,8 +5824,12 @@ class ExoFrontFlameGame extends FlameGame {
 
     final ghostColor =
         valid ? const Color(0xFF10B981) : const Color(0xFFFF3D71);
+    final elevLift =
+        simWorld.terrainElevationAtWorld(gx.toDouble(), gy.toDouble()) *
+            cellSize *
+            1.45;
     final gxPx = gx * cellSize;
-    final gyPx = gy * cellSize;
+    final gyPx = gy * cellSize - elevLift;
     final ghostOval = Rect.fromCenter(
       center: Offset(gxPx, gyPx),
       width: cellSize * 2.8,
@@ -5361,6 +5837,17 @@ class ExoFrontFlameGame extends FlameGame {
     );
     Iso3D.fillOval(canvas, ghostOval, Iso3D.withAlpha(ghostColor, 0.24));
     Iso3D.strokeOval(canvas, ghostOval, ghostColor, 2.2);
+    if (gSpec != null && gSpec.isStructure && gSpec.canAttack && gSpec.attackRangeMilliCells > 0) {
+      _drawEuclideanAttackRangeCircle(
+        canvas,
+        cx: gxPx,
+        cy: gyPx,
+        rangeCells: gSpec.attackRangeMilliCells / 1000.0,
+        primary: valid ? const Color(0xFF00E5FF) : const Color(0xFFFF3D71),
+        accent: valid ? const Color(0xFFFACC15) : const Color(0xFFFB923C),
+        isEnemy: !valid,
+      );
+    }
     if (gSpec != null) {
       canvas.saveLayer(
         Rect.fromCenter(
@@ -5450,11 +5937,16 @@ class ExoFrontFlameGame extends FlameGame {
               SimulationWorld.fogVisible) {
         continue;
       }
-      final sx = Fix32.fromRaw(simWorld.projStartXRaw[p]).toDouble() * cellSize;
-      final syBase =
-          Fix32.fromRaw(simWorld.projStartYRaw[p]).toDouble() * cellSize;
+      final sxCells = Fix32.fromRaw(simWorld.projStartXRaw[p]).toDouble();
+      final syCells = Fix32.fromRaw(simWorld.projStartYRaw[p]).toDouble();
+      final startTerrainLift =
+          simWorld.terrainElevationAtWorld(sxCells, syCells) * cellSize * 1.45;
+      final curTerrainLift =
+          simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
+      final sx = sxCells * cellSize;
+      final syBase = syCells * cellSize - startTerrainLift;
       final px = wx * cellSize;
-      final pyBase = wy * cellSize;
+      final pyBase = wy * cellSize - curTerrainLift;
       if (math.max(sx, px) < cullLeft ||
           math.min(sx, px) > cullRight ||
           math.max(syBase, pyBase) < cullTop ||
@@ -5478,6 +5970,10 @@ class ExoFrontFlameGame extends FlameGame {
       final curLift = startLift + (targetLift - startLift) * progress;
 
       final pSpec = catalog.byIndex(simWorld.projSpecIndex[p]);
+      final attackerSpecIdx = simWorld.projAttackerSpecIndex[p];
+      final attackerSpecId = attackerSpecIdx >= 0
+          ? catalog.byIndex(attackerSpecIdx).id
+          : null;
       final isUlt = pSpec.id.startsWith('prj_ult_');
       final isSplash = simWorld.projSplashMilli[p] > 0;
       final fac = simWorld.factionOfTeam(simWorld.projTeam[p]);
@@ -5497,6 +5993,7 @@ class ExoFrontFlameGame extends FlameGame {
         accent: AppConfig.factionAccentColor(fac),
         attackerCategory: attackerCat,
         flightProgress: progress,
+        attackerSpecId: attackerSpecId,
       );
     }
   }
@@ -5509,14 +6006,16 @@ class ExoFrontFlameGame extends FlameGame {
   }) {
     final subTickAlpha =
         _isPaused ? 1.0 : (_accumulator / fixedStepSeconds).clamp(0.0, 1.0);
-    final px = (spec.isMobile
-            ? _interpolatedWorldX(i, subTickAlpha)
-            : Fix32.fromRaw(simWorld.posXRaw[i]).toDouble()) *
-        cellSize;
-    final py = (spec.isMobile
-            ? _interpolatedWorldY(i, subTickAlpha)
-            : Fix32.fromRaw(simWorld.posYRaw[i]).toDouble()) *
-        cellSize;
+    final interpWx = spec.isMobile
+        ? _interpolatedWorldX(i, subTickAlpha)
+        : Fix32.fromRaw(simWorld.posXRaw[i]).toDouble();
+    final interpWy = spec.isMobile
+        ? _interpolatedWorldY(i, subTickAlpha)
+        : Fix32.fromRaw(simWorld.posYRaw[i]).toDouble();
+    final terrainLift =
+        simWorld.terrainElevationAtWorld(interpWx, interpWy) * cellSize * 1.45;
+    final px = interpWx * cellSize;
+    final py = interpWy * cellSize - terrainLift;
     final radius =
         math.max(7.5, (spec.collisionRadiusMilliCells / 1000.0) * cellSize);
     final id = simWorld.entityIds[i];
@@ -5702,8 +6201,11 @@ class ExoFrontFlameGame extends FlameGame {
       }
 
       if (!building && isSelected && spec.producesIds.isNotEmpty) {
-        final rx = Fix32.fromRaw(simWorld.rallyXRaw[i]).toDouble() * cellSize;
-        final ry = Fix32.fromRaw(simWorld.rallyYRaw[i]).toDouble() * cellSize;
+        final rxCells = Fix32.fromRaw(simWorld.rallyXRaw[i]).toDouble();
+        final ryCells = Fix32.fromRaw(simWorld.rallyYRaw[i]).toDouble();
+        final rx = rxCells * cellSize;
+        final ry = ryCells * cellSize -
+            simWorld.terrainElevationAtWorld(rxCells, ryCells) * cellSize * 1.45;
         canvas.drawLine(Offset(px, py), Offset(rx, ry), _rallyLinePaint);
         Iso3D.fillCircle(canvas, Offset(rx, ry), 4.2, const Color(0xFFFACC15));
       }
@@ -5751,8 +6253,11 @@ class ExoFrontFlameGame extends FlameGame {
         final bSlot = simWorld.findSlotByEntityId(simWorld.targetEntityIds[i]);
         if (bSlot >= 0 && simWorld.underConstruction[bSlot] != 0) {
           final bSpec = catalog.byIndex(simWorld.specIndices[bSlot]);
-          final bx = Fix32.fromRaw(simWorld.posXRaw[bSlot]).toDouble() * cellSize;
-          final by = Fix32.fromRaw(simWorld.posYRaw[bSlot]).toDouble() * cellSize;
+          final bxCells = Fix32.fromRaw(simWorld.posXRaw[bSlot]).toDouble();
+          final byCells = Fix32.fromRaw(simWorld.posYRaw[bSlot]).toDouble();
+          final bx = bxCells * cellSize;
+          final by = byCells * cellSize -
+              simWorld.terrainElevationAtWorld(bxCells, byCells) * cellSize * 1.45;
           final reachPx =
               ((bSpec.collisionRadiusMilliCells + spec.collisionRadiusMilliCells + 1750) /
                       1000.0) *
@@ -5831,6 +6336,18 @@ class ExoFrontFlameGame extends FlameGame {
         );
       }
 
+      final inStealthBrush =
+          !isAir && team == localTeam && simWorld.isSlotInStealthBrush(i);
+      if (inStealthBrush) {
+        canvas.saveLayer(
+          Rect.fromCenter(
+            center: Offset(px, py - radius * 0.6),
+            width: radius * 5.2,
+            height: radius * 5.8,
+          ),
+          _stealthFadePaint,
+        );
+      }
       Units3DModels.renderUnitOrWeapon3D(
         canvas,
         spec: spec,
@@ -5861,6 +6378,9 @@ class ExoFrontFlameGame extends FlameGame {
         constructPhase: constructPhase,
         castProgress: heroCastProgress,
       );
+      if (inStealthBrush) {
+        canvas.restore();
+      }
 
       // 360° Painter's Algorithm Y-depth order: Southern (`forgeY >= py`) Crucible renders in front of Sovereign!
       if (isForgingSpecialTroop &&
@@ -6017,45 +6537,75 @@ class ExoFrontFlameGame extends FlameGame {
       final shieldTopY = hasShield ? (barY - 3.8) : barY;
       final isAlly = team == localTeam;
 
-      // Overhead Nameplate (`O(1)` Zero-GC cached TextPainter) above Sovereign & Troops!
-      if (spec.isCommander || spec.isMobile || isSelected || isHovered) {
+      final inBrushPlate = simWorld.isSlotInStealthBrush(i);
+      // Overhead Nameplate (`O(1)` Zero-GC cached Orbitron/Rajdhani TextPainter) above Sovereign, Towers & Troops
+      if (spec.isCommander ||
+          spec.isMobile ||
+          spec.isStructure ||
+          isSelected ||
+          isHovered) {
         final tp = _getOrBuildOverheadNamePainter(
           simWorld.specIndices[i],
           spec,
           isCommander: spec.isCommander,
           isAlly: isAlly,
         );
-        final textX = px - tp.width * 0.5;
-        final textY = shieldTopY - tp.height - 2.5;
-        if (spec.isCommander || isSelected || isHovered) {
-          canvas.drawRRect(
-            RRect.fromRectAndRadius(
-              Rect.fromLTWH(
-                textX - 4.0,
-                textY - 1.0,
-                tp.width + 8.0,
-                tp.height + 2.0,
-              ),
-              const Radius.circular(3.5),
-            ),
-            _nameplateBgPaint,
+        final extraEyeW = inBrushPlate ? 13.0 : 0.0;
+        final textX = px - (tp.width + extraEyeW) * 0.5;
+        final textY = shieldTopY - tp.height - 3.0;
+        if (spec.isCommander || isSelected || isHovered || spec.isStructure) {
+          final pill = Rect.fromLTWH(
+            textX - 5.0,
+            textY - 1.5,
+            tp.width + extraEyeW + 10.0,
+            tp.height + 3.0,
           );
+          final rr = RRect.fromRectAndRadius(pill, const Radius.circular(3.5));
+          canvas.drawRRect(rr, _nameplateBgPaint);
+          _nameplateBorderPaint.color = isAlly
+              ? (spec.isCommander
+                  ? const Color(0x88FACC15)
+                  : const Color(0x6638BDF8))
+              : const Color(0x77FF3D71);
+          canvas.drawRRect(rr, _nameplateBorderPaint);
         }
         tp.paint(canvas, Offset(textX, textY));
+        if (inBrushPlate) {
+          final ex = textX + tp.width + 6.5;
+          final ey = textY + tp.height * 0.52;
+          canvas.drawOval(
+            Rect.fromCenter(center: Offset(ex, ey), width: 8.5, height: 4.8),
+            _stealthEyeStroke,
+          );
+          canvas.drawCircle(Offset(ex, ey), 1.5, _stealthEyeDot);
+        }
       }
 
       if (hasShield) {
         canvas.drawRect(
-          Rect.fromLTWH(barX, barY - 3.8, barW, 2.8),
+          Rect.fromLTWH(barX, barY - 4.0, barW, 2.8),
           _hpBgPaint,
         );
         canvas.drawRect(
-          Rect.fromLTWH(barX, barY - 3.8, barW * shieldRatio, 2.8),
+          Rect.fromLTWH(barX, barY - 4.0, barW * shieldRatio, 2.8),
           _shieldFillPaint,
         );
       }
-      final hpH = spec.isCommander ? 3.8 : 3.2;
+      final hpH = spec.isCommander ? 4.0 : 3.4;
       canvas.drawRect(Rect.fromLTWH(barX, barY, barW, hpH), _hpBgPaint);
+      final lagRatio = (_hpLagEntityId[i] == id ? _hpLagRatio[i] : hpRatio)
+          .clamp(hpRatio, 1.0);
+      if (lagRatio > hpRatio + 0.01) {
+        canvas.drawRect(
+          Rect.fromLTWH(
+            barX + barW * hpRatio,
+            barY,
+            barW * (lagRatio - hpRatio),
+            hpH,
+          ),
+          _hpLagFillPaint,
+        );
+      }
       canvas.drawRect(
         Rect.fromLTWH(barX, barY, barW * hpRatio, hpH),
         isAlly ? _hpFillPaint : _enemyHpFillPaint,
@@ -6069,24 +6619,36 @@ class ExoFrontFlameGame extends FlameGame {
     required bool isCommander,
     required bool isAlly,
   }) {
-    final styleSlot = isCommander ? 0 : (isAlly ? 1 : 2);
-    final cacheIdx = specIndex * 3 + styleSlot;
+    final styleSlot = isCommander
+        ? (isAlly ? 0 : 1)
+        : (spec.isStructure ? (isAlly ? 2 : 3) : (isAlly ? 4 : 5));
+    final cacheIdx = specIndex * 6 + styleSlot;
     final cached = _overheadNamePainters[cacheIdx];
     if (cached != null) return cached;
 
     final label = isCommander ? spec.name : spec.shortDisplayName;
     final color = isCommander
         ? (isAlly ? const Color(0xFFFEF08A) : const Color(0xFFFF8A80))
-        : (isAlly ? const Color(0xE6E2E8F0) : const Color(0xE6FECACA));
+        : (spec.isStructure
+            ? (isAlly ? const Color(0xFFBAE6FD) : const Color(0xFFFCA5A5))
+            : (isAlly ? const Color(0xF0E2E8F0) : const Color(0xF0FECACA)));
+    final baseStyle = (isCommander || spec.isStructure)
+        ? AppConfig.displayStyle(
+            fontSize: isCommander ? 9.5 : 7.8,
+            fontWeight: FontWeight.w800,
+            color: color,
+            letterSpacing: isCommander ? 0.55 : 0.35,
+          )
+        : AppConfig.uiStyle(
+            fontSize: 8.5,
+            fontWeight: FontWeight.w700,
+            color: color,
+            letterSpacing: 0.25,
+          );
     final tp = TextPainter(
       text: TextSpan(
         text: label,
-        style: AppConfig.uiStyle(
-          fontSize: isCommander ? 9.5 : 8.0,
-          fontWeight: isCommander ? FontWeight.w800 : FontWeight.w600,
-          color: color,
-          letterSpacing: isCommander ? 0.35 : 0.15,
-        ).copyWith(
+        style: baseStyle.copyWith(
           shadows: const <Shadow>[
             Shadow(color: Color(0xEE000000), offset: Offset(0, 1), blurRadius: 2.2),
             Shadow(color: Color(0xCC000000), offset: Offset(0, 0), blurRadius: 3.0),
@@ -6125,8 +6687,11 @@ class ExoFrontFlameGame extends FlameGame {
       return;
     }
     final spec = catalog.byIndex(simWorld.specIndices[slot]);
-    final px = Fix32.fromRaw(simWorld.posXRaw[slot]).toDouble() * cellSize;
-    final py = Fix32.fromRaw(simWorld.posYRaw[slot]).toDouble() * cellSize;
+    final wx = Fix32.fromRaw(simWorld.posXRaw[slot]).toDouble();
+    final wy = Fix32.fromRaw(simWorld.posYRaw[slot]).toDouble();
+    final px = wx * cellSize;
+    final py = wy * cellSize -
+        simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
     final radius = math.max(
       14.0,
       (spec.collisionRadiusMilliCells / 1000.0) * cellSize,

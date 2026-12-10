@@ -52,7 +52,7 @@ void main() {
   setUpAll(() {
     final raw = File('assets/data/game_objects.json').readAsStringSync();
     catalog = GameCatalog.fromJsonString(raw);
-    expect(catalog.checksumHex, equals('c0c621d8'));
+    expect(catalog.checksumHex, equals('96a3dac7'));
   });
 
   test(

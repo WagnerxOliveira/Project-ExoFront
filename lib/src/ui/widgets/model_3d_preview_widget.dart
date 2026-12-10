@@ -293,6 +293,26 @@ class _Model3DPreviewPainter extends CustomPainter {
         );
         if (ok) return;
       }
+      // v6.4.0+42: Showcase sculpted Blender 3.6.23 Defense Crystals, Citadels & Tall Rotating Towers!
+      if (V640BlenderWorldRenderer.instance.isLoaded &&
+          V640BlenderWorldRenderer.instance.hasStructure(spec.id)) {
+        final activePulse = phaseListenable != null && ((effectivePhase % 3.2) > 1.6);
+        final ok = V640BlenderWorldRenderer.instance.renderStructure(
+          canvas,
+          spec: spec,
+          faction: spec.faction,
+          cx: cx,
+          cy: size.height * 0.70,
+          radius: size.width * (spec.isMainBase ? 0.25 : 0.24),
+          turretYaw: yaw,
+          primary: primary,
+          accent: accent,
+          visualTime: effectivePhase,
+          isProducing: spec.producesIds.isNotEmpty && activePulse,
+          seedSlot: 0,
+        );
+        if (ok) return;
+      }
       // v6.1.0+39: Showcase sculpted Blender 3.6.23 Producer Structures (Barracks, Factories & Hangars!)
       if (V610BlenderProducersRenderer.instance.hasProducer(spec.id)) {
         final activePulse = phaseListenable != null && ((effectivePhase % 3.2) > 1.6);

@@ -248,3 +248,16 @@ Cada Soberano dispõe de seu próprio Muro Defensivo 3D (`wal_solar`, `wal_axiom
 - **Dossiê Pós-Partida AAA, Som Limpo ao Encerrar & Download `.terravein.json`:** `PostMatchDossierOverlay` com comparativo de tempo, abatidas, dano causado, construções, cristais, tropas + características (`HP`/`ESC`/`ATK`/`ARM`/`ALC`), bloqueio idempotente `audio.onMatchConcluded` + `stopAllActiveSfxAndLoops()` + limpeza de `recentEvents` em `SimulationWorld.stepTick()`, e `MatchDownloadService` exportando `MatchReplay` íntegro + `matchMetrics`.
 
 ![Auditoria Visual v6.2.0+40 — Míssil 3D Blender, Explosão 4-Estágios Helionova-Ω, Relógio Analógico e Dossiê Pós-Partida](./assets/v620_helionova_missile_clock_and_postmatch_audit.png)
+
+---
+
+## Atualização `v6.4.0+42` — Duas Montanhas Táticas 3D, Fissuras Geológicas `O(1)`, Matas Floridas com Furtividade Mútua (`3+3`) & Crateras Permanentes `[Q]`
+
+- **Duas Montanhas Táticas Navegáveis e Construíveis (`mountain_west_bastion` em `(100, 130)` & `mountain_east_monolith` em `(412, 206)`):** Esculpidas em Blender `3.6.23` (`ortho_scale = 26.4`) com rampa de pedra suave (`terrainElevationMilli = 1..999`, 4 células livres), platô plano construível `12×8` (`elev = 1000`), escarpas laterais bloqueadas (`terrainBlocked = 1`) e bônus de **`+2.2` células de visão em terreno elevado**, com elevação contínua `elevLiftPx = terrainElevationAtWorld * cellSize * 1.45` aplicada a tropas, estruturas, sombras, projéteis, seleção e dano flutuante.
+- **Fissuras Geológicas 3D em Lote Único (`O(1)` CSR + `Canvas.drawRawAtlas`):** Eliminam 100% das linhas retas pintadas sobre o campo de batalha (`terrainBlocked == 0`, 100% navegáveis e construíveis).
+- **Matas Altas Floridas com Furtividade Mútua (`3+3` Bosques Simétricos):** Renderização em 2 passes (`brush_base` sob unidades terrestres + `brush_canopy` oscilante ao vento sobre unidades no capim). Soberanos e tropas terrestres ficam ocultos de visão e mira inimiga enquanto não houver inimigo dentro do mesmo bosque; unidades aliadas exibem transparência `0x7A` e selo ocular tático discreto.
+- **Crateras Permanentes `[Q]` + Efeitos Celestiais (`2.4s`):** Pool fixo `maxAbilityCraters = 32` em `SimulationWorld`, coalescimento em `2.2` células, dano residual balanceado `1 Hz` (`22` dmg / `28` dmg em `3+💎`) a partir de `created + 15` ticks e hashes lockstep preservados (`stateHashHex`).
+
+![Prancha Blender 3.6.23 — Duas Montanhas Táticas e Rampas v6.4.0+42](./assets/v640_mountains_and_ramps_plate.png)
+
+![Prancha Blender 3.6.23 — Fissuras Geológicas, Matas Furtivas & Crateras Permanentes [Q] v6.4.0+42](./assets/v640_fissures_brush_and_craters_plate.png)

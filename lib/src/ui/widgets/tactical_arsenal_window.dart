@@ -1792,6 +1792,13 @@ class _ArsenalEntityThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (V640BlenderWorldRenderer.instance.isLoaded &&
+        V640BlenderWorldRenderer.instance.hasStructure(spec.id)) {
+      return CustomPaint(
+        size: Size.square(size),
+        painter: _V640StructureThumbPainter(spec.id),
+      );
+    }
     if (V610BlenderProducersRenderer.instance.hasProducer(spec.id)) {
       return CustomPaint(
         size: Size.square(size),
@@ -1817,6 +1824,24 @@ class _ArsenalEntityThumb extends StatelessWidget {
       isMoving: false,
     );
   }
+}
+
+class _V640StructureThumbPainter extends CustomPainter {
+  final String specId;
+  const _V640StructureThumbPainter(this.specId);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    V640BlenderWorldRenderer.instance.drawV640StructureIcon(
+      canvas,
+      specId: specId,
+      bounds: Offset.zero & size,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _V640StructureThumbPainter oldDelegate) =>
+      oldDelegate.specId != specId;
 }
 
 class _V610ProducerThumbPainter extends CustomPainter {

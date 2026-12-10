@@ -16,6 +16,7 @@ import 'solar_skeletal_rig.dart';
 import 'sovereign_walls_3d_renderer.dart';
 import 'v610_blender_producers_renderer.dart';
 import 'v600_blender_arsenal_renderer.dart';
+import 'v640_blender_world_renderer.dart';
 
 /// Procedural Isometric/Dimetric 3D Architectural Modeler for all Neutral Landmarks,
 /// TerraVein Crystal Sockets, Plugged Mana Crystals, Main Citadels, Power-Hangars,
@@ -2153,6 +2154,73 @@ class Structures3DModels {
         seedSlot: seedSlot,
       );
       if (rendered) return;
+    }
+    if (V640BlenderWorldRenderer.instance.isLoaded &&
+        V640BlenderWorldRenderer.instance.hasStructure(spec.id)) {
+      if (underConstruction) {
+        final prog = constructionProgress.clamp(0.08, 1.0);
+        final drawSize = radius * 3.85;
+        final bottomY = cy + drawSize * 0.32;
+        final clipTop = bottomY - drawSize * prog;
+        canvas.save();
+        canvas.clipRect(
+          Rect.fromLTRB(cx - drawSize, clipTop, cx + drawSize, bottomY + 4.0),
+        );
+        V640BlenderWorldRenderer.instance.renderStructure(
+          canvas,
+          spec: spec,
+          faction: faction,
+          cx: cx,
+          cy: cy,
+          radius: radius,
+          turretYaw: turretYaw,
+          primary: primary,
+          accent: accent,
+          visualTime: visualTime,
+          isProducing: false,
+          seedSlot: seedSlot,
+          recoilProgress: recoilProgress,
+        );
+        canvas.restore();
+        Iso3D.drawLineRound(
+          canvas,
+          Offset(cx - radius * 1.15, clipTop),
+          Offset(cx + radius * 1.15, clipTop),
+          Iso3D.withAlpha(accent, 0.85),
+          2.0,
+        );
+        return;
+      }
+      final rendered = V640BlenderWorldRenderer.instance.renderStructure(
+        canvas,
+        spec: spec,
+        faction: faction,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        turretYaw: turretYaw,
+        primary: primary,
+        accent: accent,
+        visualTime: visualTime,
+        isProducing: isProducing,
+        seedSlot: seedSlot,
+        recoilProgress: recoilProgress,
+      );
+      if (rendered) {
+        if (hpRatio < 0.78) {
+          Iso3D.drawBattleDamage3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            zRoof: radius * (spec.id.startsWith('wep_') ? 1.15 : 0.88),
+            radius: radius,
+            hpRatio: hpRatio,
+            visualTime: visualTime,
+            seedSlot: seedSlot,
+          );
+        }
+        return;
+      }
     }
     if (V610BlenderProducersRenderer.instance.hasProducer(spec.id)) {
       if (underConstruction) {

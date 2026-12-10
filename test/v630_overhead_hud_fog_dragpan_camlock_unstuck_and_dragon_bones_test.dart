@@ -91,7 +91,7 @@ void main() {
   test(
     'v6.3.0 C.1 Unstuck Movement: units caught in newly stamped footprints or flow-field eviction escape & reach goal with bit-exact stateHashHex',
     () {
-      expect(catalog.checksumHex, equals('c0c621d8'));
+      expect(catalog.checksumHex, equals('96a3dac7'));
       expect(catalog.objects.length, equals(149));
 
       SimulationWorld buildWorld() => SimulationWorld.forMap(

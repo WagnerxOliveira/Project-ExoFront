@@ -85,3 +85,14 @@
 - **Matriz `Hold-[B]` do Soberano:** Exibe exclusivamente os 3 setores de Construções (`I. Economia & Base`, `II. Defesa & Muralhas`, `III. Militar & Supremacia`) e o setor `IV. Tropas Especiais — Dragões Apex & Relíquia Ω`.
 
 ![Auditoria Visual v6.3.0+41 — Osteogênese 3D dos Dragões Apex, Névoa Sem Linhas & HUD Acima da Coroa](./assets/v630_dragon_bones_fog_and_overhead_hud_audit.png)
+
+---
+
+## Evolução `v6.4.0+42` — Tipografia `Orbitron`/`Rajdhani` Overhead, Dano Flutuante Zero-GC, Inspeção de Alcance & Dossiê Split-Screen com `Ver Gráficos`
+
+- **Nameplates `Orbitron` (Soberanos/Estruturas) & `Rajdhani` Bold (Tropas):** Cache `O(1)` em `_overheadNamePainters` (6 variantes por entidade), selo chanfrado translúcido, barra segmentada de escudo/vida com indicador de dano retardado (`_hpLagRatio`) e selo ocular verde dentro das matas furtivas.
+- **Números de Dano Flutuantes Zero-GC (`FloatingDamageNumberRingBuffer`):** Pool circular de `256` slots com atlas pré-rasterizado `Orbitron` em lote único `Canvas.drawRawAtlas(..., BlendMode.modulate)`, diferenciando dano de escudo (`#38BDF8`), tropa (`#F8FAFC`), golpe crítico `>= 80` (`#FACC15`) e estruturas/Soberanos (`#F87171`).
+- **Inspeção Read-Only de Torres Inimigas & Anel de Alcance Real:** Clique esquerdo em torre defensiva aliada ou rival visível desenha círculo euclidiano exato (`ALCANCE X.X`) e exibe o chip tático *read-only* `enemy_tower_inspect_chip` isolado em `ValueListenableBuilder<HudTelemetry>`.
+- **Dossiê Pós-Partida Split-Screen (`VITORIOSO` × `DERROTADO`) & Observatório `Ver Gráficos`:** Exibe os dois lados simultaneamente sem *overflow* (`1920×1080`, `1280×720`, `800×360`), inclui `DANO SOFRIDO`, seção **`ARMAS ESPECIAIS & PODER [Q]`** (`shotsFired` + `damageDealt`) e botão `Ver Gráficos` alternando para curvas temporais interativas com *scrubber* (`Dano Causado`, `Dano Sofrido`, `Mana`, `Tropas`, `Abates`, `Cristais`) e barras por pilar (`Soberano`, `Tropas`, `Defesas`, `Especiais`).
+
+![Prancha Estruturas e Inspeção v6.4.0+42](./assets/v640_crystals_citadels_and_towers_plate.png)

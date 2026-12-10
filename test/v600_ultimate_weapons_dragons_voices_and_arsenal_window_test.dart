@@ -23,8 +23,8 @@ void main() {
   test(
     'v6.0.0 Catalog checksum 6.0.0|c0c621d8|149 wires all 24 new entities, walls on every builder/hero, and 2 exclusive apex dragons per Sovereign',
     () {
-      expect(catalog.schemaVersion, equals('6.0.0'));
-      expect(catalog.checksumHex, equals('c0c621d8'));
+      expect(catalog.schemaVersion, equals('6.4.0'));
+      expect(catalog.checksumHex, equals('96a3dac7'));
       expect(catalog.objects.length, equals(149));
 
       final playable = FactionId.values.where((f) => f != FactionId.neutral);

@@ -919,6 +919,7 @@ class TeamSpecCombatStat {
   final int aliveCount;
   final int killsCount;
   final int damageDealt;
+  final int damageTaken;
 
   const TeamSpecCombatStat({
     required this.specId,
@@ -926,6 +927,72 @@ class TeamSpecCombatStat {
     required this.aliveCount,
     required this.killsCount,
     required this.damageDealt,
+    this.damageTaken = 0,
+  });
+}
+
+/// Immutable per-special-weapon telemetry row (`ULTIMATE-Ω`, Bimodal Siege Artillery & Hero `[Q]`).
+class TeamSpecialWeaponStat {
+  final String specId;
+  final String label;
+  final int shotsFired;
+  final int damageDealt;
+  final bool isHeroAbility;
+
+  const TeamSpecialWeaponStat({
+    required this.specId,
+    required this.label,
+    required this.shotsFired,
+    required this.damageDealt,
+    this.isHeroAbility = false,
+  });
+}
+
+/// Immutable category breakdown for post-match analytics bar charts (`Soberano`, `Tropas`, `Defesas`, `Especiais`).
+class TeamDamageCategoryTotals {
+  final int byHero;
+  final int byTroops;
+  final int byDefense;
+  final int bySpecial;
+
+  const TeamDamageCategoryTotals({
+    required this.byHero,
+    required this.byTroops,
+    required this.byDefense,
+    required this.bySpecial,
+  });
+}
+
+/// Deterministic post-match time-series sample captured in `O(1)` at 100-tick intervals.
+class MatchTimelineSample {
+  final int tick;
+  final int damageDealt0;
+  final int damageDealt1;
+  final int damageTaken0;
+  final int damageTaken1;
+  final int mana0;
+  final int mana1;
+  final int troops0;
+  final int troops1;
+  final int kills0;
+  final int kills1;
+  final int crystals0;
+  final int crystals1;
+
+  const MatchTimelineSample({
+    required this.tick,
+    required this.damageDealt0,
+    required this.damageDealt1,
+    required this.damageTaken0,
+    required this.damageTaken1,
+    required this.mana0,
+    required this.mana1,
+    required this.troops0,
+    required this.troops1,
+    required this.kills0,
+    required this.kills1,
+    required this.crystals0,
+    required this.crystals1,
   });
 }
 
@@ -1048,14 +1115,42 @@ class SimulationWorld {
   final Int32List teamPeakCrystals = Int32List(3);
   final Int32List teamTotalManaCollected = Int32List(3);
   final Int32List teamTotalDamageDealt = Int32List(3);
+  final Int32List teamTotalDamageTaken = Int32List(3);
+  final Int32List teamHeroAbilityCasts = Int32List(3);
+  final Int32List teamHeroAbilityDamage = Int32List(3);
+  final Int32List teamDamageByHero = Int32List(3);
+  final Int32List teamDamageByTroops = Int32List(3);
+  final Int32List teamDamageByDefense = Int32List(3);
+  final Int32List teamDamageBySpecial = Int32List(3);
   final Int32List teamTroopsEliminated = Int32List(3);
   final Int32List teamStructuresDestroyed = Int32List(3);
   final Int32List teamEnemiesEliminated = Int32List(3);
   late final Int32List specTrainedByTeam;
   late final Int32List specKillsByTeam;
   late final Int32List specDamageDealtByTeam;
+  late final Int32List specDamageTakenByTeam;
+  late final Int32List specSpecialShotsByTeam;
+  late final Int32List specSpecialDamageByTeam;
   final Uint8List _teamHadStructures = Uint8List(3);
   final Uint8List _teamHadCommander = Uint8List(3);
+
+  // --- v6.4.0: Fixed-Capacity O(1) Post-Match Timeline Sampler ---
+  static const int maxTimelineSamples = 180;
+  int _timelineCount = 0;
+  int _timelineStrideTicks = 100;
+  final Int32List _tlTick = Int32List(maxTimelineSamples);
+  final Int32List _tlDmgDealt0 = Int32List(maxTimelineSamples);
+  final Int32List _tlDmgDealt1 = Int32List(maxTimelineSamples);
+  final Int32List _tlDmgTaken0 = Int32List(maxTimelineSamples);
+  final Int32List _tlDmgTaken1 = Int32List(maxTimelineSamples);
+  final Int32List _tlMana0 = Int32List(maxTimelineSamples);
+  final Int32List _tlMana1 = Int32List(maxTimelineSamples);
+  final Int32List _tlTroops0 = Int32List(maxTimelineSamples);
+  final Int32List _tlTroops1 = Int32List(maxTimelineSamples);
+  final Int32List _tlKills0 = Int32List(maxTimelineSamples);
+  final Int32List _tlKills1 = Int32List(maxTimelineSamples);
+  final Int32List _tlCrystals0 = Int32List(maxTimelineSamples);
+  final Int32List _tlCrystals1 = Int32List(maxTimelineSamples);
 
   static const int winCauseNone = 0;
   static const int winCauseCommanderEliminated = 1;
@@ -1200,8 +1295,35 @@ class SimulationWorld {
 
   final Uint8List terrainBlocked;
   final Uint8List terrainBlockedCount;
+  /// `0` = flat ground, `1..999` = navigable sculpted mountain ramp slope, `1000` = buildable summit plateau.
+  final Uint16List terrainElevationMilli;
   Int32List? _blockedSat;
   bool _blockedSatDirty = true;
+
+  // --- v6.4.0: Mutual Stealth Tall Brush (`3+3` Zones, Strict O(1) Visibility & Combat Guard) ---
+  static const int maxStealthBrushes = 6;
+  static const int noStealthBrush = 255;
+  int _brushCount = 0;
+  final Int32List _brushCenterXRaw = Int32List(maxStealthBrushes);
+  final Int32List _brushCenterYRaw = Int32List(maxStealthBrushes);
+  final Int32List _brushRadiusMilli = Int32List(maxStealthBrushes);
+  final Int32List _brushRadiusRaw = Int32List(maxStealthBrushes);
+  final Int32List _brushRadiusSqScaled = Int32List(maxStealthBrushes);
+  final Uint8List entityBrushZone = Uint8List(maxEntities)
+    ..fillRange(0, maxEntities, 255);
+  final Uint16List teamBrushPresence = Uint16List(3 * maxStealthBrushes);
+
+  // --- v6.4.0: Permanent Active Power [Q] Craters & Balanced Residual Hazard (Zero-GC Fixed Pool) ---
+  static const int maxAbilityCraters = 32;
+  final Uint8List abilityCraterActive = Uint8List(maxAbilityCraters);
+  final Uint8List abilityCraterTeam = Uint8List(maxAbilityCraters);
+  final Uint8List abilityCraterFaction = Uint8List(maxAbilityCraters);
+  final Int32List abilityCraterXRaw = Int32List(maxAbilityCraters);
+  final Int32List abilityCraterYRaw = Int32List(maxAbilityCraters);
+  final Int32List abilityCraterRadiusMilli = Int32List(maxAbilityCraters);
+  final Int32List abilityCraterTickCreated = Int32List(maxAbilityCraters);
+  int abilityCraterCount = 0;
+  int _abilityCraterHead = 0;
   final Uint8List fogTeam0;
   final Uint8List fogTeam1;
   late final Int32List _cellHead;
@@ -1280,6 +1402,7 @@ class SimulationWorld {
         rng = DeterministicRng(seed),
         terrainBlocked = Uint8List(mapWidth * mapHeight),
         terrainBlockedCount = Uint8List(mapWidth * mapHeight),
+        terrainElevationMilli = Uint16List(mapWidth * mapHeight),
         fogTeam0 = Uint8List(mapWidth * mapHeight),
         fogTeam1 = Uint8List(mapWidth * mapHeight),
         _cellHead = Int32List(mapWidth * mapHeight)
@@ -1290,6 +1413,9 @@ class SimulationWorld {
     specTrainedByTeam = Int32List(ledgerLen);
     specKillsByTeam = Int32List(ledgerLen);
     specDamageDealtByTeam = Int32List(ledgerLen);
+    specDamageTakenByTeam = Int32List(ledgerLen);
+    specSpecialShotsByTeam = Int32List(ledgerLen);
+    specSpecialDamageByTeam = Int32List(ledgerLen);
     final sharedFlowCosts = Uint8List(mapWidth * mapHeight)
       ..fillRange(0, mapWidth * mapHeight, 1);
     final sharedFlowScratch =
@@ -1447,7 +1573,9 @@ class SimulationWorld {
     _populateEarth3021Nexus();
     _deferEconomyTelemetry = false;
     _recomputeEconomyTelemetry();
+    _updateStealthBrushes();
     _recomputeFogOfWar();
+    _recordTimelineSample(force: true);
   }
 
   /// Populates an instant mid-battle climax showcase in `O(E_init)` (`0` warm-up ticks):
@@ -1696,7 +1824,9 @@ class SimulationWorld {
 
     _deferEconomyTelemetry = false;
     _recomputeEconomyTelemetry();
+    _updateStealthBrushes();
     _recomputeFogOfWar();
+    _recordTimelineSample(force: true);
 
     // Direct engagement orders (uses direct attack-target steering on Frame 0 so showcase init stays < 5ms even on 256x168!)
     _applyCommand(
@@ -1756,7 +1886,232 @@ class SimulationWorld {
     abilityCooldownLeft[slot] = 0;
   }
 
+  bool get hasTacticalLandmarks => mapWidth >= 256 && mapHeight >= 168;
+
+  /// `O(1)` exact integer terrain elevation in milli-cells (`0` = flat ground, `1..999` = ramp slope, `1000` = summit plateau).
+  int terrainElevationMilliAtCell(int cx, int cy) {
+    if (cx < 0 || cx >= mapWidth || cy < 0 || cy >= mapHeight) return 0;
+    return terrainElevationMilli[cy * mapWidth + cx];
+  }
+
+  /// `O(1)` smooth bilinear-interpolated elevation (`0..1000`) at fixed-point coordinate `(xRaw, yRaw)`.
+  int terrainElevationMilliAtRaw(int xRaw, int yRaw) {
+    if (!hasTacticalLandmarks) return 0;
+    final fx = Fix32.fromRaw(xRaw).toIntFloor().clamp(0, mapWidth - 1);
+    final fy = Fix32.fromRaw(yRaw).toIntFloor().clamp(0, mapHeight - 1);
+    final e00 = terrainElevationMilli[fy * mapWidth + fx];
+    final nx = fx + 1 < mapWidth ? fx + 1 : fx;
+    final ny = fy + 1 < mapHeight ? fy + 1 : fy;
+    final e10 = terrainElevationMilli[fy * mapWidth + nx];
+    final e01 = terrainElevationMilli[ny * mapWidth + fx];
+    final e11 = terrainElevationMilli[ny * mapWidth + nx];
+    if (e00 == 0 && e10 == 0 && e01 == 0 && e11 == 0) return 0;
+    if (e00 == 1000 && e10 == 1000 && e01 == 1000 && e11 == 1000) return 1000;
+    final wx = ((xRaw & 0xFFFF) * 1000) >> 16;
+    final wy = ((yRaw & 0xFFFF) * 1000) >> 16;
+    final top = e00 + (((e10 - e00) * wx) ~/ 1000);
+    final bot = e01 + (((e11 - e01) * wx) ~/ 1000);
+    return (top + (((bot - top) * wy) ~/ 1000)).clamp(0, 1000);
+  }
+
+  /// Float helper used purely by client renderers to compute `Z` elevation lift (`O(1)`).
+  double terrainElevationAtWorld(double wx, double wy) {
+    if (!hasTacticalLandmarks) return 0.0;
+    final xRaw = (wx * Fix32.scaleFactor).round();
+    final yRaw = (wy * Fix32.scaleFactor).round();
+    return terrainElevationMilliAtRaw(xRaw, yRaw) / 1000.0;
+  }
+
+  void _initStealthBrushes() {
+    _brushCount = 0;
+    if (!hasTacticalLandmarks) return;
+    final brushes = Earth3021MapLayout.stealthBrushZones;
+    for (var k = 0; k < brushes.length && k < maxStealthBrushes; k++) {
+      final b = brushes[k];
+      final bx = (b.centerX * mapWidth) ~/ Earth3021MapLayout.continentalWidth;
+      final by = (b.centerY * mapHeight) ~/ Earth3021MapLayout.continentalHeight;
+      final rMilli = mapWidth == Earth3021MapLayout.continentalWidth
+          ? b.radiusMilli
+          : (b.radiusMilli * 7) ~/ 10;
+      _brushCenterXRaw[k] = Fix32.fromInt(bx).raw;
+      _brushCenterYRaw[k] = Fix32.fromInt(by).raw;
+      _brushRadiusMilli[k] = rMilli;
+      final rRaw = Fix32.fromMilli(rMilli).raw;
+      _brushRadiusRaw[k] = rRaw;
+      final rS = rRaw >> 6;
+      _brushRadiusSqScaled[k] = rS * rS;
+      _brushCount++;
+    }
+  }
+
+  /// Scaled radius (cells) of stealth brush [index] (`0..5`) for UI/render alignment.
+  double stealthBrushRadiusCells(int index) {
+    if (index < 0 || index >= _brushCount) return 3.2;
+    return _brushRadiusMilli[index] / 1000.0;
+  }
+
+  /// Scaled world center `(wx, wy)` of stealth brush [index] (`0..5`).
+  (double, double) stealthBrushCenterWorld(int index) {
+    if (index < 0 || index >= _brushCount) return (0.0, 0.0);
+    return (
+      _brushCenterXRaw[index] / Fix32.scaleFactor,
+      _brushCenterYRaw[index] / Fix32.scaleFactor,
+    );
+  }
+
+  /// `O(1)` lookup returning brush index `0..5` if `(xRaw, yRaw)` is inside a stealth brush, else `255`.
+  int brushZoneAtRaw(int xRaw, int yRaw) {
+    for (var z = 0; z < _brushCount; z++) {
+      final rRaw = _brushRadiusRaw[z];
+      final dxRaw = xRaw - _brushCenterXRaw[z];
+      if (dxRaw.abs() > rRaw) continue;
+      final dyRaw = yRaw - _brushCenterYRaw[z];
+      if (dyRaw.abs() > rRaw) continue;
+      final dxS = dxRaw >> 6;
+      final dyS = dyRaw >> 6;
+      if (dxS * dxS + dyS * dyS <= _brushRadiusSqScaled[z]) {
+        return z;
+      }
+    }
+    return noStealthBrush;
+  }
+
+  /// Updates `O(1)` per-entity brush index and per-team presence counters (`3+3` zones).
+  void syncStealthBrushes() => _updateStealthBrushes();
+
+  void _updateStealthBrushes() {
+    teamBrushPresence.fillRange(0, teamBrushPresence.length, 0);
+    if (_brushCount == 0) {
+      entityBrushZone.fillRange(0, _activeHighWater + 1, noStealthBrush);
+      return;
+    }
+    for (var s = 0; s <= _activeHighWater; s++) {
+      if (active[s] == 0) {
+        entityBrushZone[s] = noStealthBrush;
+        continue;
+      }
+      final t = teamIds[s];
+      if (t != team0 && t != team1) {
+        entityBrushZone[s] = noStealthBrush;
+        continue;
+      }
+      final spec = catalog.byIndex(specIndices[s]);
+      // Main Sovereigns & grounded mobile troops can conceal inside tall wildflower brushes; high flyers pass above.
+      if (!spec.isCommander && (!spec.isMobile || _isEntityFlying(s, spec))) {
+        entityBrushZone[s] = noStealthBrush;
+        continue;
+      }
+      final z = brushZoneAtRaw(posXRaw[s], posYRaw[s]);
+      entityBrushZone[s] = z;
+      if (z < maxStealthBrushes) {
+        final key = t * maxStealthBrushes + z;
+        if (teamBrushPresence[key] < 65535) {
+          teamBrushPresence[key]++;
+        }
+      }
+    }
+  }
+
+  bool isSlotInStealthBrush(int slot) =>
+      slot >= 0 && slot < maxEntities && entityBrushZone[slot] < maxStealthBrushes;
+
+  /// True if [slot] is hidden inside a stealth brush where [viewerTeam] has ZERO units present!
+  bool isSlotConcealedFromTeam(int slot, int viewerTeam) {
+    if (slot < 0 || slot >= maxEntities || active[slot] == 0) return false;
+    final owner = teamIds[slot];
+    if (owner == viewerTeam || viewerTeam < 0 || viewerTeam >= 2) return false;
+    final z = entityBrushZone[slot];
+    if (z >= maxStealthBrushes) return false;
+    return teamBrushPresence[viewerTeam * maxStealthBrushes + z] == 0;
+  }
+
+  void _stampTacticalMountains() {
+    if (!hasTacticalLandmarks) return;
+    final isCanonical = mapWidth == Earth3021MapLayout.continentalWidth &&
+        mapHeight == Earth3021MapLayout.continentalHeight;
+    final sharedCosts = flowFields.isNotEmpty ? flowFields[0].costs : null;
+
+    for (final m in Earth3021MapLayout.tacticalMountains) {
+      final cx = isCanonical
+          ? m.centerX
+          : (m.centerX * mapWidth) ~/ Earth3021MapLayout.continentalWidth;
+      final cy = isCanonical
+          ? m.centerY
+          : (m.centerY * mapHeight) ~/ Earth3021MapLayout.continentalHeight;
+      final ox = isCanonical ? m.outerHalfX : 5;
+      final oy = isCanonical ? m.outerHalfY : 4;
+      final px = isCanonical ? m.plateauHalfX : 3;
+      final py = isCanonical ? m.plateauHalfY : 2;
+      final rw = isCanonical ? m.rampHalfWidth : 1;
+      final rampLen = (ox - px).clamp(1, 16);
+
+      final oxSq = ox * ox;
+      final oySq = oy * oy;
+      final minX = (cx - ox - 1).clamp(1, mapWidth - 2);
+      final maxX = (cx + ox + 1).clamp(1, mapWidth - 2);
+      final minY = (cy - oy - 1).clamp(1, mapHeight - 2);
+      final maxY = (cy + oy + 1).clamp(1, mapHeight - 2);
+
+      for (var y = minY; y <= maxY; y++) {
+        final dy = y - cy;
+        final rowOff = y * mapWidth;
+        for (var x = minX; x <= maxX; x++) {
+          final dx = x - cx;
+          final idx = rowOff + x;
+
+          // 1. Flat buildable Summit Plateau (`terrainBlocked == 0`, `elevation == 1000`)
+          if (dx.abs() <= px && dy.abs() <= py) {
+            terrainElevationMilli[idx] = 1000;
+            terrainBlockedCount[idx] = 0;
+            terrainBlocked[idx] = 0;
+            if (sharedCosts != null) sharedCosts[idx] = 1;
+            continue;
+          }
+
+          // 2. Sculpted Stone Entry Ramp & Ground Apron (`terrainBlocked == 0`, smooth `1..999` elevation)
+          final inRampX = m.rampSide < 0
+              ? (dx >= -ox && dx < -px)
+              : (dx > px && dx <= ox);
+          if (inRampX && dy.abs() <= rw) {
+            final distFromFoot = m.rampSide < 0 ? (dx + ox) : (ox - dx);
+            final elev = ((distFromFoot + 1) * 1000) ~/ (rampLen + 1);
+            terrainElevationMilli[idx] = elev.clamp(1, 999);
+            terrainBlockedCount[idx] = 0;
+            terrainBlocked[idx] = 0;
+            if (sharedCosts != null) sharedCosts[idx] = 1;
+            continue;
+          }
+          final inRampApron = m.rampSide < 0
+              ? (dx >= -ox - 2 && dx < -ox)
+              : (dx > ox && dx <= ox + 2);
+          if (inRampApron && dy.abs() <= rw) {
+            terrainBlockedCount[idx] = 0;
+            terrainBlocked[idx] = 0;
+            if (sharedCosts != null) sharedCosts[idx] = 1;
+            continue;
+          }
+
+          // 3. Steep Perimeter Cliffs (`terrainBlocked == 1` blocking ground crossing, free for air)
+          final ellScaled = dx * dx * oySq + dy * dy * oxSq;
+          final ellLim = (oxSq * oySq * 106) ~/ 100;
+          if (ellScaled <= ellLim) {
+            final cur = terrainBlockedCount[idx];
+            terrainBlockedCount[idx] = cur < 255 ? cur + 1 : 255;
+            terrainBlocked[idx] = 1;
+            if (sharedCosts != null) {
+              sharedCosts[idx] = FlowFieldGrid.impassableCost;
+            }
+          }
+        }
+      }
+    }
+    _blockedSatDirty = true;
+    _terrainStamp++;
+  }
+
   void _populateEarth3021TerrainNodes() {
+    _initStealthBrushes();
+    _stampTacticalMountains();
     final isCanonical = mapWidth == Earth3021MapLayout.continentalWidth &&
         mapHeight == Earth3021MapLayout.continentalHeight;
 
@@ -2102,6 +2457,24 @@ class SimulationWorld {
       return false;
     }
 
+    // Permit structures/walls/towers seamlessly on flat mountain plateau (1000) OR flat ground (0),
+    // while keeping sloped ramps (1..999) open and blocking ground-to-cliff straddles!
+    if (hasTacticalLandmarks) {
+      final span = isWall ? 0 : 1;
+      var minElev = 1000;
+      var maxElev = 0;
+      for (var ey = cellY - span; ey <= cellY + span; ey++) {
+        for (var ex = cellX - span; ex <= cellX + span; ex++) {
+          final e = terrainElevationMilliAtCell(ex, ey);
+          if (e < minElev) minElev = e;
+          if (e > maxElev) maxElev = e;
+        }
+      }
+      if (maxElev > 0 && (minElev < 950 || maxElev < 950)) {
+        return false;
+      }
+    }
+
     final center = FixVec2.fromInts(cellX, cellY);
     final minY = (cellY - 3).clamp(0, mapHeight - 1);
     final maxY = (cellY + 3).clamp(0, mapHeight - 1);
@@ -2307,6 +2680,18 @@ class SimulationWorld {
         spec.collisionRadiusMilliCells,
         true,
       );
+    }
+
+    if (_brushCount > 0 &&
+        (teamId == team0 || teamId == team1) &&
+        (spec.isCommander || (spec.isMobile && !_isEntityFlying(slot, spec)))) {
+      final z = brushZoneAtRaw(posXRaw[slot], posYRaw[slot]);
+      entityBrushZone[slot] = z;
+      if (z < maxStealthBrushes && teamBrushPresence[teamId * maxStealthBrushes + z] < 65535) {
+        teamBrushPresence[teamId * maxStealthBrushes + z]++;
+      }
+    } else {
+      entityBrushZone[slot] = noStealthBrush;
     }
 
     if (!_deferEconomyTelemetry) {
@@ -2613,7 +2998,10 @@ class SimulationWorld {
       final alive = aliveCounts[si];
       final kills = specKillsByTeam[baseOff + si];
       final dmg = specDamageDealtByTeam[baseOff + si];
-      if (trained == 0 && alive == 0 && kills == 0 && dmg == 0) continue;
+      final dmgTaken = specDamageTakenByTeam[baseOff + si];
+      if (trained == 0 && alive == 0 && kills == 0 && dmg == 0 && dmgTaken == 0) {
+        continue;
+      }
       rows.add(
         TeamSpecCombatStat(
           specId: spec.id,
@@ -2621,6 +3009,7 @@ class SimulationWorld {
           aliveCount: alive,
           killsCount: kills,
           damageDealt: dmg,
+          damageTaken: dmgTaken,
         ),
       );
     }
@@ -2637,6 +3026,150 @@ class SimulationWorld {
           .compareTo(a.trainedCount + a.aliveCount);
     });
     return rows;
+  }
+
+  /// Builds special weapons & Sovereign `[Q]` telemetry ledger for [teamId].
+  List<TeamSpecialWeaponStat> buildSpecialWeaponLedgerForTeam(int teamId) {
+    if (teamId < 0 || teamId >= 2) return const <TeamSpecialWeaponStat>[];
+    final rows = <TeamSpecialWeaponStat>[];
+    final fSpec = catalog.factionById(factionOfTeam(teamId));
+    final heroSpec = catalog.byId(fSpec.heroSpecId);
+    final heroCasts = teamHeroAbilityCasts[teamId];
+    final heroDmg = teamHeroAbilityDamage[teamId];
+    if (heroCasts > 0 || heroDmg > 0) {
+      rows.add(
+        TeamSpecialWeaponStat(
+          specId: heroSpec.id,
+          label: '${heroSpec.abilityName ?? "Poder [Q]"} (${heroSpec.name})',
+          shotsFired: heroCasts,
+          damageDealt: heroDmg,
+          isHeroAbility: true,
+        ),
+      );
+    }
+    final specCount = catalog.objects.length;
+    final baseOff = teamId * specCount;
+    for (var si = 0; si < specCount; si++) {
+      final spec = catalog.byIndex(si);
+      if (!spec.isBimodalArtillery && !spec.isUltimateReactor) continue;
+      final shots = specSpecialShotsByTeam[baseOff + si];
+      final dmg = specSpecialDamageByTeam[baseOff + si];
+      final built = specTrainedByTeam[baseOff + si];
+      if (shots > 0 || dmg > 0 || built > 0) {
+        rows.add(
+          TeamSpecialWeaponStat(
+            specId: spec.id,
+            label: spec.name,
+            shotsFired: shots,
+            damageDealt: dmg,
+          ),
+        );
+      }
+    }
+    return rows;
+  }
+
+  TeamDamageCategoryTotals damageCategoriesOfTeam(int teamId) {
+    if (teamId < 0 || teamId >= 2) {
+      return const TeamDamageCategoryTotals(
+        byHero: 0,
+        byTroops: 0,
+        byDefense: 0,
+        bySpecial: 0,
+      );
+    }
+    return TeamDamageCategoryTotals(
+      byHero: teamDamageByHero[teamId],
+      byTroops: teamDamageByTroops[teamId],
+      byDefense: teamDamageByDefense[teamId],
+      bySpecial: teamDamageBySpecial[teamId],
+    );
+  }
+
+  void _recordTimelineSample({bool force = false}) {
+    if (!force && currentTick % _timelineStrideTicks != 0) return;
+    if (_timelineCount >= maxTimelineSamples) {
+      // Deterministic O(N) 2:1 temporal compaction preserving start & doubling cadence.
+      var dst = 0;
+      for (var src = 0; src < _timelineCount; src += 2) {
+        _tlTick[dst] = _tlTick[src];
+        _tlDmgDealt0[dst] = _tlDmgDealt0[src];
+        _tlDmgDealt1[dst] = _tlDmgDealt1[src];
+        _tlDmgTaken0[dst] = _tlDmgTaken0[src];
+        _tlDmgTaken1[dst] = _tlDmgTaken1[src];
+        _tlMana0[dst] = _tlMana0[src];
+        _tlMana1[dst] = _tlMana1[src];
+        _tlTroops0[dst] = _tlTroops0[src];
+        _tlTroops1[dst] = _tlTroops1[src];
+        _tlKills0[dst] = _tlKills0[src];
+        _tlKills1[dst] = _tlKills1[src];
+        _tlCrystals0[dst] = _tlCrystals0[src];
+        _tlCrystals1[dst] = _tlCrystals1[src];
+        dst++;
+      }
+      _timelineCount = dst;
+      _timelineStrideTicks *= 2;
+    }
+    if (_timelineCount > 0 && _tlTick[_timelineCount - 1] == currentTick) {
+      return;
+    }
+    final i = _timelineCount++;
+    _tlTick[i] = currentTick;
+    _tlDmgDealt0[i] = teamTotalDamageDealt[team0];
+    _tlDmgDealt1[i] = teamTotalDamageDealt[team1];
+    _tlDmgTaken0[i] = teamTotalDamageTaken[team0];
+    _tlDmgTaken1[i] = teamTotalDamageTaken[team1];
+    _tlMana0[i] = teamTotalManaCollected[team0];
+    _tlMana1[i] = teamTotalManaCollected[team1];
+    _tlTroops0[i] = teamActiveTroopCount[team0];
+    _tlTroops1[i] = teamActiveTroopCount[team1];
+    _tlKills0[i] = teamEnemiesEliminated[team0];
+    _tlKills1[i] = teamEnemiesEliminated[team1];
+    _tlCrystals0[i] = teamPluggedCrystals[team0];
+    _tlCrystals1[i] = teamPluggedCrystals[team1];
+  }
+
+  List<MatchTimelineSample> exportTimelineSamples() {
+    final samples = <MatchTimelineSample>[];
+    for (var i = 0; i < _timelineCount; i++) {
+      samples.add(
+        MatchTimelineSample(
+          tick: _tlTick[i],
+          damageDealt0: _tlDmgDealt0[i],
+          damageDealt1: _tlDmgDealt1[i],
+          damageTaken0: _tlDmgTaken0[i],
+          damageTaken1: _tlDmgTaken1[i],
+          mana0: _tlMana0[i],
+          mana1: _tlMana1[i],
+          troops0: _tlTroops0[i],
+          troops1: _tlTroops1[i],
+          kills0: _tlKills0[i],
+          kills1: _tlKills1[i],
+          crystals0: _tlCrystals0[i],
+          crystals1: _tlCrystals1[i],
+        ),
+      );
+    }
+    if (samples.isEmpty || samples.last.tick < currentTick) {
+      samples.add(
+        MatchTimelineSample(
+          tick: currentTick,
+          damageDealt0: teamTotalDamageDealt[team0],
+          damageDealt1: teamTotalDamageDealt[team1],
+          damageTaken0: teamTotalDamageTaken[team0],
+          damageTaken1: teamTotalDamageTaken[team1],
+          mana0: teamTotalManaCollected[team0],
+          mana1: teamTotalManaCollected[team1],
+          troops0: teamActiveTroopCount[team0],
+          troops1: teamActiveTroopCount[team1],
+          kills0: teamEnemiesEliminated[team0],
+          kills1: teamEnemiesEliminated[team1],
+          crystals0: teamPluggedCrystals[team0],
+          crystals1: teamPluggedCrystals[team1],
+        ),
+      );
+    }
+    return samples;
   }
 
   void _recomputeEconomyTelemetry() {
@@ -2736,6 +3269,8 @@ class SimulationWorld {
     if (teamIds[slot] == viewerTeam) return true;
     // Unstarted blueprints/crystals are completely invisible to rival teams until a Builder/Sovereign begins!
     if (isUnstartedBlueprint(slot)) return false;
+    // Tall wildflower stealth brushes conceal hidden units unless viewer has >= 1 unit inside the SAME brush!
+    if (isSlotConcealedFromTeam(slot, viewerTeam)) return false;
     final cx = Fix32.fromRaw(posXRaw[slot]).toIntFloor().clamp(0, mapWidth - 1);
     final cy =
         Fix32.fromRaw(posYRaw[slot]).toIntFloor().clamp(0, mapHeight - 1);
@@ -2766,12 +3301,17 @@ class SimulationWorld {
       final t = teamIds[s];
       if (t != team0 && t != team1) continue;
       final spec = catalog.byIndex(specIndices[s]);
-      final sightMilli =
-          underConstruction[s] != 0 ? 3800 : spec.sightRangeMilliCells;
+      final cx = Fix32.fromRaw(posXRaw[s]).toIntFloor().clamp(0, mapWidth - 1);
+      final cy = Fix32.fromRaw(posYRaw[s]).toIntFloor().clamp(0, mapHeight - 1);
+      final highGroundBonus =
+          (hasTacticalLandmarks && terrainElevationMilli[cy * mapWidth + cx] >= 900)
+              ? 2200
+              : 0;
+      final sightMilli = underConstruction[s] != 0
+          ? (3800 + highGroundBonus)
+          : (spec.sightRangeMilliCells + highGroundBonus);
       final rCells = (sightMilli + 999) ~/ 1000;
       final sightSq = sightMilli * sightMilli;
-      final cx = Fix32.fromRaw(posXRaw[s]).toIntFloor();
-      final cy = Fix32.fromRaw(posYRaw[s]).toIntFloor();
       final isT0 = t == team0;
       final grid = isT0 ? fogTeam0 : fogTeam1;
       final litList = isT0 ? _litCells0 : _litCells1;
@@ -2907,6 +3447,7 @@ class SimulationWorld {
     recentEvents.clear();
 
     _processScheduledCommands();
+    _updateStealthBrushes();
     if (attractBothTeamsAi &&
         currentTick % aiDifficulty.aiDecisionIntervalTicks == 0) {
       _runFactionTacticalAi(team0);
@@ -2923,10 +3464,15 @@ class SimulationWorld {
     _updateMovementAndCombat();
     _updateProjectiles();
     _updateHomingIcbms();
+    if (currentTick > 0 && currentTick % 20 == 0) {
+      _updateAbilityCraterZones();
+    }
+    _updateStealthBrushes();
     if (currentTick % 5 == 0) {
       _recomputeFogOfWar();
     }
     _evaluateMatchVictory();
+    _recordTimelineSample();
 
     currentTick++;
   }
@@ -3214,6 +3760,7 @@ class SimulationWorld {
             }
           } else if (teamIds[targetSlot] != cmd.teamId &&
               !isUnstartedBlueprint(targetSlot) &&
+              !isSlotConcealedFromTeam(targetSlot, cmd.teamId) &&
               (teamIds[targetSlot] != teamNeutral ||
                   targetSpec.isDestructibleObstacle) &&
               spec.canAttack) {
@@ -3459,6 +4006,10 @@ class SimulationWorld {
         final radius = Fix32.fromMilli(spec.abilityRadiusMilliCells);
         final radiusRaw = radius.raw;
         final radiusBoxRaw = radiusRaw + 256;
+        if (cmd.teamId >= 0 && cmd.teamId < 3) {
+          teamHeroAbilityCasts[cmd.teamId]++;
+        }
+        final casterSpecIdx = catalog.indexOfId(spec.id);
         final abilityId = spec.abilityId ?? '';
         final isSolarDome = abilityId == 'solar_helioprism_dome';
         final isAxiomEmp = abilityId == 'axiom_singularity_emp';
@@ -3621,7 +4172,9 @@ class SimulationWorld {
               j,
               effectiveAbilityPower,
               cmd.teamId,
-              attackerSpecIndex: catalog.indexOfId(spec.id),
+              attackerSpecIndex: casterSpecIdx,
+              isSpecialWeapon: true,
+              isHeroAbilityCast: true,
             );
             if (active[j] != 0) {
               if (isAxiomEmp) {
@@ -3686,6 +4239,13 @@ class SimulationWorld {
           }
         }
 
+        _recordAbilityCrater(
+          teamId: cmd.teamId,
+          factionIndex: factionOfTeam(cmd.teamId).index,
+          xRaw: center.x.raw,
+          yRaw: center.y.raw,
+          radiusMilli: spec.abilityRadiusMilliCells,
+        );
         recentEvents.add(
           SimVfxEvent(
             type: SimEventType.abilityPulse,
@@ -4022,6 +4582,9 @@ class SimulationWorld {
         if (spec.isMobile && !spec.isHarvester) {
           playerCombatSupply += spec.supplyCost;
         }
+        if (isSlotConcealedFromTeam(i, team)) {
+          continue;
+        }
         // Detect enemy intrusion into AI's home third for deterministic Provocation Override!
         final ex = Fix32.fromRaw(posXRaw[i]).toIntFloor();
         final inMyHome =
@@ -4085,6 +4648,9 @@ class SimulationWorld {
           for (var gx = minX; gx <= maxX && nearbyEnemies < 2; gx++) {
             for (var j = _cellHead[rowOff + gx]; j >= 0; j = _cellNext[j]) {
               if (teamIds[j] == team || teamIds[j] == teamNeutral) continue;
+              if (isUnstartedBlueprint(j) || isSlotConcealedFromTeam(j, team)) {
+                continue;
+              }
               if (myPos.distanceTo(FixVec2.fromRaw(posXRaw[j], posYRaw[j])) <=
                   r) {
                 nearbyEnemies++;
@@ -5022,8 +5588,11 @@ class SimulationWorld {
         var enemySlot = -1;
         if (order == EntityOrder.attackTarget) {
           enemySlot = findSlotByEntityId(targetEntityIds[i]);
-          if (enemySlot < 0) {
+          if (enemySlot < 0 ||
+              isUnstartedBlueprint(enemySlot) ||
+              isSlotConcealedFromTeam(enemySlot, teamIds[i])) {
             orders[i] = EntityOrder.idle.index;
+            enemySlot = -1;
           }
         }
         if (enemySlot < 0 &&
@@ -5315,8 +5884,8 @@ class SimulationWorld {
       for (var j = _cellHead[gy * mapWidth + gx]; j >= 0; j = _cellNext[j]) {
         final otherTeam = teamIds[j];
         if (otherTeam == myTeam || otherTeam == teamNeutral) continue;
-        // Enemies NEVER detect or target unstarted blueprints/crystals!
-        if (isUnstartedBlueprint(j)) continue;
+        // Enemies NEVER detect or target unstarted blueprints/crystals or units concealed in stealth brush!
+        if (isUnstartedBlueprint(j) || isSlotConcealedFromTeam(j, myTeam)) continue;
         final d = myPos.distanceTo(FixVec2.fromRaw(posXRaw[j], posYRaw[j]));
         if (d <= maxRange &&
             (bestSlot < 0 || d < bestDist || (d == bestDist && j > bestSlot))) {
@@ -5801,6 +6370,8 @@ class SimulationWorld {
         teamId: teamIds[attackerSlot],
         x: Fix32.fromRaw(posXRaw[attackerSlot]),
         y: Fix32.fromRaw(posYRaw[attackerSlot]),
+        fromX: Fix32.fromRaw(posXRaw[targetSlot]),
+        fromY: Fix32.fromRaw(posYRaw[targetSlot]),
         radius: Fix32.half,
         specId: attackerBaseSpec.id,
       ),
@@ -5955,6 +6526,8 @@ class SimulationWorld {
     int rawDamage,
     int attackerTeam, {
     int attackerSpecIndex = -1,
+    bool isSpecialWeapon = false,
+    bool isHeroAbilityCast = false,
   }) {
     if (active[victimSlot] == 0) return;
     // Unstarted blueprints/crystals are completely invulnerable until a Builder/Sovereign starts them!
@@ -6009,20 +6582,66 @@ class SimulationWorld {
       actualDealt += finalDmg <= hpBefore ? finalDmg : (hpBefore > 0 ? hpBefore : 0);
     }
 
+    if (actualDealt > 0 && vTeam >= 0 && vTeam < 2) {
+      teamTotalDamageTaken[vTeam] += actualDealt;
+      final vIdx = specIndices[victimSlot];
+      if (vIdx >= 0 && vIdx < catalog.objects.length) {
+        specDamageTakenByTeam[vTeam * catalog.objects.length + vIdx] +=
+            actualDealt;
+      }
+    }
+
     if (actualDealt > 0 &&
         attackerTeam >= 0 &&
         attackerTeam < 2 &&
         vTeam != attackerTeam &&
         vTeam != teamNeutral) {
       teamTotalDamageDealt[attackerTeam] += actualDealt;
-      if (attackerSpecIndex >= 0 && attackerSpecIndex < catalog.objects.length) {
-        specDamageDealtByTeam[
-            attackerTeam * catalog.objects.length + attackerSpecIndex] += actualDealt;
+      final specCount = catalog.objects.length;
+      if (attackerSpecIndex >= 0 && attackerSpecIndex < specCount) {
+        specDamageDealtByTeam[attackerTeam * specCount + attackerSpecIndex] +=
+            actualDealt;
+      }
+      if (isHeroAbilityCast) {
+        teamHeroAbilityDamage[attackerTeam] += actualDealt;
+        teamDamageBySpecial[attackerTeam] += actualDealt;
+      } else if (isSpecialWeapon) {
+        if (attackerSpecIndex >= 0 && attackerSpecIndex < specCount) {
+          specSpecialDamageByTeam[
+              attackerTeam * specCount + attackerSpecIndex] += actualDealt;
+        }
+        teamDamageBySpecial[attackerTeam] += actualDealt;
+      } else if (attackerSpecIndex >= 0 && attackerSpecIndex < specCount) {
+        final aSpec = catalog.byIndex(attackerSpecIndex);
+        if (aSpec.isBimodalArtillery ||
+            aSpec.isUltimateReactor ||
+            aSpec.isUltimateWeapon) {
+          specSpecialDamageByTeam[
+              attackerTeam * specCount + attackerSpecIndex] += actualDealt;
+          teamDamageBySpecial[attackerTeam] += actualDealt;
+        } else if (aSpec.isCommander) {
+          teamDamageByHero[attackerTeam] += actualDealt;
+        } else if (aSpec.isStructure) {
+          teamDamageByDefense[attackerTeam] += actualDealt;
+        } else {
+          teamDamageByTroops[attackerTeam] += actualDealt;
+        }
+      } else {
+        teamDamageByTroops[attackerTeam] += actualDealt;
       }
     }
 
     if (hp[victimSlot] <= 0) {
       active[victimSlot] = 0;
+      final oldBrush = entityBrushZone[victimSlot];
+      if (oldBrush != noStealthBrush &&
+          vTeam >= 0 &&
+          vTeam < 3 &&
+          oldBrush < _brushCount) {
+        final idx = vTeam * maxStealthBrushes + oldBrush;
+        if (teamBrushPresence[idx] > 0) teamBrushPresence[idx]--;
+      }
+      entityBrushZone[victimSlot] = noStealthBrush;
       _unlinkEntitySpatialCell(victimSlot);
       if (victimSlot < _firstFreeSlot) _firstFreeSlot = victimSlot;
       if (victimSlot == _activeHighWater) {
@@ -6208,6 +6827,113 @@ class SimulationWorld {
     return bestSlot;
   }
 
+  /// v6.4.0: Registers a permanent Sovereign `[Q]` crater scar in `O(1)`,
+  /// coalescing within `2.2` cells of the same team to prevent clutter.
+  void _recordAbilityCrater({
+    required int teamId,
+    required int factionIndex,
+    required int xRaw,
+    required int yRaw,
+    required int radiusMilli,
+  }) {
+    final mergeRaw = Fix32.fromMilli(2200).raw;
+    for (var c = 0; c < maxAbilityCraters; c++) {
+      if (abilityCraterActive[c] == 0) continue;
+      if (abilityCraterTeam[c] == teamId &&
+          FixVec2.distanceRaw(xRaw, yRaw, abilityCraterXRaw[c], abilityCraterYRaw[c]) <=
+              mergeRaw) {
+        abilityCraterFaction[c] = factionIndex;
+        abilityCraterXRaw[c] = xRaw;
+        abilityCraterYRaw[c] = yRaw;
+        abilityCraterRadiusMilli[c] = radiusMilli > 0 ? radiusMilli : 2800;
+        abilityCraterTickCreated[c] = currentTick;
+        return;
+      }
+    }
+
+    var slot = -1;
+    for (var c = 0; c < maxAbilityCraters; c++) {
+      if (abilityCraterActive[c] == 0) {
+        slot = c;
+        break;
+      }
+    }
+    if (slot < 0) {
+      slot = _abilityCraterHead;
+      _abilityCraterHead = (_abilityCraterHead + 1) % maxAbilityCraters;
+    } else if (abilityCraterCount < maxAbilityCraters) {
+      abilityCraterCount++;
+    }
+    abilityCraterActive[slot] = 1;
+    abilityCraterTeam[slot] = teamId;
+    abilityCraterFaction[slot] = factionIndex;
+    abilityCraterXRaw[slot] = xRaw;
+    abilityCraterYRaw[slot] = yRaw;
+    abilityCraterRadiusMilli[slot] = radiusMilli > 0 ? radiusMilli : 2800;
+    abilityCraterTickCreated[slot] = currentTick;
+  }
+
+  /// v6.4.0: Applies balanced 1 Hz residual tectonic hazard inside permanent `[Q]` craters
+  /// starting at `created + 15` ticks (keeps initial cast tick bit-exact for burst tests).
+  void _updateAbilityCraterZones() {
+    if (abilityCraterCount <= 0) return;
+    for (var c = 0; c < maxAbilityCraters; c++) {
+      if (abilityCraterActive[c] == 0) continue;
+      final created = abilityCraterTickCreated[c];
+      if (currentTick < created + 15) continue;
+
+      final cTeam = abilityCraterTeam[c];
+      if (cTeam != team0 && cTeam != team1) continue;
+      final radMilli = abilityCraterRadiusMilli[c];
+      final radRaw = Fix32.fromMilli(radMilli).raw;
+      final radSq = radRaw * radRaw;
+      final cxRaw = abilityCraterXRaw[c];
+      final cyRaw = abilityCraterYRaw[c];
+      final dmg = teamPluggedCrystals[cTeam] >= 3 ? 28 : 22;
+
+      final facIdx = abilityCraterFaction[c].clamp(0, FactionId.values.length - 1);
+      final heroSpecIdx =
+          catalog.indexOfId(catalog.factionById(FactionId.values[facIdx]).heroSpecId);
+
+      final rCells = (radMilli + 999) ~/ 1000 + 1;
+      final centerX = Fix32.fromRaw(cxRaw).toIntFloor().clamp(0, mapWidth - 1);
+      final centerY = Fix32.fromRaw(cyRaw).toIntFloor().clamp(0, mapHeight - 1);
+      final minY = (centerY - rCells).clamp(0, mapHeight - 1);
+      final maxY = (centerY + rCells).clamp(0, mapHeight - 1);
+      final minX = (centerX - rCells).clamp(0, mapWidth - 1);
+      final maxX = (centerX + rCells).clamp(0, mapWidth - 1);
+
+      for (var gy = minY; gy <= maxY; gy++) {
+        final rowOff = gy * mapWidth;
+        for (var gx = minX; gx <= maxX; gx++) {
+          for (var j = _cellHead[rowOff + gx]; j >= 0; j = _cellNext[j]) {
+            final jTeam = teamIds[j];
+            if (jTeam == cTeam || jTeam == teamNeutral) continue;
+            if (isUnstartedBlueprint(j)) continue;
+            final jSpec = catalog.byIndex(specIndices[j]);
+            if (jSpec.isFlying ||
+                jSpec.isResource ||
+                jSpec.id == 'obs_crystal_water') {
+              continue;
+            }
+            final dx = posXRaw[j] - cxRaw;
+            final dy = posYRaw[j] - cyRaw;
+            if (dx * dx + dy * dy <= radSq) {
+              _applyDamage(
+                j,
+                dmg,
+                cTeam,
+                attackerSpecIndex: heroSpecIdx,
+                isSpecialWeapon: true,
+                isHeroAbilityCast: true,
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+
   /// Applies deterministic `Fix32` radial splash damage centered at `(cxRaw, cyRaw)`.
   void _applyAreaSplashDamage(
     int attackerTeam,
@@ -6217,6 +6943,7 @@ class SimulationWorld {
     int baseDamage, {
     int minEdgePercent = 50,
     int attackerSpecIndex = -1,
+    bool isSpecialWeapon = false,
   }) {
     final radRaw = Fix32.fromMilli(radiusMilli).raw;
     if (radRaw <= 0 || baseDamage <= 0) return;
@@ -6239,6 +6966,7 @@ class SimulationWorld {
             dmg,
             attackerTeam,
             attackerSpecIndex: attackerSpecIndex,
+            isSpecialWeapon: isSpecialWeapon,
           );
         }
       }
@@ -6303,10 +7031,12 @@ class SimulationWorld {
         bombDmg,
         minEdgePercent: 65,
         attackerSpecIndex: specIndices[slot],
+        isSpecialWeapon: true,
       );
       weaponCloseCooldownTicks[slot] = spec.closeDefenseCooldownTicks > 0
           ? spec.closeDefenseCooldownTicks
           : 120;
+      specSpecialShotsByTeam[myTeam * catalog.objects.length + specIndices[slot]]++;
       recentEvents.add(
         SimVfxEvent(
           type: SimEventType.radialBombBarrage,
@@ -6398,6 +7128,7 @@ class SimulationWorld {
       icbmDamage[freeIdx] = spec.attackDamage;
       icbmSplashMilli[freeIdx] = splashMilli;
       icbmCraterMilli[freeIdx] = 2400;
+      specSpecialShotsByTeam[myTeam * catalog.objects.length + specIndices[slot]]++;
       recentEvents.add(
         SimVfxEvent(
           type: SimEventType.nuclearMissileLaunch,
@@ -6414,6 +7145,7 @@ class SimulationWorld {
       return;
     }
 
+    specSpecialShotsByTeam[myTeam * catalog.objects.length + specIndices[slot]]++;
     _applyAreaSplashDamage(
       myTeam,
       lockedX,
@@ -6422,6 +7154,7 @@ class SimulationWorld {
       spec.attackDamage,
       minEdgePercent: 60,
       attackerSpecIndex: specIndices[slot],
+      isSpecialWeapon: true,
     );
     recentEvents.add(
       SimVfxEvent(
@@ -6496,6 +7229,7 @@ class SimulationWorld {
         spec.splashRadiusMilliCells > 0 ? spec.splashRadiusMilliCells : 6500;
     icbmCraterMilli[freeIdx] =
         spec.craterRadiusMilliCells > 0 ? spec.craterRadiusMilliCells : 5500;
+    specSpecialShotsByTeam[myTeam * catalog.objects.length + specIndices[slot]]++;
 
     recentEvents.add(
       SimVfxEvent(
@@ -6577,6 +7311,7 @@ class SimulationWorld {
           icbmDamage[m],
           minEdgePercent: isObelisco ? 60 : 48,
           attackerSpecIndex: specIdx,
+          isSpecialWeapon: true,
         );
         recentEvents.add(
           SimVfxEvent(
@@ -6630,6 +7365,16 @@ class SimulationWorld {
       mix(icbmYRaw[m]);
       mix(icbmTargetEntityId[m]);
       mix(icbmFlightTick[m]);
+    }
+    mix(abilityCraterCount);
+    for (var c = 0; c < maxAbilityCraters; c++) {
+      if (abilityCraterActive[c] == 0) continue;
+      mix(abilityCraterTeam[c]);
+      mix(abilityCraterFaction[c]);
+      mix(abilityCraterXRaw[c]);
+      mix(abilityCraterYRaw[c]);
+      mix(abilityCraterRadiusMilli[c]);
+      mix(abilityCraterTickCreated[c]);
     }
     for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] == 0) continue;

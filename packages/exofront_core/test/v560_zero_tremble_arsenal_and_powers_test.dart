@@ -12,9 +12,9 @@ void main() {
   });
 
   test('v5.7.0 Catalog exposes 125 objects (+18 producer structures, +18 troops, +6 unique walls) with canonical checksum fa0f5136', () {
-    expect(catalog.schemaVersion, '6.0.0');
+    expect(catalog.schemaVersion, '6.4.0');
     expect(catalog.objects.length, 149);
-    expect(catalog.checksumHex, 'c0c621d8');
+    expect(catalog.checksumHex, '96a3dac7');
 
     for (final f in catalog.playableFactions) {
       expect(f.allBuildableStructureIds.length, 10);

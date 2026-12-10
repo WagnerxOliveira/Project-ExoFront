@@ -160,6 +160,53 @@ class TerraVeinSegment {
   });
 }
 
+/// Strategic buildable 3D mountain landmark (`Planalto Bastilha Ocidental` / `Planalto Monólito Oriental`)
+/// featuring steep perimeter cliffs, a wide sculpted stone ramp (`rampSide`: `-1` West / `+1` East),
+/// and a spacious flat buildable summit plateau (`plateauHalfX × plateauHalfY`).
+class TacticalMountainSpec {
+  final String id;
+  final String name;
+  final int centerX;
+  final int centerY;
+  final int outerHalfX;
+  final int outerHalfY;
+  final int plateauHalfX;
+  final int plateauHalfY;
+  final int rampHalfWidth;
+  final int rampSide;
+
+  const TacticalMountainSpec({
+    required this.id,
+    required this.name,
+    required this.centerX,
+    required this.centerY,
+    required this.outerHalfX,
+    required this.outerHalfY,
+    required this.plateauHalfX,
+    required this.plateauHalfY,
+    required this.rampHalfWidth,
+    required this.rampSide,
+  });
+}
+
+/// Flowering tall-brush stealth zone (`3` West + `3` East mirrors) providing mutual tactical concealment:
+/// enemies outside cannot see or target concealed units inside unless an enemy physically enters the same brush.
+class StealthBrushSpec {
+  final int index;
+  final int centerX;
+  final int centerY;
+  final int radiusMilli;
+  final int sideTeam;
+
+  const StealthBrushSpec({
+    required this.index,
+    required this.centerX,
+    required this.centerY,
+    required this.radiusMilli,
+    required this.sideTeam,
+  });
+}
+
 class TheaterMapSpec {
   final String id;
   final String name;
@@ -458,6 +505,44 @@ class Earth3021MapLayout {
     (344, 292),
     (294, 168),
     (370, 168),
+  ];
+
+  /// 2 Symmetric Buildable High-Ground Tactical Mountains (exact point-reflection mirror `(512 - x, 336 - y)`).
+  static const List<TacticalMountainSpec> tacticalMountains = <TacticalMountainSpec>[
+    TacticalMountainSpec(
+      id: 'mountain_west_bastion',
+      name: 'Planalto Bastilha Ocidental',
+      centerX: 100,
+      centerY: 130,
+      outerHalfX: 11,
+      outerHalfY: 8,
+      plateauHalfX: 6,
+      plateauHalfY: 4,
+      rampHalfWidth: 2,
+      rampSide: -1,
+    ),
+    TacticalMountainSpec(
+      id: 'mountain_east_monolith',
+      name: 'Planalto Monólito Oriental',
+      centerX: 412,
+      centerY: 206,
+      outerHalfX: 11,
+      outerHalfY: 8,
+      plateauHalfX: 6,
+      plateauHalfY: 4,
+      rampHalfWidth: 2,
+      rampSide: 1,
+    ),
+  ];
+
+  /// 6 Flowering Tall-Brush Mutual-Stealth Sanctuaries (`3` Allied West + `3` Enemy East mirrors `(512 - x, 336 - y)`).
+  static const List<StealthBrushSpec> stealthBrushZones = <StealthBrushSpec>[
+    StealthBrushSpec(index: 0, centerX: 82, centerY: 160, radiusMilli: 3200, sideTeam: 0),
+    StealthBrushSpec(index: 1, centerX: 174, centerY: 186, radiusMilli: 3200, sideTeam: 0),
+    StealthBrushSpec(index: 2, centerX: 132, centerY: 72, radiusMilli: 3200, sideTeam: 0),
+    StealthBrushSpec(index: 3, centerX: 430, centerY: 176, radiusMilli: 3200, sideTeam: 1),
+    StealthBrushSpec(index: 4, centerX: 338, centerY: 150, radiusMilli: 3200, sideTeam: 1),
+    StealthBrushSpec(index: 5, centerX: 380, centerY: 264, radiusMilli: 3200, sideTeam: 1),
   ];
 
   /// Discreet sub-crustal Veins of Technology carrying blue, green, and yellow electric currents

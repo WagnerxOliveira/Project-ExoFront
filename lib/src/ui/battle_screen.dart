@@ -1733,6 +1733,94 @@ class _BattleScreenState extends State<BattleScreen>
                 ),
               ),
 
+            // 3.6. Read-Only Inspected Enemy Defense Tower Chip (Zero-GC ValueListenableBuilder!)
+            if (!showPortraitGuard)
+              SafeArea(
+                bottom: false,
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: isCompactLandscape ? 42.0 : 54.0,
+                      right: isCompactLandscape ? 58.0 : 74.0,
+                    ),
+                    child: IgnorePointer(
+                      child: ValueListenableBuilder<HudTelemetry>(
+                        valueListenable: _game.hudNotifier,
+                        builder: (context, hud, _) {
+                          if (hud.inspectedEnemyEntityId == null) {
+                            return const SizedBox.shrink();
+                          }
+                          final eName = hud.inspectedEnemyName ?? 'Defesa Rival';
+                          final hasShield = hud.inspectedEnemyMaxShield > 0;
+                          return Container(
+                            key: const Key('enemy_tower_inspect_chip'),
+                            constraints: const BoxConstraints(maxWidth: 280),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11.0,
+                              vertical: 7.0,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppConfig.bgVoid.withValues(alpha: 0.90),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: AppConfig.synapseCrimson
+                                    .withValues(alpha: 0.80),
+                                width: 1.4,
+                              ),
+                              boxShadow: const <BoxShadow>[
+                                BoxShadow(
+                                  color: Color(0x55FF3D71),
+                                  blurRadius: 12.0,
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'INSPEÇÃO TÁTICA · RIVAL',
+                                  style: AppConfig.monoStyle(
+                                    fontSize: 8.8,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppConfig.synapseCrimson,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  eName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppConfig.displayStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.6,
+                                    color: AppConfig.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'HP ${hud.inspectedEnemyHp}/${hud.inspectedEnemyMaxHp}'
+                                  '${hasShield ? " · ESC ${hud.inspectedEnemyShield}/${hud.inspectedEnemyMaxShield}" : ""}'
+                                  ' · ATK ${hud.inspectedEnemyAttackDamage}'
+                                  ' · ALCANCE ${hud.inspectedEnemyRangeCells.toStringAsFixed(1)}',
+                                  style: AppConfig.monoStyle(
+                                    fontSize: 9.2,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppConfig.amberCore,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
             // 5. Campaign Narrative Briefing Modal Overlay
             if (_showCampaignBriefing &&
                 _activeConfig.campaignAct != null &&

@@ -173,6 +173,12 @@ enum VolumetricVfxKind {
   tacticalBurstAura,
   tacticalOverdriveAura,
   tacticalRepairSpiral,
+  celestialSolarConverge,
+  celestialAxiomJudgment,
+  celestialCyborgMeteors,
+  celestialAstralTempest,
+  celestialGaiaAcidShower,
+  celestialVirusVortex,
 }
 
 class VolumetricVfxInstance {
@@ -246,20 +252,17 @@ class Vfx3DModels {
     required Color accent,
   }) {
     final kind = switch (abilityId) {
-      'axiom_singularity_emp' => VolumetricVfxKind.empSparkRing,
-      'solar_helioprism_dome' => VolumetricVfxKind.photonicShieldDome,
-      'cyborg_adrenal_impact' => VolumetricVfxKind.thermoAdrenalShockwave,
-      'virus_omega_outbreak' => VolumetricVfxKind.bioPandemicCloud,
-      'gaia_bio_eruption' => VolumetricVfxKind.bioTectonicEruption,
-      'alien_quasar_tempest' => VolumetricVfxKind.quasarBeamStorm,
+      'axiom_singularity_emp' => VolumetricVfxKind.celestialAxiomJudgment,
+      'solar_helioprism_dome' => VolumetricVfxKind.celestialSolarConverge,
+      'cyborg_adrenal_impact' => VolumetricVfxKind.celestialCyborgMeteors,
+      'virus_omega_outbreak' => VolumetricVfxKind.celestialVirusVortex,
+      'gaia_bio_eruption' => VolumetricVfxKind.celestialGaiaAcidShower,
+      'alien_quasar_tempest' => VolumetricVfxKind.celestialAstralTempest,
       _ => VolumetricVfxKind.mushroomExplosion,
     };
-    final ttl = switch (kind) {
-      VolumetricVfxKind.bioPandemicCloud => 2.2,
-      VolumetricVfxKind.bioTectonicEruption => 1.65,
-      VolumetricVfxKind.thermoAdrenalShockwave => 1.45,
-      _ => 1.35,
-    };
+    final ttl = kind.index >= VolumetricVfxKind.celestialSolarConverge.index
+        ? 2.4
+        : 1.55;
     return VolumetricVfxInstance(
       kind: kind,
       worldCell: worldCell,
@@ -410,8 +413,9 @@ class Vfx3DModels {
     }
     final rawProgress = (1.0 - vfx.ttl / vfx.totalTtl).clamp(0.0, 1.0);
     if (rawProgress >= 0.99) return;
-    final progQ = (rawProgress * 10.0).floor().clamp(0, 9);
-    final progress = (progQ + 0.5) / 10.0;
+    final steps = vfx.totalTtl >= 2.0 ? 16 : 10;
+    final progQ = (rawProgress * steps).floor().clamp(0, steps - 1);
+    final progress = (progQ + 0.5) / steps;
     final fade = (1.0 - progress).clamp(0.0, 1.0);
     final cx = vfx.worldCell.dx * cellSize;
     final cy = vfx.worldCell.dy * cellSize;
@@ -1412,6 +1416,225 @@ class Vfx3DModels {
             ),
           );
         }
+
+      case VolumetricVfxKind.celestialSolarConverge:
+        // Aurélio Vance [Q] — Convergência Helioprisma: 3 celestial golden-cyan sun pillars
+        // descending from the stratosphere + prism shock halos at ground contact!
+        final dropT = (progress / 0.42).clamp(0.0, 1.0);
+        final skyH = 195.0;
+        for (var p = 0; p < 3; p++) {
+          final a = progress * 1.4 + p * (2.0 * math.pi / 3.0);
+          final px = cx + math.cos(a) * maxR * (p == 0 ? 0.0 : 0.44);
+          final py = cy + math.sin(a) * maxR * (p == 0 ? 0.0 : 0.44) * Iso3D.tiltY;
+          final curBottomY = py - (1.0 - dropT) * skyH;
+          final pillarW = (p == 0 ? 18.0 : 10.5) * (0.45 + 0.55 * fade);
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(px, curBottomY - skyH),
+            Offset(px, curBottomY),
+            Iso3D.withAlpha(const Color(0xFFFACC15), 0.34 * fade),
+            pillarW * 1.75,
+          );
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(px, curBottomY - skyH),
+            Offset(px, curBottomY),
+            Iso3D.withAlpha(const Color(0xFF00E5FF), 0.78 * fade),
+            pillarW * 0.72,
+          );
+          Iso3D.drawLineButt(
+            canvas,
+            Offset(px, curBottomY - skyH),
+            Offset(px, curBottomY),
+            Iso3D.withAlpha(Colors.white, 0.92 * fade),
+            pillarW * 0.30,
+          );
+          if (dropT > 0.72) {
+            final burstR = maxR * (0.28 + 0.68 * ((progress - 0.30) / 0.70).clamp(0.0, 1.0));
+            Iso3D.strokeOval(
+              canvas,
+              Rect.fromCenter(center: Offset(px, py), width: burstR * 1.8, height: burstR * 1.8 * Iso3D.tiltY),
+              Iso3D.withAlpha(const Color(0xFFFDE047), 0.75 * fade),
+              2.6,
+            );
+            Iso3D.fillCircle(canvas, Offset(px, py), 6.5 * fade + 1.5, Iso3D.withAlpha(Colors.white, 0.90 * fade));
+          }
+        }
+
+      case VolumetricVfxKind.celestialAxiomJudgment:
+        // AXIOM-0 [Q] — Pulso de Singularidade Zero: floating holographic sky Tesseract lattice
+        // hurling jagged judgment lightning bolts straight down + concentric EMP ground arcs!
+        const axCyan = Color(0xFF38BDF8);
+        const axGlow = Color(0xFFBAE6FD);
+        final latticeY = cy - 135.0;
+        final latW = maxR * 0.42;
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(center: Offset(cx, latticeY), width: latW * 2.1, height: latW * 0.85),
+          Iso3D.withAlpha(axCyan, 0.82 * fade),
+          2.2,
+        );
+        for (var b = 0; b < 5; b++) {
+          final ang = progress * 2.1 + b * (2.0 * math.pi / 5.0);
+          final gx = cx + math.cos(ang) * maxR * 0.68;
+          final gy = cy + math.sin(ang) * maxR * 0.68 * Iso3D.tiltY;
+          final topPt = Offset(cx + math.cos(ang + 0.5) * latW * 0.7, latticeY);
+          Iso3D.scratchPath.reset();
+          Iso3D.scratchPath.moveTo(topPt.dx, topPt.dy);
+          for (var s = 1; s < 5; s++) {
+            final t = s / 5.0;
+            final midX = topPt.dx +
+                (gx - topPt.dx) * t +
+                (((s + b) % 2 == 0) ? 11.0 : -11.0) * fade;
+            final midY = topPt.dy + (gy - topPt.dy) * t;
+            Iso3D.scratchPath.lineTo(midX, midY);
+          }
+          Iso3D.scratchPath.lineTo(gx, gy);
+          Iso3D.strokePath(canvas, Iso3D.scratchPath, Iso3D.withAlpha(axCyan, 0.55 * fade), 4.6, round: true);
+          Iso3D.strokePath(canvas, Iso3D.scratchPath, Iso3D.withAlpha(axGlow, 0.95 * fade), 1.8, round: true);
+          Iso3D.fillCircle(canvas, Offset(gx, gy), 5.0 * fade + 1.0, Iso3D.withAlpha(Colors.white, 0.90 * fade));
+        }
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(center: const Offset(cx, cy), width: maxR * (0.4 + 0.6 * progress) * 2.0, height: maxR * (0.4 + 0.6 * progress) * 2.0 * Iso3D.tiltY),
+          Iso3D.withAlpha(axCyan, 0.85 * fade),
+          2.8,
+        );
+
+      case VolumetricVfxKind.celestialCyborgMeteors:
+        // Valéria Kross [Q] — Impacto Adrenal-Titânio: diagonal storm of flaming tungsten meteors
+        // descending from the sky onto the target area with molten ember craters!
+        for (var m = 0; m < 6; m++) {
+          final phaseOff = (m * 0.11);
+          final mt = ((progress * 1.45) - phaseOff).clamp(0.0, 1.0);
+          if (mt <= 0.01) continue;
+          final ang = m * 1.04 + 0.35;
+          final dstX = cx + math.cos(ang) * maxR * (0.18 + 0.56 * ((m % 3) / 2.0));
+          final dstY = cy + math.sin(ang) * maxR * (0.18 + 0.56 * ((m % 3) / 2.0)) * Iso3D.tiltY;
+          final srcX = dstX - 88.0;
+          final srcY = dstY - 178.0;
+          final curX = srcX + (dstX - srcX) * mt;
+          final curY = srcY + (dstY - srcY) * mt;
+          if (mt < 0.95) {
+            Iso3D.drawLineRound(
+              canvas,
+              Offset(curX - 24.0, curY - 48.0),
+              Offset(curX, curY),
+              Iso3D.withAlpha(const Color(0xFFFF3D71), 0.78 * fade),
+              7.5 * fade + 2.0,
+            );
+            Iso3D.drawLineRound(
+              canvas,
+              Offset(curX - 16.0, curY - 32.0),
+              Offset(curX, curY),
+              Iso3D.withAlpha(const Color(0xFFFB923C), 0.92 * fade),
+              4.0 * fade + 1.0,
+            );
+            Iso3D.fillCircle(canvas, Offset(curX, curY), 5.2 * fade + 1.5, const Color(0xFFFEF08A));
+          } else {
+            final ring = maxR * 0.35 * (0.4 + 0.6 * fade);
+            Iso3D.strokeOval(
+              canvas,
+              Rect.fromCenter(center: Offset(dstX, dstY), width: ring * 2.0, height: ring * 2.0 * Iso3D.tiltY),
+              Iso3D.withAlpha(const Color(0xFFFB923C), 0.85 * fade),
+              2.6,
+            );
+            Iso3D.fillCircle(canvas, Offset(dstX, dstY), 7.5 * fade + 1.0, Iso3D.withAlpha(const Color(0xFFFEF08A), 0.90 * fade));
+          }
+        }
+
+      case VolumetricVfxKind.celestialAstralTempest:
+        // Zha'Kael [Q] — Tempestade Astral de Áuriga: twin violet-cyan quasar beams descending from
+        // zenith portal vortex with sweeping spiral starlight sweep!
+        const alViolet = Color(0xFFA855F7);
+        const alCyan = Color(0xFF22D3EE);
+        final portalY = cy - 165.0;
+        Iso3D.strokeOval(
+          canvas,
+          Rect.fromCenter(center: Offset(cx, portalY), width: maxR * 1.15, height: maxR * 0.48),
+          Iso3D.withAlpha(alViolet, 0.85 * fade),
+          3.2,
+        );
+        for (final sign in const <double>[-1.0, 1.0]) {
+          final sweep = progress * 4.5 + (sign < 0 ? 0.0 : math.pi);
+          final gx = cx + math.cos(sweep) * maxR * 0.45 * (1.0 - progress * 0.55);
+          final gy = cy + math.sin(sweep) * maxR * 0.45 * Iso3D.tiltY;
+          final px = cx + sign * 24.0;
+          Iso3D.drawLineRound(canvas, Offset(px, portalY), Offset(gx, gy), Iso3D.withAlpha(alViolet, 0.55 * fade), 10.5 * fade + 2.0);
+          Iso3D.drawLineRound(canvas, Offset(px, portalY), Offset(gx, gy), Iso3D.withAlpha(alCyan, 0.92 * fade), 4.6 * fade + 1.0);
+          Iso3D.drawLineButt(canvas, Offset(px, portalY), Offset(gx, gy), Iso3D.withAlpha(Colors.white, 0.95 * fade), 1.8);
+          Iso3D.fillCircle(canvas, Offset(gx, gy), 7.0 * fade + 1.5, Iso3D.withAlpha(alCyan, 0.90 * fade));
+        }
+
+      case VolumetricVfxKind.celestialGaiaAcidShower:
+        // Krag'Mora [Q] — Erupção Bio-Tectônica: virulent toxic green cloud ceiling raining
+        // corrosive emerald-lime droplets down onto bubbling neuro-acid ground pools!
+        const gaiaEm = Color(0xFF10B981);
+        const gaiaLime = Color(0xFF84CC16);
+        final cloudY = cy - 138.0;
+        for (var c = 0; c < 4; c++) {
+          final cxOff = cx + math.cos(c * 1.57 + progress * 0.8) * maxR * 0.36;
+          final cyOff = cloudY + math.sin(c * 1.57) * 14.0;
+          Iso3D.fillCircle(canvas, Offset(cxOff, cyOff), maxR * 0.28, Iso3D.withAlpha(gaiaEm, 0.34 * fade));
+          Iso3D.fillCircle(canvas, Offset(cxOff - 6.0, cyOff - 4.0), maxR * 0.18, Iso3D.withAlpha(gaiaLime, 0.30 * fade));
+        }
+        for (var d = 0; d < 14; d++) {
+          final rx = math.cos(d * 2.39) * maxR * 0.72;
+          final ry = math.sin(d * 2.39) * maxR * 0.72 * Iso3D.tiltY;
+          final dropFrac = (progress * 1.9 + (d % 5) * 0.18) % 1.0;
+          final sx = cx + rx * 0.85;
+          final dx = cx + rx;
+          final dy = cy + ry;
+          final cloudStartY = cloudY + 8.0;
+          final sy = cloudStartY + (dy - cloudStartY) * dropFrac;
+          final prevFrac = (dropFrac - 0.12).clamp(0.0, 1.0);
+          Iso3D.drawLineRound(
+            canvas,
+            Offset(sx + (dx - sx) * prevFrac, sy - 18.0),
+            Offset(dx, sy),
+            Iso3D.withAlpha(d.isEven ? gaiaLime : gaiaEm, 0.88 * fade),
+            2.8,
+          );
+          if (dropFrac > 0.85) {
+            Iso3D.strokeOval(
+              canvas,
+              Rect.fromCenter(center: Offset(dx, dy), width: 16.0, height: 16.0 * Iso3D.tiltY),
+              Iso3D.withAlpha(gaiaLime, 0.75 * fade),
+              1.6,
+            );
+          }
+        }
+
+      case VolumetricVfxKind.celestialVirusVortex:
+        // Nyx-Phage [Q] — Surto Pandêmico Ω: swirling hyper-dense neon-purple & bio-violet
+        // nanoviral mist funnel descending from the sky (`"roxo brilhante"` cyclone)!
+        const virPurple = Color(0xFFC026D3);
+        const virBright = Color(0xFFE879F9);
+        final layers = 14;
+        for (var l = 0; l < layers; l++) {
+          final hFrac = l / (layers - 1); // 0 = ground, 1 = sky
+          final lift = hFrac * 155.0;
+          final rad = maxR * (0.28 + 0.64 * hFrac) * (0.72 + 0.28 * math.sin(progress * math.pi));
+          final spin = progress * 5.2 - hFrac * 2.4;
+          final wobbleX = math.cos(spin) * rad * 0.18;
+          final wobbleY = math.sin(spin) * rad * 0.10;
+          Iso3D.fillCircle(
+            canvas,
+            Offset(cx + wobbleX, cy - lift + wobbleY),
+            (rad * 0.34).clamp(6.0, 42.0),
+            Iso3D.withAlpha(l.isEven ? virPurple : virBright, (0.24 + 0.18 * (1.0 - hFrac)) * fade),
+          );
+          Iso3D.strokeOval(
+            canvas,
+            Rect.fromCenter(
+              center: Offset(cx + wobbleX, cy - lift + wobbleY),
+              width: rad * 1.45,
+              height: rad * 1.45 * Iso3D.tiltY,
+            ),
+            Iso3D.withAlpha(virBright, 0.62 * fade),
+            1.8,
+          );
+        }
     }
   }
 
@@ -1429,6 +1652,7 @@ class Vfx3DModels {
     required Color accent,
     ObjectCategory? attackerCategory,
     double flightProgress = 0.5,
+    String? attackerSpecId,
   }) {
     const zLift = Offset(0, -10.0);
     final sPt = startPx + zLift;
@@ -1572,6 +1796,107 @@ class Vfx3DModels {
           return;
 
         case ObjectCategory.structure:
+          // 6 Unique Defensive Crystal Shot VFXs (`str_crystal_solar..virus`)
+          if (attackerSpecId != null && attackerSpecId.startsWith('str_crystal_')) {
+            switch (attackerSpecId) {
+              case 'str_crystal_solar':
+                // Golden-cyan refracting prism beam + diamond sparkle nodes
+                Iso3D.drawLineRound(canvas, sPt, cPt, const Color(0x88FACC15), 5.8);
+                Iso3D.drawLineRound(canvas, sPt, cPt, const Color(0xF000E5FF), 2.5);
+                Iso3D.drawLineButt(canvas, sPt, cPt, Colors.white, 1.1);
+                for (final frac in const <double>[0.35, 0.70]) {
+                  final node = Offset.lerp(sPt, cPt, frac)!;
+                  Iso3D.fillCircle(canvas, node, 4.2, const Color(0xCCFACC15));
+                  Iso3D.fillCircle(canvas, node, 2.0, Colors.white);
+                }
+                Iso3D.fillCircle(canvas, cPt, 5.0, const Color(0xFFFEF08A));
+                return;
+
+              case 'str_crystal_axiom':
+                // Jagged cyan-blue Tesseract phase arc + square lock glyph
+                Iso3D.scratchPath
+                  ..reset()
+                  ..moveTo(sPt.dx, sPt.dy);
+                for (var s = 1; s < 5; s++) {
+                  final p = Offset.lerp(sPt, cPt, s / 5.0)! +
+                      perp * (s.isEven ? 5.5 : -5.5);
+                  Iso3D.scratchPath.lineTo(p.dx, p.dy);
+                }
+                Iso3D.scratchPath.lineTo(cPt.dx, cPt.dy);
+                Iso3D.strokePath(canvas, Iso3D.scratchPath, const Color(0x8838BDF8), 5.0, round: true);
+                Iso3D.strokePath(canvas, Iso3D.scratchPath, const Color(0xFFE0F2FE), 2.0, round: true);
+                final midAx = Offset.lerp(sPt, cPt, 0.5)!;
+                Iso3D.strokeOval(
+                  canvas,
+                  Rect.fromCenter(center: midAx, width: 10.0, height: 10.0),
+                  const Color(0xFF38BDF8),
+                  1.5,
+                );
+                Iso3D.fillCircle(canvas, cPt, 4.4, const Color(0xFF38BDF8));
+                return;
+
+              case 'str_crystal_cyborg':
+                // Superheated crimson-orange thermo-plasma jet + ember wake
+                final tail = dist > 26.0 ? cPt - dir * 26.0 : sPt;
+                Iso3D.drawLineRound(canvas, tail, cPt, const Color(0x99FF3D71), 6.2);
+                Iso3D.drawLineRound(canvas, tail + dir * 6.0, cPt, const Color(0xFFFB923C), 3.2);
+                Iso3D.fillCircle(canvas, cPt - dir * 10.0, 2.6, const Color(0xFFFB923C));
+                Iso3D.fillCircle(canvas, cPt, 4.6, const Color(0xFFFF3D71));
+                Iso3D.fillCircle(canvas, cPt, 2.2, Colors.white);
+                return;
+
+              case 'str_crystal_alien':
+                // Twisting violet-cyan gravity-quasar sinusoidal wave beam
+                Iso3D.scratchPath
+                  ..reset()
+                  ..moveTo(sPt.dx, sPt.dy);
+                for (var s = 1; s <= 6; s++) {
+                  final f = s / 6.0;
+                  final wave = math.sin(f * math.pi * 3.0 + flightProgress * 6.0) * 6.0;
+                  final p = Offset.lerp(sPt, cPt, f)! + perp * wave;
+                  Iso3D.scratchPath.lineTo(p.dx, p.dy);
+                }
+                Iso3D.strokePath(canvas, Iso3D.scratchPath, const Color(0x99A855F7), 4.8, round: true);
+                Iso3D.strokePath(canvas, Iso3D.scratchPath, const Color(0xFF22D3EE), 1.9, round: true);
+                Iso3D.fillCircle(canvas, cPt, 5.2, const Color(0xFFA855F7));
+                Iso3D.fillCircle(canvas, cPt, 2.3, Colors.white);
+                return;
+
+              case 'str_crystal_gaia':
+                // Corrosive emerald-lime spore bolt + bioluminescent tendrils
+                final tail = dist > 24.0 ? cPt - dir * 24.0 : sPt;
+                for (final side in const <double>[-3.2, 3.2]) {
+                  Iso3D.drawLineRound(
+                    canvas,
+                    tail + perp * side,
+                    cPt,
+                    const Color(0xAA10B981),
+                    2.6,
+                  );
+                }
+                Iso3D.drawLineRound(canvas, sPt, cPt, const Color(0x6684CC16), 3.2);
+                Iso3D.fillCircle(canvas, cPt, 5.0, const Color(0xFF10B981));
+                Iso3D.fillCircle(canvas, cPt, 2.6, const Color(0xFFD9F99D));
+                return;
+
+              case 'str_crystal_virus':
+                // Helical purple-magenta nanoviral needle lance + toxic capsid orb
+                for (final side in const <double>[-3.6, 3.6]) {
+                  final off = perp * side;
+                  Iso3D.drawLineRound(
+                    canvas,
+                    sPt + off,
+                    cPt - off * 0.4,
+                    side < 0 ? const Color(0xCC9333EA) : const Color(0xCCF43F5E),
+                    2.6,
+                  );
+                }
+                Iso3D.drawLineButt(canvas, sPt, cPt, const Color(0xFFE879F9), 1.4);
+                Iso3D.fillCircle(canvas, cPt, 4.8, const Color(0xFFE879F9));
+                Iso3D.fillCircle(canvas, cPt, 2.2, Colors.white);
+                return;
+            }
+          }
           // 7. Defense Turret / Citadel: Continuous high-velocity point-defense rail/laser pulse
           Iso3D.drawLineRound(canvas, sPt, cPt, Iso3D.withAlpha(primary, 0.52), 4.8);
           Iso3D.drawLineRound(canvas, sPt, cPt, Iso3D.withAlpha(accent, 0.90), 2.4);

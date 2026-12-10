@@ -142,7 +142,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
-    expect(catalog.schemaVersion, equals('6.0.0'));
+    expect(catalog.schemaVersion, equals('6.4.0'));
     expect(
       find.textContaining(
         '149 Entidades • v${catalog.schemaVersion} • #${catalog.checksumHex}',
@@ -1974,7 +1974,7 @@ void main() {
       }
     }
 
-    // 2. Verify `VolumetricVfxKind.bioTectonicEruption` mapping & cached display-list hits across all progress buckets
+    // 2. Verify `VolumetricVfxKind.celestialGaiaAcidShower` mapping & cached display-list hits across all 16 progress buckets
     final eruptionVfx = Vfx3DModels.fromAbilityPulse(
       abilityId: 'gaia_bio_eruption',
       faction: FactionId.gaiaMonster,
@@ -1983,9 +1983,9 @@ void main() {
       primary: primary,
       accent: accent,
     );
-    expect(eruptionVfx.kind, equals(VolumetricVfxKind.bioTectonicEruption));
-    for (var b = 0; b < 10; b++) {
-      eruptionVfx.ttl = eruptionVfx.totalTtl * (1.0 - (b + 0.5) / 10.0);
+    expect(eruptionVfx.kind, equals(VolumetricVfxKind.celestialGaiaAcidShower));
+    for (var b = 0; b < 16; b++) {
+      eruptionVfx.ttl = eruptionVfx.totalTtl * (1.0 - (b + 0.5) / 16.0);
       Vfx3DModels.renderVolumetricVfx3D(
         canvas,
         vfx: eruptionVfx,
@@ -1994,13 +1994,13 @@ void main() {
       );
     }
     final eruptionCacheKey = Iso3D.packModelKey(
-      specCode: 900 + VolumetricVfxKind.bioTectonicEruption.index,
+      specCode: 900 + VolumetricVfxKind.celestialGaiaAcidShower.index,
       radiusPx: 160,
       yawQ: 32 & 31,
       turretQ: (32 >> 5) & 31,
       animQ: 4,
       paletteCode: Iso3D.internPalette(
-        VolumetricVfxKind.bioTectonicEruption.index,
+        VolumetricVfxKind.celestialGaiaAcidShower.index,
         primary,
         accent,
       ),
@@ -2458,7 +2458,7 @@ void main() {
       }
     }
 
-    // 2. Verify `VolumetricVfxKind.quasarBeamStorm` mapping & cached display-list hits across all progress buckets
+    // 2. Verify `VolumetricVfxKind.celestialAstralTempest` mapping & cached display-list hits across all 16 progress buckets
     final tempestVfx = Vfx3DModels.fromAbilityPulse(
       abilityId: 'alien_quasar_tempest',
       faction: FactionId.astralAlien,
@@ -2467,9 +2467,9 @@ void main() {
       primary: primary,
       accent: accent,
     );
-    expect(tempestVfx.kind, equals(VolumetricVfxKind.quasarBeamStorm));
-    for (var b = 0; b < 10; b++) {
-      tempestVfx.ttl = tempestVfx.totalTtl * (1.0 - (b + 0.5) / 10.0);
+    expect(tempestVfx.kind, equals(VolumetricVfxKind.celestialAstralTempest));
+    for (var b = 0; b < 16; b++) {
+      tempestVfx.ttl = tempestVfx.totalTtl * (1.0 - (b + 0.5) / 16.0);
       Vfx3DModels.renderVolumetricVfx3D(
         canvas,
         vfx: tempestVfx,
@@ -2478,13 +2478,13 @@ void main() {
       );
     }
     final tempestCacheKey = Iso3D.packModelKey(
-      specCode: 900 + VolumetricVfxKind.quasarBeamStorm.index,
+      specCode: 900 + VolumetricVfxKind.celestialAstralTempest.index,
       radiusPx: 176,
       yawQ: 32 & 31,
       turretQ: (32 >> 5) & 31,
       animQ: 4,
       paletteCode: Iso3D.internPalette(
-        VolumetricVfxKind.quasarBeamStorm.index,
+        VolumetricVfxKind.celestialAstralTempest.index,
         primary,
         accent,
       ),
@@ -2860,7 +2860,7 @@ void main() {
       }
     }
 
-    // 2. Verify `VolumetricVfxKind.empSparkRing` (`axiom_singularity_emp`) & `prj_ult_axiom` (`specCode: 923`) cache hits
+    // 2. Verify `VolumetricVfxKind.celestialAxiomJudgment` (`axiom_singularity_emp`) & `prj_ult_axiom` (`specCode: 923`) cache hits
     final empVfx = Vfx3DModels.fromAbilityPulse(
       abilityId: 'axiom_singularity_emp',
       faction: FactionId.axiomMachine,
@@ -2869,9 +2869,9 @@ void main() {
       primary: primary,
       accent: accent,
     );
-    expect(empVfx.kind, equals(VolumetricVfxKind.empSparkRing));
-    for (var b = 0; b < 10; b++) {
-      empVfx.ttl = empVfx.totalTtl * (1.0 - (b + 0.5) / 10.0);
+    expect(empVfx.kind, equals(VolumetricVfxKind.celestialAxiomJudgment));
+    for (var b = 0; b < 16; b++) {
+      empVfx.ttl = empVfx.totalTtl * (1.0 - (b + 0.5) / 16.0);
       Vfx3DModels.renderVolumetricVfx3D(
         canvas,
         vfx: empVfx,
@@ -2880,13 +2880,13 @@ void main() {
       );
     }
     final empCacheKey = Iso3D.packModelKey(
-      specCode: 900 + VolumetricVfxKind.empSparkRing.index,
+      specCode: 900 + VolumetricVfxKind.celestialAxiomJudgment.index,
       radiusPx: 160,
       yawQ: 32 & 31,
       turretQ: (32 >> 5) & 31,
       animQ: 4,
       paletteCode: Iso3D.internPalette(
-        VolumetricVfxKind.empSparkRing.index,
+        VolumetricVfxKind.celestialAxiomJudgment.index,
         primary,
         accent,
       ),
@@ -3770,7 +3770,7 @@ void main() {
   test(
     'v4.8.0 PhageOmegaSkeletonRig DP kinematics, O(1) harmonic LUT continuity, 16-angle 360° RGBA sweep across all 13 phageVirus models/states & 13 isolated PNG plates verification',
     () async {
-      expect(catalog.checksumHex, equals('c0c621d8'));
+      expect(catalog.checksumHex, equals('96a3dac7'));
 
       // 1. Verify strict topological order `parentIndex[b] < b` across all 7 Phage-Omega rig descriptors
       expect(PhageOmegaSkeletonRig.allDescriptors.length, equals(7));
@@ -5291,7 +5291,7 @@ void main() {
   test(
     'v4.8.0 Character 5 — Krag\'Mora (gaiaMonster) GaiaFeralSkeletonRig DP tabulation, periodic 0<->15 closure, idle vs stride differentiation, O(1) sub-microsecond 100k lookup benchmark, 32-angle 108x108 zero-clipping RGBA sweep & 15 isolated PNGs + KRAG_MORA_DOSSIER.md verification',
     () async {
-      expect(catalog.checksumHex, equals('c0c621d8'));
+      expect(catalog.checksumHex, equals('96a3dac7'));
 
       // 1. Verify all 15 isolated PNG plates exist, have valid PNG IHDR non-zero dimensions, and are referenced in docs/KRAG_MORA_DOSSIER.md
       const expectedGaiaPngs = <String>[

@@ -235,3 +235,13 @@ O catálogo foi expandido de **125 → 149 entidades** (`+24` objetos: `6` Artil
 - **Dossiê Pós-Partida AAA, Som Limpo ao Encerrar & Download `.terravein.json`:** `PostMatchDossierOverlay` com comparativo de tempo, abatidas, dano causado, construções, cristais, tropas + características (`HP`/`ESC`/`ATK`/`ARM`/`ALC`), bloqueio idempotente `audio.onMatchConcluded` + `stopAllActiveSfxAndLoops()` + limpeza de `recentEvents` em `SimulationWorld.stepTick()`, e `MatchDownloadService` exportando `MatchReplay` íntegro + `matchMetrics`.
 
 ![Auditoria Visual v6.2.0+40 — Míssil 3D Blender, Explosão 4-Estágios Helionova-Ω, Relógio Analógico e Dossiê Pós-Partida](./assets/v620_helionova_missile_clock_and_postmatch_audit.png)
+
+---
+
+## Atualização `v6.4.0+42` — Calibração Defensiva (`6.4.0|96a3dac7|149`), Cristais Armados & Torres de Longo Alcance `360°`
+
+- **Schema & Checksum Oficiais:** `assets/data/game_objects.json` atualizado para `"schemaVersion": "6.4.0"` com checksum `FNV-1a` determinístico **`6.4.0|96a3dac7|149`** (`149` entidades validadas por `GameCatalog.fromJsonString`).
+- **6 Cristais Defensivos (`str_crystal_*`):** `canAttack: true`, dano `30–36`, alcance `8.3–9.0` células, raio de colisão `1200` milli-células e disparo visual único por facção.
+- **6 Torres Altas de Defesa (`wep_*`) & 6 Cidadelas Monumentais (`bas_*`):** Torres recalibradas para cerco defensivo de longo alcance (**`11.8–12.6` células**, visão `>= 13.0`, dano **`58–68`**, raio `1180`) e Cidadelas ampliadas (`bas_*` raio `1750`).
+
+![Cristais Defensivos, Cidadelas & Torres Altas v6.4.0+42](./assets/v640_crystals_citadels_and_towers_plate.png)

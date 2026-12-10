@@ -6,11 +6,11 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.3.0%2B41-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.4.0%2B42-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
-  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-149%20Entidades%20(v6.0.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
+  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-149%20Entidades%20(v6.4.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
 </div>
 
 ---
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v6.3.0+41`):**
-  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.3.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.3.0+41`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v6.4.0+42`):**
+  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.4.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.4.0+42`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,16 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.3.0+41`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.4.0+42`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **⛰️ Duas Montanhas Táticas 3D Navegáveis e Construíveis, Fissuras Geológicas Blender 3D, Mato Alto com Furtividade Mútua (`3+3`), Cristais Armados, Torres Altas `360°` de Longo Alcance, Crateras Permanentes `[Q]` + Efeitos Celestiais, Dano Flutuante Zero-GC & Dossiê Split-Screen com `Ver Gráficos` (`v6.4.0+42` • `6.4.0|96a3dac7|149`):**
+  - **⛰️ Duas Montanhas Estratégicas (`(100, 130)` Oeste & `(412, 206)` Leste):** Esculpidas no Blender `3.6.23` com rampa de pedra navegável (`terrainElevationMilli 1..999`), platô plano construível `12×8` (`elev = 1000`), bônus tático de **`+2.2` células de visão em terreno elevado** e projeção vertical contínua `elevLiftPx` para tropas, sombras, projéteis, pré-visualização de obras e nameplates ([`docs/assets/v640_mountains_and_ramps_plate.png`](./docs/assets/v640_mountains_and_ramps_plate.png)).
+  - **🪨 Fissuras Geológicas 3D Sem Linhas Pintadas (`O(1)` CSR + `drawRawAtlas`):** Substituição integral das antigas linhas coloridas retas por fissuras rochosas tridimensionais ao longo das rotas táticas (`terrainBlocked == 0`), e **6 matas de capim alto florido (`3+3` espelhadas)** com ocultamento mútuo até invasão física rival do mesmo bosque ([`docs/assets/v640_fissures_brush_and_craters_plate.png`](./docs/assets/v640_fissures_brush_and_craters_plate.png)).
+  - **💎 Cristais Defensivos, Cidadelas Monumentais & Torres Altas `360°` + Inspeção de Alcance (`v6.4.0`):** `18` estruturas esculpidas no Blender `3.6.23`, Cristais com **6 ataques defensivos exclusivos** (`30–36` ATK, `8.3–9.0` cél.), Torres de Defesa `~1.45×` mais altas com **torreta giratória `360°`**, alcance estendido (`11.8–12.6` cél.), anel circular verdadeiro `ALCANCE X.X` e **inspeção read-only LMB em torres rivais visíveis** ([`docs/assets/v640_crystals_citadels_and_towers_plate.png`](./docs/assets/v640_crystals_citadels_and_towers_plate.png)), além de retículo holográfico 3D oculto sob névoa inexplorada com setas direcionais na borda da tela.
+  - **☄️ Crateras Permanentes `[Q]`, 6 Efeitos Celestiais (`2.4s`) & Dano Flutuante `Orbitron` Zero-GC:** Cada poder `[Q]` deixa cratera 3D permanente com dano residual balanceado `1 Hz` (`22` / `28` a `>=3💎`) e coreografia descendente do céu, acompanhada de placas `Orbitron`/`Rajdhani` com barra de lag de dano e **`FloatingDamageNumberRingBuffer` (`256` slots em 1 único `drawRawAtlas`)**.
+  - **📊 Dossiê Pós-Partida Split-Screen Simultâneo & `Ver Gráficos`:** **VITORIOSO** e **DERROTADO** lado a lado desde o primeiro segundo (incluindo `DANO SOFRIDO` e seção **`ARMAS ESPECIAIS & PODER [Q]`**), com alternância em 1 clique para o **Observatório Analítico `Ver Gráficos`** (curvas temporais interativas com *scrubber* + barras comparativas por pilar: `Soberano`, `Tropas`, `Defesas`, `Especiais`).
 
 - **🦴 Osteogênese 3D dos Dragões Apex (Formação em 4 Estágios desde os Ossos), HUD de Nome/Escudo Acima da Coroa, Névoa 100% Escura Sem Linhas, Arraste `360°` em Área Vazia, Trava Inteligente de Câmera `[H]` & Mobilidade Anti-Travamento (`v6.3.0+41`):**
   - **👑 Nome, Escudo e Vida Acima do Topo/Coroa (`O(1)` Zero-GC):** Nameplates cacheados (`_overheadNamePainters`) e barras de Escudo + Vida reposicionados pela altura real 3D acima da coroa/asas/torretas dos 6 Soberanos e de todas as tropas (nunca cortando o torso), removendo também a bolha amarela que cruzava o tronco dos Soberanos.

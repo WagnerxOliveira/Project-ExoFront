@@ -1,0 +1,373 @@
+{
+  "version": "6.4.0",
+  "sheets": {
+    "mountains": {
+      "assetPath": "assets/atlases/v640/world_mountains_v640_sheet.png",
+      "cols": 2,
+      "rows": 1,
+      "frameW": 768,
+      "frameH": 576
+    },
+    "nature": {
+      "assetPath": "assets/atlases/v640/world_nature_craters_v640_sheet.png",
+      "cols": 6,
+      "rows": 2,
+      "frameW": 256,
+      "frameH": 256
+    },
+    "structures": {
+      "assetPath": "assets/atlases/v640/structures_v640_sheet.png",
+      "cols": 4,
+      "rows": 6,
+      "frameW": 256,
+      "frameH": 256
+    }
+  },
+  "count": 38,
+  "entries": {
+    "mountain_west_bastion": {
+      "sheet": "mountains",
+      "row": 0,
+      "col": 0,
+      "frameW": 768,
+      "frameH": 576,
+      "orthoSpanCells": 26.4,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "mountain_east_monolith": {
+      "sheet": "mountains",
+      "row": 0,
+      "col": 1,
+      "frameW": 768,
+      "frameH": 576,
+      "orthoSpanCells": 26.4,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "fissure_0": {
+      "sheet": "nature",
+      "row": 0,
+      "col": 0,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "fissure_1": {
+      "sheet": "nature",
+      "row": 0,
+      "col": 1,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "fissure_2": {
+      "sheet": "nature",
+      "row": 0,
+      "col": 2,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "fissure_3": {
+      "sheet": "nature",
+      "row": 0,
+      "col": 3,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "brush_base": {
+      "sheet": "nature",
+      "row": 0,
+      "col": 4,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "brush_canopy": {
+      "sheet": "nature",
+      "row": 0,
+      "col": 5,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.56
+    },
+    "crater_q_solar": {
+      "sheet": "nature",
+      "row": 1,
+      "col": 0,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "crater_q_axiom": {
+      "sheet": "nature",
+      "row": 1,
+      "col": 1,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "crater_q_cyborg": {
+      "sheet": "nature",
+      "row": 1,
+      "col": 2,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "crater_q_alien": {
+      "sheet": "nature",
+      "row": 1,
+      "col": 3,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "crater_q_gaia": {
+      "sheet": "nature",
+      "row": 1,
+      "col": 4,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "crater_q_virus": {
+      "sheet": "nature",
+      "row": 1,
+      "col": 5,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "str_crystal_solar": {
+      "sheet": "structures",
+      "row": 0,
+      "col": 0,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.69
+    },
+    "bas_solar": {
+      "sheet": "structures",
+      "row": 0,
+      "col": 1,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.69
+    },
+    "wep_solar_base": {
+      "sheet": "structures",
+      "row": 0,
+      "col": 2,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.72
+    },
+    "wep_solar_turret": {
+      "sheet": "structures",
+      "row": 0,
+      "col": 3,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "str_crystal_axiom": {
+      "sheet": "structures",
+      "row": 1,
+      "col": 0,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.69
+    },
+    "bas_axiom": {
+      "sheet": "structures",
+      "row": 1,
+      "col": 1,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.69
+    },
+    "wep_axiom_base": {
+      "sheet": "structures",
+      "row": 1,
+      "col": 2,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.72
+    },
+    "wep_axiom_turret": {
+      "sheet": "structures",
+      "row": 1,
+      "col": 3,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "str_crystal_cyborg": {
+      "sheet": "structures",
+      "row": 2,
+      "col": 0,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.69
+    },
+    "bas_cyborg": {
+      "sheet": "structures",
+      "row": 2,
+      "col": 1,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.69
+    },
+    "wep_cyborg_base": {
+      "sheet": "structures",
+      "row": 2,
+      "col": 2,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.72
+    },
+    "wep_cyborg_turret": {
+      "sheet": "structures",
+      "row": 2,
+      "col": 3,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "str_crystal_alien": {
+      "sheet": "structures",
+      "row": 3,
+      "col": 0,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.69
+    },
+    "bas_alien": {
+      "sheet": "structures",
+      "row": 3,
+      "col": 1,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.69
+    },
+    "wep_alien_base": {
+      "sheet": "structures",
+      "row": 3,
+      "col": 2,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.72
+    },
+    "wep_alien_turret": {
+      "sheet": "structures",
+      "row": 3,
+      "col": 3,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "str_crystal_gaia": {
+      "sheet": "structures",
+      "row": 4,
+      "col": 0,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.69
+    },
+    "bas_gaia": {
+      "sheet": "structures",
+      "row": 4,
+      "col": 1,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.69
+    },
+    "wep_gaia_base": {
+      "sheet": "structures",
+      "row": 4,
+      "col": 2,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.72
+    },
+    "wep_gaia_turret": {
+      "sheet": "structures",
+      "row": 4,
+      "col": 3,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "str_crystal_virus": {
+      "sheet": "structures",
+      "row": 5,
+      "col": 0,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.69
+    },
+    "bas_virus": {
+      "sheet": "structures",
+      "row": 5,
+      "col": 1,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.69
+    },
+    "wep_virus_base": {
+      "sheet": "structures",
+      "row": 5,
+      "col": 2,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.72
+    },
+    "wep_virus_turret": {
+      "sheet": "structures",
+      "row": 5,
+      "col": 3,
+      "frameW": 256,
+      "frameH": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    }
+  }
+}

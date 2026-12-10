@@ -301,6 +301,19 @@ Em conformidade com a Constituição Permanente do projeto ([`AGENTS.md`](../AGE
 
 ---
 
+## ⛰️ Dimensão X — Evolução `v6.4.0+42`: Montanhas Táticas, Matas de Furtividade Mútua (`3+3`) & Fissuras Geológicas `O(1)`
+
+Em sintonia com o Pacto Permanente do Vale da Singularidade Viva (`terra_3021_nexus`), a versão **`v6.4.0+42`** (`6.4.0|96a3dac7|149`) expande a profundidade tática sem quebrar a simetria radial nem o determinismo `Fix32`:
+- **Planalto Bastilha Ocidental `(100, 130)` & Planalto Monólito Oriental `(412, 206)`:** Montanhas espelhadas com rampa navegável de `4` células, platô plano `12×8` construível (`wep_*`, `wal_*`), `+2.2` células de bônus de visão (*High Ground*) e projeção `Z` coerente em todo o motor `render3d`.
+- **Fissuras Geológicas 3D (`V640BlenderWorldRenderer`):** Substituem integralmente linhas coloridas sobre o solo via índice espacial CSR `16×16` e lote único `Canvas.drawRawAtlas`.
+- **Bosques de Ocultamento Mútuo (`3` Oeste + `3` Leste):** `SimulationWorld.isSlotConcealedFromTeam` opera em `O(1)` mantendo Soberanos e tropas terrestres ocultos até contato físico rival dentro do mesmo bosque.
+
+![Montanhas Táticas e Rampas v6.4.0+42](./assets/v640_mountains_and_ramps_plate.png)
+
+![Fissuras Geológicas, Matas Furtivas e Crateras [Q] v6.4.0+42](./assets/v640_fissures_brush_and_craters_plate.png)
+
+---
+
 ## 🔗 Mapa de Referências Cruzadas
 - [Portal Principal & Link Jogável na Vercel (`README.md`)](../README.md)
 - [Bíblia Histórica da Terra em 3021 (`EARTH_3021_LORE.md`)](./EARTH_3021_LORE.md)

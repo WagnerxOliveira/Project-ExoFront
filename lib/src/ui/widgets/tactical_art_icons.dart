@@ -88,6 +88,15 @@ class _BespokeStructureIconPainter extends CustomPainter {
       0.9,
     );
 
+    if (V640BlenderWorldRenderer.instance.isLoaded &&
+        V640BlenderWorldRenderer.instance.hasStructure(spec.id)) {
+      V640BlenderWorldRenderer.instance.drawV640StructureIcon(
+        canvas,
+        specId: spec.id,
+        bounds: Rect.fromLTWH(2.0, 1.0, size.width - 4.0, size.height - 2.0),
+      );
+      return;
+    }
     if (V610BlenderProducersRenderer.instance.hasProducer(spec.id)) {
       V610BlenderProducersRenderer.instance.drawProducerIcon(
         canvas,

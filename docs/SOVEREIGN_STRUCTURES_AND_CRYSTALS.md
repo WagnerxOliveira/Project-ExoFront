@@ -255,3 +255,16 @@ Cada um dos **6 Soberanos** pode construir seu **Muro Defensivo Exclusivo** a pa
 - **Dossiê Pós-Partida AAA, Som Limpo ao Encerrar & Download `.terravein.json`:** `PostMatchDossierOverlay` com comparativo de tempo, abatidas, dano causado, construções, cristais, tropas + características (`HP`/`ESC`/`ATK`/`ARM`/`ALC`), bloqueio idempotente `audio.onMatchConcluded` + `stopAllActiveSfxAndLoops()` + limpeza de `recentEvents` em `SimulationWorld.stepTick()`, e `MatchDownloadService` exportando `MatchReplay` íntegro + `matchMetrics`.
 
 ![Auditoria Visual v6.2.0+40 — Míssil 3D Blender, Explosão 4-Estágios Helionova-Ω, Relógio Analógico e Dossiê Pós-Partida](./assets/v620_helionova_missile_clock_and_postmatch_audit.png)
+
+---
+
+## Atualização `v6.4.0+42` — Cristais Defensivos Únicos, Cidadelas Monumentais, Torres Altas `360°` de Longo Alcance & Retículo Holográfico (`6.4.0|96a3dac7|149`)
+
+- **18 Estruturas Principais Esculpidas no Blender `3.6.23` (`structures_v640_sheet.png`):**
+  - **6 Cristais Defensivos (`str_crystal_*`):** Raio ampliado (`1200` milli-células), armamento defensivo ativo (`30–36` dano, alcance `8.3–9.0` células) e **6 disparos/feixes visuais exclusivos** em `Vfx3DModels.renderProjectile3D` (`fromX`/`fromY` em `weaponShot`).
+  - **6 Cidadelas Monumentais (`bas_*`):** Raio `1750` milli-células com silhuetas imponentes exclusivas para os 6 Soberanos.
+  - **6 Torres Altas de Defesa `360°` (`wep_*`):** Base elevada (`~1.45×` mais alta que os Soberanos) + torreta rotativa independente em `turretYaw` (`elev = 58°`), alcance ampliado para **`11.8–12.6` células** (`sightRange >= 13.0`), dano calibrado em **`58–68`** e raio **`1180`**.
+- **Anéis Circulares Verdadeiros & Inspeção Read-Only em Torres Rivais:** Selecionar qualquer torre defensiva aliada ou clicar com o botão esquerdo sobre uma torre defensiva rival visível renderiza seu círculo euclidiano real (`ALCANCE X.X`, ciano-ouro aliado / carmesim-âmbar rival + chip tático *read-only* `enemy_tower_inspect_chip`).
+- **Retículo Holográfico 3D de Acoplamento de Cristais:** Oculto em células `fogUnexplored`, renderizado em camadas isométricas nos alvéolos livres explorados/visíveis com *chevrons* direcionais na borda da viewport quando nenhum alvéolo livre está visível em tela.
+
+![Prancha Blender 3.6.23 — Cristais Defensivos, Cidadelas & Torres Altas 360° v6.4.0+42](./assets/v640_crystals_citadels_and_towers_plate.png)

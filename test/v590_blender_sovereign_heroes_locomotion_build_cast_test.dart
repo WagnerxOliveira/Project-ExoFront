@@ -88,7 +88,7 @@ void main() {
   });
 
   test('v5.9.0+37: all 6 Blender 3.6.23 Sovereign sheets load with 15x8 grid & 64 hand sockets', () {
-    expect(catalog.checksumHex, equals('c0c621d8'));
+    expect(catalog.checksumHex, equals('96a3dac7'));
     expect(SovereignHeroBlenderRenderer.instance.isLoaded, isTrue);
 
     for (final heroId in SovereignHeroBlenderRenderer.allHeroIds) {

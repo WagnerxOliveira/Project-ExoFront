@@ -151,3 +151,17 @@ O projeto nasceu da paixão pelos grandes clássicos da era de ouro dos jogos de
 - **Cadência Natural de Voz (`D.1`) & Matriz Especial do Soberano + Formação 3D desde os Ossos (`D.2`):** Cooldown de `24s` com gatilho ocasional; Soberanos restritos às 3 categorias de Construções + Dragões Apex e Relíquia, com articulação dual-arm e formação em 4 estágios (`Ossos/Esqueleto 3D` → `Coração & Membranas` → `Sinterização a Laser PBR` → `Despertar`).
 
 ![Auditoria Visual v6.3.0+41 — Osteogênese 3D dos Dragões Apex, Névoa Sem Linhas & HUD Acima da Coroa](./assets/v630_dragon_bones_fog_and_overhead_hud_audit.png)
+
+---
+
+## `v6.4.0+42` — Montanhas Táticas Blender 3D, Fissuras Geológicas `O(1)`, Matas Furtivas (`3+3`), Cristais Armados, Torres Altas `360°`, Crateras Celestiais `[Q]`, Dano Flutuante Zero-GC & Dossiê Split-Screen com `Ver Gráficos`
+
+- **Catálogo Determinístico `6.4.0|96a3dac7|149`:** Upgrade dos 6 Cristais Defensivos (`str_crystal_*`: disparo ativo `30–36`, `8.3–9.0` cél., raio `1200`), 6 Cidadelas (`bas_*`: raio `1750`) e 6 Torres de Defesa (`wep_*`: alcance `11.8–12.6` cél., visão `>= 13.0`, dano `58–68`, raio `1180`).
+- **Terreno & Cenário Blender `3.6.23` (`V640BlenderWorldRenderer`):** 2 Montanhas Táticas construíveis com rampa e bônus de `+2.2` células em terreno elevado, Fissuras Geológicas 3D em lote único `Canvas.drawRawAtlas` sem linhas pintadas retas, `3+3` matas altas floridas em 2 passes com furtividade mútua, retículo holográfico 3D de cristal oculto na névoa inexplorada e 6 crateras `[Q]` permanentes com dano residual `1 Hz` (`22` / `28` dmg) e animações celestes descendentes (`2.4s`).
+- **Combate, UX & Analytics (`FloatingDamageNumberRingBuffer` + `PostMatchDossierOverlay`):** Nameplates `Orbitron`/`Rajdhani` com lag de dano, `256` slots de números de dano flutuantes em lote único `drawRawAtlas`, inspeção *read-only* de alcance em torres inimigas e Dossiê Split-Screen simultâneo com **Observatório `Ver Gráficos`**.
+
+![Montanhas Táticas e Rampas v6.4.0+42](./assets/v640_mountains_and_ramps_plate.png)
+
+![Fissuras Geológicas, Matas Furtivas e Crateras [Q] v6.4.0+42](./assets/v640_fissures_brush_and_craters_plate.png)
+
+![Cristais Defensivos, Cidadelas & Torres Altas 360° v6.4.0+42](./assets/v640_crystals_citadels_and_towers_plate.png)
