@@ -629,25 +629,27 @@ void main() {
       equals('Sangue quente e aço frio — avancem sem piedade!'),
     );
 
-    // Tap Squad Square 0 (`squad_mini_card_0`, allied troop) -> Sovereign -> Troop transition -> plays clip 1!
+    // Rapid back-to-back selection clicks MUST NOT spam Sovereign voice lines within the 24s cooldown (v6.3.0+41)!
     await tester.tap(find.byKey(const Key('squad_mini_card_0')));
     await tester.pump();
-    recordedPhrases.add(game.audio.voiceNotifier.value!.phrasePtBr);
-
-    // Tap Sovereign Live Portrait (`live_sovereign_portrait`) -> Troop -> Sovereign transition -> plays clip 2!
     await tester.tap(find.byKey(const Key('live_sovereign_portrait')));
     await tester.pump();
-    recordedPhrases.add(game.audio.voiceNotifier.value!.phrasePtBr);
+    expect(
+      game.audio.voiceNotifier.value!.phrasePtBr,
+      equals(recordedPhrases.first),
+    );
 
-    // Press `[TAB]` (`troop_subgroup_tab_button`) -> Sovereign -> Troop transition -> plays clip 3!
-    await tester.tap(find.byKey(const Key('troop_subgroup_tab_button')));
-    await tester.pump();
-    recordedPhrases.add(game.audio.voiceNotifier.value!.phrasePtBr);
-
-    // Press `[TAB]` again -> Troop -> Sovereign transition -> wraps cleanly to clip 0!
-    await tester.tap(find.byKey(const Key('troop_subgroup_tab_button')));
-    await tester.pump();
-    recordedPhrases.add(game.audio.voiceNotifier.value!.phrasePtBr);
+    // Explicit milestone/menu voice triggers (`bypassCooldown: true`) strictly alternate across all 4 clips!
+    final valSpec = catalog.factionById(FactionId.chromeCyborg);
+    final valName = catalog.byId(valSpec.heroSpecId).name;
+    for (var step = 0; step < 4; step++) {
+      game.audio.speakHeroBattleCry(
+        valSpec,
+        heroName: valName,
+        bypassCooldown: true,
+      );
+      recordedPhrases.add(game.audio.voiceNotifier.value!.phrasePtBr);
+    }
 
     expect(recordedPhrases.length, equals(5));
     for (var i = 1; i < recordedPhrases.length; i++) {
@@ -655,7 +657,7 @@ void main() {
         recordedPhrases[i],
         isNot(equals(recordedPhrases[i - 1])),
         reason:
-            'In-game Sovereign <-> Troop switch #$i must never repeat previous phrase (${recordedPhrases[i]})',
+            'Round-robin Sovereign voice trigger #$i must never repeat previous phrase (${recordedPhrases[i]})',
       );
     }
     expect(recordedPhrases.toSet().length, equals(4));

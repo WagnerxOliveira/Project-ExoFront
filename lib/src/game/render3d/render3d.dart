@@ -9,6 +9,7 @@ export 'iso_volumetric_primitives.dart';
 export 'phage_omega_skeleton_rig.dart';
 export 'solar_skeletal_rig.dart';
 export 'sovereign_hero_blender_renderer.dart';
+export 'sovereign_special_forge_3d_renderer.dart';
 export 'sovereign_walls_3d_renderer.dart';
 export 'structures_3d_models.dart';
 export 'units_3d_models.dart';

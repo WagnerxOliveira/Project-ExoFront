@@ -6,7 +6,7 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.2.0%2B40-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.3.0%2B41-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v6.2.0+40`):**
-  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.2.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.2.0+40`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v6.3.0+41`):**
+  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.3.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.3.0+41`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,16 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.2.0+40`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.3.0+41`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **🦴 Osteogênese 3D dos Dragões Apex (Formação em 4 Estágios desde os Ossos), HUD de Nome/Escudo Acima da Coroa, Névoa 100% Escura Sem Linhas, Arraste `360°` em Área Vazia, Trava Inteligente de Câmera `[H]` & Mobilidade Anti-Travamento (`v6.3.0+41`):**
+  - **👑 Nome, Escudo e Vida Acima do Topo/Coroa (`O(1)` Zero-GC):** Nameplates cacheados (`_overheadNamePainters`) e barras de Escudo + Vida reposicionados pela altura real 3D acima da coroa/asas/torretas dos 6 Soberanos e de todas as tropas (nunca cortando o torso), removendo também a bolha amarela que cruzava o tronco dos Soberanos.
+  - **🌑 Névoa de Guerra Sem Costuras & Escuridão Absoluta Inexplorada (`#020509`):** Máscara `A8` de caminho único sem sobreposição de linhas horizontais (`0.6px` eliminado) + núcleo inexplorado `100%` opaco com borda gaussiana orgânica e bioluminescência sub-crustal limpa — zero linhas cinzas/pretas cortando o mapa não descoberto.
+  - **🖱️ Arraste `360°` do Mapa com Botão Esquerdo em Área Vazia + Trava Inteligente `[H]`:** Clicar com LMB em área vazia e puxar o mouse movimenta o mapa `1:1` em todas as direções preservando a seleção ativa. Pressionar **`[H]`** trava/destrava instantaneamente a câmera no Soberano ou na tropa individual selecionada (para múltiplas tropas: segue o centroide apenas se o pelotão estiver coeso `<= 12.5` cél. com liberação automática se divergir, e mantém a câmera **100% solta** quando as tropas estão distantes).
+  - **🛡️ Mobilidade Determinística Sem Unidades Presas (`Fix32`):** Ejeção imediata ao estampar novas construções (`_ejectGroundUnitsFromNewlyBlockedFootprint`), egresso garantido de células bloqueadas, validação de titularidade de `FlowField` contra despejo de *ring-buffer* e contorno perpendicular anti-canto.
+  - **🐉 Matriz Exclusiva dos Soberanos + Formação em 4 Estágios desde os Ossos (`SovereignSpecialForge3DRenderer`):** Os Personagens Principais constroem apenas as **3 categorias de Construções** (`Economia & Base`, `Defesa & Muralhas`, `Militar & Supremacia`) e as **Tropas Especiais** (`2 Dragões Apex + Relíquia Ω`), articulando ambos os braços 3D com feixes duplos de plasma enquanto o Dragão Apex se forma aos poucos diante do Soberano (**Estágio I: Ossos/Esqueleto 3D Articulado** → **Estágio II: Coração & Membranas Alares Translúcidas** → **Estágio III: Sinterização a Laser das Escamas Blender 3D PBR** → **Estágio IV: Despertar**), com cadência natural espaçada de voz (`24s` + gate ocasional) — auditado em [`docs/assets/v630_dragon_bones_fog_and_overhead_hud_audit.png`](./docs/assets/v630_dragon_bones_fog_and_overhead_hud_audit.png).
 
 - **🚀 Contingente Estratégico até `99` Tropas, Relógio Analógico Real, Seleção Pura LMB + `Hold-[B]` Cooperativo, Áudio DSP & Míssil 3D Blender `Helionova-Ω` + Dossiê Pós-Partida AAA (`v6.2.0+40`):**
   - **⚔️ Escalonamento até `99` Tropas & Fila FIFO `99` (`maxProdQueue = 98`):** Eliminado o gargalo anterior de `6` tropas/cliques — teto inicial de **`20` tropas** na Cidadela, expandindo por Cidadela (`+20`), Usina (`+15`), Quartel/Fábrica/Hangar (`+6`) e Cristal (`+5`) até o máximo de **`99/99`**, com **3 faixas determinísticas de logística (*upkeep*)**: `01–35` (`100%` Mana/s), `36–68` (`85%` Mana/s) e `69–99` (`70%` Mana/s), além de `Shift + Clique` para enfileirar/cancelar `±5`.

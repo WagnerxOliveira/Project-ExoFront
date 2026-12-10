@@ -827,7 +827,7 @@ class TacticalAudioService {
   }) {
     if (factionSpec.battleCryPtBr.isEmpty) return;
     final now = DateTime.now().millisecondsSinceEpoch;
-    if (!bypassCooldown && now - _lastHeroVoiceMs < 9000) {
+    if (!bypassCooldown && now - _lastHeroVoiceMs < 24000) {
       return;
     }
     _lastHeroVoiceMs = now;

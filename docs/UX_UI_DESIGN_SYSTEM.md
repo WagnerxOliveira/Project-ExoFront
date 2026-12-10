@@ -74,3 +74,14 @@
 - **Dossiê Pós-Partida AAA, Som Limpo ao Encerrar & Download `.terravein.json`:** `PostMatchDossierOverlay` com comparativo de tempo, abatidas, dano causado, construções, cristais, tropas + características (`HP`/`ESC`/`ATK`/`ARM`/`ALC`), bloqueio idempotente `audio.onMatchConcluded` + `stopAllActiveSfxAndLoops()` + limpeza de `recentEvents` em `SimulationWorld.stepTick()`, e `MatchDownloadService` exportando `MatchReplay` íntegro + `matchMetrics`.
 
 ![Auditoria Visual v6.2.0+40 — Míssil 3D Blender, Explosão 4-Estágios Helionova-Ω, Relógio Analógico e Dossiê Pós-Partida](./assets/v620_helionova_missile_clock_and_postmatch_audit.png)
+
+
+---
+
+## Evolução `v6.3.0+41` — Nameplates & Escudo Acima da Coroa, Arraste `360°` em Área Vazia, Trava `[H]` Inteligente & Matriz Especial do Soberano
+
+- **Nameplate + Escudo + Vida Acima da Silhueta 3D:** Cache Zero-GC `_overheadNamePainters` posicionado pela altura projetada real de cada Soberano, Dragão Apex, aeronave e tropa terrestre.
+- **Arraste `360°` em Área Vazia & Câmera `[H]`:** Grab-and-Pan `1:1` em terreno livre (`isEmptyMapAreaForGrabPan`), seleção em grupo preservada a partir de unidades ou `Shift/Ctrl + Arraste`, e pílula interativa `Alvo [H]` na barra superior quando a câmera está presa.
+- **Matriz `Hold-[B]` do Soberano:** Exibe exclusivamente os 3 setores de Construções (`I. Economia & Base`, `II. Defesa & Muralhas`, `III. Militar & Supremacia`) e o setor `IV. Tropas Especiais — Dragões Apex & Relíquia Ω`.
+
+![Auditoria Visual v6.3.0+41 — Osteogênese 3D dos Dragões Apex, Névoa Sem Linhas & HUD Acima da Coroa](./assets/v630_dragon_bones_fog_and_overhead_hud_audit.png)

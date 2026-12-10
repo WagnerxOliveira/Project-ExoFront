@@ -2355,6 +2355,83 @@ class SimulationWorld {
     }
     _blockedSatDirty = true;
     _terrainStamp++;
+    if (blocked) {
+      _ejectGroundUnitsFromNewlyBlockedFootprint(x0, y0, x1, y1);
+    }
+  }
+
+  /// `O(1)` bounded spiral lookup returning the nearest passable cell `(cx, cy)` around `(startCx, startCy)`.
+  (int, int) _findNearestPassableCell(int startCx, int startCy) {
+    final sx = startCx.clamp(1, mapWidth - 2);
+    final sy = startCy.clamp(1, mapHeight - 2);
+    if (terrainBlocked[sy * mapWidth + sx] == 0) return (sx, sy);
+
+    var bestX = sx;
+    var bestY = sy;
+    var bestDistSq = 0x3FFFFFFF;
+    for (var r = 1; r <= 6; r++) {
+      final minY = (sy - r).clamp(1, mapHeight - 2);
+      final maxY = (sy + r).clamp(1, mapHeight - 2);
+      final minX = (sx - r).clamp(1, mapWidth - 2);
+      final maxX = (sx + r).clamp(1, mapWidth - 2);
+      for (var y = minY; y <= maxY; y++) {
+        final dy = y - sy;
+        final rowOff = y * mapWidth;
+        for (var x = minX; x <= maxX; x++) {
+          if ((x - sx).abs() != r && dy.abs() != r) continue;
+          if (terrainBlocked[rowOff + x] != 0) continue;
+          final dx = x - sx;
+          final d2 = dx * dx + dy * dy;
+          if (d2 < bestDistSq) {
+            bestDistSq = d2;
+            bestX = x;
+            bestY = y;
+          }
+        }
+      }
+      if (bestDistSq < 0x3FFFFFFF) return (bestX, bestY);
+    }
+    return (bestX, bestY);
+  }
+
+  /// Immediately and deterministically nudges any mobile ground unit caught inside a newly stamped
+  /// construction/obstacle footprint `[x0..x1] × [y0..y1]` onto the nearest passable perimeter cell (`O(1)`).
+  void _ejectGroundUnitsFromNewlyBlockedFootprint(
+    int x0,
+    int y0,
+    int x1,
+    int y1,
+  ) {
+    final minY = (y0 - 1).clamp(0, mapHeight - 1);
+    final maxY = (y1 + 1).clamp(0, mapHeight - 1);
+    final minX = (x0 - 1).clamp(0, mapWidth - 1);
+    final maxX = (x1 + 1).clamp(0, mapWidth - 1);
+    for (var gy = minY; gy <= maxY; gy++) {
+      final rowOff = gy * mapWidth;
+      for (var gx = minX; gx <= maxX; gx++) {
+        var u = _cellHead[rowOff + gx];
+        while (u >= 0) {
+          final nextU = _cellNext[u];
+          if (active[u] != 0) {
+            final uSpec = catalog.byIndex(specIndices[u]);
+            if (uSpec.isMobile && !_isEntityFlying(u, uSpec)) {
+              final ucx = Fix32.fromRaw(posXRaw[u]).toIntFloor().clamp(0, mapWidth - 1);
+              final ucy = Fix32.fromRaw(posYRaw[u]).toIntFloor().clamp(0, mapHeight - 1);
+              if (terrainBlocked[ucy * mapWidth + ucx] != 0) {
+                final (freeCx, freeCy) = _findNearestPassableCell(ucx, ucy);
+                if (terrainBlocked[freeCy * mapWidth + freeCx] == 0) {
+                  posXRaw[u] = Fix32.fromMilli(freeCx * 1000 + 500).raw;
+                  posYRaw[u] = Fix32.fromMilli(freeCy * 1000 + 500).raw;
+                  _syncEntitySpatialCell(u);
+                  _enforceStaticRadialClearance(u, uSpec.collisionRadiusMilliCells);
+                }
+              }
+            }
+          }
+          u = nextU;
+        }
+      }
+    }
   }
 
   Int32List _ensureBlockedSat() {
@@ -4800,15 +4877,20 @@ class SimulationWorld {
           if (flying) {
             moveDir = (bPos - pos).normalized();
           } else {
+            final ux = pos.x.toIntFloor().clamp(0, mapWidth - 1);
+            final uy = pos.y.toIntFloor().clamp(0, mapHeight - 1);
+            final bx = bPos.x.toIntRound().clamp(0, mapWidth - 1);
+            final by = bPos.y.toIntRound().clamp(0, mapHeight - 1);
             var fSlot = flowSlots[i];
             if (fSlot < 0 ||
                 fSlot >= maxFlowFields ||
-                _flowTerrainStamp[fSlot] != _terrainStamp) {
-              final ux = pos.x.toIntFloor().clamp(0, mapWidth - 1);
-              final uy = pos.y.toIntFloor().clamp(0, mapHeight - 1);
+                _flowTerrainStamp[fSlot] != _terrainStamp ||
+                flowFields[fSlot].rawGoalCellX != bx ||
+                flowFields[fSlot].rawGoalCellY != by ||
+                !flowFields[fSlot].coversCell(ux, uy)) {
               fSlot = _allocateFlowField(
-                bPos.x.toIntRound(),
-                bPos.y.toIntRound(),
+                bx,
+                by,
                 originMinX: ux,
                 originMinY: uy,
                 originMaxX: ux,
@@ -5037,14 +5119,42 @@ class SimulationWorld {
         if (flying) {
           moveDir = (goalPos - myPos).normalized();
         } else {
-          final fSlot = flowSlots[i];
-          if (fSlot >= 0 && fSlot < maxFlowFields) {
-            moveDir = flowFields[fSlot].lookupDirection(myPos.x, myPos.y);
+          final curCx = myPos.x.toIntFloor().clamp(0, mapWidth - 1);
+          final curCy = myPos.y.toIntFloor().clamp(0, mapHeight - 1);
+          final goalGx = goalPos.x.toIntFloor().clamp(0, mapWidth - 1);
+          final goalGy = goalPos.y.toIntFloor().clamp(0, mapHeight - 1);
+          var fSlot = flowSlots[i];
+          if (fSlot < 0 ||
+              fSlot >= maxFlowFields ||
+              _flowTerrainStamp[fSlot] != _terrainStamp ||
+              flowFields[fSlot].rawGoalCellX != goalGx ||
+              flowFields[fSlot].rawGoalCellY != goalGy ||
+              !flowFields[fSlot].coversCell(curCx, curCy)) {
+            fSlot = _allocateFlowField(
+              goalGx,
+              goalGy,
+              originMinX: curCx,
+              originMinY: curCy,
+              originMaxX: curCx,
+              originMaxY: curCy,
+              sampleOriginX: curCx,
+              sampleOriginY: curCy,
+            );
+            flowSlots[i] = fSlot;
+          }
+          moveDir = flowFields[fSlot].lookupDirection(myPos.x, myPos.y);
+          if (moveDir == FixVec2.zero) {
+            if (terrainBlocked[curCy * mapWidth + curCx] != 0) {
+              final (freeCx, freeCy) = _findNearestPassableCell(curCx, curCy);
+              final freeCenter = FixVec2(
+                Fix32.fromMilli(freeCx * 1000 + 500),
+                Fix32.fromMilli(freeCy * 1000 + 500),
+              );
+              moveDir = (freeCenter - myPos).normalized();
+            }
             if (moveDir == FixVec2.zero) {
               moveDir = (goalPos - myPos).normalized();
             }
-          } else {
-            moveDir = (goalPos - myPos).normalized();
           }
         }
         final beforeX = posXRaw[i];
@@ -5056,14 +5166,39 @@ class SimulationWorld {
           isFlying: flying,
         );
 
-        // Stall-arrival guard near destination: if wedged in crowd within 3.2 cells for >= 4 ticks, settle calmly
+        // Stall-arrival vs. corner-unstick guard:
+        // - Near goal (`<= 1.75` cells or touching settled destination allies within `2.85` cells): settle calmly.
+        // - Far from goal (`> 1.75` cells) and blocked for `>= 4` ticks: recompute full-map FlowField & detour out!
         final movedManhattan =
             (posXRaw[i] - beforeX).abs() + (posYRaw[i] - beforeY).abs();
-        if (distToGoal <= Fix32.fromMilli(3200) && movedManhattan < 180) {
-          final nextBlocked = _blockedMoveTicks[i] + 1;
-          if (nextBlocked >= 4) {
+        if (movedManhattan < 180) {
+          final nextBlocked = _blockedMoveTicks[i] < 250
+              ? _blockedMoveTicks[i] + 1
+              : 250;
+          final nearGoalSettle = distToGoal <= Fix32.fromMilli(1750) ||
+              (distToGoal <= Fix32.fromMilli(2850) &&
+                  _isTouchingIdleAllyNearGoal(i, spec, flying, goalPos));
+          if (nearGoalSettle && nextBlocked >= 4) {
             orders[i] = EntityOrder.idle.index;
             flowSlots[i] = -1;
+            _blockedMoveTicks[i] = 0;
+          } else if (!flying && !nearGoalSettle && nextBlocked >= 4) {
+            final goalGx = goalPos.x.toIntFloor().clamp(0, mapWidth - 1);
+            final goalGy = goalPos.y.toIntFloor().clamp(0, mapHeight - 1);
+            flowSlots[i] = _allocateFlowField(goalGx, goalGy);
+            final side = ((i + (currentTick >> 2)) & 1) == 0 ? 1 : -1;
+            final perpDir = FixVec2.fromRaw(
+              -moveDir.y.raw * side,
+              moveDir.x.raw * side,
+            );
+            if (perpDir != FixVec2.zero) {
+              _applyStepVelocityWithSeparation(
+                i,
+                perpDir,
+                moveSpeed,
+                isFlying: false,
+              );
+            }
             _blockedMoveTicks[i] = 0;
           } else {
             _blockedMoveTicks[i] = nextBlocked;
@@ -5300,11 +5435,27 @@ class SimulationWorld {
               nxRaw = _tieBreakNx[tb];
               nyRaw = _tieBreakNy[tb];
             }
-            // Add tiny +64 raw epsilon (~0.001 cell) to stay cleanly outside boundary
+            // Add tiny +64 raw epsilon (~0.001 cell) to stay cleanly outside boundary,
+            // never pushing a ground unit from a passable cell into an impassable cell!
             final pushDist = minDistRaw + 64;
-            px = (ox + ((nxRaw * pushDist) >> 16)).clamp(minBoundX, maxBoundX);
-            py = (oy + ((nyRaw * pushDist) >> 16)).clamp(minBoundY, maxBoundY);
-            changed = true;
+            final candPx = (ox + ((nxRaw * pushDist) >> 16)).clamp(minBoundX, maxBoundX);
+            final candPy = (oy + ((nyRaw * pushDist) >> 16)).clamp(minBoundY, maxBoundY);
+            final curCellX = Fix32.fromRaw(px).toIntFloor().clamp(0, mapWidth - 1);
+            final curCellY = Fix32.fromRaw(py).toIntFloor().clamp(0, mapHeight - 1);
+            final candCellX = Fix32.fromRaw(candPx).toIntFloor().clamp(0, mapWidth - 1);
+            final candCellY = Fix32.fromRaw(candPy).toIntFloor().clamp(0, mapHeight - 1);
+            if (terrainBlocked[candCellY * mapWidth + candCellX] == 0 ||
+                terrainBlocked[curCellY * mapWidth + curCellX] != 0) {
+              px = candPx;
+              py = candPy;
+              changed = true;
+            } else if (terrainBlocked[curCellY * mapWidth + candCellX] == 0) {
+              px = candPx;
+              changed = true;
+            } else if (terrainBlocked[candCellY * mapWidth + curCellX] == 0) {
+              py = candPy;
+              changed = true;
+            }
           }
         }
       }
@@ -5508,8 +5659,15 @@ class SimulationWorld {
       }
     }
 
-    final steerLenRaw = FixVec2.distanceRaw(0, 0, steerX, steerY);
-    if (steerLenRaw < 4096) return;
+    var steerLenRaw = FixVec2.distanceRaw(0, 0, steerX, steerY);
+    if (steerLenRaw < 4096) {
+      if (desiredDir == FixVec2.zero) return;
+      final side = ((slot & 1) == 0) ? 1 : -1;
+      steerX = (-desiredDir.y.raw * side) >> 1;
+      steerY = (desiredDir.x.raw * side) >> 1;
+      steerLenRaw = FixVec2.distanceRaw(0, 0, steerX, steerY);
+      if (steerLenRaw < 1024) return;
+    }
     final combined = FixVec2.fromRaw(
       (steerX << 16) ~/ steerLenRaw,
       (steerY << 16) ~/ steerLenRaw,
@@ -5534,10 +5692,29 @@ class SimulationWorld {
       return;
     }
 
+    final curCx = myPos.x.toIntFloor().clamp(0, mapWidth - 1);
+    final curCy = myPos.y.toIntFloor().clamp(0, mapHeight - 1);
+    final startedInBlocked = terrainBlocked[curCy * mapWidth + curCx] != 0;
     final cellIdx = nextY.toIntFloor() * mapWidth + nextX.toIntFloor();
     if (terrainBlocked[cellIdx] == 0) {
       posXRaw[slot] = nextX.raw;
       posYRaw[slot] = nextY.raw;
+    } else if (startedInBlocked) {
+      // Guaranteed blocked-cell outward egress: NEVER stay trapped inside an impassable cell!
+      final (freeCx, freeCy) = _findNearestPassableCell(curCx, curCy);
+      final freeCenter = FixVec2(
+        Fix32.fromMilli(freeCx * 1000 + 500),
+        Fix32.fromMilli(freeCy * 1000 + 500),
+      );
+      final escDir = (freeCenter - myPos).normalized();
+      if (escDir != FixVec2.zero) {
+        posXRaw[slot] = (myPos.x + escDir.x * stepSpeed)
+            .clamp(Fix32.one, Fix32.fromInt(mapWidth - 1))
+            .raw;
+        posYRaw[slot] = (myPos.y + escDir.y * stepSpeed)
+            .clamp(Fix32.one, Fix32.fromInt(mapHeight - 1))
+            .raw;
+      }
     } else {
       final cellIdxX = myPos.y.toIntFloor() * mapWidth + nextX.toIntFloor();
       final cellIdxY = nextY.toIntFloor() * mapWidth + myPos.x.toIntFloor();

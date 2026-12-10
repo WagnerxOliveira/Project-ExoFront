@@ -533,6 +533,61 @@ class V600BlenderArsenalRenderer {
     return true;
   }
 
+  /// Renders a progressive bottom-to-top laser-sintered slice (`armorCoverage ∈ [0..1]`) of any
+  /// sculpted Blender `3.6.23` 3D PBR Apex Dragon aligned to [altLift], returning the active
+  /// screen-space `scanlineY` so the osteogenesis renderer can draw glowing laser sparks along
+  /// the exact bone-to-scale materialization wavefront (`O(1)` Zero-GC).
+  double? renderApexDragonFormationSlice(
+    Canvas canvas, {
+    required GameObjectSpec spec,
+    required double cx,
+    required double cy,
+    required double radius,
+    required double yaw,
+    required double altLift,
+    required double armorCoverage,
+    required double flapCycle,
+  }) {
+    final entry = _dragons[spec.id];
+    if (entry == null) return null;
+    final cov = armorCoverage.clamp(0.0, 1.0);
+    if (cov <= 0.005) return null;
+
+    final normYaw = ((yaw % (2.0 * math.pi)) + (2.0 * math.pi)) % (2.0 * math.pi);
+    final dirRow = ((normYaw / (2.0 * math.pi)) * 8.0).round() & 7;
+    final pose = flapCycle >= 0.0 ? 0 : 1;
+    final col = dirRow * entry.posesPerDir + pose;
+    final drawSize = radius * 4.45;
+
+    final src = Rect.fromLTWH(
+      (col * entry.frameSize).toDouble(),
+      (entry.row * entry.frameSize).toDouble(),
+      entry.frameSize.toDouble(),
+      entry.frameSize.toDouble(),
+    );
+    final dst = Rect.fromLTWH(
+      cx - drawSize * entry.anchorX,
+      cy - altLift - drawSize * entry.anchorY,
+      drawSize,
+      drawSize,
+    );
+
+    if (cov >= 0.995) {
+      canvas.drawImageRect(entry.image, src, dst, _spritePaint);
+      return cy - altLift;
+    }
+
+    final activeTop = dst.top + dst.height * 0.10;
+    final activeBottom = dst.bottom - dst.height * 0.08;
+    final scanY = activeBottom - (activeBottom - activeTop) * cov;
+
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(dst.left - 4.0, scanY, dst.right + 4.0, dst.bottom + 6.0));
+    canvas.drawImageRect(entry.image, src, dst, _spritePaint);
+    canvas.restore();
+    return scanY;
+  }
+
   /// Draws a crisp standalone icon preview of any `v6.0.0` Weapon or Dragon inside a UI card!
   bool drawArsenalIcon(Canvas canvas, String specId, Rect bounds) {
     final wImg = _weaponsImage;

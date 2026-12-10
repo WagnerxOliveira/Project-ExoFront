@@ -274,6 +274,8 @@ class HudTelemetry {
   final int upkeepPercent;
   final int queuedTroopCount;
   final int cooperativeForgeBuilders;
+  final bool isCameraLocked;
+  final String? cameraLockLabel;
 
   const HudTelemetry({
     this.tick = 0,
@@ -367,6 +369,8 @@ class HudTelemetry {
     this.upkeepPercent = 100,
     this.queuedTroopCount = 0,
     this.cooperativeForgeBuilders = 0,
+    this.isCameraLocked = false,
+    this.cameraLockLabel,
   });
 
   // Compatibility aliases
@@ -699,9 +703,34 @@ class ExoFrontFlameGame extends FlameGame {
     ..color = const Color(0x6610B981)
     ..style = PaintingStyle.stroke
     ..strokeWidth = 2.2;
-  final Paint _fogUnexploredPaint = Paint()..color = const Color(0xDC030A10);
-  final Paint _fogExploredPaint = Paint()..color = const Color(0x5E051218);
-  final Paint _fogFeatheredRimPaint = Paint()..color = const Color(0x36051218);
+  final Paint _fogUnexploredPaint = Paint()
+    ..color = const Color(0xFF020509)
+    ..isAntiAlias = false;
+  final Paint _fogUnexploredFeatherPaint = Paint()
+    ..color = const Color(0xFF020509)
+    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14.5);
+  final Paint _fogExploredBlurPaint = Paint()
+    ..color = const Color(0x62040D14)
+    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9.5);
+  final Path _fogShroudPath = Path();
+  final Path _fogDarkPath = Path();
+  final Path _fogDarkCorePath = Path();
+
+  // Smart [H] Toggle Camera Lock state (client-only O(1), zero SimulationWorld mutation)
+  static const double maxCohesiveSquadLockSpreadCells = 12.5;
+  static const double maxCohesiveSquadAutoReleaseCells = 15.5;
+  int? cameraLockedEntityId;
+  bool cameraLockedToSquadCentroid = false;
+  bool get isCameraLocked =>
+      cameraLockedEntityId != null || cameraLockedToSquadCentroid;
+
+  int _voiceCadenceCounter = 0;
+
+  // O(1) Zero-GC cached overhead Nameplate TextPainters: `specIndex * 3 + style` (0=Hero, 1=Ally, 2=Enemy)
+  late final List<TextPainter?> _overheadNamePainters =
+      List<TextPainter?>.filled(catalog.objects.length * 3, null);
+  final Paint _nameplateBgPaint = Paint()..color = const Color(0xA6020617);
+  final Paint _enemyHpFillPaint = Paint()..color = const Color(0xFFEF4444);
   final Paint _selectRingPaint = Paint()
     ..color = const Color(0x6E34D399)
     ..style = PaintingStyle.stroke
@@ -900,9 +929,26 @@ class ExoFrontFlameGame extends FlameGame {
     final prevFocus = _activeVoiceFocus;
     _activeVoiceFocus = nextFocus;
     if (isReplayMode || _isPaused) return;
-    if (prevFocus != SelectionVoiceFocus.none && prevFocus != nextFocus) {
+    // Occasional natural voice cadence (never spams on every click; obeys 24s cooldown + 1-in-4 gate!)
+    if (prevFocus != SelectionVoiceFocus.none &&
+        prevFocus != nextFocus &&
+        nextFocus == SelectionVoiceFocus.sovereign) {
+      if ((_voiceCadenceCounter++ % 4) == 2) {
+        _speakLocalSovereignVoice(
+          bypassCooldown: false,
+          forceInitialCanonical: false,
+        );
+      }
+    }
+  }
+
+  void _maybeTriggerOccasionalSovereignBuildOrForgeVoice({
+    required bool isCommanderAction,
+  }) {
+    if (!isCommanderAction || isReplayMode || _isPaused) return;
+    if ((_voiceCadenceCounter++ % 3) == 1) {
       _speakLocalSovereignVoice(
-        bypassCooldown: true,
+        bypassCooldown: false,
         forceInitialCanonical: false,
       );
     }
@@ -1272,6 +1318,12 @@ class ExoFrontFlameGame extends FlameGame {
     }
     if (placed > 0) {
       audio.play(TacticalSfx.orderAck);
+      final bSlot = simWorld.findSlotByEntityId(builderId);
+      final isCmdr =
+          bSlot >= 0 && catalog.byIndex(simWorld.specIndices[bSlot]).isCommander;
+      _maybeTriggerOccasionalSovereignBuildOrForgeVoice(
+        isCommanderAction: isCmdr || hasCooperativeHeroInSelection,
+      );
       _pings.add(OrderPing(
         worldCell: Offset(x1.toDouble(), y1.toDouble()),
         color: const Color(0xFF10B981),
@@ -1366,7 +1418,12 @@ class ExoFrontFlameGame extends FlameGame {
           ? TacticalSfx.crystalPlugged
           : TacticalSfx.orderAck,
     );
-    _maybeTriggerHeroBattleCry(<int>[builderId]);
+    final bSlot = simWorld.findSlotByEntityId(builderId);
+    final isCmdr =
+        bSlot >= 0 && catalog.byIndex(simWorld.specIndices[bSlot]).isCommander;
+    _maybeTriggerOccasionalSovereignBuildOrForgeVoice(
+      isCommanderAction: isCmdr || hasCooperativeHeroInSelection,
+    );
     _pings.add(OrderPing(
       worldCell: Offset(cx.toDouble(), cy.toDouble()),
       color: const Color(0xFF10B981),
@@ -1386,11 +1443,24 @@ class ExoFrontFlameGame extends FlameGame {
       if (s < 0 || simWorld.teamIds[s] != localTeam) continue;
       final spec = catalog.byIndex(simWorld.specIndices[s]);
       if (spec.isCommander) {
-        final fSpec = catalog.factionById(simWorld.factionOfTeam(localTeam));
-        audio.speakHeroBattleCry(fSpec, heroName: spec.name);
+        if ((_voiceCadenceCounter++ % 3) == 0) {
+          final fSpec = catalog.factionById(simWorld.factionOfTeam(localTeam));
+          audio.speakHeroBattleCry(fSpec, heroName: spec.name);
+        }
         return;
       }
     }
+  }
+
+  /// Returns `true` in `O(1)` when [screenPos] is on empty terrain — NOT over any Main Sovereign,
+  /// Troop, Special Dragon/Relic, or Construction (used for `360°` LMB Empty-Map Grab-and-Pan).
+  bool isEmptyMapAreaForGrabPan(Offset screenPos) {
+    final hitSlot = _pickEntityAtScreen(
+      screenPos,
+      radiusTolerancePx: 28.0,
+      includeDestructibleObstacles: false,
+    );
+    return hitSlot < 0;
   }
 
   void handleTapSelectionOrCommand(
@@ -1764,12 +1834,34 @@ class ExoFrontFlameGame extends FlameGame {
     );
   }
 
+  /// Authoritative player-side trainable roster for [spec] (`v6.3.0+41`):
+  /// - Main Sovereigns (`isCommander`) forge ONLY Special Troops (`2 Dragões Apex + 1 Relíquia Ω`).
+  /// - Builders (`isHarvester`) construct buildings/walls only (`const []`).
+  /// - Producer Structures (`bas_*`, `bar_*`, `fac_*`, `hng_*`, `rea_*`) train their catalog `producesIds`.
+  List<String> effectiveProducibleUnitIdsForSpec(GameObjectSpec spec) {
+    if (spec.isCommander) {
+      final fac = simWorld.factionOfTeam(localTeam);
+      if (fac.isPlayable) {
+        return catalog.factionById(fac).sovereignSpecialTroopIds;
+      }
+      return spec.producesIds
+          .where((id) => catalog.tryById(id)?.isSovereignSpecialTroop ?? false)
+          .toList(growable: false);
+    }
+    if (spec.isHarvester) return const <String>[];
+    return spec.producesIds;
+  }
+
   void queueUnitProductionOnStructure(
     int structureEntityId,
     String unitSpecId, {
     int count = 1,
   }) {
     if (isReplayMode || simWorld.matchStatus != MatchStatus.ongoing) return;
+    final pSlot = simWorld.findSlotByEntityId(structureEntityId);
+    if (pSlot < 0 || simWorld.teamIds[pSlot] != localTeam) return;
+    final pSpec = catalog.byIndex(simWorld.specIndices[pSlot]);
+    if (!effectiveProducibleUnitIdsForSpec(pSpec).contains(unitSpecId)) return;
     final batch = count.clamp(1, 20);
     for (var n = 0; n < batch; n++) {
       _dispatchLocalCommand(
@@ -1784,6 +1876,7 @@ class ExoFrontFlameGame extends FlameGame {
     }
     _rallyCooperativeBuildersToProducerIfSelected(structureEntityId);
     audio.play(TacticalSfx.orderAck);
+    _maybeTriggerOccasionalSovereignBuildOrForgeVoice(isCommanderAction: pSpec.isCommander);
   }
 
   void _rallyCooperativeBuildersToProducerIfSelected(int producerEntityId) {
@@ -1820,7 +1913,7 @@ class ExoFrontFlameGame extends FlameGame {
       final s = simWorld.findSlotByEntityId(id);
       if (s < 0) continue;
       final spec = catalog.byIndex(simWorld.specIndices[s]);
-      if (spec.producesIds.contains(unitSpecId) &&
+      if (effectiveProducibleUnitIdsForSpec(spec).contains(unitSpecId) &&
           simWorld.underConstruction[s] == 0) {
         targetProducerId = id;
         break;
@@ -1837,7 +1930,9 @@ class ExoFrontFlameGame extends FlameGame {
           continue;
         }
         final spec = catalog.byIndex(simWorld.specIndices[i]);
-        if (!spec.producesIds.contains(unitSpecId)) continue;
+        if (!effectiveProducibleUnitIdsForSpec(spec).contains(unitSpecId)) {
+          continue;
+        }
         final qLen = (simWorld.producingSpecIndex[i] >= 0 ? 1 : 0) +
             simWorld.prodQueueCount[i];
         if (qLen < bestQueueLen) {
@@ -1899,6 +1994,190 @@ class ExoFrontFlameGame extends FlameGame {
         casterEntityId: heroId,
       ),
     );
+  }
+
+  void releaseCameraLock({bool publishHud = true}) {
+    if (!isCameraLocked) return;
+    cameraLockedEntityId = null;
+    cameraLockedToSquadCentroid = false;
+    if (publishHud) {
+      _publishHudTelemetry();
+    }
+  }
+
+  String? _resolveCameraLockLabel() {
+    if (cameraLockedEntityId != null) {
+      final s = simWorld.findSlotByEntityId(cameraLockedEntityId!);
+      if (s >= 0) {
+        return catalog.byIndex(simWorld.specIndices[s]).shortDisplayName;
+      }
+    }
+    if (cameraLockedToSquadCentroid) {
+      return 'Esquadrão Coeso';
+    }
+    return null;
+  }
+
+  /// Smart Toggle Camera Lock (`[H]` key — `v6.3.0+41`):
+  /// - If currently locked -> **instantly releases** (`solta`) the camera!
+  /// - If `1` individual mobile unit (Troop, Special Dragon, Builder, or Sovereign) is selected ->
+  ///   **instantly locks** camera onto that exact unit!
+  /// - If `0` mobile units are selected (empty or static building) -> selects & **instantly locks**
+  ///   camera onto the **Main Sovereign Character**!
+  /// - If `2+` mobile troops are selected:
+  ///   - **Cohesive local platoon** (`spread <= 12.5` cells): locks smoothly onto squad centroid
+  ///     (with automatic split-release if troops diverge `> 15.5` cells!).
+  ///   - **Dispersed / distant troops** (`spread > 12.5` cells): **does NOT lock** (camera stays
+  ///     100% free/solta so distant units never trap the camera in empty space), performing a helpful
+  ///     one-shot jump to the focused subgroup representative!
+  void toggleSmartCameraLock() {
+    if (isCameraLocked) {
+      releaseCameraLock(publishHud: true);
+      audio.play(TacticalSfx.orderAck);
+      return;
+    }
+
+    final mobileSlots = <int>[];
+    final mobileIds = <int>[];
+    for (final id in selectedEntityIds) {
+      final s = simWorld.findSlotByEntityId(id);
+      if (s < 0 || simWorld.teamIds[s] != localTeam) continue;
+      final spec = catalog.byIndex(simWorld.specIndices[s]);
+      if (spec.isMobile) {
+        mobileSlots.add(s);
+        mobileIds.add(id);
+      }
+    }
+
+    if (mobileIds.length == 1) {
+      cameraLockedEntityId = mobileIds.first;
+      cameraLockedToSquadCentroid = false;
+      _syncLockedCameraFollow();
+      audio.play(TacticalSfx.orderAck);
+      _publishHudTelemetry();
+      return;
+    }
+
+    if (mobileIds.isEmpty) {
+      selectSovereignHero(centerCamera: true);
+      for (final id in selectedEntityIds) {
+        final s = simWorld.findSlotByEntityId(id);
+        if (s >= 0 && catalog.byIndex(simWorld.specIndices[s]).isCommander) {
+          cameraLockedEntityId = id;
+          cameraLockedToSquadCentroid = false;
+          _syncLockedCameraFollow();
+          audio.play(TacticalSfx.orderAck);
+          _publishHudTelemetry();
+          return;
+        }
+      }
+      return;
+    }
+
+    // Multiple mobile troops (`2+`): check formation spread around centroid!
+    var sumX = 0.0;
+    var sumY = 0.0;
+    for (final s in mobileSlots) {
+      sumX += Fix32.fromRaw(simWorld.posXRaw[s]).toDouble();
+      sumY += Fix32.fromRaw(simWorld.posYRaw[s]).toDouble();
+    }
+    final cx = sumX / mobileSlots.length;
+    final cy = sumY / mobileSlots.length;
+    var maxSpreadSq = 0.0;
+    for (final s in mobileSlots) {
+      final dx = Fix32.fromRaw(simWorld.posXRaw[s]).toDouble() - cx;
+      final dy = Fix32.fromRaw(simWorld.posYRaw[s]).toDouble() - cy;
+      final d2 = dx * dx + dy * dy;
+      if (d2 > maxSpreadSq) maxSpreadSq = d2;
+    }
+
+    if (maxSpreadSq <=
+        maxCohesiveSquadLockSpreadCells * maxCohesiveSquadLockSpreadCells) {
+      cameraLockedEntityId = null;
+      cameraLockedToSquadCentroid = true;
+      _syncLockedCameraFollow();
+      audio.play(TacticalSfx.orderAck);
+      _publishHudTelemetry();
+    } else {
+      // Dispersed troops across the map -> keep camera 100% FREE (`solta`)!
+      cameraLockedEntityId = null;
+      cameraLockedToSquadCentroid = false;
+      // Helpful one-shot unlocked frame onto the focused subgroup representative
+      int repSlot = mobileSlots.first;
+      if (_focusedSubgroupSpecId != null) {
+        for (final s in mobileSlots) {
+          if (catalog.byIndex(simWorld.specIndices[s]).id ==
+              _focusedSubgroupSpecId) {
+            repSlot = s;
+            break;
+          }
+        }
+      }
+      centerCameraOnWorldCell(
+        Fix32.fromRaw(simWorld.posXRaw[repSlot]).toDouble(),
+        Fix32.fromRaw(simWorld.posYRaw[repSlot]).toDouble(),
+      );
+      audio.play(TacticalSfx.orderAck);
+      _publishHudTelemetry();
+    }
+  }
+
+  /// Sub-tick (`60–144 FPS`) zero-judder camera tracking when `[H]` Camera Lock is active (`O(1)`).
+  void _syncLockedCameraFollow() {
+    if (!isCameraLocked || !hasLayout) return;
+    final alpha =
+        _isPaused ? 1.0 : (_accumulator / fixedStepSeconds).clamp(0.0, 1.0);
+
+    if (cameraLockedEntityId != null) {
+      final slot = simWorld.findSlotByEntityId(cameraLockedEntityId!);
+      if (slot < 0 || simWorld.active[slot] == 0) {
+        releaseCameraLock(publishHud: true);
+        return;
+      }
+      final wx = _interpolatedWorldX(slot, alpha);
+      final wy = _interpolatedWorldY(slot, alpha);
+      centerCameraOnWorldCell(wx, wy);
+      return;
+    }
+
+    if (cameraLockedToSquadCentroid) {
+      var count = 0;
+      var sumX = 0.0;
+      var sumY = 0.0;
+      for (final id in selectedEntityIds) {
+        final s = simWorld.findSlotByEntityId(id);
+        if (s < 0 || simWorld.teamIds[s] != localTeam) continue;
+        if (!catalog.byIndex(simWorld.specIndices[s]).isMobile) continue;
+        sumX += _interpolatedWorldX(s, alpha);
+        sumY += _interpolatedWorldY(s, alpha);
+        count++;
+      }
+      if (count == 0) {
+        releaseCameraLock(publishHud: true);
+        return;
+      }
+      final cx = sumX / count;
+      final cy = sumY / count;
+      if (count >= 2) {
+        var maxSpreadSq = 0.0;
+        for (final id in selectedEntityIds) {
+          final s = simWorld.findSlotByEntityId(id);
+          if (s < 0 || simWorld.teamIds[s] != localTeam) continue;
+          if (!catalog.byIndex(simWorld.specIndices[s]).isMobile) continue;
+          final dx = _interpolatedWorldX(s, alpha) - cx;
+          final dy = _interpolatedWorldY(s, alpha) - cy;
+          final d2 = dx * dx + dy * dy;
+          if (d2 > maxSpreadSq) maxSpreadSq = d2;
+        }
+        if (maxSpreadSq >
+            maxCohesiveSquadAutoReleaseCells *
+                maxCohesiveSquadAutoReleaseCells) {
+          releaseCameraLock(publishHud: true);
+          return;
+        }
+      }
+      centerCameraOnWorldCell(cx, cy);
+    }
   }
 
   void selectSovereignHero({bool centerCamera = true}) {
@@ -2582,18 +2861,20 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
 
-    var cameraMoved = false;
-    if (keyboardPanDir != Offset.zero) {
-      cameraOriginPx += keyboardPanDir * (780.0 * clampedDt);
-      cameraMoved = true;
-    }
-    if (mouseEdgePanVelocityPx != Offset.zero) {
-      cameraOriginPx += mouseEdgePanVelocityPx * clampedDt;
-      cameraMoved = true;
-    }
-    if (cameraMoved) {
-      _clampCamera();
-      _notifyCameraChanged();
+    if (!isCameraLocked) {
+      var cameraMoved = false;
+      if (keyboardPanDir != Offset.zero) {
+        cameraOriginPx += keyboardPanDir * (780.0 * clampedDt);
+        cameraMoved = true;
+      }
+      if (mouseEdgePanVelocityPx != Offset.zero) {
+        cameraOriginPx += mouseEdgePanVelocityPx * clampedDt;
+        cameraMoved = true;
+      }
+      if (cameraMoved) {
+        _clampCamera();
+        _notifyCameraChanged();
+      }
     }
 
     // Amortized `1-chunk-per-frame` background pre-warming around viewport so camera jumps stay stutter-free!
@@ -2688,6 +2969,7 @@ class ExoFrontFlameGame extends FlameGame {
     }
 
     _updateVisualOrientationSmoothing(dt.clamp(0.0, 0.1));
+    _syncLockedCameraFollow();
   }
 
   void _updateVisualOrientationSmoothing(double dt) {
@@ -3464,7 +3746,7 @@ class ExoFrontFlameGame extends FlameGame {
         selMaxHp = math.max(1, simWorld.maxHp[slot]);
         selShield = simWorld.shield[slot];
         selMaxShield = simWorld.maxShield[slot];
-        producible = spec.producesIds;
+        producible = effectiveProducibleUnitIdsForSpec(spec);
         buildable = spec.buildsIds;
         qCount = (simWorld.producingSpecIndex[slot] >= 0 ? 1 : 0) +
             simWorld.prodQueueCount[slot];
@@ -3485,8 +3767,9 @@ class ExoFrontFlameGame extends FlameGame {
         if (spec.buildsIds.isNotEmpty && buildable.isEmpty) {
           buildable = spec.buildsIds;
         }
-        if (spec.producesIds.isNotEmpty && producible.isEmpty) {
-          producible = spec.producesIds;
+        final effProd = effectiveProducibleUnitIdsForSpec(spec);
+        if (effProd.isNotEmpty && producible.isEmpty) {
+          producible = effProd;
         }
       }
     }
@@ -3971,6 +4254,8 @@ class ExoFrontFlameGame extends FlameGame {
       cooperativeForgeBuilders: heroSlot >= 0
           ? simWorld.countCooperativeForgeBuilders(heroSlot)
           : 0,
+      isCameraLocked: isCameraLocked,
+      cameraLockLabel: _resolveCameraLockLabel(),
     );
   }
 
@@ -4215,74 +4500,111 @@ class ExoFrontFlameGame extends FlameGame {
     // 6-Bomb Radial Barrages, Dragon Red Lasers / Black-Purple Quasar Meteors & Nuclear Mushroom Clouds!
     _renderV600SuperWeaponAndDragonVfxs(canvas);
 
-    // 6. Soft-Edge Feathered Fog of War Shroud via Horizontal Scanline RLE (`O(V_viewport)` Zero-GC!)
+    // 6. Seamless Zero-Line Single-Path Blurred Fog of War + 100% Pitch-Dark Unexplored Shroud (`O(V_viewport)` Zero-GC!)
     if (!revealAllFog) {
       final minCx =
-          (cameraOriginPx.dx / cellSize).floor().clamp(0, simWorld.mapWidth - 1);
-      final maxCx = ((cameraOriginPx.dx + size.x) / cellSize)
-          .ceil()
+          ((cameraOriginPx.dx / cellSize).floor() - 1).clamp(0, simWorld.mapWidth - 1);
+      final maxCx = (((cameraOriginPx.dx + size.x) / cellSize).ceil() + 1)
           .clamp(0, simWorld.mapWidth - 1);
-      final minCy = (cameraOriginPx.dy / cellSize)
-          .floor()
+      final minCy = ((cameraOriginPx.dy / cellSize).floor() - 1)
           .clamp(0, simWorld.mapHeight - 1);
-      final maxCy = ((cameraOriginPx.dy + size.y) / cellSize)
-          .ceil()
+      final maxCy = (((cameraOriginPx.dy + size.y) / cellSize).ceil() + 1)
           .clamp(0, simWorld.mapHeight - 1);
 
-      final featherPad = cellSize * 0.22;
+      _fogShroudPath.reset();
+      _fogDarkPath.reset();
+      _fogDarkCorePath.reset();
+      var hasShroud = false;
+      var hasDark = false;
+      var hasDarkCore = false;
+      const edgeBleed = 26.0;
+      final coreInset = cellSize * 0.58;
+
       for (var cy = minCy; cy <= maxCy; cy++) {
+        final top = cy == minCy ? (cy * cellSize - edgeBleed) : (cy * cellSize);
+        final bottom =
+            cy == maxCy ? ((cy + 1) * cellSize + edgeBleed) : ((cy + 1) * cellSize);
+
+        // Pass A: Exact non-overlapping spans for all non-visible cells (`fogExplored` + `fogUnexplored`)
         var cx = minCx;
-        final py = cy * cellSize;
         while (cx <= maxCx) {
-          final fog = simWorld.cellFogState(localTeam, cx, cy);
-          if (fog == SimulationWorld.fogVisible) {
+          if (simWorld.cellFogState(localTeam, cx, cy) ==
+              SimulationWorld.fogVisible) {
             cx++;
             continue;
           }
           final runStart = cx;
           cx++;
-          while (cx <= maxCx && simWorld.cellFogState(localTeam, cx, cy) == fog) {
+          while (cx <= maxCx &&
+              simWorld.cellFogState(localTeam, cx, cy) !=
+                  SimulationWorld.fogVisible) {
             cx++;
           }
-          final runCells = cx - runStart;
-          final rect = Rect.fromLTWH(
-            runStart * cellSize,
-            py,
-            runCells * cellSize + 0.6,
-            cellSize + 0.6,
-          );
-          final paint = fog == SimulationWorld.fogUnexplored
-              ? _fogUnexploredPaint
-              : _fogExploredPaint;
-          final leftIsVis = runStart > 0 &&
-              simWorld.cellFogState(localTeam, runStart - 1, cy) ==
-                  SimulationWorld.fogVisible;
-          final rightIsVis = cx < simWorld.mapWidth &&
+          final left =
+              runStart == minCx ? (runStart * cellSize - edgeBleed) : (runStart * cellSize);
+          final right =
+              cx > maxCx ? (cx * cellSize + edgeBleed) : (cx * cellSize);
+          _fogShroudPath.addRect(Rect.fromLTRB(left, top, right, bottom));
+          hasShroud = true;
+        }
+
+        // Pass B: Smooth curved feathered `fogUnexplored` contour + 100% pitch-dark interior core (`#020509`!)
+        cx = minCx;
+        while (cx <= maxCx) {
+          if (simWorld.cellFogState(localTeam, cx, cy) !=
+              SimulationWorld.fogUnexplored) {
+            cx++;
+            continue;
+          }
+          final runStart = cx;
+          cx++;
+          while (cx <= maxCx &&
               simWorld.cellFogState(localTeam, cx, cy) ==
-                  SimulationWorld.fogVisible;
-          if (leftIsVis || rightIsVis) {
-            // Soft feathered penumbra rim on visible boundary so Fog never looks like hard 8-bit blocks!
-            canvas.drawRRect(
-              RRect.fromRectAndCorners(
-                rect,
-                topLeft: leftIsVis ? Radius.circular(cellSize * 0.42) : Radius.zero,
-                bottomLeft: leftIsVis ? Radius.circular(cellSize * 0.42) : Radius.zero,
-                topRight: rightIsVis ? Radius.circular(cellSize * 0.42) : Radius.zero,
-                bottomRight: rightIsVis ? Radius.circular(cellSize * 0.42) : Radius.zero,
-              ),
-              paint,
-            );
-            canvas.drawRRect(
-              RRect.fromRectAndRadius(
-                rect.inflate(featherPad * 0.5),
-                Radius.circular(cellSize * 0.48),
-              ),
-              _fogFeatheredRimPaint,
-            );
-          } else {
-            canvas.drawRect(rect, paint);
+                  SimulationWorld.fogUnexplored) {
+            cx++;
+          }
+          final left =
+              runStart == minCx ? (runStart * cellSize - edgeBleed) : (runStart * cellSize);
+          final right =
+              cx > maxCx ? (cx * cellSize + edgeBleed) : (cx * cellSize);
+          _fogDarkPath.addRect(Rect.fromLTRB(left, top, right, bottom));
+          hasDark = true;
+
+          final leftTouchDiscovered = runStart > 0 &&
+              simWorld.cellFogState(localTeam, runStart - 1, cy) !=
+                  SimulationWorld.fogUnexplored;
+          final rightTouchDiscovered = cx < simWorld.mapWidth &&
+              simWorld.cellFogState(localTeam, cx, cy) !=
+                  SimulationWorld.fogUnexplored;
+          final coreL = leftTouchDiscovered ? (left + coreInset) : left;
+          final coreR = rightTouchDiscovered ? (right - coreInset) : right;
+          final topTouchDiscovered = cy > 0 &&
+              (simWorld.cellFogState(localTeam, runStart, cy - 1) !=
+                      SimulationWorld.fogUnexplored ||
+                  simWorld.cellFogState(localTeam, cx - 1, cy - 1) !=
+                      SimulationWorld.fogUnexplored);
+          final botTouchDiscovered = cy < simWorld.mapHeight - 1 &&
+              (simWorld.cellFogState(localTeam, runStart, cy + 1) !=
+                      SimulationWorld.fogUnexplored ||
+                  simWorld.cellFogState(localTeam, cx - 1, cy + 1) !=
+                      SimulationWorld.fogUnexplored);
+          final coreT = topTouchDiscovered ? (top + coreInset) : top;
+          final coreB = botTouchDiscovered ? (bottom - coreInset) : bottom;
+          if (coreR > coreL && coreB > coreT) {
+            _fogDarkCorePath.addRect(Rect.fromLTRB(coreL, coreT, coreR, coreB));
+            hasDarkCore = true;
           }
         }
+      }
+
+      if (hasShroud) {
+        canvas.drawPath(_fogShroudPath, _fogExploredBlurPaint);
+      }
+      if (hasDark) {
+        canvas.drawPath(_fogDarkPath, _fogUnexploredFeatherPaint);
+      }
+      if (hasDarkCore) {
+        canvas.drawPath(_fogDarkCorePath, _fogUnexploredPaint);
       }
     }
 
@@ -4560,7 +4882,6 @@ class ExoFrontFlameGame extends FlameGame {
 
     final sxScale = simWorld.mapWidth / Earth3021MapLayout.continentalWidth.toDouble();
     final syScale = simWorld.mapHeight / Earth3021MapLayout.continentalHeight.toDouble();
-    final srScale = math.min(sxScale, syScale);
 
     final vRec = ui.PictureRecorder();
     final vCanvas = Canvas(vRec, localRect);
@@ -4568,32 +4889,18 @@ class ExoFrontFlameGame extends FlameGame {
     vCanvas.save();
     vCanvas.translate(-worldLeft, -worldTop);
 
-    final grooveRimPaint = Paint()
-      ..color = const Color(0x77040C16)
+    // Organic translucent sub-crustal bioluminescence (ZERO dark grey/black trench lines cutting the terrain!)
+    final haloPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 6.2
+      ..strokeWidth = 3.2
       ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final groovePaint = Paint()
-      ..color = const Color(0xAA06131F)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.8
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+      ..strokeJoin = StrokeJoin.round
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2);
     final glowPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.1
+      ..strokeWidth = 1.15
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    final branchRimPaint = Paint()
-      ..color = const Color(0x66040C16)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.6
-      ..strokeCap = StrokeCap.round;
-    final branchGlowPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.15
-      ..strokeCap = StrokeCap.round;
 
     for (var segIdx = 0;
         segIdx < Earth3021MapLayout.veinSegments.length;
@@ -4601,13 +4908,22 @@ class ExoFrontFlameGame extends FlameGame {
       final seg = Earth3021MapLayout.veinSegments[segIdx];
       final pts = seg.waypoints;
       if (pts.length < 2) continue;
-      final Color veinColor = switch (seg.channel) {
-        VeinCurrentChannel.cyanNoosphere => const Color(0x5200E5FF),
-        VeinCurrentChannel.emeraldBiogenesis => const Color(0x5210B981),
-        VeinCurrentChannel.solarMatter => const Color(0x52FACC15),
+      final (Color haloColor, Color veinColor) = switch (seg.channel) {
+        VeinCurrentChannel.cyanNoosphere => (
+          const Color(0x1800E5FF),
+          const Color(0x2E00E5FF),
+        ),
+        VeinCurrentChannel.emeraldBiogenesis => (
+          const Color(0x1810B981),
+          const Color(0x2E10B981),
+        ),
+        VeinCurrentChannel.solarMatter => (
+          const Color(0x18FACC15),
+          const Color(0x2EFACC15),
+        ),
       };
+      haloPaint.color = haloColor;
       glowPaint.color = veinColor;
-      branchGlowPaint.color = veinColor;
 
       for (var i = 0; i < pts.length - 1; i++) {
         final x0 = pts[i].$1 * sxScale * refCell;
@@ -4622,27 +4938,8 @@ class ExoFrontFlameGame extends FlameGame {
         );
         if (!paddedWorld.overlaps(segRect)) continue;
 
-        vCanvas.drawLine(Offset(x0, y0), Offset(x1, y1), grooveRimPaint);
-        vCanvas.drawLine(Offset(x0, y0), Offset(x1, y1), groovePaint);
+        vCanvas.drawLine(Offset(x0, y0), Offset(x1, y1), haloPaint);
         vCanvas.drawLine(Offset(x0, y0), Offset(x1, y1), glowPaint);
-
-        final dx = x1 - x0;
-        final dy = y1 - y0;
-        final segLen = math.sqrt(dx * dx + dy * dy);
-        if (segLen < refCell * 2.0 * srScale) continue;
-        final nx = -dy / segLen;
-        final ny = dx / segLen;
-        for (var b = 1; b <= 2; b++) {
-          final t = b * 0.34;
-          final bx = x0 + dx * t;
-          final by = y0 + dy * t;
-          final sign = ((segIdx + i + b).isEven ? 1.0 : -1.0);
-          final bLen = refCell * (0.55 + (b & 1) * 0.25) * math.max(0.6, srScale);
-          final ex = bx + (dx / segLen) * bLen * 0.55 + nx * sign * bLen;
-          final ey = by + (dy / segLen) * bLen * 0.55 + ny * sign * bLen;
-          vCanvas.drawLine(Offset(bx, by), Offset(ex, ey), branchRimPaint);
-          vCanvas.drawLine(Offset(bx, by), Offset(ex, ey), branchGlowPaint);
-        }
       }
     }
 
@@ -5439,8 +5736,14 @@ class ExoFrontFlameGame extends FlameGame {
               (order == EntityOrder.move || order == EntityOrder.attackMove));
       final tankTurretYaw = spec.isMachine ? _visualTurretYaw[i] : angle;
 
-      // Pre-evaluate active construction target so Sovereign Heroes raise & articulate BOTH arms while building!
+      // Pre-evaluate active construction OR Special Troop Forging (`Dragão Apex` / `Relíquia`) so
+      // Sovereign Heroes raise & articulate BOTH 3D arms in real time!
       bool isActivelyConstructing = false;
+      bool isForgingSpecialTroop = false;
+      GameObjectSpec? forgingSpecialSpec;
+      double forgeProgress = 0.0;
+      double forgeCrucibleX = 0.0;
+      double forgeCrucibleY = 0.0;
       double buildBx = 0.0;
       double buildBy = 0.0;
       double buildPct = 0.0;
@@ -5451,7 +5754,7 @@ class ExoFrontFlameGame extends FlameGame {
           final bx = Fix32.fromRaw(simWorld.posXRaw[bSlot]).toDouble() * cellSize;
           final by = Fix32.fromRaw(simWorld.posYRaw[bSlot]).toDouble() * cellSize;
           final reachPx =
-              ((bSpec.collisionRadiusMilliCells + spec.collisionRadiusMilliCells + 1500) /
+              ((bSpec.collisionRadiusMilliCells + spec.collisionRadiusMilliCells + 1750) /
                       1000.0) *
                   cellSize;
           if ((Offset(bx, by) - Offset(px, py)).distance <= reachPx) {
@@ -5463,6 +5766,28 @@ class ExoFrontFlameGame extends FlameGame {
                 1.0 - (simWorld.constructionTicksLeft[bSlot] / totalB).clamp(0.0, 1.0);
           }
         }
+      }
+
+      // When Sovereign Hero is forging a Special Troop (Apex Dragon or Supreme Relic), materialize the
+      // 4-Stage Dragon Osteogenesis ("desde os ossos do dragão até o final") right in front of the Sovereign!
+      if (!isActivelyConstructing &&
+          spec.isCommander &&
+          simWorld.producingSpecIndex[i] >= 0) {
+        final prodIdx = simWorld.producingSpecIndex[i];
+        final prodSpec = catalog.byIndex(prodIdx);
+        forgingSpecialSpec = prodSpec;
+        isForgingSpecialTroop = true;
+        isActivelyConstructing = true;
+        forgeProgress = (1.0 -
+                (simWorld.productionTicksLeft[i] /
+                    math.max(1, prodSpec.buildTicks)))
+            .clamp(0.0, 1.0);
+        final forgeDistPx = radius * 2.55;
+        forgeCrucibleX = px + math.cos(angle) * forgeDistPx;
+        forgeCrucibleY = py + math.sin(angle) * forgeDistPx * Iso3D.tiltY;
+        buildBx = forgeCrucibleX;
+        buildBy = forgeCrucibleY;
+        buildPct = forgeProgress;
       }
 
       // Detect active [Q] Sovereign Power Cast window (~1.0s / 20 ticks) for BOTH player and AI Sovereigns!
@@ -5480,6 +5805,31 @@ class ExoFrontFlameGame extends FlameGame {
 
       final isMounted = simWorld.heroMounted[i] != 0;
       final constructPhase = _visualTime * 5.8 + i * 0.73;
+      final coopForgeCount =
+          isForgingSpecialTroop ? simWorld.countCooperativeForgeBuilders(i) : 0;
+
+      // 360° Painter's Algorithm Y-depth order between Sovereign and Northern (`forgeY < py`) Crucible!
+      if (isForgingSpecialTroop &&
+          forgingSpecialSpec != null &&
+          forgeCrucibleY < py) {
+        SovereignSpecialForge3DRenderer.renderFormingSpecialTroop3D(
+          canvas,
+          prodSpec: forgingSpecialSpec,
+          faction: faction,
+          cx: forgeCrucibleX,
+          cy: forgeCrucibleY,
+          radius: math.max(
+            radius * 1.15,
+            (forgingSpecialSpec.collisionRadiusMilliCells / 1000.0) * cellSize,
+          ),
+          yaw: angle,
+          progress: forgeProgress,
+          primary: primary,
+          accent: accent,
+          visualTime: _visualTime,
+          cooperativeBuilders: coopForgeCount,
+        );
+      }
 
       Units3DModels.renderUnitOrWeapon3D(
         canvas,
@@ -5512,9 +5862,37 @@ class ExoFrontFlameGame extends FlameGame {
         castProgress: heroCastProgress,
       );
 
+      // 360° Painter's Algorithm Y-depth order: Southern (`forgeY >= py`) Crucible renders in front of Sovereign!
+      if (isForgingSpecialTroop &&
+          forgingSpecialSpec != null &&
+          forgeCrucibleY >= py) {
+        SovereignSpecialForge3DRenderer.renderFormingSpecialTroop3D(
+          canvas,
+          prodSpec: forgingSpecialSpec,
+          faction: faction,
+          cx: forgeCrucibleX,
+          cy: forgeCrucibleY,
+          radius: math.max(
+            radius * 1.15,
+            (forgingSpecialSpec.collisionRadiusMilliCells / 1000.0) * cellSize,
+          ),
+          yaw: angle,
+          progress: forgeProgress,
+          primary: primary,
+          accent: accent,
+          visualTime: _visualTime,
+          cooperativeBuilders: coopForgeCount,
+        );
+      }
+
       // Active 3D plasma welding beams & spark shower when Sovereign Hero (dual animated 3D hands!) or Builder constructs!
       if (isActivelyConstructing) {
-        final weldY = buildBy - (6.0 + buildPct * radius * 1.45);
+        final weldX = isForgingSpecialTroop
+            ? SovereignSpecialForge3DRenderer.lastWeldTargetX
+            : buildBx;
+        final weldY = isForgingSpecialTroop
+            ? SovereignSpecialForge3DRenderer.lastWeldTargetY
+            : (buildBy - (6.0 + buildPct * radius * 1.45));
         final sparkJitter = math.sin(_visualTime * 28.0 + i) * 4.5;
         if (spec.isCommander &&
             !isMounted &&
@@ -5527,8 +5905,8 @@ class ExoFrontFlameGame extends FlameGame {
             SovereignHeroBlenderRenderer.lastHandScreenCoords[2],
             SovereignHeroBlenderRenderer.lastHandScreenCoords[3],
           );
-          final targetL = Offset(buildBx - 4.2 + sparkJitter * 0.7, weldY - 2.0);
-          final targetR = Offset(buildBx + 4.2 - sparkJitter * 0.7, weldY + 2.0);
+          final targetL = Offset(weldX - 4.2 + sparkJitter * 0.7, weldY - 2.0);
+          final targetR = Offset(weldX + 4.2 - sparkJitter * 0.7, weldY + 2.0);
           // Dual plasma beams streaming directly from animated 3D Hand.L & Hand.R sockets!
           Iso3D.drawLineRound(canvas, leftHand, targetL, Iso3D.withAlpha(primary, 0.42), 4.6);
           Iso3D.drawLineRound(canvas, leftHand, targetL, Iso3D.withAlpha(accent, 0.92), 2.0);
@@ -5541,7 +5919,7 @@ class ExoFrontFlameGame extends FlameGame {
           Iso3D.fillCircle(canvas, targetR, 4.6, Iso3D.withAlpha(accent, 0.55));
           Iso3D.fillCircle(canvas, targetR, 2.2, Colors.white);
         } else {
-          final targetPt = Offset(buildBx + sparkJitter, weldY);
+          final targetPt = Offset(weldX + sparkJitter, weldY);
           Iso3D.drawLineRound(
             canvas,
             Offset(px, py - 10),
@@ -5593,37 +5971,133 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
 
-    // Elevated Shield & Health bar above 3D roof/altitude
-    if (spec.isCommander ||
+    // Overhead Nameplate + Shield & Health bars positioned cleanly ABOVE 3D crown/wings/turret/roof!
+    final isHovered = hoveredUnitNotifier.value?.entityId == id;
+    final showOverheadBars = spec.isCommander ||
+        spec.isMobile ||
+        isSelected ||
+        isHovered ||
         simWorld.hp[i] < simWorld.maxHp[i] ||
-        simWorld.shield[i] < simWorld.maxShield[i] ||
-        isSelected) {
-      final barW = math.max(24.0, radius * 2.05);
-      final barX = px - barW * 0.5;
-      final heightOffset = isAir
-          ? (spec.isCommander ? radius * 1.82 + 20.0 : radius + 26.0)
-          : (spec.isStructure
-              ? radius * 1.38 + 8.0
-              : (isGroundMountedHero
-                  ? radius * 2.04 + 12.0
-                  : (spec.isCommander
-                      ? radius * 1.70 + 10.0
-                      : radius * 1.15 + 8.0)));
-      final barY = py - heightOffset;
+        simWorld.shield[i] < simWorld.maxShield[i];
+    if (showOverheadBars) {
+      final isTitanHero =
+          spec.isCommander && faction == FactionId.gaiaMonster;
+      final double heightOffset;
+      if (spec.isApexDragon) {
+        heightOffset = radius * 2.95 + 26.0;
+      } else if (isAir) {
+        heightOffset = spec.isCommander
+            ? (Iso3D.flyingHeroBaseAltitude * Iso3D.zScale +
+                radius * 2.75 +
+                18.0)
+            : (Iso3D.airUnitBaseAltitude * Iso3D.zScale + radius * 1.95 + 16.0);
+      } else if (spec.isStructure) {
+        final isTallBlenderStruct = spec.isBimodalArtillery ||
+            spec.isUltimateReactor ||
+            spec.id.startsWith('bar_') ||
+            spec.id.startsWith('fac_') ||
+            spec.id.startsWith('hng_');
+        heightOffset = isTallBlenderStruct
+            ? (radius * 2.35 + 14.0)
+            : (radius * 1.85 + 12.0);
+      } else if (isGroundMountedHero) {
+        heightOffset = radius * 3.35 + 16.0;
+      } else if (spec.isCommander) {
+        heightOffset = radius * (isTitanHero ? 4.18 : 3.95) + 14.0;
+      } else {
+        heightOffset = radius * 2.35 + 14.0;
+      }
 
-      if (simWorld.maxShield[i] > 0) {
-        canvas.drawRect(Rect.fromLTWH(barX, barY - 3.6, barW, 2.6), _hpBgPaint);
+      final barW = spec.isCommander
+          ? math.max(38.0, radius * 2.45)
+          : math.max(24.0, radius * 2.05);
+      final barX = px - barW * 0.5;
+      final barY = py - heightOffset;
+      final hasShield = simWorld.maxShield[i] > 0;
+      final shieldTopY = hasShield ? (barY - 3.8) : barY;
+      final isAlly = team == localTeam;
+
+      // Overhead Nameplate (`O(1)` Zero-GC cached TextPainter) above Sovereign & Troops!
+      if (spec.isCommander || spec.isMobile || isSelected || isHovered) {
+        final tp = _getOrBuildOverheadNamePainter(
+          simWorld.specIndices[i],
+          spec,
+          isCommander: spec.isCommander,
+          isAlly: isAlly,
+        );
+        final textX = px - tp.width * 0.5;
+        final textY = shieldTopY - tp.height - 2.5;
+        if (spec.isCommander || isSelected || isHovered) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(
+                textX - 4.0,
+                textY - 1.0,
+                tp.width + 8.0,
+                tp.height + 2.0,
+              ),
+              const Radius.circular(3.5),
+            ),
+            _nameplateBgPaint,
+          );
+        }
+        tp.paint(canvas, Offset(textX, textY));
+      }
+
+      if (hasShield) {
         canvas.drawRect(
-          Rect.fromLTWH(barX, barY - 3.6, barW * shieldRatio, 2.6),
+          Rect.fromLTWH(barX, barY - 3.8, barW, 2.8),
+          _hpBgPaint,
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(barX, barY - 3.8, barW * shieldRatio, 2.8),
           _shieldFillPaint,
         );
       }
-      canvas.drawRect(Rect.fromLTWH(barX, barY, barW, 3.4), _hpBgPaint);
+      final hpH = spec.isCommander ? 3.8 : 3.2;
+      canvas.drawRect(Rect.fromLTWH(barX, barY, barW, hpH), _hpBgPaint);
       canvas.drawRect(
-        Rect.fromLTWH(barX, barY, barW * hpRatio, 3.4),
-        _hpFillPaint,
+        Rect.fromLTWH(barX, barY, barW * hpRatio, hpH),
+        isAlly ? _hpFillPaint : _enemyHpFillPaint,
       );
     }
+  }
+
+  TextPainter _getOrBuildOverheadNamePainter(
+    int specIndex,
+    GameObjectSpec spec, {
+    required bool isCommander,
+    required bool isAlly,
+  }) {
+    final styleSlot = isCommander ? 0 : (isAlly ? 1 : 2);
+    final cacheIdx = specIndex * 3 + styleSlot;
+    final cached = _overheadNamePainters[cacheIdx];
+    if (cached != null) return cached;
+
+    final label = isCommander ? spec.name : spec.shortDisplayName;
+    final color = isCommander
+        ? (isAlly ? const Color(0xFFFEF08A) : const Color(0xFFFF8A80))
+        : (isAlly ? const Color(0xE6E2E8F0) : const Color(0xE6FECACA));
+    final tp = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: AppConfig.uiStyle(
+          fontSize: isCommander ? 9.5 : 8.0,
+          fontWeight: isCommander ? FontWeight.w800 : FontWeight.w600,
+          color: color,
+          letterSpacing: isCommander ? 0.35 : 0.15,
+        ).copyWith(
+          shadows: const <Shadow>[
+            Shadow(color: Color(0xEE000000), offset: Offset(0, 1), blurRadius: 2.2),
+            Shadow(color: Color(0xCC000000), offset: Offset(0, 0), blurRadius: 3.0),
+          ],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    _overheadNamePainters[cacheIdx] = tp;
+    return tp;
   }
 
   /// Computes an 8-bit neighbor bitmask (`E=1, W=2, S=4, N=8, SE=16, SW=32, NE=64, NW=128`)

@@ -141,27 +141,32 @@ class TacticalArsenalWindow extends StatelessWidget {
       final hasHero = game.hasCooperativeHeroInSelection;
       final groupCount = game.selectedEntityIds.length;
       buildIds = factionBuildStructures;
-      trainIds = factionSpec.allTrainableArsenalIds;
+      trainIds = hasHero
+          ? factionSpec.sovereignSpecialTroopIds
+          : const <String>[];
       modeBadge = 'COOPERATIVO ×$groupCount';
       modeBadgeColor = const Color(0xFFFACC15);
       title = hasHero
           ? 'MATRIZ COOPERATIVA — SOBERANO + CONSTRUTORES (×$groupCount)'
           : 'MATRIZ COOPERATIVA — ESQUADRÃO DE ENGENHARIA (×$groupCount)';
-      subtitle =
-          'Todos os $groupCount selecionados constroem & aceleram tropas juntos • Shift+Clique = +5 • Solte [B] para fechar';
+      subtitle = hasHero
+          ? 'Construções (Economia, Defesa, Militar) & Tropas Especiais (Dragões Apex e Relíquia) • Solte [B] para fechar'
+          : 'Todos os $groupCount construtores erguem estruturas & muralhas juntos • Solte [B] para fechar';
     } else if (showContextualSelected &&
         !selectedUnderConst &&
         (selectedSpec.buildsIds.isNotEmpty || selectedSpec.producesIds.isNotEmpty)) {
       buildIds = selectedSpec.buildsIds;
       trainIds = selectedSpec.isCommander
-          ? factionSpec.allTrainableArsenalIds
-          : selectedSpec.producesIds;
+          ? factionSpec.sovereignSpecialTroopIds
+          : (selectedSpec.isHarvester
+              ? const <String>[]
+              : selectedSpec.producesIds);
       if (selectedSpec.isCommander) {
         modeBadge = 'SEGURE [B]';
         modeBadgeColor = AppConfig.emeraldOk;
-        title = '${selectedSpec.name.toUpperCase()} — COMANDO & ARSENAL';
+        title = '${selectedSpec.name.toUpperCase()} — CONSTRUÇÕES & TROPAS ESPECIAIS';
         subtitle =
-            'Mantenha [B] pressionado • Clique numa construção para fechar e posicionar • Shift+Clique tropa = +5';
+            'Economia & Base • Defesa & Muralhas • Militar & Supremacia • Dragões Apex & Relíquia Ω • Solte [B] para fechar';
       } else if (selectedSpec.isHarvester) {
         modeBadge = 'ENGENHARIA • [B]';
         modeBadgeColor = AppConfig.cyanTactical;
@@ -177,18 +182,22 @@ class TacticalArsenalWindow extends StatelessWidget {
       }
     } else if (forceBuildMenu) {
       buildIds = factionBuildStructures;
-      trainIds = factionSpec.allTrainableArsenalIds;
+      trainIds = factionSpec.sovereignSpecialTroopIds;
       modeBadge = 'SEGURE [B]';
       modeBadgeColor = AppConfig.emeraldOk;
       final heroTitle = catalog.byId(factionSpec.heroSpecId).name.toUpperCase();
-      title = 'MATRIZ DE CONSTRUÇÃO & ARSENAL — $heroTitle';
+      title = 'CONSTRUÇÕES & TROPAS ESPECIAIS — $heroTitle';
       subtitle =
-          'Mantenha [B] pressionado • Clique em uma construção para fechar e posicionar • Shift+Clique tropa = +5';
+          'Economia & Base • Defesa & Muralhas • Militar & Supremacia • Dragões Apex & Relíquia Ω • Solte [B] para fechar';
     } else if (selectedSpec != null &&
         !selectedUnderConst &&
         (selectedSpec.buildsIds.isNotEmpty || selectedSpec.producesIds.isNotEmpty)) {
       buildIds = selectedSpec.buildsIds;
-      trainIds = selectedSpec.producesIds;
+      trainIds = selectedSpec.isCommander
+          ? factionSpec.sovereignSpecialTroopIds
+          : (selectedSpec.isHarvester
+              ? const <String>[]
+              : selectedSpec.producesIds);
       if (selectedSpec.isCommander) {
         modeBadge = 'SOBERANO';
         modeBadgeColor = const Color(0xFFFACC15);
@@ -380,13 +389,27 @@ class TacticalArsenalWindow extends StatelessWidget {
       return hud.commanderEntityId;
     }
 
-    // Standalone Producer Building (Citadel, Barracks, Factory, Hangar): centered wide FIFO deck!
+    // Standalone Producer Building (Citadel, Barracks, Factory, Hangar) OR Sovereign Special Troops (2 Apex Dragons + Relic):
+    final isSovereignSpecialDeck =
+        !isStandaloneProducer && specs.isNotEmpty && specs.every((s) => s.isSovereignSpecialTroop);
     if (isStandaloneProducer || specs.length <= 5) {
-      final tileW = compact ? 92.0 : 142.0;
+      final tileW = isSovereignSpecialDeck
+          ? (compact ? 116.0 : 186.0)
+          : (compact ? 92.0 : 142.0);
       return _SectorBayFrame(
-        label: compact ? 'TROPAS GERÁVEIS' : 'UNIDADES DISPONÍVEIS PARA PRODUÇÃO (FILA FIFO)',
-        icon: Icons.groups_rounded,
-        tint: const Color(0xFFFACC15),
+        label: isSovereignSpecialDeck
+            ? (compact
+                ? 'IV. DRAGÕES APEX & RELÍQUIA'
+                : 'IV. TROPAS ESPECIAIS — DRAGÕES APEX & RELÍQUIA Ω')
+            : (compact
+                ? 'TROPAS GERÁVEIS'
+                : 'UNIDADES DISPONÍVEIS PARA PRODUÇÃO (FILA FIFO)'),
+        icon: isSovereignSpecialDeck
+            ? Icons.auto_awesome_rounded
+            : Icons.groups_rounded,
+        tint: isSovereignSpecialDeck
+            ? const Color(0xFFE879F9)
+            : const Color(0xFFFACC15),
         compact: compact,
         child: Center(
           child: SingleChildScrollView(

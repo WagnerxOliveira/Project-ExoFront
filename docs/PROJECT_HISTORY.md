@@ -138,3 +138,16 @@ O projeto nasceu da paixão pelos grandes clássicos da era de ouro dos jogos de
 - **Dossiê Pós-Partida AAA, Som Limpo ao Encerrar & Download `.terravein.json`:** `PostMatchDossierOverlay` com comparativo de tempo, abatidas, dano causado, construções, cristais, tropas + características (`HP`/`ESC`/`ATK`/`ARM`/`ALC`), bloqueio idempotente `audio.onMatchConcluded` + `stopAllActiveSfxAndLoops()` + limpeza de `recentEvents` em `SimulationWorld.stepTick()`, e `MatchDownloadService` exportando `MatchReplay` íntegro + `matchMetrics`.
 
 ![Auditoria Visual v6.2.0+40 — Míssil 3D Blender, Explosão 4-Estágios Helionova-Ω, Relógio Analógico e Dossiê Pós-Partida](./assets/v620_helionova_missile_clock_and_postmatch_audit.png)
+
+
+---
+
+## `v6.3.0+41` — Osteogênese 3D dos Dragões Apex (4 Estágios desde os Ossos), HUD Acima da Coroa, Névoa 100% Escura Sem Linhas, Arraste `360°`, Trava `[H]` & Mobilidade Anti-Travamento
+
+- **HUD Tático Acima do Personagem e das Tropas (`A.1`):** Nome, barra de Escudo e barra de Vida renderizados com cache `O(1)` Zero-GC estritamente acima da coroa, asas e torretas 3D de todos os Soberanos e tropas.
+- **Névoa Inexplorada 100% Escura e Sem Linhas (`B.1`):** Máscara `A8` sem sobreposição horizontal + núcleo `#020509` 100% opaco com contorno gaussiano curvo, eliminando todas as linhas cinzas/pretas sobre o mapa não descoberto.
+- **Arraste `360°` do Mapa em Área Vazia (`B.2`) & Trava Inteligente `[H]` (`C.2`):** Pan `1:1` clicando com LMB em área vazia e arrastando em qualquer direção sem perder a seleção; tecla `[H]` trava/solta instantaneamente a câmera no Soberano ou na tropa individual selecionada (mantendo câmera solta para múltiplas tropas dispersas e seguindo centroide com auto-release para pelotão coeso).
+- **Mobilidade Determinística Sem Travamentos (`C.1`):** Auto-ejeção de pegadas estáticas recém-estampadas, egresso garantido de células bloqueadas e validação de titularidade de `FlowField` em `Fix32`.
+- **Cadência Natural de Voz (`D.1`) & Matriz Especial do Soberano + Formação 3D desde os Ossos (`D.2`):** Cooldown de `24s` com gatilho ocasional; Soberanos restritos às 3 categorias de Construções + Dragões Apex e Relíquia, com articulação dual-arm e formação em 4 estágios (`Ossos/Esqueleto 3D` → `Coração & Membranas` → `Sinterização a Laser PBR` → `Despertar`).
+
+![Auditoria Visual v6.3.0+41 — Osteogênese 3D dos Dragões Apex, Névoa Sem Linhas & HUD Acima da Coroa](./assets/v630_dragon_bones_fog_and_overhead_hud_audit.png)

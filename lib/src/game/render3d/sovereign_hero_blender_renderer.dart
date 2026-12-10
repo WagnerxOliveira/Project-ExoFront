@@ -478,16 +478,15 @@ class SovereignHeroBlenderRenderer {
       }
     }
 
-    // 6. Energy Shield Dome & Progressive Battle Damage overlays
+    // 6. Subtle ground-plane shield resonance ring (no torso-clipping yellow bubble!) & Battle Damage
     if (shieldRatio > 0.05) {
-      Iso3D.drawEnergyShieldSphere3D(
+      final sRingW = radius * 2.18;
+      final sRingH = sRingW * Iso3D.tiltY;
+      Iso3D.strokeOval(
         canvas,
-        cx: cx,
-        cy: cy,
-        zCenter: spriteHeight * 0.42 + liftPx,
-        radius: radius * 1.42,
-        shieldColor: accent,
-        intensity: (0.45 + 0.55 * shieldRatio).clamp(0.25, 1.0),
+        Rect.fromCenter(center: Offset(cx, cy + 1.0), width: sRingW, height: sRingH),
+        Iso3D.withAlpha(const Color(0xFF38BDF8), (0.18 + 0.22 * shieldRatio).clamp(0.12, 0.40)),
+        1.15,
       );
     }
     if (hpRatio < 0.65) {

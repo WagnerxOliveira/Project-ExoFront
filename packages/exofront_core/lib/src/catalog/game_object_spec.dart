@@ -150,6 +150,14 @@ class FactionSpec {
         if (ultimateReactorSpecId.isNotEmpty) ultimateReactorSpecId,
       ];
 
+  /// Canonical ordered list of Special Invocations exclusively forged by the Main Sovereign (`v6.3.0+41`):
+  /// strictly the **2 Unique Apex Flying Dragons** (`spc_*`) + **1 Unique Supreme Relic** (`ult_*`).
+  List<String> get sovereignSpecialTroopIds => <String>[
+        if (apexDragonASpecId.isNotEmpty) apexDragonASpecId,
+        if (apexDragonBSpecId.isNotEmpty) apexDragonBSpecId,
+        if (ultimateWeaponSpecId.isNotEmpty) ultimateWeaponSpecId,
+      ];
+
   /// Canonical ordered list of all trainable troops, dragons & relics in this Sovereign's arsenal (`11` in v6.0.0).
   List<String> get allTrainableArsenalIds => <String>[
         mountSpecId,
@@ -328,6 +336,15 @@ class GameObjectSpec {
   bool get canAttack => attackDamage > 0 && attackCooldownTicks > 0;
   bool get isStructure => category == ObjectCategory.structure;
   bool get isDefensiveWall => isWall || id.startsWith('wal_');
+  bool get isSovereignSpecialTroop => isApexDragon || isUltimateWeapon;
+
+  /// Concise overhead tactical nameplate stripping parenthetical subtitle suffixes (`O(1)`).
+  String get shortDisplayName {
+    final paren = name.indexOf(' (');
+    final base = paren > 0 ? name.substring(0, paren).trim() : name.trim();
+    return base.length > 26 ? '${base.substring(0, 25).trimRight()}…' : base;
+  }
+
   bool get isUltimateReactor =>
       isStructure && (maxOnePerTeam || isSubterraneanEmergence);
   bool get isApexDragon =>

@@ -84,6 +84,10 @@ class _BattleScreenState extends State<BattleScreen>
   bool _primaryDown = false;
   bool _primaryIsMouse = false;
   bool _primaryDraggingBox = false;
+  bool _primaryStartedOnEmptyGround = false;
+  bool _primaryPanningCamera = false;
+  Offset? _lastPrimaryPanPos;
+  bool _touchSingleFingerPanning = false;
   Offset? _primaryDownPos;
   bool _secondaryDown = false;
   int _lastRmbFollowMs = 0;
@@ -107,6 +111,10 @@ class _BattleScreenState extends State<BattleScreen>
     _primaryDown = false;
     _primaryIsMouse = false;
     _primaryDraggingBox = false;
+    _primaryStartedOnEmptyGround = false;
+    _primaryPanningCamera = false;
+    _lastPrimaryPanPos = null;
+    _touchSingleFingerPanning = false;
     _primaryDownPos = null;
   }
 
@@ -274,17 +282,8 @@ class _BattleScreenState extends State<BattleScreen>
   List<String> get _factionBuildStructures =>
       _localFactionSpec.allBuildableStructureIds;
 
-  List<String> get _factionCraftAndTrainIds {
-    final f = _localFactionSpec;
-    return <String>[
-      f.mountSpecId,
-      f.builderSpecId,
-      f.monsterSpecId,
-      f.machineSpecId,
-      f.aircraftSpecId,
-      f.ultimateWeaponSpecId,
-    ];
-  }
+  List<String> get _factionCraftAndTrainIds =>
+      _localFactionSpec.sovereignSpecialTroopIds;
 
   int? _currentSelectedArsenalEntityId(HudTelemetry hud) =>
       hud.selectedStructureEntityId ??
@@ -394,8 +393,10 @@ class _BattleScreenState extends State<BattleScreen>
       if (_game.isReplayMode ||
           _showCampaignBriefing ||
           _game.simWorld.matchStatus != MatchStatus.ongoing) {
-        if (event.logicalKey == LogicalKeyboardKey.space ||
-            event.logicalKey == LogicalKeyboardKey.keyH) {
+        if (event.logicalKey == LogicalKeyboardKey.keyH) {
+          _game.pulseHotkeyFlash('H');
+          _game.toggleSmartCameraLock();
+        } else if (event.logicalKey == LogicalKeyboardKey.space) {
           _game.pulseHotkeyFlash('H');
           _game.selectSovereignHero(centerCamera: true);
         }
@@ -418,8 +419,10 @@ class _BattleScreenState extends State<BattleScreen>
         return KeyEventResult.handled;
       }
 
-      if (event.logicalKey == LogicalKeyboardKey.space ||
-          event.logicalKey == LogicalKeyboardKey.keyH) {
+      if (event.logicalKey == LogicalKeyboardKey.keyH) {
+        _game.pulseHotkeyFlash('H');
+        _game.toggleSmartCameraLock();
+      } else if (event.logicalKey == LogicalKeyboardKey.space) {
         _game.pulseHotkeyFlash('H');
         _game.selectSovereignHero(centerCamera: true);
       } else if (_showBuildMenu &&
@@ -635,14 +638,17 @@ class _BattleScreenState extends State<BattleScreen>
     TacticalCursorService.instance.setCursor(
       _game.resolveContextualCursorAt(
         pos,
-        isMiddleDragging: _middleDown,
+        isMiddleDragging: _middleDown || _primaryPanningCamera,
         touchMode: _touchMode,
       ),
     );
   }
 
   void _updateMouseEdgePan(Offset localPos, Size screenSize) {
-    if (screenSize.width < 200 || screenSize.height < 160) {
+    if (_game.isCameraLocked ||
+        _primaryPanningCamera ||
+        screenSize.width < 200 ||
+        screenSize.height < 160) {
       _game.mouseEdgePanVelocityPx = Offset.zero;
       return;
     }
@@ -930,13 +936,24 @@ class _BattleScreenState extends State<BattleScreen>
                         _primaryDown = true;
                         _primaryIsMouse = true;
                         _primaryDraggingBox = false;
+                        _primaryPanningCamera = false;
                         _primaryDownPos = event.localPosition;
+                        _lastPrimaryPanPos = event.localPosition;
                         if (_game.isPlacingDefensiveWall) {
+                          _primaryStartedOnEmptyGround = false;
                           final c = _game.screenToWorldCell(event.localPosition);
                           _game.wallDragStartCellX = c.dx.round();
                           _game.wallDragStartCellY = c.dy.round();
                           _game.wallDragEndCellX = c.dx.round();
                           _game.wallDragEndCellY = c.dy.round();
+                        } else if (_game.pendingBuildSpecId == null &&
+                            _touchMode == TacticalTouchMode.select &&
+                            !HardwareKeyboard.instance.isShiftPressed &&
+                            !HardwareKeyboard.instance.isControlPressed) {
+                          _primaryStartedOnEmptyGround =
+                              _game.isEmptyMapAreaForGrabPan(event.localPosition);
+                        } else {
+                          _primaryStartedOnEmptyGround = false;
                         }
                       }
                     },
@@ -947,7 +964,9 @@ class _BattleScreenState extends State<BattleScreen>
                         final delta = event.localPosition - prev;
                         _lastMiddlePos = event.localPosition;
                         _lastHoverPos = event.localPosition;
-                        _game.panCameraByScreenDelta(delta);
+                        if (!_game.isCameraLocked) {
+                          _game.panCameraByScreenDelta(delta);
+                        }
                         return;
                       }
                       // RMB Hold & Drag-Follow: selected troop(s) dynamically follow held Right Mouse Button!
@@ -972,21 +991,43 @@ class _BattleScreenState extends State<BattleScreen>
                         }
                         return;
                       }
-                      // Primary Mouse Drag Marquee Box (instant 6px threshold from EXACT pointerDown origin!)
+                      // Primary Mouse Drag:
+                      // - Started on Empty Map Area -> 360° 1:1 Map Grab-and-Pan!
+                      // - Started on/near Entity or with Shift/Ctrl -> Marquee Troop Selection Box!
                       if (_primaryDown &&
                           _primaryIsMouse &&
                           (event.buttons & kPrimaryMouseButton) != 0 &&
                           _game.pendingBuildSpecId == null &&
                           _touchMode == TacticalTouchMode.select) {
                         final start = _primaryDownPos ?? event.localPosition;
-                        if (!_primaryDraggingBox &&
-                            (event.localPosition - start).distance >= 6.0) {
-                          _primaryDraggingBox = true;
-                          _game.dragSelectStartScreen = start;
-                          _game.updateHoverAtScreen(null);
-                        }
-                        if (_primaryDraggingBox) {
-                          _game.dragSelectCurrentScreen = event.localPosition;
+                        if (_primaryStartedOnEmptyGround) {
+                          if (!_primaryPanningCamera &&
+                              (event.localPosition - start).distance >= 4.0) {
+                            _primaryPanningCamera = true;
+                            _lastPrimaryPanPos = start;
+                            _game.updateHoverAtScreen(null);
+                            TacticalCursorService.instance
+                                .setCursor(TacticalCursorKind.move);
+                          }
+                          if (_primaryPanningCamera) {
+                            final prev = _lastPrimaryPanPos ?? event.localPosition;
+                            final delta = event.localPosition - prev;
+                            _lastPrimaryPanPos = event.localPosition;
+                            _lastHoverPos = event.localPosition;
+                            if (!_game.isCameraLocked) {
+                              _game.panCameraByScreenDelta(delta);
+                            }
+                          }
+                        } else {
+                          if (!_primaryDraggingBox &&
+                              (event.localPosition - start).distance >= 6.0) {
+                            _primaryDraggingBox = true;
+                            _game.dragSelectStartScreen = start;
+                            _game.updateHoverAtScreen(null);
+                          }
+                          if (_primaryDraggingBox) {
+                            _game.dragSelectCurrentScreen = event.localPosition;
+                          }
                         }
                       } else if (_primaryDown &&
                           _game.pendingBuildSpecId != null) {
@@ -1004,10 +1045,14 @@ class _BattleScreenState extends State<BattleScreen>
                       final wasMiddle = _middleDown;
                       final wasPrimaryMouse = _primaryDown && _primaryIsMouse;
                       final wasDraggingBox = _primaryDraggingBox;
+                      final wasPanningCamera = _primaryPanningCamera;
                       final downPos = _primaryDownPos;
                       _primaryDown = false;
                       _primaryIsMouse = false;
                       _primaryDraggingBox = false;
+                      _primaryStartedOnEmptyGround = false;
+                      _primaryPanningCamera = false;
+                      _lastPrimaryPanPos = null;
                       _primaryDownPos = null;
                       _secondaryDown = false;
                       _middleDown = false;
@@ -1019,6 +1064,10 @@ class _BattleScreenState extends State<BattleScreen>
                         return;
                       }
                       if (wasPrimaryMouse) {
+                        if (wasPanningCamera) {
+                          _syncContextualCursor(event.localPosition);
+                          return;
+                        }
                         final shiftHeld = HardwareKeyboard.instance.isShiftPressed;
                         if (_game.isPlacingDefensiveWall &&
                             _game.wallDragStartCellX != null &&
@@ -1078,10 +1127,14 @@ class _BattleScreenState extends State<BattleScreen>
                     },
                     onPointerCancel: (_) {
                       _activePointers = 0;
-                      final wasMiddle = _middleDown;
+                      final wasMiddle = _middleDown || _primaryPanningCamera;
                       _primaryDown = false;
                       _primaryIsMouse = false;
                       _primaryDraggingBox = false;
+                      _primaryStartedOnEmptyGround = false;
+                      _primaryPanningCamera = false;
+                      _lastPrimaryPanPos = null;
+                      _touchSingleFingerPanning = false;
                       _primaryDownPos = null;
                       _secondaryDown = false;
                       _middleDown = false;
@@ -1120,23 +1173,33 @@ class _BattleScreenState extends State<BattleScreen>
                       },
                       onScaleStart: (details) {
                         _lastScale = 1.0;
+                        _touchSingleFingerPanning = false;
                         if (_primaryIsMouse) return;
                         if (details.pointerCount == 1 &&
                             !_secondaryDown &&
                             !_middleDown &&
                             _game.pendingBuildSpecId == null &&
                             _touchMode == TacticalTouchMode.select) {
-                          _game.dragSelectStartScreen = details.localFocalPoint;
-                          _game.dragSelectCurrentScreen =
-                              details.localFocalPoint;
+                          if (_game.isEmptyMapAreaForGrabPan(details.localFocalPoint)) {
+                            _touchSingleFingerPanning = true;
+                            _game.dragSelectStartScreen = null;
+                            _game.dragSelectCurrentScreen = null;
+                          } else {
+                            _game.dragSelectStartScreen = details.localFocalPoint;
+                            _game.dragSelectCurrentScreen =
+                                details.localFocalPoint;
+                          }
                         }
                       },
                       onScaleUpdate: (details) {
                         if (_middleDown || _primaryIsMouse) return;
                         if (details.pointerCount >= 2 || _activePointers >= 2) {
+                          _touchSingleFingerPanning = false;
                           _game.dragSelectStartScreen = null;
                           _game.dragSelectCurrentScreen = null;
-                          _game.panCameraByScreenDelta(details.focalPointDelta);
+                          if (!_game.isCameraLocked) {
+                            _game.panCameraByScreenDelta(details.focalPointDelta);
+                          }
                           if ((details.scale - _lastScale).abs() > 0.01) {
                             final ratio = details.scale / _lastScale;
                             _lastScale = details.scale;
@@ -1144,6 +1207,10 @@ class _BattleScreenState extends State<BattleScreen>
                               ratio,
                               details.localFocalPoint,
                             );
+                          }
+                        } else if (_touchSingleFingerPanning) {
+                          if (!_game.isCameraLocked) {
+                            _game.panCameraByScreenDelta(details.focalPointDelta);
                           }
                         } else if (_game.pendingBuildSpecId != null) {
                           _game.buildHoverWorldCell =
@@ -1154,6 +1221,7 @@ class _BattleScreenState extends State<BattleScreen>
                         }
                       },
                       onScaleEnd: (_) {
+                        _touchSingleFingerPanning = false;
                         if (_primaryIsMouse) return;
                         if (_game.dragSelectStartScreen != null &&
                             _game.dragSelectCurrentScreen != null) {
@@ -1270,6 +1338,53 @@ class _BattleScreenState extends State<BattleScreen>
                                     const SizedBox(width: 10),
                                     if (_activeConfig.lockstepService == null) ...[
                                       _buildStrategicPhasePill(hud),
+                                      const SizedBox(width: 10),
+                                    ],
+                                    if (hud.isCameraLocked) ...[
+                                      Tooltip(
+                                        message:
+                                            'Câmera travada em ${hud.cameraLockLabel ?? 'Alvo'} — Pressione [H] ou clique para soltar',
+                                        child: InkWell(
+                                          key: const Key('camera_lock_status_pill'),
+                                          borderRadius: BorderRadius.circular(8),
+                                          onTap: _game.toggleSmartCameraLock,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 7,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppConfig.amberCore
+                                                  .withValues(alpha: 0.16),
+                                              borderRadius: BorderRadius.circular(8),
+                                              border: Border.all(
+                                                color: AppConfig.amberCore
+                                                    .withValues(alpha: 0.72),
+                                                width: 0.95,
+                                              ),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const Icon(
+                                                  Icons.videocam_rounded,
+                                                  size: 12.5,
+                                                  color: AppConfig.amberCore,
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  '${hud.cameraLockLabel ?? 'Alvo'} [H]',
+                                                  style: AppConfig.uiStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: AppConfig.amberCore,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                       const SizedBox(width: 10),
                                     ],
                                   ] else ...[
