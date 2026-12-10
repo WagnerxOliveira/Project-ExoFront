@@ -17,6 +17,7 @@ import 'sovereign_walls_3d_renderer.dart';
 import 'v610_blender_producers_renderer.dart';
 import 'v600_blender_arsenal_renderer.dart';
 import 'v640_blender_world_renderer.dart';
+import 'v650_solar_citadel_renderer.dart';
 
 /// Procedural Isometric/Dimetric 3D Architectural Modeler for all Neutral Landmarks,
 /// TerraVein Crystal Sockets, Plugged Mana Crystals, Main Citadels, Power-Hangars,
@@ -2129,6 +2130,7 @@ class Structures3DModels {
     bool isProducing = false,
     double hpRatio = 1.0,
     int seedSlot = 0,
+    int entityId = -1,
     bool isFiring = false,
     double recoilProgress = 0.0,
     int windQ = 1,
@@ -2154,6 +2156,37 @@ class Structures3DModels {
         seedSlot: seedSlot,
       );
       if (rendered) return;
+    }
+    if (V650SolarCitadelRenderer.instance.isLoaded &&
+        V650SolarCitadelRenderer.instance.hasStructure(spec.id)) {
+      final rendered = V650SolarCitadelRenderer.instance.renderCitadel(
+        canvas,
+        cx: cx,
+        cy: cy,
+        radius: radius,
+        visualTime: visualTime,
+        hpRatio: hpRatio,
+        isProducing: isProducing,
+        seedSlot: seedSlot,
+        entityId: entityId,
+        underConstruction: underConstruction,
+        constructionProgress: constructionProgress,
+      );
+      if (rendered) {
+        if (!underConstruction && hpRatio < 0.78) {
+          Iso3D.drawBattleDamage3D(
+            canvas,
+            cx: cx,
+            cy: cy,
+            zRoof: radius * 0.92,
+            radius: radius,
+            hpRatio: hpRatio,
+            visualTime: visualTime,
+            seedSlot: seedSlot,
+          );
+        }
+        return;
+      }
     }
     if (V640BlenderWorldRenderer.instance.isLoaded &&
         V640BlenderWorldRenderer.instance.hasStructure(spec.id)) {

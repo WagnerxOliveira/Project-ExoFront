@@ -268,3 +268,28 @@ Cada um dos **6 Soberanos** pode construir seu **Muro Defensivo Exclusivo** a pa
 - **Retículo Holográfico 3D de Acoplamento de Cristais:** Oculto em células `fogUnexplored`, renderizado em camadas isométricas nos alvéolos livres explorados/visíveis com *chevrons* direcionais na borda da viewport quando nenhum alvéolo livre está visível em tela.
 
 ![Prancha Blender 3.6.23 — Cristais Defensivos, Cidadelas & Torres Altas 360° v6.4.0+42](./assets/v640_crystals_citadels_and_towers_plate.png)
+
+---
+
+## Atualização `v6.5.0+43` — Remodelagem AAA Blender `3.6.23` Filmic PBR & Defesa Voltaica 4 Esferas da Cidadela Noosférica Lumina (`bas_solar` • Aurélio Vance • `6.5.0|eb81e3c9|149`)
+
+Exclusivamente a base soberana de **Aurélio Vance (`bas_solar`, `solarHuman`)** foi remodelada em pipeline dedicada (`tool/blender_build_bas_solar_lumina_v650.py` → `assets/atlases/v650/bas_solar_lumina_v650_sheet.png`, `1536×1024` RGBA `3×2` @ `512×512` *supersampled* Lanczos, e manifesto sub-pixel `assets/atlases/v650/bas_solar_lumina_v650_manifest.json`). As outras 5 Cidadelas (`bas_axiom`, `bas_cyborg`, `bas_alien`, `bas_gaia`, `bas_virus`) e a fila de produção de `bas_solar` (`bld_solar`, `mon_solar`, `mac_solar`, `air_solar`, `inf_solar`, `veh_solar`) permanecem **100% preservadas**.
+
+- **Arquitetura `C4` Travada & Materiais PBR (Orientação Isométrica Fixa):**
+  - 3 patamares octogonais chanfrados (`Bevel segments=3, profile=0.7` + `Weighted Normal`), canaleta dupla de néon ciano no rodapé, painéis fotovoltaicos inclinados emoldurados em ouro, 4 portais arqueados com glifos holográficos no piso (`SW`, `SE`, `NW`, `NE`), escadarias + passarelas suspensas (*skybridges*) iluminadas por baixo e fundação radial inferior de 8 braços com *docking collars* e `power core junction`.
+  - Domo central geodésico triangular (`Icosphere subdiv=3`, `Transmission: 0.88`, `Roughness: 0.08`, `IOR: 1.52`) em treliça de ouro escovado revelando núcleo reator interno incandescente dourado-solar; pináculo cristalino hexagonal com feixe vertical volumétrico dourado, 3 anéis de astrolábio gravados com contra-rotação aditiva e anel externo segmentado de runas holográficas cianas.
+  - **4 Torres Celestiais Periféricas (`P0:N`, `P1:E`, `P2:S`, `P3:W`)** com fendas verticais cianas, cálices dourados de 4 pontas e 4 Esferas de Plasma azul-ciano (`Emission 6.5` base / `14.0` em disparo) orbitadas em tempo real por 2 micro-anéis dourados cruzados (`V650SolarCitadelRenderer`).
+  - **6 Frames do Atlas:** `bas_solar_intact` (`> 70% HP`), `bas_solar_overload` (surto aditivo no disparo), `bas_solar_damaged` (`36–70% HP`), `bas_solar_critical` (`1–35% HP`), `bas_solar_ruin` (`0% HP` — fundação radial de 8 braços) e `bas_solar_icon` (HUD / `Hold-[B]` / Códice).
+
+| Parâmetro Tático (`bas_solar`) | Valor `v6.5.0+43` | Detalhe Técnico (`Fix32` `Q16.16` / Zero-GC) |
+| :--- | :---: | :--- |
+| **Raio de Colisão** | `1750` milli-células (`1.75` cél.) | Mantido inalterado; proporções visuais normalizadas sobre a praça octogonal |
+| **Raio de Ataque / Visão** | `11500` (`11.5` cél.) / `13000` (`13.0` cél.) | Círculo euclidiano `1:1` exibido ao selecionar, ao inspecionar rival (LMB) e automaticamente em combate (`1.8s` fade) |
+| **Cadência / Alvos Simultâneos** | `20` ticks (`1.0s`) • Até **`4`** alvos distintos | Seleção top-4 `O(1)` via `_cellHead`/`_cellNext` + matching sem cruzamento nas 24 permutações estáticas (`N/E/S/W`) |
+| **Dano Padrão** | **`120`** (`-120` ciano-branco) | Inimigos leves na faixa `7.5 < dist <= 11.5` cél. (`ignoreArmor: true` voltaico) |
+| **Sobrecarga Crítica I (`1.125×`)** | **`135`** (`-135 CRIT` ouro-âmbar) | `(120 * 73728) >> 16`: alvo blindado/mecanizado (`armor >= 4` / `machine` / `aircraft` / `structure` / `ultimateWeapon`) **ou** `dist <= 7.5` cél. |
+| **Sobrecarga Crítica II (`1.2083×`)** | **`145`** (`-145 CRIT` ouro-âmbar) | `(120 * 79190) >> 16`: alvo blindado/mecanizado **e** dentro da zona interna `dist <= 7.5` cél. |
+| **Furtividade & Obras** | 100% blindado | Blueprints não iniciados e obras (`underConstruction != 0`) não disparam; inimigos ocultos em mato alto (`isSlotVisibleToTeam`) não são alvejados |
+| **Áudio DSP Exclusivo** | `bas_solar_voltaic_arc.mp3` / `_crit.mp3` | Coalescimento por tick em `TacticalAudioService.playSolarCitadelVoltaicVolley` (zero clipping em salva de 4 raios) |
+
+![Prancha Oficial Blender 3.6.23 Filmic PBR — Cidadela Noosférica Lumina (bas_solar) v6.5.0+43](./assets/v650_bas_solar_lumina_production_sheet.png)

@@ -96,3 +96,13 @@
 - **Dossiê Pós-Partida Split-Screen (`VITORIOSO` × `DERROTADO`) & Observatório `Ver Gráficos`:** Exibe os dois lados simultaneamente sem *overflow* (`1920×1080`, `1280×720`, `800×360`), inclui `DANO SOFRIDO`, seção **`ARMAS ESPECIAIS & PODER [Q]`** (`shotsFired` + `damageDealt`) e botão `Ver Gráficos` alternando para curvas temporais interativas com *scrubber* (`Dano Causado`, `Dano Sofrido`, `Mana`, `Tropas`, `Abates`, `Cristais`) e barras por pilar (`Soberano`, `Tropas`, `Defesas`, `Especiais`).
 
 ![Prancha Estruturas e Inspeção v6.4.0+42](./assets/v640_crystals_citadels_and_towers_plate.png)
+
+---
+
+## Evolução `v6.5.0+43` — Anel de Alcance Automático em Combate, Zona Crítica Tracejada & Glifo `CRIT` Empilhado (`bas_solar`)
+
+- **Anel Euclidiano Automático de Alcance (`11.5` Células):** Para a Cidadela Noosférica Lumina (`bas_solar`), o perímetro luminoso `11.5` aparece automaticamente ao disparar (`1.8s` com *fade-in* `0.12s` e *fade-out* `0.55s`), permanece ativo durante seleção (acompanhado por sub-anel tracejado dourado discreto em **`7.5` células** delimitando a zona interna de `CRIT` garantido) e exibe contorno **carmesim-âmbar** (`ALCANCE 11.5`) quando inspecionada via LMB pelo adversário.
+- **Atlas `Orbitron` Expandido (`18` Glifos) com `CRIT` Empilhado:** `FloatingDamageNumberRingBuffer` expandiu `_glyphChars` para `'0123456789-+!KCRIT'` mantendo lote único Zero-GC em `Canvas.drawRawAtlas`. Descargas padrão de `bas_solar` exibem **`-120`** em ciano-branco brilhante (`#7CF3FF`), e sobrecargas críticas exibem **`-135`** / **`-145`** em ouro-âmbar (`#FACC15`) com destaque elástico (`1.35× → 1.0×`) e o selo **`CRIT`** centralizado logo abaixo (`0.52×`), sem duplicação com `_detectFloatingDamageDeltas()`.
+- **Ícone Dedicado `bas_solar_icon`:** Exibido em `V650SolarCitadelRenderer.drawIcon` no menu `Hold-[B]`, no Console Soberano, nos cartões táticos e na vitrine animada `Model3DPreviewWidget`.
+
+![Prancha Técnica Cidadela Noosférica Lumina v6.5.0+43](./assets/v650_bas_solar_lumina_production_sheet.png)

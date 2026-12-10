@@ -532,6 +532,20 @@ class SovereignShowcaseSession {
               totalTtl: 0.85,
             ),
           );
+        case SimEventType.citadelVoltaicArc:
+          if (volumetricVfxs.length >= 20) volumetricVfxs.removeAt(0);
+          volumetricVfxs.add(
+            VolumetricVfxInstance(
+              kind: VolumetricVfxKind.empSparkRing,
+              worldCell: pos,
+              maxRadiusCells: ev.isCritical ? 1.35 : 0.95,
+              primary: const Color(0xFF00E5FF),
+              accent: ev.isCritical
+                  ? const Color(0xFFFACC15)
+                  : const Color(0xFFFFFFFF),
+              totalTtl: 0.34,
+            ),
+          );
         case SimEventType.orbitalLaserStrike:
         case SimEventType.radialBombBarrage:
         case SimEventType.nuclearCataclysmImpact:

@@ -88,6 +88,14 @@ class _BespokeStructureIconPainter extends CustomPainter {
       0.9,
     );
 
+    if (V650SolarCitadelRenderer.instance.isLoaded &&
+        V650SolarCitadelRenderer.instance.hasStructure(spec.id)) {
+      V650SolarCitadelRenderer.instance.drawIcon(
+        canvas,
+        bounds: Rect.fromLTWH(1.5, 1.0, size.width - 3.0, size.height - 2.0),
+      );
+      return;
+    }
     if (V640BlenderWorldRenderer.instance.isLoaded &&
         V640BlenderWorldRenderer.instance.hasStructure(spec.id)) {
       V640BlenderWorldRenderer.instance.drawV640StructureIcon(

@@ -6,11 +6,11 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.4.0%2B42-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.5.0%2B43-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
-  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-149%20Entidades%20(v6.4.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
+  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-149%20Entidades%20(v6.5.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
 </div>
 
 ---
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v6.4.0+42`):**
-  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.4.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.4.0+42`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v6.5.0+43`):**
+  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.5.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.5.0+43`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,14 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.4.0+42`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.5.0+43`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **🏛️⚡ Remodelagem AAA Blender `3.6.23` Filmic PBR & Defesa Voltaica Multi-Emissor da Cidadela Noosférica Lumina (`bas_solar` — Aurélio Vance • `v6.5.0+43` • `6.5.0|eb81e3c9|149`):**
+  - **Modelagem Exclusiva `bas_solar` (`V650SolarCitadelRenderer`):** Fortaleza octogonal-circular escalonada em 3 patamares chanfrados (`Bevel` + `Weighted Normals`) com 4 portais arqueados e passarelas suspensas (*skybridges*), domo geodésico dourado refrativo revelando núcleo reator quente, pináculo fotônico central com astrolábio gravado de 3 anéis + anel externo rotativo de runas cianas, 4 Torres Celestiais periféricas (`N/E/S/W`) com Esferas de Plasma orbitadas por micro-anéis dourados cruzados e fundação radial de 8 braços (`bas_solar_ruin`), mantendo **intactas** as outras 5 Cidadelas e os 6 `producesIds` de `bas_solar` ([`docs/assets/v650_bas_solar_lumina_production_sheet.png`](./docs/assets/v650_bas_solar_lumina_production_sheet.png)).
+  - **Defesa Ativa 4 Esferas (`SimulationWorld._stepSolarCitadelLumina`, `Fix32` `O(1)` Zero-GC):** Até **4 alvos inimigos distintos simultâneos** a cada `20` ticks (`1.0s`) em raio **`11.5` células** (`sight 13.0`), atribuição ótima sem cruzamento via 24 permutações estáticas, respeito absoluto à furtividade mútua nos matos floridos (`isSlotVisibleToTeam`), dano **`-120`** padrão (ciano-branco), **`-135 CRIT`** (`1.125×` em blindados/mecanizados ou zona interna `<= 7.5` cél.) e **`-145 CRIT`** (`1.2083×` em blindados/mecanizados dentro de `<= 7.5` cél.).
+  - **VFX Elétrico Fractal, Anel Automático de Range, Glifo `CRIT` Empilhado & Áudio DSP:** Arcos voltaicos ramificados em 3 passes (`BlendMode.plus`), flash ionizado + faíscas térmicas laranja-douradas + fumaça curta, anel euclidiano `11.5` automático em combate ativo (`1.8s` com fade) + sub-anel tracejado dourado `7.5` ao selecionar `bas_solar`, atlas `Orbitron` expandido para `18` glifos (`0123456789-+!KCRIT`) com destaque elástico `1.35× → 1.0×` e áudio MP3 DSP coalescido por salva (`bas_solar_voltaic_arc.mp3` / `bas_solar_voltaic_crit.mp3`).
 
 - **⛰️ Duas Montanhas Táticas 3D Navegáveis e Construíveis, Fissuras Geológicas Blender 3D, Mato Alto com Furtividade Mútua (`3+3`), Cristais Armados, Torres Altas `360°` de Longo Alcance, Crateras Permanentes `[Q]` + Efeitos Celestiais, Dano Flutuante Zero-GC & Dossiê Split-Screen com `Ver Gráficos` (`v6.4.0+42` • `6.4.0|96a3dac7|149`):**
   - **⛰️ Duas Montanhas Estratégicas (`(100, 130)` Oeste & `(412, 206)` Leste):** Esculpidas no Blender `3.6.23` com rampa de pedra navegável (`terrainElevationMilli 1..999`), platô plano construível `12×8` (`elev = 1000`), bônus tático de **`+2.2` células de visão em terreno elevado** e projeção vertical contínua `elevLiftPx` para tropas, sombras, projéteis, pré-visualização de obras e nameplates ([`docs/assets/v640_mountains_and_ramps_plate.png`](./docs/assets/v640_mountains_and_ramps_plate.png)).

@@ -1792,6 +1792,13 @@ class _ArsenalEntityThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (V650SolarCitadelRenderer.instance.isLoaded &&
+        V650SolarCitadelRenderer.instance.hasStructure(spec.id)) {
+      return CustomPaint(
+        size: Size.square(size),
+        painter: const _V650SolarCitadelThumbPainter(),
+      );
+    }
     if (V640BlenderWorldRenderer.instance.isLoaded &&
         V640BlenderWorldRenderer.instance.hasStructure(spec.id)) {
       return CustomPaint(
@@ -1824,6 +1831,22 @@ class _ArsenalEntityThumb extends StatelessWidget {
       isMoving: false,
     );
   }
+}
+
+class _V650SolarCitadelThumbPainter extends CustomPainter {
+  const _V650SolarCitadelThumbPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    V650SolarCitadelRenderer.instance.drawIcon(
+      canvas,
+      bounds: Offset.zero & size,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _V650SolarCitadelThumbPainter oldDelegate) =>
+      false;
 }
 
 class _V640StructureThumbPainter extends CustomPainter {

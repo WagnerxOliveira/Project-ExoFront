@@ -461,6 +461,10 @@ class ExoFrontFlameGame extends FlameGame {
   final Int32List _prevHpCheckId = Int32List(SimulationWorld.maxEntities);
   final Int32List _prevHpCheckVal = Int32List(SimulationWorld.maxEntities);
   final Int32List _prevShieldCheckVal = Int32List(SimulationWorld.maxEntities);
+  final Int32List _explicitCitadelDmgTick =
+      Int32List(SimulationWorld.maxEntities)..fillRange(0, SimulationWorld.maxEntities, -1);
+  final Int32List _explicitCitadelDmgAmount =
+      Int32List(SimulationWorld.maxEntities);
   final Int32List _hpLagEntityId = Int32List(SimulationWorld.maxEntities);
   final Float32List _hpLagRatio = Float32List(SimulationWorld.maxEntities);
 
@@ -926,6 +930,8 @@ class ExoFrontFlameGame extends FlameGame {
     audio.ensureStudioSfxLoaded();
     V620SolarOrdnanceAndVfxRenderer.instance.ensureLoaded();
     V640BlenderWorldRenderer.instance.ensureLoaded();
+    V650SolarCitadelRenderer.instance.clearDynamicState();
+    V650SolarCitadelRenderer.instance.ensureLoaded();
     if (!_isPaused && !isReplayMode && simWorld.matchStatus == MatchStatus.ongoing) {
       audio.startBattleMusic();
       _speakLocalSovereignVoice(
@@ -2996,6 +3002,7 @@ class ExoFrontFlameGame extends FlameGame {
     }
 
     floatingDamage.update(clampedDt);
+    V650SolarCitadelRenderer.instance.update(clampedDt);
     _decayHpLagBars(clampedDt);
 
     if (_isPaused) return;
@@ -3210,6 +3217,23 @@ class ExoFrontFlameGame extends FlameGame {
   }
 
   void _detectFloatingDamageDeltas() {
+    // v6.5.0: Pre-mark exact damage emitted by `bas_solar` voltaic arc events on this tick so
+    // explicit cyan `-120` / gold `-135 CRIT` / `-145 CRIT` popups never duplicate or get miscolored.
+    final curTick = simWorld.currentTick;
+    final evs = simWorld.recentEvents;
+    for (var e = 0; e < evs.length; e++) {
+      final ev = evs[e];
+      if (ev.type != SimEventType.citadelVoltaicArc || ev.amount <= 0) continue;
+      final tSlot = simWorld.findSlotByEntityId(ev.targetEntityId);
+      if (tSlot < 0 || tSlot >= SimulationWorld.maxEntities) continue;
+      if (_explicitCitadelDmgTick[tSlot] != curTick) {
+        _explicitCitadelDmgTick[tSlot] = curTick;
+        _explicitCitadelDmgAmount[tSlot] = ev.amount;
+      } else {
+        _explicitCitadelDmgAmount[tSlot] += ev.amount;
+      }
+    }
+
     final maxSlot = simWorld.activeHighWaterSlot;
     for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0) {
@@ -3225,10 +3249,21 @@ class ExoFrontFlameGame extends FlameGame {
         _prevShieldCheckVal[i] = curSh;
         continue;
       }
-      final shDrop = math.max(0, _prevShieldCheckVal[i] - curSh);
-      final hpDrop = math.max(0, _prevHpCheckVal[i] - curHp);
+      var shDrop = math.max(0, _prevShieldCheckVal[i] - curSh);
+      var hpDrop = math.max(0, _prevHpCheckVal[i] - curHp);
       _prevHpCheckVal[i] = curHp;
       _prevShieldCheckVal[i] = curSh;
+
+      if (_explicitCitadelDmgTick[i] == curTick &&
+          _explicitCitadelDmgAmount[i] > 0) {
+        var suppress = _explicitCitadelDmgAmount[i];
+        _explicitCitadelDmgAmount[i] = 0;
+        final cutSh = math.min(shDrop, suppress);
+        shDrop -= cutSh;
+        suppress -= cutSh;
+        final cutHp = math.min(hpDrop, suppress);
+        hpDrop -= cutHp;
+      }
 
       if (shDrop == 0 && hpDrop == 0) continue;
       if (!revealAllFog && !simWorld.isSlotVisibleToTeam(i, localTeam)) continue;
@@ -3362,6 +3397,8 @@ class ExoFrontFlameGame extends FlameGame {
   }
 
   void _consumeSimEventsForVfxAndAudio() {
+    var solarCitadelVolleyCount = 0;
+    var solarCitadelVolleyCrit = false;
     for (final ev in simWorld.recentEvents) {
       final cx = ev.x.toIntFloor();
       final cy = ev.y.toIntFloor();
@@ -3595,6 +3632,14 @@ class ExoFrontFlameGame extends FlameGame {
               _isHydroCanyonOrWater(dx, dy) || destSurface == CraterBiomeSurface.water;
           final destroyedSpec =
               catalog.containsId(ev.specId) ? catalog.byId(ev.specId) : null;
+
+          if (ev.specId == V650SolarCitadelRenderer.specId) {
+            V650SolarCitadelRenderer.instance.recordDestroyedCitadelRuin(
+              wx: dx,
+              wy: dy,
+              radiusCells: 1.75,
+            );
+          }
 
           GroundScarKind? destroyScar;
           if (ev.specId == 'obs_techno_tree') {
@@ -3833,9 +3878,77 @@ class ExoFrontFlameGame extends FlameGame {
             audio.play(TacticalSfx.explosion);
           }
 
+        case SimEventType.citadelVoltaicArc:
+          final srcCx = ev.fromX.toIntFloor();
+          final srcCy = ev.fromY.toIntFloor();
+          final arcVisible = isVisible ||
+              simWorld.cellFogState(localTeam, srcCx, srcCy) ==
+                  SimulationWorld.fogVisible;
+          if (arcVisible) {
+            final fromWx = ev.fromX.toDouble();
+            final fromWy = ev.fromY.toDouble();
+            final toWx = ev.x.toDouble();
+            final toWy = ev.y.toDouble();
+            var srcSlot = -1;
+            var srcEid = 0;
+            var bestD2 = 1e9;
+            for (var s = 0; s <= simWorld.activeHighWaterSlot; s++) {
+              if (simWorld.active[s] == 0 || simWorld.teamIds[s] != ev.teamId) {
+                continue;
+              }
+              if (catalog.byIndex(simWorld.specIndices[s]).id !=
+                  V650SolarCitadelRenderer.specId) {
+                continue;
+              }
+              final sx = simWorld.posXRaw[s] / Fix32.scaleFactor - fromWx;
+              final sy = simWorld.posYRaw[s] / Fix32.scaleFactor - fromWy;
+              final d2 = sx * sx + sy * sy;
+              if (d2 < bestD2) {
+                bestD2 = d2;
+                srcSlot = s;
+                srcEid = simWorld.entityIds[s];
+              }
+            }
+            V650SolarCitadelRenderer.instance.registerVoltaicArc(
+              sourceSlot: srcSlot,
+              sourceEntityId: srcEid,
+              targetEntityId: ev.targetEntityId,
+              emitterIndex: ev.emitterIndex,
+              fromWx: fromWx,
+              fromWy: fromWy,
+              toWx: toWx,
+              toWy: toWy,
+              isCrit: ev.isCritical,
+              seed: (ev.tick * 1315423911) ^
+                  (ev.emitterIndex * 2654435761) ^
+                  (ev.targetEntityId * 97531),
+            );
+            if (ev.amount > 0) {
+              floatingDamage.spawnDamage(
+                wx: toWx,
+                wy: toWy,
+                damage: ev.amount,
+                color: ev.isCritical
+                    ? const Color(0xFFFACC15)
+                    : const Color(0xFF7CF3FF),
+                critical: ev.isCritical,
+                showCritTag: ev.isCritical,
+                allowCoalesce: false,
+              );
+            }
+            solarCitadelVolleyCount++;
+            if (ev.isCritical) solarCitadelVolleyCrit = true;
+          }
+
         case SimEventType.unitTrained:
           break;
       }
+    }
+    if (solarCitadelVolleyCount > 0) {
+      audio.playSolarCitadelVoltaicVolley(
+        arcCount: solarCitadelVolleyCount,
+        hasCrit: solarCitadelVolleyCrit,
+      );
     }
   }
 
@@ -4595,6 +4708,14 @@ class ExoFrontFlameGame extends FlameGame {
       revealAllFog: revealAllFog,
     );
 
+    // 2.6b. v6.5.0: Destroyed Cidadela Noosférica Lumina (`bas_solar`) 8-arm octagonal foundation ruins
+    V650SolarCitadelRenderer.instance.renderRuins(
+      canvas,
+      cellSize: cellSize,
+      world: simWorld,
+      visibleWorldRect: Rect.fromLTRB(cullLeft, cullTop, cullRight, cullBottom),
+    );
+
     // 2.7. 30-Second Fading Wheel & Tank Caterpillar Tread Trails (`O(1)` Ring Buffer)
     treadTrails.renderVisible(
       canvas,
@@ -4796,6 +4917,14 @@ class ExoFrontFlameGame extends FlameGame {
     // 5b. v6.0.0: Render Optical Target-Lock Lasers, In-Flight Homing ICBMs, Vertical Orbital Lasers,
     // 6-Bomb Radial Barrages, Dragon Red Lasers / Black-Purple Quasar Meteors & Nuclear Mushroom Clouds!
     _renderV600SuperWeaponAndDragonVfxs(canvas);
+
+    // 5b2. v6.5.0: Zero-GC Branched Fractal Voltaic Arcs & Ionized Impact Sparks for `bas_solar`
+    V650SolarCitadelRenderer.instance.renderVoltaicArcsAndImpacts(
+      canvas,
+      cellSize: cellSize,
+      world: simWorld,
+      visibleWorldRect: visibleRect,
+    );
 
     // 5c. v6.4.0: Zero-GC Pre-Baked Orbitron Floating Damage Numbers (below Fog of War)
     floatingDamage.render(
@@ -5463,6 +5592,15 @@ class ExoFrontFlameGame extends FlameGame {
         accent: const Color(0xFFFACC15),
         isEnemy: false,
       );
+      if (spec.id == V650SolarCitadelRenderer.specId) {
+        _drawSolarInnerCritDashedRing(
+          canvas,
+          cx: cx,
+          cy: cy,
+          rangeCells: SimulationWorld.solarCitadelInnerCritRangeMilli / 1000.0,
+          alpha: 0.42,
+        );
+      }
     }
 
     // 2. Visible LMB-inspected enemy defense structure (read-only crimson-amber circle)
@@ -5493,6 +5631,72 @@ class ExoFrontFlameGame extends FlameGame {
           );
         }
       }
+    }
+
+    // 3. v6.5.0: Automatic active-combat 11.5-cell luminous perimeter ring for firing `bas_solar`
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var s = 0; s <= maxSlot; s++) {
+      if (simWorld.active[s] == 0) continue;
+      final eid = simWorld.entityIds[s];
+      if (eid == inspId || selectedEntityIds.contains(eid)) continue;
+      final combatAlpha =
+          V650SolarCitadelRenderer.instance.combatRingAlphaForSlot(s, eid);
+      if (combatAlpha <= 0.01) continue;
+      final spec = catalog.byIndex(simWorld.specIndices[s]);
+      if (spec.id != V650SolarCitadelRenderer.specId ||
+          spec.attackRangeMilliCells <= 0) {
+        continue;
+      }
+      final isEnemy = simWorld.teamIds[s] != localTeam;
+      if (isEnemy &&
+          !revealAllFog &&
+          !simWorld.isSlotVisibleToTeam(s, localTeam)) {
+        continue;
+      }
+      final wx = Fix32.fromRaw(simWorld.posXRaw[s]).toDouble();
+      final wy = Fix32.fromRaw(simWorld.posYRaw[s]).toDouble();
+      final cx = wx * cellSize;
+      final cy = wy * cellSize -
+          simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
+      final radiusPx = (spec.attackRangeMilliCells / 1000.0) * cellSize;
+      final center = Offset(cx, cy);
+      final ringCol = isEnemy ? const Color(0xFFFF3D71) : const Color(0xFF00E5FF);
+      final accCol = isEnemy ? const Color(0xFFFB923C) : const Color(0xFFFACC15);
+      _rangeFillPaint.color = Iso3D.withAlpha(ringCol, 0.045 * combatAlpha);
+      canvas.drawCircle(center, radiusPx, _rangeFillPaint);
+      _rangeStrokePaint
+        ..color = Iso3D.withAlpha(ringCol, 0.30 * combatAlpha)
+        ..strokeWidth = 5.5;
+      canvas.drawCircle(center, radiusPx, _rangeStrokePaint);
+      _rangeStrokePaint
+        ..color = Iso3D.withAlpha(ringCol, 0.86 * combatAlpha)
+        ..strokeWidth = 2.1;
+      canvas.drawCircle(center, radiusPx, _rangeStrokePaint);
+      _rangeStrokePaint
+        ..color = Iso3D.withAlpha(accCol, 0.42 * combatAlpha)
+        ..strokeWidth = 1.1;
+      canvas.drawCircle(center, radiusPx - 4.0, _rangeStrokePaint);
+    }
+  }
+
+  void _drawSolarInnerCritDashedRing(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double rangeCells,
+    required double alpha,
+  }) {
+    final radiusPx = rangeCells * cellSize;
+    if (radiusPx <= 4.0) return;
+    final rect = Rect.fromCircle(center: Offset(cx, cy), radius: radiusPx);
+    const dashes = 36;
+    const step = (math.pi * 2.0) / dashes;
+    final rot = -_visualTime * 0.22;
+    _rangeStrokePaint
+      ..color = Iso3D.withAlpha(const Color(0xFFFACC15), alpha)
+      ..strokeWidth = 1.25;
+    for (var d = 0; d < dashes; d++) {
+      canvas.drawArc(rect, rot + d * step, step * 0.46, false, _rangeStrokePaint);
     }
   }
 
@@ -6172,6 +6376,7 @@ class ExoFrontFlameGame extends FlameGame {
         isProducing: !building && prodIdx >= 0,
         hpRatio: hpRatio,
         seedSlot: i,
+        entityId: simWorld.entityIds[i],
         isFiring: isFiring,
         recoilProgress: recoilProgress,
         windQ: windQ,

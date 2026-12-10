@@ -293,6 +293,26 @@ class _Model3DPreviewPainter extends CustomPainter {
         );
         if (ok) return;
       }
+      // v6.5.0+43: Exclusive Filmic PBR Cidadela Noosférica Lumina (`bas_solar`) showcase!
+      if (V650SolarCitadelRenderer.instance.isLoaded &&
+          V650SolarCitadelRenderer.instance.hasStructure(spec.id)) {
+        final activePulse = phaseListenable != null && ((effectivePhase % 3.4) > 1.8);
+        final overloadAmt = activePulse
+            ? (0.5 + 0.5 * math.sin((effectivePhase - 1.8) * 3.9)).clamp(0.0, 0.75)
+            : 0.0;
+        final ok = V650SolarCitadelRenderer.instance.renderCitadel(
+          canvas,
+          cx: cx,
+          cy: size.height * 0.70,
+          radius: size.width * 0.245,
+          visualTime: effectivePhase,
+          hpRatio: hpRatio,
+          isProducing: activePulse,
+          seedSlot: 0,
+          previewOverload: overloadAmt,
+        );
+        if (ok) return;
+      }
       // v6.4.0+42: Showcase sculpted Blender 3.6.23 Defense Crystals, Citadels & Tall Rotating Towers!
       if (V640BlenderWorldRenderer.instance.isLoaded &&
           V640BlenderWorldRenderer.instance.hasStructure(spec.id)) {

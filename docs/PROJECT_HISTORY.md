@@ -165,3 +165,13 @@ O projeto nasceu da paixão pelos grandes clássicos da era de ouro dos jogos de
 ![Fissuras Geológicas, Matas Furtivas e Crateras [Q] v6.4.0+42](./assets/v640_fissures_brush_and_craters_plate.png)
 
 ![Cristais Defensivos, Cidadelas & Torres Altas 360° v6.4.0+42](./assets/v640_crystals_citadels_and_towers_plate.png)
+
+---
+
+## `v6.5.0+43` — Remodelagem AAA Blender `3.6.23` Filmic PBR & Defesa Voltaica Multi-Emissor da Cidadela Noosférica Lumina (`bas_solar` • Aurélio Vance)
+
+- **Catálogo Determinístico `6.5.0|eb81e3c9|149`:** Upgrade exclusivo de `bas_solar` (`attackDamage: 120`, `attackRangeMilliCells: 11500`, `sightRangeMilliCells: 13000`, `attackCooldownTicks: 20`) preservando `producesIds` e mantendo inalteradas as outras 5 Cidadelas (`bas_axiom`, `bas_cyborg`, `bas_alien`, `bas_gaia`, `bas_virus`).
+- **Pipeline Dedicada Blender `3.6.23` (`V650SolarCitadelRenderer`):** Atlas RGBA `1536×1024` (`3×2` @ `512×512`) com 6 frames (`intact`, `overload`, `damaged`, `critical`, `ruin`, `icon`), âncoras sub-pixel exportadas via `world_to_camera_view`, orientação isométrica `C4` travada, astrolábio/runas cianas animados, feixe vertical dourado-solar e micro-anéis dourados orbitando cada uma das 4 Esferas de Plasma.
+- **Defesa Voltaica 4 Esferas, VFX Fractal Zero-GC & Áudio DSP:** `_stepSolarCitadelLumina` (`Fix32` `O(1)`) dispara até 4 arcos voltaicos simultâneos sem cruzamento (`SimEventType.citadelVoltaicArc`: `-120`, `-135 CRIT` `1.125×`, `-145 CRIT` `1.2083×`), respeitando furtividade mútua em mato alto e obras inacabadas; pool Zero-GC de raios fractais + faíscas térmicas + fumaça curta; anel automático de combate `11.5` cél. + sub-anel `7.5` cél. tracejado; glifo `CRIT` empilhado em `FloatingDamageNumberRingBuffer` (`18` glifos) sem duplicação de delta; e áudio DSP coalescido (`bas_solar_voltaic_arc.mp3` / `bas_solar_voltaic_crit.mp3`).
+
+![Cidadela Noosférica Lumina bas_solar v6.5.0+43](./assets/v650_bas_solar_lumina_production_sheet.png)

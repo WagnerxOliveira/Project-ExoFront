@@ -245,3 +245,12 @@ O catálogo foi expandido de **125 → 149 entidades** (`+24` objetos: `6` Artil
 - **6 Torres Altas de Defesa (`wep_*`) & 6 Cidadelas Monumentais (`bas_*`):** Torres recalibradas para cerco defensivo de longo alcance (**`11.8–12.6` células**, visão `>= 13.0`, dano **`58–68`**, raio `1180`) e Cidadelas ampliadas (`bas_*` raio `1750`).
 
 ![Cristais Defensivos, Cidadelas & Torres Altas v6.4.0+42](./assets/v640_crystals_citadels_and_towers_plate.png)
+
+---
+
+## Atualização `v6.5.0+43` — Cidadela Noosférica Lumina Armada (`bas_solar` • `6.5.0|eb81e3c9|149`)
+
+- **Schema & Checksum Oficiais:** `assets/data/game_objects.json` atualizado para `"schemaVersion": "6.5.0"` com checksum `FNV-1a` determinístico **`6.5.0|eb81e3c9|149`** (`149` entidades).
+- **Alteração Exclusiva em `bas_solar` (`solarHuman`):** `attackDamage: 120`, `attackRangeMilliCells: 11500` (`11.5` cél.), `sightRangeMilliCells: 13000` (`13.0` cél.), `attackCooldownTicks: 20` (`1.0s`), até `4` alvos simultâneos distintos (`120` base / `135 CRIT` / `145 CRIT` via `SimulationWorld._stepSolarCitadelLumina`). Todos os 6 `producesIds` (`bld_solar`, `mon_solar`, `mac_solar`, `air_solar`, `inf_solar`, `veh_solar`), `maxHp: 2600`, `maxShield: 600`, `armor: 5`, `collisionRadiusMilliCells: 1750` e **todas as outras 5 Cidadelas** permanecem inalterados.
+
+![Prancha Blender 3.6.23 — Cidadela Noosférica Lumina bas_solar v6.5.0+43](./assets/v650_bas_solar_lumina_production_sheet.png)

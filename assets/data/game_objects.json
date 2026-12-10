@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "6.4.0",
+  "schemaVersion": "6.5.0",
   "gameTitle": "TERRAVEIN: SOVEREIGNS OF 3021",
   "factions": [
     {
@@ -745,16 +745,16 @@
       "name": "Cidadela Noosférica Lumina",
       "faction": "solarHuman",
       "category": "structure",
-      "roleSummary": "Base Soberana 3D de Ordem Noosférica Helioprisma. Gera fluxo basal de Mana (+6/s), provê suprimento (+16) e cria Engenheiro Sináptico Lúmen-4, Serafim de Plasma Vivente, Colosso Prisma-Titã MK-IX e Interceptador Delta Hélios-V.",
+      "roleSummary": "Base Soberana 3D da Ordem Noosférica Helioprisma. Gera Mana (+6/s), suprimento (+16), defende automaticamente até 4 alvos simultâneos a 11.5 cél. com suas 4 Esferas Celestiais (120 base; 135–145 CRIT contra blindados/mecanizados ou invasores <= 7.5 cél.) e cria Engenheiro Sináptico Lúmen-4, Serafim de Plasma Vivente, Colosso Prisma-Titã MK-IX e Interceptador Delta Hélios-V.",
       "maxHp": 2600,
       "maxShield": 600,
       "armor": 5,
       "moveSpeedMilliCellsPerSec": 0,
-      "attackDamage": 26,
-      "attackRangeMilliCells": 6500,
-      "attackCooldownTicks": 18,
+      "attackDamage": 120,
+      "attackRangeMilliCells": 11500,
+      "attackCooldownTicks": 20,
       "splashRadiusMilliCells": 0,
-      "sightRangeMilliCells": 9800,
+      "sightRangeMilliCells": 13000,
       "collisionRadiusMilliCells": 1750,
       "manaCost": 320,
       "requiredCrystals": 0,

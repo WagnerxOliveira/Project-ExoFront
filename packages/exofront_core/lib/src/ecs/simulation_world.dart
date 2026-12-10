@@ -45,6 +45,7 @@ enum SimEventType {
   nuclearLockStart,
   nuclearMissileLaunch,
   nuclearCataclysmImpact,
+  citadelVoltaicArc,
 }
 
 /// Lightweight read-only visual/audio event emitted during [SimulationWorld.stepTick].
@@ -59,6 +60,10 @@ class SimVfxEvent {
   final String specId;
   final Fix32 fromX;
   final Fix32 fromY;
+  final int amount;
+  final bool isCritical;
+  final int emitterIndex;
+  final int targetEntityId;
 
   const SimVfxEvent({
     required this.type,
@@ -70,6 +75,10 @@ class SimVfxEvent {
     this.specId = '',
     this.fromX = Fix32.zero,
     this.fromY = Fix32.zero,
+    this.amount = 0,
+    this.isCritical = false,
+    this.emitterIndex = 0,
+    this.targetEntityId = 0,
   });
 }
 
@@ -1324,6 +1333,31 @@ class SimulationWorld {
   final Int32List abilityCraterTickCreated = Int32List(maxAbilityCraters);
   int abilityCraterCount = 0;
   int _abilityCraterHead = 0;
+
+  // --- v6.5.0: Cidadela Noosférica Lumina (`bas_solar`) 4-Sphere Voltaic Defense (Zero-GC Fix32) ---
+  static const int solarCitadelMaxTargets = 4;
+  static const int solarCitadelInnerCritRangeMilli = 7500;
+  static const int solarCitadelBaseDamage = 120;
+  /// Exact `1.125x` in Q16.16 (`(120 * 73728) >> 16 == 135`).
+  static const int solarCitadelCritTier1MultiplierRaw = 73728;
+  /// Exact Q16.16 multiplier yielding `145` (`(120 * 79190) >> 16 == 145`, ~`1.2083x`).
+  static const int solarCitadelCritTier2MultiplierRaw = 79190;
+  static const int solarCitadelCritTier2Damage =
+      (solarCitadelBaseDamage * solarCitadelCritTier2MultiplierRaw) >> 16;
+  static const List<int> _solarPylonOffX = <int>[0, 900, 0, -900]; // N, E, S, W
+  static const List<int> _solarPylonOffY = <int>[-900, 0, 900, 0];
+  static const List<int> _solarPylonPerms24 = <int>[
+    0, 1, 2, 3, 0, 1, 3, 2, 0, 2, 1, 3, 0, 2, 3, 1, 0, 3, 1, 2, 0, 3, 2, 1,
+    1, 0, 2, 3, 1, 0, 3, 2, 1, 2, 0, 3, 1, 2, 3, 0, 1, 3, 0, 2, 1, 3, 2, 0,
+    2, 0, 1, 3, 2, 0, 3, 1, 2, 1, 0, 3, 2, 1, 3, 0, 2, 3, 0, 1, 2, 3, 1, 0,
+    3, 0, 1, 2, 3, 0, 2, 1, 3, 1, 0, 2, 3, 1, 2, 0, 3, 2, 0, 1, 3, 2, 1, 0,
+  ];
+  final Int32List _citadelCandSlots = Int32List(solarCitadelMaxTargets);
+  final Int32List _citadelCandDistSq = Int32List(solarCitadelMaxTargets);
+  final Int32List _citadelCandDxMilli = Int32List(solarCitadelMaxTargets);
+  final Int32List _citadelCandDyMilli = Int32List(solarCitadelMaxTargets);
+  final Int32List _citadelCandEntityIds = Int32List(solarCitadelMaxTargets);
+  final Int32List _citadelAssignedPylons = Int32List(solarCitadelMaxTargets);
   final Uint8List fogTeam0;
   final Uint8List fogTeam1;
   late final Int32List _cellHead;
@@ -5580,6 +5614,12 @@ class SimulationWorld {
         _stepBimodalArtillery(i, spec);
         continue;
       }
+      // v6.5.0: Exclusive 4-sphere simultaneous voltaic arc defense for Aurélio Vance's `bas_solar`.
+      // Keeps architectural facing locked (never rotates the Citadel hull) and ignores blueprints/unfinished scaffolds.
+      if (spec.id == 'bas_solar') {
+        _stepSolarCitadelLumina(i, spec);
+        continue;
+      }
 
       // 1. Combat target resolution for armed units, Heroes, Mounts & Weapons
       if (weaponSpec.autoAttack &&
@@ -6349,6 +6389,212 @@ class SimulationWorld {
     }
   }
 
+  /// v6.5.0: Deterministic `O(1)` Zero-GC 4-sphere simultaneous voltaic arc controller
+  /// exclusive to Sovereign Aurélio Vance's `Cidadela Noosférica Lumina` (`bas_solar`).
+  ///
+  /// Event coordinate convention for [SimEventType.citadelVoltaicArc]:
+  /// - `(fromX, fromY)`: world center of the firing `bas_solar` Citadel.
+  /// - `(x, y)`: world center of the struck enemy entity.
+  void _stepSolarCitadelLumina(int slot, GameObjectSpec spec) {
+    if (active[slot] == 0 ||
+        underConstruction[slot] != 0 ||
+        isUnstartedBlueprint(slot)) {
+      return;
+    }
+    if (cooldownTicks[slot] > 0) return;
+
+    final myTeam = teamIds[slot];
+    final myXRaw = posXRaw[slot];
+    final myYRaw = posYRaw[slot];
+    final rangeMilli = spec.attackRangeMilliCells;
+    if (rangeMilli <= 0) return;
+    final rangeSqMilli = rangeMilli * rangeMilli;
+    final innerCritSqMilli =
+        solarCitadelInnerCritRangeMilli * solarCitadelInnerCritRangeMilli;
+
+    var count = 0;
+    var forcedSlot = -1;
+
+    bool isValidTarget(int j) {
+      if (j < 0 || j == slot || active[j] == 0) return false;
+      final jt = teamIds[j];
+      if (jt == myTeam || jt == teamNeutral) return false;
+      if (isUnstartedBlueprint(j)) return false;
+      final jSpec = catalog.byIndex(specIndices[j]);
+      if (jSpec.isResource || jSpec.id == 'obs_crystal_water') return false;
+      // Enforces both Fog-of-War visibility and O(1) mutual tall-brush stealth (`entityBrushZone`).
+      return isSlotVisibleToTeam(j, myTeam);
+    }
+
+    // Honor explicit player right-click focus target if valid & within 11.5-cell perimeter.
+    if (orders[slot] == EntityOrder.attackTarget.index) {
+      final manualSlot = findSlotByEntityId(targetEntityIds[slot]);
+      if (isValidTarget(manualSlot)) {
+        final dxRaw = posXRaw[manualSlot] - myXRaw;
+        final dyRaw = posYRaw[manualSlot] - myYRaw;
+        final dxM = (dxRaw * 1000) ~/ Fix32.scaleFactor;
+        final dyM = (dyRaw * 1000) ~/ Fix32.scaleFactor;
+        final dSq = dxM * dxM + dyM * dyM;
+        if (dxM.abs() <= rangeMilli &&
+            dyM.abs() <= rangeMilli &&
+            dSq <= rangeSqMilli) {
+          forcedSlot = manualSlot;
+          _citadelCandSlots[0] = manualSlot;
+          _citadelCandDistSq[0] = dSq;
+          _citadelCandDxMilli[0] = dxM;
+          _citadelCandDyMilli[0] = dyM;
+          _citadelCandEntityIds[0] = entityIds[manualSlot];
+          count = 1;
+        }
+      } else {
+        orders[slot] = EntityOrder.idle.index;
+      }
+    }
+
+    final rCells = (rangeMilli + 999) ~/ 1000;
+    final centerX = Fix32.fromRaw(myXRaw).toIntFloor().clamp(0, mapWidth - 1);
+    final centerY = Fix32.fromRaw(myYRaw).toIntFloor().clamp(0, mapHeight - 1);
+    final minY = (centerY - rCells - 1).clamp(0, mapHeight - 1);
+    final maxY = (centerY + rCells + 1).clamp(0, mapHeight - 1);
+    final minX = (centerX - rCells - 1).clamp(0, mapWidth - 1);
+    final maxX = (centerX + rCells + 1).clamp(0, mapWidth - 1);
+    final startInsert = forcedSlot >= 0 ? 1 : 0;
+
+    for (var gy = minY; gy <= maxY; gy++) {
+      final rowOff = gy * mapWidth;
+      for (var gx = minX; gx <= maxX; gx++) {
+        for (var j = _cellHead[rowOff + gx]; j >= 0; j = _cellNext[j]) {
+          if (j == forcedSlot || !isValidTarget(j)) continue;
+          final dxM = ((posXRaw[j] - myXRaw) * 1000) ~/ Fix32.scaleFactor;
+          final dyM = ((posYRaw[j] - myYRaw) * 1000) ~/ Fix32.scaleFactor;
+          if (dxM.abs() > rangeMilli || dyM.abs() > rangeMilli) continue;
+          final dSq = dxM * dxM + dyM * dyM;
+          if (dSq > rangeSqMilli) continue;
+          final eid = entityIds[j];
+
+          var pos = count;
+          while (pos > startInsert) {
+            final prevSq = _citadelCandDistSq[pos - 1];
+            if (dSq < prevSq ||
+                (dSq == prevSq && eid < _citadelCandEntityIds[pos - 1])) {
+              if (pos < solarCitadelMaxTargets) {
+                _citadelCandSlots[pos] = _citadelCandSlots[pos - 1];
+                _citadelCandDistSq[pos] = prevSq;
+                _citadelCandDxMilli[pos] = _citadelCandDxMilli[pos - 1];
+                _citadelCandDyMilli[pos] = _citadelCandDyMilli[pos - 1];
+                _citadelCandEntityIds[pos] = _citadelCandEntityIds[pos - 1];
+              }
+              pos--;
+            } else {
+              break;
+            }
+          }
+          if (pos < solarCitadelMaxTargets) {
+            _citadelCandSlots[pos] = j;
+            _citadelCandDistSq[pos] = dSq;
+            _citadelCandDxMilli[pos] = dxM;
+            _citadelCandDyMilli[pos] = dyM;
+            _citadelCandEntityIds[pos] = eid;
+            if (count < solarCitadelMaxTargets) count++;
+          }
+        }
+      }
+    }
+
+    if (count == 0) return;
+
+    // Optimal non-crossing deterministic assignment of distinct targets `0..count-1`
+    // to distinct Celestial Pylon spheres (`0=N, 1=E, 2=S, 3=W`) via pre-tabulated 24 permutations.
+    var bestCost = 0x7FFFFFFF;
+    var bestPermOff = 0;
+    for (var p = 0; p < 24; p++) {
+      final off = p * 4;
+      var cost = 0;
+      for (var k = 0; k < count; k++) {
+        final pyIdx = _solarPylonPerms24[off + k];
+        final pdx = _citadelCandDxMilli[k] - _solarPylonOffX[pyIdx];
+        final pdy = _citadelCandDyMilli[k] - _solarPylonOffY[pyIdx];
+        cost += (pdx * pdx + pdy * pdy) >> 4;
+      }
+      if (cost < bestCost) {
+        bestCost = cost;
+        bestPermOff = off;
+      }
+    }
+    for (var k = 0; k < count; k++) {
+      _citadelAssignedPylons[k] = _solarPylonPerms24[bestPermOff + k];
+    }
+
+    final fromX = Fix32.fromRaw(myXRaw);
+    final fromY = Fix32.fromRaw(myYRaw);
+    final attackerSpecIdx = specIndices[slot];
+    final baseDmg = spec.attackDamage > 0
+        ? spec.attackDamage
+        : solarCitadelBaseDamage;
+
+    for (var k = 0; k < count; k++) {
+      final targetSlot = _citadelCandSlots[k];
+      if (active[targetSlot] == 0) continue;
+      final tSpec = catalog.byIndex(specIndices[targetSlot]);
+      final tx = Fix32.fromRaw(posXRaw[targetSlot]);
+      final ty = Fix32.fromRaw(posYRaw[targetSlot]);
+      final tEid = entityIds[targetSlot];
+
+      final isArmoredOrMech = tSpec.category == ObjectCategory.machine ||
+          tSpec.category == ObjectCategory.aircraft ||
+          tSpec.category == ObjectCategory.ultimateWeapon ||
+          tSpec.category == ObjectCategory.structure ||
+          tSpec.armor >= 4;
+      final isInnerZone = _citadelCandDistSq[k] <= innerCritSqMilli;
+
+      final int rawDmg;
+      final bool isCrit;
+      if (isArmoredOrMech && isInnerZone) {
+        rawDmg = (baseDmg * solarCitadelCritTier2MultiplierRaw) >> 16;
+        isCrit = true;
+      } else if (isArmoredOrMech || isInnerZone) {
+        rawDmg = (baseDmg * solarCitadelCritTier1MultiplierRaw) >> 16;
+        isCrit = true;
+      } else {
+        rawDmg = baseDmg;
+        isCrit = false;
+      }
+
+      final dealt = _applyDamage(
+        targetSlot,
+        rawDmg,
+        myTeam,
+        attackerSpecIndex: attackerSpecIdx,
+        ignoreArmor: true,
+      );
+
+      recentEvents.add(
+        SimVfxEvent(
+          type: SimEventType.citadelVoltaicArc,
+          tick: currentTick,
+          teamId: myTeam,
+          x: tx,
+          y: ty,
+          fromX: fromX,
+          fromY: fromY,
+          radius: Fix32.fromMilli(rangeMilli),
+          specId: spec.id,
+          amount: dealt,
+          isCritical: isCrit,
+          emitterIndex: _citadelAssignedPylons[k],
+          targetEntityId: tEid,
+        ),
+      );
+    }
+
+    var nextCd = spec.attackCooldownTicks;
+    if (troopFireBuffTicks[slot] > 0) {
+      nextCd = (nextCd * 65) ~/ 100;
+      if (nextCd < 1) nextCd = 1;
+    }
+    cooldownTicks[slot] = nextCd;
+  }
+
   void _fireWeapon(int attackerSlot, int targetSlot, GameObjectSpec weaponSpec) {
     final fKey = switch (factionOfTeam(teamIds[attackerSlot])) {
       FactionId.solarHuman => 'solar',
@@ -6521,23 +6767,24 @@ class SimulationWorld {
     }
   }
 
-  void _applyDamage(
+  int _applyDamage(
     int victimSlot,
     int rawDamage,
     int attackerTeam, {
     int attackerSpecIndex = -1,
     bool isSpecialWeapon = false,
     bool isHeroAbilityCast = false,
+    bool ignoreArmor = false,
   }) {
-    if (active[victimSlot] == 0) return;
+    if (active[victimSlot] == 0) return 0;
     // Unstarted blueprints/crystals are completely invulnerable until a Builder/Sovereign starts them!
     if (isUnstartedBlueprint(victimSlot) && attackerTeam != teamIds[victimSlot]) {
-      return;
+      return 0;
     }
     final victimSpec = catalog.byIndex(specIndices[victimSlot]);
     // Permanent tectonic valley landmarks (`res_terravein_node` & `obs_crystal_water`) never collapse;
     // on `res_terravein_node`, it is the plugged `str_crystal_*` structure that absorbs damage & explodes.
-    if (victimSpec.isResource || victimSpec.id == 'obs_crystal_water') return;
+    if (victimSpec.isResource || victimSpec.id == 'obs_crystal_water') return 0;
     final vTeam = teamIds[victimSlot];
     final vx = Fix32.fromRaw(posXRaw[victimSlot]);
     final vy = Fix32.fromRaw(posYRaw[victimSlot]);
@@ -6575,7 +6822,7 @@ class SimulationWorld {
     }
 
     if (remaining > 0) {
-      final mitigated = remaining - victimSpec.armor;
+      final mitigated = ignoreArmor ? remaining : (remaining - victimSpec.armor);
       final finalDmg = mitigated < 1 ? 1 : mitigated;
       final hpBefore = hp[victimSlot];
       hp[victimSlot] -= finalDmg;
@@ -6703,6 +6950,7 @@ class SimulationWorld {
         _evaluateMatchVictory();
       }
     }
+    return actualDealt;
   }
 
   void _evaluateMatchVictory() {

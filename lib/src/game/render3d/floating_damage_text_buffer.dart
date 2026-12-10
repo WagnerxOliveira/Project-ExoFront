@@ -12,9 +12,13 @@ class FloatingDamageNumberRingBuffer {
   static const int capacity = 256;
   static const int _glyphCellW = 48;
   static const int _glyphCellH = 64;
-  static const int _glyphCols = 14;
-  static const String _glyphChars = '0123456789-+!K';
+  static const int _glyphCols = 18;
+  static const String _glyphChars = '0123456789-+!KCRIT';
+  static const List<int> _critWordGlyphs = <int>[14, 15, 16, 17]; // C R I T
   static const int _maxBatchSprites = 512;
+
+  static int get glyphColumnCount => _glyphCols;
+  static String get glyphAlphabet => _glyphChars;
 
   final Float32List worldX = Float32List(capacity);
   final Float32List worldY = Float32List(capacity);
@@ -25,6 +29,7 @@ class FloatingDamageNumberRingBuffer {
   final Int32List amount = Int32List(capacity);
   final Int32List colorArgb = Int32List(capacity);
   final Uint8List isCrit = Uint8List(capacity);
+  final Uint8List showCritLabel = Uint8List(capacity);
   final Uint8List active = Uint8List(capacity);
 
   int _head = 0;
@@ -42,6 +47,7 @@ class FloatingDamageNumberRingBuffer {
 
   void clear() {
     active.fillRange(0, capacity, 0);
+    showCritLabel.fillRange(0, capacity, 0);
     _head = 0;
     _activeCount = 0;
   }
@@ -53,16 +59,18 @@ class FloatingDamageNumberRingBuffer {
     required int damage,
     Color color = const Color(0xFFF8FAFC),
     bool critical = false,
+    bool showCritTag = false,
+    bool allowCoalesce = true,
   }) {
     if (damage == 0) return;
 
     // Coalesce rapid micro-hits within ~0.12s & 0.35 cells on the same cluster
     final absDmg = damage.abs();
     final argb = color.toARGB32();
-    if (!critical && _activeCount > 0) {
+    if (allowCoalesce && !critical && !showCritTag && _activeCount > 0) {
       for (var step = 1; step <= 4; step++) {
         final idx = (_head - step + capacity) % capacity;
-        if (active[idx] == 0) continue;
+        if (active[idx] == 0 || showCritLabel[idx] != 0) continue;
         if (ageSec[idx] <= 0.12 &&
             colorArgb[idx] == argb &&
             (worldX[idx] - wx).abs() < 0.35 &&
@@ -83,12 +91,13 @@ class FloatingDamageNumberRingBuffer {
     worldX[slot] = wx;
     worldY[slot] = wy;
     spreadX[slot] = ((slot % 5) - 2) * 0.14;
-    liftCells[slot] = critical ? 0.55 : 0.36;
+    liftCells[slot] = critical ? 0.58 : 0.36;
     ageSec[slot] = 0.0;
-    durationSec[slot] = critical ? 1.15 : 0.85;
+    durationSec[slot] = critical ? 1.18 : 0.88;
     amount[slot] = absDmg;
     colorArgb[slot] = argb;
     isCrit[slot] = critical ? 1 : 0;
+    showCritLabel[slot] = showCritTag ? 1 : 0;
   }
 
   /// Advances active floating numbers in `O(capacity)` (instant early-out when empty).
@@ -232,15 +241,30 @@ class FloatingDamageNumberRingBuffer {
       if (useK && len < _digitBuf.length - 1) {
         _digitBuf[len++] = 13; // 'K'
       }
-      if (isCrit[i] != 0 && len < _digitBuf.length) {
+      final hasCritTag = showCritLabel[i] != 0;
+      if (isCrit[i] != 0 && !hasCritTag && len < _digitBuf.length) {
         _digitBuf[len++] = 12; // '!'
       }
 
-      final popScale = progress < 0.16
-          ? (0.78 + (progress / 0.16) * 0.36)
-          : (1.14 - (progress - 0.16) * 0.22);
-      final scale =
-          baseGlyphScale * popScale * (isCrit[i] != 0 ? 1.24 : 1.0);
+      // Elastic highlight curve (1.35x -> 1.0x) for `CRIT` tagged voltaic bursts
+      final double popScale;
+      if (hasCritTag) {
+        if (progress < 0.12) {
+          popScale = 0.92 + (progress / 0.12) * 0.43; // snaps up to 1.35x
+        } else if (progress < 0.38) {
+          final u = (progress - 0.12) / 0.26;
+          popScale = 1.35 - 0.35 * (1.0 - (1.0 - u) * (1.0 - u));
+        } else {
+          popScale = 1.0;
+        }
+      } else {
+        popScale = progress < 0.16
+            ? (0.78 + (progress / 0.16) * 0.36)
+            : (1.14 - (progress - 0.16) * 0.22);
+      }
+      final scale = baseGlyphScale *
+          popScale *
+          (hasCritTag ? 1.12 : (isCrit[i] != 0 ? 1.24 : 1.0));
 
       final fadeAlpha =
           ((1.0 - ((progress - 0.55) / 0.45).clamp(0.0, 1.0)) * 255.0)
@@ -278,6 +302,41 @@ class FloatingDamageNumberRingBuffer {
         _atlasColors[spriteCount] = tintedArgb;
         spriteCount++;
         curX += adv;
+      }
+
+      // Stacked `CRIT` sub-label rendered directly underneath in the same Zero-GC drawRawAtlas batch
+      if (hasCritTag) {
+        final tagScale = scale * 0.52;
+        var tagAdv = 0.0;
+        for (var d = 0; d < _critWordGlyphs.length; d++) {
+          tagAdv += (_glyphAdvance[_critWordGlyphs[d]] + 3.0) * tagScale;
+        }
+        var tx = sx - tagAdv * 0.5;
+        final ty = sy + _glyphCellH * 0.24 * scale;
+        for (var d = 0; d < _critWordGlyphs.length; d++) {
+          if (spriteCount >= _maxBatchSprites) {
+            flush();
+          }
+          final g = _critWordGlyphs[d];
+          final adv = (_glyphAdvance[g] + 3.0) * tagScale;
+          final gxCenter = tx + adv * 0.5;
+          final off4 = spriteCount * 4;
+
+          _atlasRst[off4] = tagScale;
+          _atlasRst[off4 + 1] = 0.0;
+          _atlasRst[off4 + 2] = gxCenter - (_glyphCellW * 0.5 * tagScale);
+          _atlasRst[off4 + 3] = ty;
+
+          final srcLeft = g * _glyphCellW.toDouble();
+          _atlasRects[off4] = srcLeft;
+          _atlasRects[off4 + 1] = 0.0;
+          _atlasRects[off4 + 2] = srcLeft + _glyphCellW.toDouble();
+          _atlasRects[off4 + 3] = _glyphCellH.toDouble();
+
+          _atlasColors[spriteCount] = tintedArgb;
+          spriteCount++;
+          tx += adv;
+        }
       }
     }
     flush();

@@ -88,27 +88,41 @@ class TacticalAudioService {
       'assets/audio/sfx/mac_solar_colosso_prisma_shot.mp3';
   static const String solarObeliscoImpactAsset =
       'assets/audio/sfx/obelisco_helio_sentinela_impact.mp3';
+  static const String solarCitadelVoltaicArcAsset =
+      'assets/audio/sfx/bas_solar_voltaic_arc.mp3';
+  static const String solarCitadelVoltaicCritAsset =
+      'assets/audio/sfx/bas_solar_voltaic_crit.mp3';
 
   static _EncodedWav? _solarTankShotSfx;
   static _EncodedWav? _solarObeliscoImpactSfx;
+  static _EncodedWav? _solarCitadelArcSfx;
+  static _EncodedWav? _solarCitadelCritSfx;
   static Future<void>? _studioSfxLoadFuture;
 
   bool _matchAudioLocked = false;
   int _stopAllSfxCallCount = 0;
   int _solarTankShotTriggerCount = 0;
   int _solarObeliscoImpactTriggerCount = 0;
+  int _solarCitadelVoltaicTriggerCount = 0;
   int _lastSolarTankShotMs = 0;
   int _lastSolarObeliscoImpactMs = 0;
+  int _lastSolarCitadelVoltaicMs = 0;
 
   bool get isMatchAudioLocked => _matchAudioLocked;
   int get stopAllSfxCallCount => _stopAllSfxCallCount;
   int get solarTankShotTriggerCount => _solarTankShotTriggerCount;
   int get solarObeliscoImpactTriggerCount => _solarObeliscoImpactTriggerCount;
+  int get solarCitadelVoltaicTriggerCount => _solarCitadelVoltaicTriggerCount;
   bool get hasSolarTankShotSfxLoaded => _solarTankShotSfx != null;
   bool get hasSolarObeliscoImpactSfxLoaded => _solarObeliscoImpactSfx != null;
+  bool get hasSolarCitadelVoltaicSfxLoaded =>
+      _solarCitadelArcSfx != null && _solarCitadelCritSfx != null;
 
   Future<void> ensureStudioSfxLoaded() {
-    if (_solarTankShotSfx != null && _solarObeliscoImpactSfx != null) {
+    if (_solarTankShotSfx != null &&
+        _solarObeliscoImpactSfx != null &&
+        _solarCitadelArcSfx != null &&
+        _solarCitadelCritSfx != null) {
       return Future<void>.value();
     }
     return _studioSfxLoadFuture ??= _loadStudioSfx();
@@ -131,6 +145,9 @@ class TacticalAudioService {
 
     _solarTankShotSfx ??= await loadMp3(solarTankColossoShotAsset);
     _solarObeliscoImpactSfx ??= await loadMp3(solarObeliscoImpactAsset);
+    _solarCitadelArcSfx ??= await loadMp3(solarCitadelVoltaicArcAsset);
+    _solarCitadelCritSfx ??= await loadMp3(solarCitadelVoltaicCritAsset);
+    _studioSfxLoadFuture = null;
   }
 
   /// Immediately pauses and rewinds every looping track, voice transmission, and active SFX channel.
@@ -697,6 +714,33 @@ class TacticalAudioService {
     }
     ensureStudioSfxLoaded();
     play(TacticalSfx.explosion);
+  }
+
+  /// Plays one coalesced crystalline high-voltage discharge SFX per `bas_solar` volley tick
+  /// (prevents 4x clipping when all 4 Celestial Pylon spheres fire simultaneously).
+  void playSolarCitadelVoltaicVolley({
+    required int arcCount,
+    required bool hasCrit,
+  }) {
+    if (_muted || _matchAudioLocked || arcCount <= 0) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _lastSolarCitadelVoltaicMs < 130) return;
+    _lastSolarCitadelVoltaicMs = now;
+    _solarCitadelVoltaicTriggerCount++;
+    final studio = hasCrit ? _solarCitadelCritSfx : _solarCitadelArcSfx;
+    final vol = (0.50 + arcCount.clamp(1, 4) * 0.075 + (hasCrit ? 0.08 : 0.0))
+        .clamp(0.45, 0.90);
+    if (studio != null) {
+      playPlatformAssetSfx(
+        dataUri: studio.dataUri,
+        audioBytes: studio.bytes,
+        volume: vol,
+        mimeType: 'audio/mpeg',
+      );
+      return;
+    }
+    ensureStudioSfxLoaded();
+    play(TacticalSfx.tacticalAbility);
   }
 
   /// Plays the unique faction-specific troop power SFX (`[W]`, `[E]`, `[R]`) in `O(1)`.
