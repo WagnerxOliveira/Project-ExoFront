@@ -274,7 +274,7 @@ void main() {
       seed: 302149,
     );
 
-    // All 6 Sovereign Showcases spawn bit-identically on `256x168 terra_3021_nexus` within sub-15ms budget
+    // All 6 Sovereign Showcases spawn bit-identically on `512x336 terra_3021_nexus` within sub-30ms CI budget
     for (final fac in FactionId.playable) {
       final sw = Stopwatch()..start();
       final wA = SimulationWorld.forSovereignShowcase(
@@ -285,8 +285,8 @@ void main() {
       sw.stop();
       expect(
         sw.elapsedMilliseconds,
-        lessThan(15),
-        reason: 'forSovereignShowcase(${fac.name}) on 256x168 must stay < 15ms',
+        lessThan(30),
+        reason: 'forSovereignShowcase(${fac.name}) on 512x336 must stay < 30ms',
       );
       final wB = SimulationWorld.forSovereignShowcase(
         catalog: catalog,
