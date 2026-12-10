@@ -34,11 +34,11 @@
 
 | Ação Tática | No Navegador (Mouse + Teclado) | No Celular (Android & iOS Touch) |
 | :--- | :--- | :--- |
-| **Seleção Individual / Esquadrão** | Clique esquerdo / Arrastar caixa com botão esquerdo | Toque simples / Arrastar com **1 dedo** no modo `Selecionar` |
+| **Seleção Individual / Esquadrão** | Clique esquerdo / Arrastar caixa LMB • **Segurar Botão Direito em área vazia + arrastar** (sem unidade/Soberano selecionado) varre tropas aliadas & Soberano | Toque simples / Arrastar com **1 dedo** no modo `Selecionar` |
 | **Mover / Plugar Cristal / Atacar / Rally** | **Clique direito** contextual sobre chão, Santuário de Cristal ou inimigo | Alternar `Mover` ou `Atacar (A)` na barra inferior e tocar no mapa (ou tocar direto no alvo) |
 | **Construção 3D (`Cristal`, `Base`, `Usina`, `Arma`)** | Tecla **`B`** → atalhos **`Z`, `X`, `C`, `V`** (ou `Shift+1..4` / clique) → clicar em terreno/Santuário válido | Botão **`Construir (B)`** (no topo do console!) → escolher estrutura no popover → tocar no local válido |
 | **Treino / Forja Rápida (`1–6`)** | Teclas **`1..6`** diretas (sempre acionam `[1] MNT` .. `[6] ULT ❖`, nunca bloqueadas por grupos!) | Slots `[1]..[6]` de Montaria, Construtor, Monstro, Tank, Nave e Arma Suprema `Ω` |
-| **Poder Ativo do Soberano (`[Q]`) & Foco (`[H]`)** | Tecla **`Q`** (a qualquer momento!) • **`H`** / **`Espaço`** (Focar Soberano + voz alternada) | Barra dourada **`[Q] ⚡ Poder (Q)`** e retrato vivo / botão **`[H]`** na Ala Esquerda |
+| **Poder Ativo do Soberano (`[Q]`) & Foco (`[H]`)** | Tecla **`Q`** (a qualquer momento!) • **`H`** trava/destrava câmera • **Clique `LMB` em área vazia solta `[H]` instantaneamente** | Barra dourada **`[Q] ⚡ Poder (Q)`** e retrato vivo / botão **`[H]`** na Ala Esquerda |
 | **Poderes Táticos das Tropas (`[W]`, `[E]`, `[R]`) & `[TAB]`** | Teclas **`W`**, **`E`**, **`R`** (habilidades 1–3) • **`Tab`** (ciclar subtipo ou alternar Soberano ↔ Tropas com voz!) • **`Shift+Tab`** (construtor) | Botões **`[W]`**, **`[E]`**, **`[R]`**, badge **`[TAB]`** e grade superior de 6 quadradinhos HD das tropas na Ala Direita |
 | **Grupos de Controle (`1–4`)** | **`Ctrl + 1..4`** grava esquadrão • **`Alt + 1..4`** / **`F1..F4`** (ou chips `1..4` / `G1..G4`) seleciona/centraliza | **Toque longo** em `G1..G4` grava • **Toque simples** seleciona/centraliza |
 | **Minimapa Tático Central com Alertas `⚡`** | Clique/arraste esquerdo move câmera (`0ms`); clique direito move tropa | Toque ou arraste sobre o **Minimapa Tático** no **Centro Inferior** do console |
@@ -106,3 +106,28 @@
 - **Ícone Dedicado `bas_solar_icon`:** Exibido em `V650SolarCitadelRenderer.drawIcon` no menu `Hold-[B]`, no Console Soberano, nos cartões táticos e na vitrine animada `Model3DPreviewWidget`.
 
 ![Prancha Técnica Cidadela Noosférica Lumina v6.5.0+43](./assets/v650_bas_solar_lumina_production_sheet.png)
+
+---
+
+## Evolução `v6.6.0+44` — Seleção por Varredura `RMB`, Destravamento `[H]` em Clique `LMB` no Vazio & `TacticalRangeDecalRenderer` (Zero Pontilhados)
+
+1. **Seleção Contínua por Varredura `RMB` em Região Vazia (`RmbGestureMode.sweepSelect`):**
+   - Travada deterministicamente no `onPointerDown` quando não há tropa móvel nem Soberano selecionado (`hasSelectedAlliedMobileOrHero == false`) e o clique inicia em terreno vazio (`isEmptyMapAreaForGrabPan`).
+   - Interseção contínua segmento/cápsula Zero-GC captura em tempo real todas as tropas aliadas e o Soberano Principal tocados durante o arraste (`_rmbSweepVisitedSlot` bitmap plano `O(1)`), exibindo fita discreta translúcida (`12` vértices) e sem emitir `MoveUnitsCommand` até o próximo clique `RMB`. Com estrutura produtora previamente selecionada, toque curto `< 6px` preserva `SetRallyPointCommand` e arraste `>= 6px` promove para varredura de tropas.
+2. **Destravamento Instantâneo `[H]` ao Clicar/Puxar `LMB` no Vazio:**
+   - Clicar ou iniciar *grab-pan* com Botão Esquerdo em área vazia do mapa chama imediatamente `releaseCameraLock()` quando a câmera está presa no Soberano, tropa individual ou pelotão coeso, removendo o badge `Alvo [H]` no HUD e devolvendo a câmera livre.
+3. **`TacticalRangeDecalRenderer` — Projeção Universal Ultra-Discreta Contínua (`100%` das 60 Construções dos 6 Soberanos):**
+   - **Tolerância Zero ao Legado Poluído:** Removidos 100% dos arcos rotativos amarelos tracejados, sub-anel tracejado `7.5`, preenchimentos circulares pesados e caixas opacas `ALCANCE X.X`.
+   - **Geometria `128`-Vértices Adaptativa ao Relevo (`O(1)` / Zero-GC):** Projeção horizontal `1:1` fiel ao raio euclidiano `Fix32`, deformada verticalmente por `terrainElevationMilliAtWorldO1` + crateras `[Q]`, traço contínuo `0.85–1.10px` (`alpha: 0.11–0.15` aliado / `0.13–0.16` inimigo `#E66771`) com micro-difusão Fresnel (`alpha: 0.03–0.048`), atenuação de encostas (`×0.80`) e *Fog of War* (`fogExplored` `60%` / `fogUnexplored` `0%`), rótulo sem moldura **`[ ALCANCE: X.X ]`** (`alpha: 0.42–0.44`) e renderização na camada de solo (`Step 2.85`) abaixo de todas as entidades 3D.
+
+| Soberano / Estado | Core Hairline | Fringe Fresnel | Uso |
+| :--- | :---: | :---: | :--- |
+| `solarHuman` (*Aurélio Vance*) | `#66D9FF` | `#40B8D9` | Construções aliadas selecionadas / preview válido |
+| `axiomMachine` (*AXIOM-0*) | `#5CE1E6` | `#38A3B8` | Construções aliadas selecionadas / preview válido |
+| `chromeCyborg` (*Valéria Kross*) | `#73C7E6` | `#4D94B3` | Construções aliadas selecionadas / preview válido |
+| `astralAlien` (*Zha'Kael*) | `#7AA8FF` | `#5678CC` | Construções aliadas selecionadas / preview válido |
+| `gaiaMonster` (*Krag'Mora*) | `#5ED9B5` | `#3DA688` | Construções aliadas selecionadas / preview válido |
+| `phageVirus` (*Nyx-Phage*) | `#59D4CC` | `#3B9E99` | Construções aliadas selecionadas / preview válido |
+| Inspeção Inimiga / Bloqueado | `#E66771` | `#B34750` | Clique LMB *read-only* em construção rival / obra inválida |
+
+![Auditoria Visual v6.6.0+44 — TacticalRangeDecalRenderer Ultra-Discreto Contínuo Adaptativo ao Relevo](./assets/v660_ultra_discreet_range_decal_audit.png)

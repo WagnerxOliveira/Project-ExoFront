@@ -13,6 +13,7 @@ export 'sovereign_hero_blender_renderer.dart';
 export 'sovereign_special_forge_3d_renderer.dart';
 export 'sovereign_walls_3d_renderer.dart';
 export 'structures_3d_models.dart';
+export 'tactical_range_decal_renderer.dart';
 export 'units_3d_models.dart';
 export 'v600_blender_arsenal_renderer.dart';
 export 'v610_blender_producers_renderer.dart';

@@ -1956,6 +1956,14 @@ class SimulationWorld {
     return terrainElevationMilliAtRaw(xRaw, yRaw) / 1000.0;
   }
 
+  /// Integer milli-cell helper (`0..1000`) used purely by client ground-decal renderers (`O(1)`).
+  int terrainElevationMilliAtWorldO1(double wx, double wy) {
+    if (!hasTacticalLandmarks) return 0;
+    final xRaw = (wx * Fix32.scaleFactor).round();
+    final yRaw = (wy * Fix32.scaleFactor).round();
+    return terrainElevationMilliAtRaw(xRaw, yRaw);
+  }
+
   void _initStealthBrushes() {
     _brushCount = 0;
     if (!hasTacticalLandmarks) return;

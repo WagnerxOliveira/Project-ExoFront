@@ -765,7 +765,6 @@ class ExoFrontFlameGame extends FlameGame {
   // O(1) Zero-GC cached overhead Nameplate TextPainters: `specIndex * 6 + style`
   late final List<TextPainter?> _overheadNamePainters =
       List<TextPainter?>.filled(catalog.objects.length * 6, null);
-  final Map<int, TextPainter> _rangeBadgePainters = <int, TextPainter>{};
   final Paint _nameplateBgPaint = Paint()..color = const Color(0xB8020617);
   final Paint _nameplateBorderPaint = Paint()
     ..color = const Color(0x5538BDF8)
@@ -779,10 +778,8 @@ class ExoFrontFlameGame extends FlameGame {
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.25;
   final Paint _stealthEyeDot = Paint()..color = const Color(0xFF6EE7B7);
-  final Paint _rangeFillPaint = Paint();
-  final Paint _rangeStrokePaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 2.0;
+  final TacticalRangeDecalRenderer rangeDecalRenderer =
+      TacticalRangeDecalRenderer();
   final Paint _selectRingPaint = Paint()
     ..color = const Color(0x6E34D399)
     ..style = PaintingStyle.stroke
@@ -790,9 +787,23 @@ class ExoFrontFlameGame extends FlameGame {
   final Paint _selectRingInnerPaint = Paint()
     ..color = const Color(0x1C34D399)
     ..style = PaintingStyle.fill;
-  final Paint _rallyLinePaint = Paint()
-    ..color = const Color(0x88FACC15)
-    ..strokeWidth = 1.5;
+
+  // v6.6.0+44: Zero-GC RMB Empty-Start Hold & Continuous Sweep Selection state
+  bool _rmbSweepActive = false;
+  bool _rmbSweepReplaceStructureOnFirstHit = false;
+  bool _rmbSweepCapturedAny = false;
+  Offset? _rmbSweepLastScreen;
+  final Uint8List _rmbSweepVisitedSlot = Uint8List(SimulationWorld.maxEntities);
+  static const int _rmbSweepTrailCap = 12;
+  final Float32List _rmbSweepTrailX = Float32List(_rmbSweepTrailCap);
+  final Float32List _rmbSweepTrailY = Float32List(_rmbSweepTrailCap);
+  int _rmbSweepTrailCount = 0;
+  int _rmbSweepTrailHead = 0;
+  final Paint _rmbSweepTrailPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 1.25
+    ..isAntiAlias = true;
   final Paint _hpBgPaint = Paint()..color = const Color(0xCC020617);
   final Paint _hpFillPaint = Paint()..color = const Color(0xFF22C55E);
   final Paint _shieldFillPaint = Paint()..color = const Color(0xFF38BDF8);
@@ -1038,10 +1049,7 @@ class ExoFrontFlameGame extends FlameGame {
   void onRemove() {
     audio.stopAllActiveSfxAndLoops();
     floatingDamage.dispose();
-    for (final tp in _rangeBadgePainters.values) {
-      tp.dispose();
-    }
-    _rangeBadgePainters.clear();
+    rangeDecalRenderer.dispose();
     _disposeTerrainChunks();
     super.onRemove();
   }
@@ -1513,7 +1521,8 @@ class ExoFrontFlameGame extends FlameGame {
   }
 
   /// Returns `true` in `O(1)` when [screenPos] is on empty terrain — NOT over any Main Sovereign,
-  /// Troop, Special Dragon/Relic, or Construction (used for `360°` LMB Empty-Map Grab-and-Pan).
+  /// Troop, Special Dragon/Relic, or Construction (used for `360°` LMB Empty-Map Grab-and-Pan
+  /// and RMB Empty-Start Sweep Selection).
   bool isEmptyMapAreaForGrabPan(Offset screenPos) {
     final hitSlot = _pickEntityAtScreen(
       screenPos,
@@ -1521,6 +1530,227 @@ class ExoFrontFlameGame extends FlameGame {
       includeDestructibleObstacles: false,
     );
     return hitSlot < 0;
+  }
+
+  /// True while an RMB Empty-Start continuous sweep-selection gesture is active.
+  bool get isRmbSweepSelecting => _rmbSweepActive;
+
+  /// True in `O(k_selected)` when `selectedEntityIds` contains at least one active allied
+  /// Troop, Builder, Special Dragon, or Main Sovereign (`isMobile == true`).
+  bool get hasSelectedAlliedMobileOrHero {
+    for (final id in selectedEntityIds) {
+      final s = simWorld.findSlotByEntityId(id);
+      if (s < 0 || simWorld.active[s] == 0 || simWorld.teamIds[s] != localTeam) {
+        continue;
+      }
+      if (catalog.byIndex(simWorld.specIndices[s]).isMobile) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _pushRmbSweepTrailPoint(Offset screenPos) {
+    if (_rmbSweepTrailCount > 0) {
+      final lastIdx =
+          (_rmbSweepTrailHead - 1 + _rmbSweepTrailCap) % _rmbSweepTrailCap;
+      final dx = screenPos.dx - _rmbSweepTrailX[lastIdx];
+      final dy = screenPos.dy - _rmbSweepTrailY[lastIdx];
+      if (dx * dx + dy * dy < 9.0) return;
+    }
+    _rmbSweepTrailX[_rmbSweepTrailHead] = screenPos.dx;
+    _rmbSweepTrailY[_rmbSweepTrailHead] = screenPos.dy;
+    _rmbSweepTrailHead = (_rmbSweepTrailHead + 1) % _rmbSweepTrailCap;
+    if (_rmbSweepTrailCount < _rmbSweepTrailCap) {
+      _rmbSweepTrailCount++;
+    }
+  }
+
+  /// Begins a Zero-GC RMB Empty-Start Sweep Selection session (`v6.6.0+44`).
+  void beginRmbSweepSelection(
+    Offset startScreen, {
+    bool replaceStructureOnFirstHit = false,
+  }) {
+    final hadInspected = inspectedEnemyEntityId != null;
+    _rmbSweepActive = true;
+    _rmbSweepReplaceStructureOnFirstHit = replaceStructureOnFirstHit;
+    _rmbSweepCapturedAny = false;
+    _rmbSweepLastScreen = startScreen;
+    _rmbSweepVisitedSlot.fillRange(0, SimulationWorld.maxEntities, 0);
+    _rmbSweepTrailCount = 0;
+    _rmbSweepTrailHead = 0;
+    _pushRmbSweepTrailPoint(startScreen);
+    inspectedEnemyEntityId = null;
+    updateHoverAtScreen(null);
+    if (hadInspected) {
+      _publishHudTelemetry();
+    }
+  }
+
+  /// Sweeps the continuous segment `prevScreen -> curScreen` across the viewport in Zero-GC
+  /// capsule/AABB math, selecting all allied troops AND the Main Sovereign Hero touched along the path.
+  int extendRmbSweepSelection(
+    Offset curScreen, {
+    Offset? prevScreenOverride,
+  }) {
+    if (!_rmbSweepActive) return 0;
+    final prevScreen = prevScreenOverride ?? _rmbSweepLastScreen ?? curScreen;
+    _rmbSweepLastScreen = curScreen;
+    _pushRmbSweepTrailPoint(curScreen);
+
+    final ax = prevScreen.dx;
+    final ay = prevScreen.dy;
+    final bx = curScreen.dx;
+    final by = curScreen.dy;
+    final subTickAlpha =
+        _isPaused ? 1.0 : (_accumulator / fixedStepSeconds).clamp(0.0, 1.0);
+    var added = 0;
+    final maxSlot = simWorld.activeHighWaterSlot;
+    for (var i = 0; i <= maxSlot; i++) {
+      if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) continue;
+      if (_rmbSweepVisitedSlot[i] != 0) continue;
+      final spec = catalog.byIndex(simWorld.specIndices[i]);
+      if (!spec.isMobile) continue;
+
+      final wx = _interpolatedWorldX(i, subTickAlpha);
+      final wy = _interpolatedWorldY(i, subTickAlpha);
+      final terrainLift =
+          simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
+      final groundBase = worldCellToScreen(wx, wy);
+      final groundPxX = groundBase.dx;
+      final groundPxY = groundBase.dy - terrainLift;
+      final liftPx = _entityVisualLiftPx(i, spec);
+      final radPx =
+          math.max(12.0, (spec.collisionRadiusMilliCells / 1000.0) * cellSize);
+      final bodyCenterY = groundPxY -
+          (liftPx > 0.0 ? liftPx : math.max(12.0, radPx * 0.78));
+      final hitRad = math.max(22.0, radPx + 18.0);
+      final hitRadSq = hitRad * hitRad;
+
+      final touchesCapsule =
+          _distPointToSegmentSq(groundPxX, groundPxY, ax, ay, bx, by) <=
+                  hitRadSq ||
+              _distPointToSegmentSq(groundPxX, bodyCenterY, ax, ay, bx, by) <=
+                  hitRadSq;
+      final halfW = radPx * 0.95 + 10.0;
+      final halfH = radPx + 10.0;
+      final touchesBox = touchesCapsule ||
+          _segmentIntersectsRect(
+            ax,
+            ay,
+            bx,
+            by,
+            groundPxX - halfW,
+            bodyCenterY - halfH,
+            groundPxX + halfW,
+            bodyCenterY + halfH,
+          );
+      if (!touchesBox) continue;
+
+      _rmbSweepVisitedSlot[i] = 1;
+      final eid = simWorld.entityIds[i];
+      if (_rmbSweepReplaceStructureOnFirstHit) {
+        selectedEntityIds.clear();
+        _rmbSweepReplaceStructureOnFirstHit = false;
+      }
+      if (selectedEntityIds.add(eid)) {
+        added++;
+      }
+    }
+
+    if (added > 0) {
+      _rmbSweepCapturedAny = true;
+      inspectedEnemyEntityId = null;
+      _focusedSubgroupIndex = 0;
+      _focusedSubgroupSpecId = null;
+      _squadPageOffset = 0;
+      _publishHudTelemetry();
+    }
+    return added;
+  }
+
+  /// Completes or cancels the active RMB Empty-Start Sweep Selection gesture.
+  void endRmbSweepSelection({bool cancelled = false}) {
+    final captured = _rmbSweepCapturedAny && !cancelled;
+    _rmbSweepActive = false;
+    _rmbSweepReplaceStructureOnFirstHit = false;
+    _rmbSweepCapturedAny = false;
+    _rmbSweepLastScreen = null;
+    _rmbSweepTrailCount = 0;
+    _rmbSweepTrailHead = 0;
+    _rmbSweepVisitedSlot.fillRange(0, SimulationWorld.maxEntities, 0);
+    if (captured && selectedEntityIds.isNotEmpty) {
+      _notifyPlayerSelectionChangedForVoice();
+    }
+  }
+
+  static double _distPointToSegmentSq(
+    double px,
+    double py,
+    double ax,
+    double ay,
+    double bx,
+    double by,
+  ) {
+    final abx = bx - ax;
+    final aby = by - ay;
+    final apx = px - ax;
+    final apy = py - ay;
+    final lenSq = abx * abx + aby * aby;
+    if (lenSq <= 1e-6) {
+      return apx * apx + apy * apy;
+    }
+    final t = ((apx * abx + apy * aby) / lenSq).clamp(0.0, 1.0);
+    final cx = ax + abx * t - px;
+    final cy = ay + aby * t - py;
+    return cx * cx + cy * cy;
+  }
+
+  static bool _segmentIntersectsRect(
+    double ax,
+    double ay,
+    double bx,
+    double by,
+    double left,
+    double top,
+    double right,
+    double bottom,
+  ) {
+    final dx = bx - ax;
+    final dy = by - ay;
+    var t0 = 0.0;
+    var t1 = 1.0;
+    for (var edge = 0; edge < 4; edge++) {
+      late final double p;
+      late final double q;
+      switch (edge) {
+        case 0:
+          p = -dx;
+          q = ax - left;
+        case 1:
+          p = dx;
+          q = right - ax;
+        case 2:
+          p = -dy;
+          q = ay - top;
+        default:
+          p = dy;
+          q = bottom - ay;
+      }
+      if (p.abs() <= 1e-9) {
+        if (q < 0.0) return false;
+      } else {
+        final r = q / p;
+        if (p < 0.0) {
+          if (r > t1) return false;
+          if (r > t0) t0 = r;
+        } else {
+          if (r < t0) return false;
+          if (r < t1) t1 = r;
+        }
+      }
+    }
+    return t0 <= t1;
   }
 
   void handleTapSelectionOrCommand(
@@ -1579,9 +1809,7 @@ class ExoFrontFlameGame extends FlameGame {
 
     if (hitSlot >= 0 && simWorld.teamIds[hitSlot] != localTeam) {
       final hitSpec = catalog.byIndex(simWorld.specIndices[hitSlot]);
-      if (hitSpec.isStructure &&
-          hitSpec.canAttack &&
-          hitSpec.attackRangeMilliCells > 0) {
+      if (hitSpec.isStructure) {
         selectedEntityIds.clear();
         _focusedSubgroupIndex = 0;
         _focusedSubgroupSpecId = null;
@@ -1620,12 +1848,18 @@ class ExoFrontFlameGame extends FlameGame {
       return;
     }
 
+    final unlockedCamera = isCameraLocked;
+    if (unlockedCamera) {
+      releaseCameraLock(publishHud: false);
+    }
     if (!additiveSelection) {
       selectedEntityIds.clear();
       inspectedEnemyEntityId = null;
       _focusedSubgroupIndex = 0;
       _focusedSubgroupSpecId = null;
       _squadPageOffset = 0;
+      _publishHudTelemetry();
+    } else if (unlockedCamera) {
       _publishHudTelemetry();
     }
   }
@@ -2936,6 +3170,7 @@ class ExoFrontFlameGame extends FlameGame {
     sandDustPuffs.step(clampedDt, windBiasX: 0.25 + 0.18 * math.sin(_visualTime * 0.7));
     battlefieldAftermath.stepMaturation(clampedDt);
     deathBurstPool.step(clampedDt);
+    rangeDecalRenderer.update(clampedDt);
     // Keep live hover inspector HP/cooldowns refreshed smoothly at simulation tick cadence!
     if (_lastHoverScreenPos != null && hoveredUnitNotifier.value != null) {
       final hoveredId = hoveredUnitNotifier.value!.entityId;
@@ -4447,9 +4682,10 @@ class ExoFrontFlameGame extends FlameGame {
         inspShield = simWorld.shield[iSlot];
         inspMaxShield = simWorld.maxShield[iSlot];
         inspAtk = iSpec.attackDamage;
-        inspRange = iSpec.attackRangeMilliCells / 1000.0;
+        inspRange = effectiveStructureRangeMilliCells(iSlot, iSpec) / 1000.0;
       }
     }
+    rangeDecalRenderer.syncSelectionSignature(_computeStructureSelectionSignature());
 
     hudNotifier.value = HudTelemetry(
       tick: simWorld.currentTick,
@@ -4739,6 +4975,11 @@ class ExoFrontFlameGame extends FlameGame {
       cullBottom: cullBottom,
     );
 
+    // 2.85. v6.6.0: Ground Decal Layer — Terrain-Hugging Ultra-Discreet Continuous Range &
+    // Foundation Hairline Decals rendered strictly BELOW 3D structures, Heroes, troops & brushes!
+    final visibleRect = Rect.fromLTRB(cullLeft, cullTop, cullRight, cullBottom);
+    renderGroundStructureDecals(canvas, visibleWorldRect: visibleRect);
+
     // 3. `O(V)` 256-Bucket Painter's Algorithm Depth Partition (`0..activeHighWaterSlot` = `O(E)`)
     _groundBucketHead.fillRange(0, _yBuckets, -1);
     _groundBucketCount.fillRange(0, _yBuckets, 0);
@@ -4837,7 +5078,6 @@ class ExoFrontFlameGame extends FlameGame {
     }
 
     // 3.15. Pass A of Flowering Tall Stealth Brushes (`3+3` Zones) Below Ground Entities
-    final visibleRect = Rect.fromLTRB(cullLeft, cullTop, cullRight, cullBottom);
     V640BlenderWorldRenderer.instance.renderStealthBrushBase(
       canvas,
       world: simWorld,
@@ -4933,6 +5173,9 @@ class ExoFrontFlameGame extends FlameGame {
       world: simWorld,
       visibleWorldRect: visibleRect,
     );
+
+    // 5.5. v6.6.0: Minimalist Frameless `[ ALCANCE: X.X ]` Labels Above Ground Units (below Fog of War)
+    renderGroundStructureRangeLabels(canvas, visibleWorldRect: visibleRect);
 
     // 6. Seamless Zero-Line Single-Path Blurred Fog of War + 100% Pitch-Dark Unexplored Shroud (`O(V_viewport)` Zero-GC!)
     if (!revealAllFog) {
@@ -5045,9 +5288,6 @@ class ExoFrontFlameGame extends FlameGame {
     // 7. Render Placement Ghost & Highlight Free Crystal Sockets when plugging a Crystal!
     _renderPlacementPreview(canvas);
 
-    // 7.5. Circular True-Euclidean Defense Attack Range Rings (`ALCANCE X.X`) for Selected Ally & Inspected Enemy Towers
-    _renderDefenseRangeRings(canvas);
-
     // 8. Render Order Rings, Ability Shockwaves & Explosions
     for (final ping in _pings) {
       if (ping.totalTtl <= 1e-6) continue;
@@ -5080,6 +5320,9 @@ class ExoFrontFlameGame extends FlameGame {
       canvas.drawRect(box, _dragBoxFill);
       canvas.drawRect(box, _dragBoxStroke);
     }
+
+    // 10.5. v6.6.0: Discreet Fading RMB Empty-Start Sweep Selection Trail
+    _renderRmbSweepRibbon(canvas);
   }
 
   bool _factionMountFlies(int teamId) {
@@ -5563,8 +5806,76 @@ class ExoFrontFlameGame extends FlameGame {
     );
   }
 
-  void _renderDefenseRangeRings(Canvas canvas) {
-    // 1. Allied selected defensive structures (`wep_*`, `str_crystal_*`, Bimodal Artillery)
+  /// Effective structure tactical range in milli-cells (`O(1)`), tracking bimodal shifts (`15.5 <-> 3.2`).
+  int effectiveStructureRangeMilliCells(int slot, GameObjectSpec spec) {
+    if (slot >= 0 &&
+        slot < SimulationWorld.maxEntities &&
+        spec.isBimodalArtillery &&
+        simWorld.weaponLockMode[slot] == 2 &&
+        spec.closeDefenseRangeMilliCells > 0) {
+      return spec.closeDefenseRangeMilliCells;
+    }
+    return spec.attackRangeMilliCells;
+  }
+
+  int _computeStructureSelectionSignature() {
+    var sig = 0;
+    for (final id in selectedEntityIds) {
+      final s = simWorld.findSlotByEntityId(id);
+      if (s < 0 || simWorld.active[s] == 0) continue;
+      if (catalog.byIndex(simWorld.specIndices[s]).isStructure) {
+        sig ^= ((id * 0x9E3779B1) & 0x7FFFFFFF);
+      }
+    }
+    if (inspectedEnemyEntityId != null) {
+      sig ^= (((inspectedEnemyEntityId! * 0x45D9F3B) ^ 0x10203040) & 0x7FFFFFFF);
+    }
+    if (pendingBuildSpecId != null) {
+      sig ^= ((pendingBuildSpecId.hashCode ^ 0x2468ACE0) & 0x7FFFFFFF);
+    }
+    return sig;
+  }
+
+  ({GameObjectSpec spec, int gx, int gy, bool valid})?
+      _resolveNonWallPlacementHoverState() {
+    final specId = pendingBuildSpecId;
+    final hover = buildHoverWorldCell;
+    if (specId == null || hover == null || !catalog.containsId(specId)) {
+      return null;
+    }
+    final spec = catalog.byId(specId);
+    if (spec.isDefensiveWall) return null;
+    var gx = hover.dx.round();
+    var gy = hover.dy.round();
+    final bool valid;
+    if (spec.isEnergyCrystal) {
+      final snap = simWorld.findSnapCrystalSocket(gx, gy, forTeam: localTeam);
+      if (snap != null) {
+        gx = snap.$1;
+        gy = snap.$2;
+        valid = simWorld.canPlaceStructure(specId, localTeam, gx, gy);
+      } else {
+        valid = false;
+      }
+    } else {
+      valid = simWorld.canPlaceStructure(specId, localTeam, gx, gy);
+    }
+    return (spec: spec, gx: gx, gy: gy, valid: valid);
+  }
+
+  /// Renders terrain-hugging ultra-discreet continuous range decals, foundation contours,
+  /// and rally-point hairlines strictly inside the Ground Decal layer (`Step 2.85`, below
+  /// 3D buildings, Heroes, troops, tall stealth brushes, and Fog of War).
+  void renderGroundStructureDecals(
+    Canvas canvas, {
+    required Rect visibleWorldRect,
+  }) {
+    rangeDecalRenderer.syncSelectionSignature(_computeStructureSelectionSignature());
+    final fadeScale =
+        0.35 + 0.65 * rangeDecalRenderer.currentSelectionFadeAlpha;
+    final localFac = simWorld.factionOfTeam(localTeam);
+
+    // 1. Allied selected structures (100% of catalog structures across all 6 Sovereigns)
     for (final id in selectedEntityIds) {
       final slot = simWorld.findSlotByEntityId(id);
       if (slot < 0 ||
@@ -5573,37 +5884,76 @@ class ExoFrontFlameGame extends FlameGame {
         continue;
       }
       final spec = catalog.byIndex(simWorld.specIndices[slot]);
-      if (!spec.isStructure ||
-          !spec.canAttack ||
-          spec.attackRangeMilliCells <= 0) {
-        continue;
-      }
+      if (!spec.isStructure) continue;
       final wx = Fix32.fromRaw(simWorld.posXRaw[slot]).toDouble();
       final wy = Fix32.fromRaw(simWorld.posYRaw[slot]).toDouble();
       final cx = wx * cellSize;
       final cy = wy * cellSize -
           simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
-      _drawEuclideanAttackRangeCircle(
+      final footRadPx =
+          math.max(7.5, (spec.collisionRadiusMilliCells / 1000.0) * cellSize);
+      rangeDecalRenderer.renderFoundationContour(
         canvas,
+        ownerFaction: localFac,
         cx: cx,
         cy: cy,
-        rangeCells: spec.attackRangeMilliCells / 1000.0,
-        primary: const Color(0xFF00E5FF),
-        accent: const Color(0xFFFACC15),
-        isEnemy: false,
+        footprintRadiusPx: footRadPx,
+        cellSize: cellSize,
+        isEnemyOrInvalid: false,
+        strokeAlpha: 0.18 * fadeScale,
       );
-      if (spec.id == V650SolarCitadelRenderer.specId) {
-        _drawSolarInnerCritDashedRing(
+      if (simWorld.underConstruction[slot] == 0 &&
+          spec.producesIds.isNotEmpty) {
+        final rxCells = Fix32.fromRaw(simWorld.rallyXRaw[slot]).toDouble();
+        final ryCells = Fix32.fromRaw(simWorld.rallyYRaw[slot]).toDouble();
+        final rx = rxCells * cellSize;
+        final ry = ryCells * cellSize -
+            simWorld.terrainElevationAtWorld(rxCells, ryCells) * cellSize * 1.45;
+        rangeDecalRenderer.renderRallyHairline(
           canvas,
-          cx: cx,
-          cy: cy,
-          rangeCells: SimulationWorld.solarCitadelInnerCritRangeMilli / 1000.0,
-          alpha: 0.42,
+          ownerFaction: localFac,
+          startPxX: cx,
+          startPxY: cy,
+          endPxX: rx,
+          endPxY: ry,
+          cellSize: cellSize,
         );
+      }
+
+      final rangeMilli = effectiveStructureRangeMilliCells(slot, spec);
+      if (rangeMilli > 0) {
+        final targetCells = rangeMilli / 1000.0;
+        final radiusCells = spec.isBimodalArtillery
+            ? rangeDecalRenderer.resolveSmoothedRangeCells(
+                slot: slot,
+                entityId: id,
+                targetRangeCells: targetCells,
+              )
+            : targetCells;
+        final rPx = radiusCells * cellSize + 8.0;
+        if (cx + rPx >= visibleWorldRect.left &&
+            cx - rPx <= visibleWorldRect.right &&
+            cy + rPx >= visibleWorldRect.top &&
+            cy - rPx <= visibleWorldRect.bottom) {
+          rangeDecalRenderer.renderRangeDecal(
+            canvas,
+            world: simWorld,
+            viewerTeam: localTeam,
+            revealAllFog: revealAllFog,
+            ownerFaction: localFac,
+            centerWorldX: wx,
+            centerWorldY: wy,
+            radiusCells: radiusCells,
+            cellSize: cellSize,
+            visualTime: _visualTime,
+            isEnemyOrInvalid: false,
+            opacityScale: fadeScale,
+          );
+        }
       }
     }
 
-    // 2. Visible LMB-inspected enemy defense structure (read-only crimson-amber circle)
+    // 2. Visible LMB-inspected enemy structure (read-only Coral-Crimson `#E66771`)
     final inspId = inspectedEnemyEntityId;
     if (inspId != null) {
       final slot = simWorld.findSlotByEntityId(inspId);
@@ -5612,28 +5962,60 @@ class ExoFrontFlameGame extends FlameGame {
           simWorld.teamIds[slot] != localTeam &&
           (revealAllFog || simWorld.isSlotVisibleToTeam(slot, localTeam))) {
         final spec = catalog.byIndex(simWorld.specIndices[slot]);
-        if (spec.isStructure &&
-            spec.canAttack &&
-            spec.attackRangeMilliCells > 0) {
+        if (spec.isStructure) {
           final wx = Fix32.fromRaw(simWorld.posXRaw[slot]).toDouble();
           final wy = Fix32.fromRaw(simWorld.posYRaw[slot]).toDouble();
           final cx = wx * cellSize;
           final cy = wy * cellSize -
               simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
-          _drawEuclideanAttackRangeCircle(
+          final footRadPx =
+              math.max(7.5, (spec.collisionRadiusMilliCells / 1000.0) * cellSize);
+          rangeDecalRenderer.renderFoundationContour(
             canvas,
+            ownerFaction: simWorld.factionOfTeam(simWorld.teamIds[slot]),
             cx: cx,
             cy: cy,
-            rangeCells: spec.attackRangeMilliCells / 1000.0,
-            primary: const Color(0xFFFF3D71),
-            accent: const Color(0xFFFB923C),
-            isEnemy: true,
+            footprintRadiusPx: footRadPx,
+            cellSize: cellSize,
+            isEnemyOrInvalid: true,
+            strokeAlpha: 0.18 * fadeScale,
           );
+          final rangeMilli = effectiveStructureRangeMilliCells(slot, spec);
+          if (rangeMilli > 0) {
+            final targetCells = rangeMilli / 1000.0;
+            final radiusCells = spec.isBimodalArtillery
+                ? rangeDecalRenderer.resolveSmoothedRangeCells(
+                    slot: slot,
+                    entityId: inspId,
+                    targetRangeCells: targetCells,
+                  )
+                : targetCells;
+            final rPx = radiusCells * cellSize + 8.0;
+            if (cx + rPx >= visibleWorldRect.left &&
+                cx - rPx <= visibleWorldRect.right &&
+                cy + rPx >= visibleWorldRect.top &&
+                cy - rPx <= visibleWorldRect.bottom) {
+              rangeDecalRenderer.renderRangeDecal(
+                canvas,
+                world: simWorld,
+                viewerTeam: localTeam,
+                revealAllFog: revealAllFog,
+                ownerFaction: simWorld.factionOfTeam(simWorld.teamIds[slot]),
+                centerWorldX: wx,
+                centerWorldY: wy,
+                radiusCells: radiusCells,
+                cellSize: cellSize,
+                visualTime: _visualTime,
+                isEnemyOrInvalid: true,
+                opacityScale: fadeScale,
+              );
+            }
+          }
         }
       }
     }
 
-    // 3. v6.5.0: Automatic active-combat 11.5-cell luminous perimeter ring for firing `bas_solar`
+    // 3. Ultra-discreet passive combat perimeter pulse for unselected firing `bas_solar`
     final maxSlot = simWorld.activeHighWaterSlot;
     for (var s = 0; s <= maxSlot; s++) {
       if (simWorld.active[s] == 0) continue;
@@ -5655,127 +6037,184 @@ class ExoFrontFlameGame extends FlameGame {
       }
       final wx = Fix32.fromRaw(simWorld.posXRaw[s]).toDouble();
       final wy = Fix32.fromRaw(simWorld.posYRaw[s]).toDouble();
-      final cx = wx * cellSize;
-      final cy = wy * cellSize -
-          simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
-      final radiusPx = (spec.attackRangeMilliCells / 1000.0) * cellSize;
-      final center = Offset(cx, cy);
-      final ringCol = isEnemy ? const Color(0xFFFF3D71) : const Color(0xFF00E5FF);
-      final accCol = isEnemy ? const Color(0xFFFB923C) : const Color(0xFFFACC15);
-      _rangeFillPaint.color = Iso3D.withAlpha(ringCol, 0.045 * combatAlpha);
-      canvas.drawCircle(center, radiusPx, _rangeFillPaint);
-      _rangeStrokePaint
-        ..color = Iso3D.withAlpha(ringCol, 0.30 * combatAlpha)
-        ..strokeWidth = 5.5;
-      canvas.drawCircle(center, radiusPx, _rangeStrokePaint);
-      _rangeStrokePaint
-        ..color = Iso3D.withAlpha(ringCol, 0.86 * combatAlpha)
-        ..strokeWidth = 2.1;
-      canvas.drawCircle(center, radiusPx, _rangeStrokePaint);
-      _rangeStrokePaint
-        ..color = Iso3D.withAlpha(accCol, 0.42 * combatAlpha)
-        ..strokeWidth = 1.1;
-      canvas.drawCircle(center, radiusPx - 4.0, _rangeStrokePaint);
-    }
-  }
-
-  void _drawSolarInnerCritDashedRing(
-    Canvas canvas, {
-    required double cx,
-    required double cy,
-    required double rangeCells,
-    required double alpha,
-  }) {
-    final radiusPx = rangeCells * cellSize;
-    if (radiusPx <= 4.0) return;
-    final rect = Rect.fromCircle(center: Offset(cx, cy), radius: radiusPx);
-    const dashes = 36;
-    const step = (math.pi * 2.0) / dashes;
-    final rot = -_visualTime * 0.22;
-    _rangeStrokePaint
-      ..color = Iso3D.withAlpha(const Color(0xFFFACC15), alpha)
-      ..strokeWidth = 1.25;
-    for (var d = 0; d < dashes; d++) {
-      canvas.drawArc(rect, rot + d * step, step * 0.46, false, _rangeStrokePaint);
-    }
-  }
-
-  void _drawEuclideanAttackRangeCircle(
-    Canvas canvas, {
-    required double cx,
-    required double cy,
-    required double rangeCells,
-    required Color primary,
-    required Color accent,
-    required bool isEnemy,
-  }) {
-    if (rangeCells <= 0.1 || cellSize <= 0.1) return;
-    final radiusPx = rangeCells * cellSize;
-    final center = Offset(cx, cy);
-
-    _rangeFillPaint.color = Iso3D.withAlpha(primary, 0.065);
-    canvas.drawCircle(center, radiusPx, _rangeFillPaint);
-
-    // Outer subtle crisp halo
-    _rangeStrokePaint
-      ..color = Iso3D.withAlpha(primary, 0.72)
-      ..strokeWidth = 2.0;
-    canvas.drawCircle(center, radiusPx, _rangeStrokePaint);
-
-    // Rotating segmented inner radar ticks
-    const segs = 24;
-    const segStep = (math.pi * 2.0) / segs;
-    final rot = _visualTime * (isEnemy ? -0.45 : 0.45);
-    _rangeStrokePaint
-      ..color = Iso3D.withAlpha(accent, 0.68)
-      ..strokeWidth = 1.4;
-    for (var s = 0; s < segs; s++) {
-      if (s.isOdd) continue;
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radiusPx - 3.5),
-        rot + s * segStep,
-        segStep * 0.62,
-        false,
-        _rangeStrokePaint,
+      final radiusCells = spec.attackRangeMilliCells / 1000.0;
+      rangeDecalRenderer.renderRangeDecal(
+        canvas,
+        world: simWorld,
+        viewerTeam: localTeam,
+        revealAllFog: revealAllFog,
+        ownerFaction: simWorld.factionOfTeam(simWorld.teamIds[s]),
+        centerWorldX: wx,
+        centerWorldY: wy,
+        radiusCells: radiusCells,
+        cellSize: cellSize,
+        visualTime: _visualTime,
+        isEnemyOrInvalid: isEnemy,
+        coreAlphaOverride: 0.08 * combatAlpha,
       );
     }
 
-    // Compact `ALCANCE X.X` badge cached O(1) at north perimeter
-    final key = (rangeCells * 10).round() * 2 + (isEnemy ? 1 : 0);
-    final tp = _rangeBadgePainters.putIfAbsent(key, () {
-      return TextPainter(
-        text: TextSpan(
-          text: 'ALCANCE ${rangeCells.toStringAsFixed(1)}',
-          style: AppConfig.monoStyle(
-            fontSize: 8.6,
-            fontWeight: FontWeight.w800,
-            color: isEnemy ? const Color(0xFFFFCDD2) : const Color(0xFFBAE6FD),
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-      )..layout();
-    });
-    final badgeRect = Rect.fromCenter(
-      center: Offset(cx, cy - radiusPx),
-      width: tp.width + 12.0,
-      height: tp.height + 5.0,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(badgeRect, const Radius.circular(4.0)),
-      _nameplateBgPaint,
-    );
-    _rangeStrokePaint
-      ..color = Iso3D.withAlpha(accent, 0.85)
-      ..strokeWidth = 1.1;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(badgeRect, const Radius.circular(4.0)),
-      _rangeStrokePaint,
-    );
-    tp.paint(
-      canvas,
-      Offset(badgeRect.left + 6.0, badgeRect.top + 2.5),
-    );
+    // 4. Real-time terrain-hugging preview decal for non-wall structure placement
+    final preview = _resolveNonWallPlacementHoverState();
+    if (preview != null) {
+      final wx = preview.gx.toDouble();
+      final wy = preview.gy.toDouble();
+      final cx = wx * cellSize;
+      final cy = wy * cellSize -
+          simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
+      final footRadPx = math.max(
+        cellSize * 1.18,
+        (preview.spec.collisionRadiusMilliCells / 1000.0) * cellSize,
+      );
+      rangeDecalRenderer.renderFoundationContour(
+        canvas,
+        ownerFaction: localFac,
+        cx: cx,
+        cy: cy,
+        footprintRadiusPx: footRadPx,
+        cellSize: cellSize,
+        isEnemyOrInvalid: !preview.valid,
+        strokeAlpha: preview.valid ? 0.24 : 0.30,
+        fillAlpha: 0.06,
+      );
+      if (preview.spec.attackRangeMilliCells > 0) {
+        rangeDecalRenderer.renderRangeDecal(
+          canvas,
+          world: simWorld,
+          viewerTeam: localTeam,
+          revealAllFog: revealAllFog,
+          ownerFaction: localFac,
+          centerWorldX: wx,
+          centerWorldY: wy,
+          radiusCells: preview.spec.attackRangeMilliCells / 1000.0,
+          cellSize: cellSize,
+          visualTime: _visualTime,
+          isEnemyOrInvalid: !preview.valid,
+          coreAlphaOverride: preview.valid ? 0.13 : 0.16,
+        );
+      }
+    }
+  }
+
+  /// Renders frameless `[ ALCANCE: X.X ]` labels strictly above units/buildings and below Fog of War.
+  void renderGroundStructureRangeLabels(
+    Canvas canvas, {
+    required Rect visibleWorldRect,
+  }) {
+    final fadeScale =
+        0.35 + 0.65 * rangeDecalRenderer.currentSelectionFadeAlpha;
+    final localFac = simWorld.factionOfTeam(localTeam);
+
+    for (final id in selectedEntityIds) {
+      final slot = simWorld.findSlotByEntityId(id);
+      if (slot < 0 ||
+          simWorld.active[slot] == 0 ||
+          simWorld.teamIds[slot] != localTeam) {
+        continue;
+      }
+      final spec = catalog.byIndex(simWorld.specIndices[slot]);
+      if (!spec.isStructure) continue;
+      final rangeMilli = effectiveStructureRangeMilliCells(slot, spec);
+      if (rangeMilli <= 0) continue;
+      final targetCells = rangeMilli / 1000.0;
+      final radiusCells = spec.isBimodalArtillery
+          ? rangeDecalRenderer.resolveSmoothedRangeCells(
+              slot: slot,
+              entityId: id,
+              targetRangeCells: targetCells,
+            )
+          : targetCells;
+      rangeDecalRenderer.renderRangeLabel(
+        canvas,
+        world: simWorld,
+        viewerTeam: localTeam,
+        revealAllFog: revealAllFog,
+        ownerFaction: localFac,
+        centerWorldX: Fix32.fromRaw(simWorld.posXRaw[slot]).toDouble(),
+        centerWorldY: Fix32.fromRaw(simWorld.posYRaw[slot]).toDouble(),
+        radiusCells: radiusCells,
+        cellSize: cellSize,
+        visibleWorldRect: visibleWorldRect,
+        isEnemyOrInvalid: false,
+        opacityScale: fadeScale,
+      );
+    }
+
+    final inspId = inspectedEnemyEntityId;
+    if (inspId != null) {
+      final slot = simWorld.findSlotByEntityId(inspId);
+      if (slot >= 0 &&
+          simWorld.active[slot] != 0 &&
+          simWorld.teamIds[slot] != localTeam &&
+          (revealAllFog || simWorld.isSlotVisibleToTeam(slot, localTeam))) {
+        final spec = catalog.byIndex(simWorld.specIndices[slot]);
+        if (spec.isStructure) {
+          final rangeMilli = effectiveStructureRangeMilliCells(slot, spec);
+          if (rangeMilli > 0) {
+            final targetCells = rangeMilli / 1000.0;
+            final radiusCells = spec.isBimodalArtillery
+                ? rangeDecalRenderer.resolveSmoothedRangeCells(
+                    slot: slot,
+                    entityId: inspId,
+                    targetRangeCells: targetCells,
+                  )
+                : targetCells;
+            rangeDecalRenderer.renderRangeLabel(
+              canvas,
+              world: simWorld,
+              viewerTeam: localTeam,
+              revealAllFog: revealAllFog,
+              ownerFaction: simWorld.factionOfTeam(simWorld.teamIds[slot]),
+              centerWorldX: Fix32.fromRaw(simWorld.posXRaw[slot]).toDouble(),
+              centerWorldY: Fix32.fromRaw(simWorld.posYRaw[slot]).toDouble(),
+              radiusCells: radiusCells,
+              cellSize: cellSize,
+              visibleWorldRect: visibleWorldRect,
+              isEnemyOrInvalid: true,
+              opacityScale: fadeScale,
+            );
+          }
+        }
+      }
+    }
+
+    final preview = _resolveNonWallPlacementHoverState();
+    if (preview != null && preview.spec.attackRangeMilliCells > 0) {
+      rangeDecalRenderer.renderRangeLabel(
+        canvas,
+        world: simWorld,
+        viewerTeam: localTeam,
+        revealAllFog: revealAllFog,
+        ownerFaction: localFac,
+        centerWorldX: preview.gx.toDouble(),
+        centerWorldY: preview.gy.toDouble(),
+        radiusCells: preview.spec.attackRangeMilliCells / 1000.0,
+        cellSize: cellSize,
+        visibleWorldRect: visibleWorldRect,
+        isEnemyOrInvalid: !preview.valid,
+        opacityScale: 1.0,
+      );
+    }
+  }
+
+  void _renderRmbSweepRibbon(Canvas canvas) {
+    if (!_rmbSweepActive || _rmbSweepTrailCount < 2) return;
+    final coreCol =
+        TacticalRangeDecalRenderer.allyCoreColor(simWorld.factionOfTeam(localTeam));
+    final count = _rmbSweepTrailCount;
+    final oldestIdx =
+        (_rmbSweepTrailHead - count + _rmbSweepTrailCap) % _rmbSweepTrailCap;
+    for (var k = 0; k < count - 1; k++) {
+      final i0 = (oldestIdx + k) % _rmbSweepTrailCap;
+      final i1 = (oldestIdx + k + 1) % _rmbSweepTrailCap;
+      final t = (k + 1) / (count - 1);
+      _rmbSweepTrailPaint.color = Iso3D.withAlpha(coreCol, 0.22 * t);
+      canvas.drawLine(
+        Offset(_rmbSweepTrailX[i0], _rmbSweepTrailY[i0]),
+        Offset(_rmbSweepTrailX[i1], _rmbSweepTrailY[i1]),
+        _rmbSweepTrailPaint,
+      );
+    }
   }
 
   void _renderPlacementPreview(Canvas canvas) {
@@ -6012,20 +6451,11 @@ class ExoFrontFlameGame extends FlameGame {
       return;
     }
 
-    var gx = buildHoverWorldCell!.dx.round();
-    var gy = buildHoverWorldCell!.dy.round();
-    bool valid;
-    if (placingCrystal) {
-      final snap = simWorld.findSnapCrystalSocket(gx, gy);
-      valid = snap != null;
-      if (snap != null) {
-        gx = snap.$1;
-        gy = snap.$2;
-      }
-    } else {
-      valid = simWorld.canPlaceStructure(specId, localTeam, gx, gy);
-    }
-
+    final preview = _resolveNonWallPlacementHoverState();
+    if (preview == null) return;
+    final gx = preview.gx;
+    final gy = preview.gy;
+    final valid = preview.valid;
     final ghostColor =
         valid ? const Color(0xFF10B981) : const Color(0xFFFF3D71);
     final elevLift =
@@ -6034,47 +6464,27 @@ class ExoFrontFlameGame extends FlameGame {
             1.45;
     final gxPx = gx * cellSize;
     final gyPx = gy * cellSize - elevLift;
-    final ghostOval = Rect.fromCenter(
-      center: Offset(gxPx, gyPx),
-      width: cellSize * 2.8,
-      height: cellSize * 2.8 * Iso3D.tiltY,
+    canvas.saveLayer(
+      Rect.fromCenter(
+        center: Offset(gxPx, gyPx - cellSize),
+        width: cellSize * 6.5,
+        height: cellSize * 6.5,
+      ),
+      _ghostLayerPaint,
     );
-    Iso3D.fillOval(canvas, ghostOval, Iso3D.withAlpha(ghostColor, 0.24));
-    Iso3D.strokeOval(canvas, ghostOval, ghostColor, 2.2);
-    if (gSpec != null && gSpec.isStructure && gSpec.canAttack && gSpec.attackRangeMilliCells > 0) {
-      _drawEuclideanAttackRangeCircle(
-        canvas,
-        cx: gxPx,
-        cy: gyPx,
-        rangeCells: gSpec.attackRangeMilliCells / 1000.0,
-        primary: valid ? const Color(0xFF00E5FF) : const Color(0xFFFF3D71),
-        accent: valid ? const Color(0xFFFACC15) : const Color(0xFFFB923C),
-        isEnemy: !valid,
-      );
-    }
-    if (gSpec != null) {
-      canvas.saveLayer(
-        Rect.fromCenter(
-          center: Offset(gxPx, gyPx - cellSize),
-          width: cellSize * 6.5,
-          height: cellSize * 6.5,
-        ),
-        _ghostLayerPaint,
-      );
-      Structures3DModels.renderFactionStructure3D(
-        canvas,
-        spec: gSpec,
-        faction: simWorld.factionOfTeam(localTeam),
-        cx: gxPx,
-        cy: gyPx,
-        radius: (gSpec.collisionRadiusMilliCells / 1000.0) * cellSize,
-        turretYaw: math.pi * 0.25,
-        primary: valid ? ghostColor : const Color(0xFFFF3D71),
-        accent: Colors.white,
-        visualTime: _visualTime,
-      );
-      canvas.restore();
-    }
+    Structures3DModels.renderFactionStructure3D(
+      canvas,
+      spec: preview.spec,
+      faction: simWorld.factionOfTeam(localTeam),
+      cx: gxPx,
+      cy: gyPx,
+      radius: (preview.spec.collisionRadiusMilliCells / 1000.0) * cellSize,
+      turretYaw: math.pi * 0.25,
+      primary: valid ? ghostColor : const Color(0xFFFF3D71),
+      accent: Colors.white,
+      visualTime: _visualTime,
+    );
+    canvas.restore();
   }
 
   /// Renders a crisp flashing Lightning Bolt (`⚡`) above every active combat alert on the map.
@@ -6266,7 +6676,7 @@ class ExoFrontFlameGame extends FlameGame {
 
     final isGroundMountedHero =
         !isAir && spec.isCommander && simWorld.heroMounted[i] != 0;
-    if (isSelected) {
+    if (isSelected && !spec.isStructure) {
       // Discreet, thin, translucent isometric selection ring hugging the ground plane (`Z = 0`)
       final ringPad = isGroundMountedHero ? 5.2 : 3.8;
       final ringRect = Rect.fromCenter(
@@ -6403,16 +6813,6 @@ class ExoFrontFlameGame extends FlameGame {
           ringCol,
           decaying || builders >= 2 ? 2.0 : 1.35,
         );
-      }
-
-      if (!building && isSelected && spec.producesIds.isNotEmpty) {
-        final rxCells = Fix32.fromRaw(simWorld.rallyXRaw[i]).toDouble();
-        final ryCells = Fix32.fromRaw(simWorld.rallyYRaw[i]).toDouble();
-        final rx = rxCells * cellSize;
-        final ry = ryCells * cellSize -
-            simWorld.terrainElevationAtWorld(rxCells, ryCells) * cellSize * 1.45;
-        canvas.drawLine(Offset(px, py), Offset(rx, ry), _rallyLinePaint);
-        Iso3D.fillCircle(canvas, Offset(rx, ry), 4.2, const Color(0xFFFACC15));
       }
 
       if (!building && prodIdx >= 0) {

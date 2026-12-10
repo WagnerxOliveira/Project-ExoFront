@@ -175,3 +175,13 @@ O projeto nasceu da paixão pelos grandes clássicos da era de ouro dos jogos de
 - **Defesa Voltaica 4 Esferas, VFX Fractal Zero-GC & Áudio DSP:** `_stepSolarCitadelLumina` (`Fix32` `O(1)`) dispara até 4 arcos voltaicos simultâneos sem cruzamento (`SimEventType.citadelVoltaicArc`: `-120`, `-135 CRIT` `1.125×`, `-145 CRIT` `1.2083×`), respeitando furtividade mútua em mato alto e obras inacabadas; pool Zero-GC de raios fractais + faíscas térmicas + fumaça curta; anel automático de combate `11.5` cél. + sub-anel `7.5` cél. tracejado; glifo `CRIT` empilhado em `FloatingDamageNumberRingBuffer` (`18` glifos) sem duplicação de delta; e áudio DSP coalescido (`bas_solar_voltaic_arc.mp3` / `bas_solar_voltaic_crit.mp3`).
 
 ![Cidadela Noosférica Lumina bas_solar v6.5.0+43](./assets/v650_bas_solar_lumina_production_sheet.png)
+
+---
+
+## `v6.6.0+44` — Seleção Contínua por Varredura `RMB`, Destravamento `[H]` em Clique `LMB` no Vazio & `TacticalRangeDecalRenderer` Universal
+
+- **Seleção Contínua `RMB Empty-Start Sweep` (`A.1`):** Nova máquina de estados `RmbGestureMode` (`none`, `commandFollow`, `sweepSelect`, `structureRallyCandidate`) em `BattleScreen` + motor de varredura cápsula/AABB Zero-GC em `ExoFrontFlameGame` (`beginRmbSweepSelection` / `extendRmbSweepSelection` / `endRmbSweepSelection`) para selecionar todas as tropas aliadas e o Soberano Principal ao arrastar `RMB` a partir de terreno vazio quando nenhuma tropa/Soberano está selecionado.
+- **Destravamento `[H]` em Clique/Arraste `LMB` no Vazio (`A.2`):** Clicar com o botão esquerdo ou iniciar *grab-pan* em região vazia do mapa chama `releaseCameraLock()` imediatamente, destravando câmera presa no Soberano, tropa individual ou pelotão coeso.
+- **Projeção Universal Ultra-Discreta Adaptativa ao Relevo (`TacticalRangeDecalRenderer` • `B.1`):** Substituição integral dos círculos tracejados/pontilhados, anel amarelo interno `7.5`, preenchimentos e caixas opacas `ALCANCE X.X` em 100% das 60 construções dos 6 Soberanos (aliados em matizes dessaturados exclusivos + inspeção LMB rival em `#E66771`) por fio contínuo `0.85–1.10px` (`alpha: 0.11–0.16`), difusão Fresnel, deformação topográfica `128`-vértices, corte de névoa inexplorada, Z-Order de decalque de solo (`Step 2.85`) e rótulo sem moldura **`[ ALCANCE: X.X ]`**, mantendo o catálogo **`6.5.0|eb81e3c9|149`** intacto.
+
+![Auditoria Universal de Alcance Ultra-Discreto v6.6.0+44](./assets/v660_ultra_discreet_range_decal_audit.png)

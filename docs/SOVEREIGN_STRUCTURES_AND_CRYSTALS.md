@@ -293,3 +293,15 @@ Exclusivamente a base soberana de **Aurélio Vance (`bas_solar`, `solarHuman`)**
 | **Áudio DSP Exclusivo** | `bas_solar_voltaic_arc.mp3` / `_crit.mp3` | Coalescimento por tick em `TacticalAudioService.playSolarCitadelVoltaicVolley` (zero clipping em salva de 4 raios) |
 
 ![Prancha Oficial Blender 3.6.23 Filmic PBR — Cidadela Noosférica Lumina (bas_solar) v6.5.0+43](./assets/v650_bas_solar_lumina_production_sheet.png)
+
+---
+
+## Atualização `v6.6.0+44` — Projeção Universal de Alcance Ultra-Discreta & Inspeção Read-Only em Todas as 60 Construções (`TacticalRangeDecalRenderer`)
+
+Mantendo o catálogo determinístico **`6.5.0|eb81e3c9|149`** intacto em `assets/data/game_objects.json`, o sistema visual de alcance, contorno de fundação e linha de *rally point* de **100% das 60 construções dos 6 Soberanos** (`bas_*`, `rea_*`, `str_crystal_*`, `wep_*`, `bar_*`, `fac_*`, `hng_*`, artilharias bimodais `wep_*_*`, reatores `ult_*` e muros `wal_*`) passa a utilizar o `TacticalRangeDecalRenderer`:
+
+- **Fio Contínuo Único Adaptativo ao Relevo (`Terrain-Hugging`):** `128` vértices projetados na escala real de combate euclidiano `Fix32` (`1:1`), abraçando rampas e platôs das Montanhas Táticas (`A.1`/`A.2`), crateras `[Q]` e fissuras geológicas sem qualquer traço pontilhado, anel tracejado amarelo ou caixa opaca de rótulo.
+- **Z-Order de Decalque de Solo & Transição Bimodal Suave:** Desenhado em `Step 2.85` estritamente abaixo dos modelos 3D, Soberanos, tropas e matos altos floridos; artilharias bimodais suavizam o raio entre **`15.5`** e **`3.2`** células (`~180ms` `O(1)`), e o rótulo minimalista **`[ ALCANCE: X.X ]`** flutua sem moldura sobre o ápice norte visível.
+- **Inspeção Universal Read-Only `LMB`:** Clicar com o botão esquerdo sobre qualquer estrutura rival visível (incluindo `ult_*` e `wal_*`) revela imediatamente sua fundação e raio efetivo em **Carmesim-Coral Dessaturado (`#E66771`)** sem conceder controle.
+
+![Auditoria Universal de Alcance Ultra-Discreto v6.6.0+44](./assets/v660_ultra_discreet_range_decal_audit.png)

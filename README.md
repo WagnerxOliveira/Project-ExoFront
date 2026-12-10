@@ -6,11 +6,11 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.5.0%2B43-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.6.0%2B44-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
-  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-149%20Entidades%20(v6.5.0)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
+  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-149%20Entidades%20(6.5.0%20%7C%20eb81e3c9)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
 </div>
 
 ---
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v6.5.0+43`):**
-  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.5.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.5.0+43`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v6.6.0+44`):**
+  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.6.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.6.0+44`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,14 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.5.0+43`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.6.0+44`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **🖱️🎯 Seleção Contínua por Varredura `RMB`, Destravamento `[H]` em Clique Vazio `LMB` & Projeção Universal Ultra-Discreta de Alcance (`TacticalRangeDecalRenderer` • `v6.6.0+44` • `6.5.0|eb81e3c9|149`):**
+  - **Varredura Contínua com Botão Direito (`RMB Sweep-Select`):** Quando nenhuma tropa ou Soberano estiver selecionado, clicar e segurar o **Botão Direito** em região vazia do mapa e arrastar sobre tropas aliadas e/ou sobre o Soberano Principal seleciona todos continuamente em geometria cápsula/segmento anti-*tunneling* Zero-GC (sem disparar ordens de movimento durante o gesto); se o usuário tiver unidades móveis selecionadas, o arraste `RMB` preserva integralmente o `Drag-Follow` tático.
+  - **Destravamento Instantâneo da Câmera `[H]`:** Quando a câmera estiver travada (`[H]`) no Soberano Principal, em uma tropa individual ou em um pelotão coeso, um simples clique `LMB` (ou micro-arraste *grab-pan*) em qualquer região vazia do mapa destrava imediatamente a câmera para o modo normal solto.
+  - **Anel Universal Contínuo Adaptativo ao Relevo (`TacticalRangeDecalRenderer`, 60/60 Construções dos 6 Soberanos):** Remoção de 100% das linhas pontilhadas, traços rotativos amarelos e caixas opacas `ALCANCE X.X`. Substituído por um fio contínuo ultra-fino (`0.85–1.10px`), etéreo (`alpha: 0.11–0.15` aliado em matizes dessaturados exclusivos dos 6 Soberanos; `#E66771` em inspeção LMB inimiga) com micro-difusão Fresnel, amostragem `128`-vértices abraçando rampas/montanhas (`terrainElevationMilliAtWorldO1`), atenuação por névoa de guerra (`fogExplored` `60%` / `fogUnexplored` `0%`), rótulo sem moldura **`[ ALCANCE: X.X ]`** e Z-Order de solo abaixo de construções, unidades e vegetação alta ([`docs/assets/v660_ultra_discreet_range_decal_audit.png`](./docs/assets/v660_ultra_discreet_range_decal_audit.png)).
 
 - **🏛️⚡ Remodelagem AAA Blender `3.6.23` Filmic PBR & Defesa Voltaica Multi-Emissor da Cidadela Noosférica Lumina (`bas_solar` — Aurélio Vance • `v6.5.0+43` • `6.5.0|eb81e3c9|149`):**
   - **Modelagem Exclusiva `bas_solar` (`V650SolarCitadelRenderer`):** Fortaleza octogonal-circular escalonada em 3 patamares chanfrados (`Bevel` + `Weighted Normals`) com 4 portais arqueados e passarelas suspensas (*skybridges*), domo geodésico dourado refrativo revelando núcleo reator quente, pináculo fotônico central com astrolábio gravado de 3 anéis + anel externo rotativo de runas cianas, 4 Torres Celestiais periféricas (`N/E/S/W`) com Esferas de Plasma orbitadas por micro-anéis dourados cruzados e fundação radial de 8 braços (`bas_solar_ruin`), mantendo **intactas** as outras 5 Cidadelas e os 6 `producesIds` de `bas_solar` ([`docs/assets/v650_bas_solar_lumina_production_sheet.png`](./docs/assets/v650_bas_solar_lumina_production_sheet.png)).
