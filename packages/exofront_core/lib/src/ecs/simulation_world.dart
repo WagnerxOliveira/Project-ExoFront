@@ -1026,6 +1026,8 @@ class SimulationWorld {
   /// `1` actively training unit + `98` queued FIFO orders = **99** total queue depth per producer/Sovereign.
   static const int maxProdQueue = 98;
   static const int baseCitadelTroopCap = 20;
+  static const int sovereignExpeditionBaseManaPerSec = 4;
+  static const int sovereignExpeditionBaseTroopCap = 8;
   static const int reactorTroopCapBonus = 15;
   static const int producerTroopCapBonus = 6;
   static const int crystalTroopCapBonus = 5;
@@ -1249,6 +1251,8 @@ class SimulationWorld {
   static const int homingKindSolarObeliscoMissile = 1;
   /// `1` if team `t` (`0` or `1`) has initiated/built its unique `1/1 MAX` ULTIMATE-Ω reactor in this match.
   final Uint8List teamUltimateReactorBuilt = Uint8List(3);
+  /// `1` if team `t` (`0` or `1`) has completed/consecrated its unique `1/1 MAX • TEMPLO` Citadel in this match.
+  final Uint8List teamCitadelTempleConsumed = Uint8List(3);
   /// `0 = none`, `1 = long-range orbital laser/missile lock`, `2 = close-range 6-bomb lock`, `3 = manual [Q] ICBM lock`.
   final Uint8List weaponLockMode = Uint8List(maxEntities);
   final Int32List weaponLockTicksLeft = Int32List(maxEntities);
@@ -1280,10 +1284,71 @@ class SimulationWorld {
       teamId < teamUltimateReactorBuilt.length &&
       teamUltimateReactorBuilt[teamId] != 0;
 
-  /// `O(1)` authoritative check combining crystal unlock & `1/1 MAX` superweapon match limit.
+  bool hasActiveOrUnderConstructionMainBase(int teamId) {
+    for (var i = 0; i <= _activeHighWater; i++) {
+      if (active[i] != 0 &&
+          teamIds[i] == teamId &&
+          catalog.byIndex(specIndices[i]).isMainBase) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool hasCompletedMainBase(int teamId) {
+    for (var i = 0; i <= _activeHighWater; i++) {
+      if (active[i] != 0 &&
+          teamIds[i] == teamId &&
+          underConstruction[i] == 0 &&
+          catalog.byIndex(specIndices[i]).isMainBase) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Returns `true` once [teamId] has completed its unique Citadel-Temple (`1/1`) in this match.
+  bool hasTeamConsecratedCitadelTemple(int teamId) =>
+      teamId >= 0 &&
+      teamId < teamCitadelTempleConsumed.length &&
+      (teamCitadelTempleConsumed[teamId] != 0 || hasCompletedMainBase(teamId));
+
+  /// Returns `true` if [teamId] already built OR currently has an active/unfinished Temple blueprint (`1/1`).
+  bool hasTeamConsumedCitadelTemple(int teamId) =>
+      teamId >= 0 &&
+      teamId < teamCitadelTempleConsumed.length &&
+      (teamCitadelTempleConsumed[teamId] != 0 ||
+          hasActiveOrUnderConstructionMainBase(teamId));
+
+  /// Structures/troops requiring a consecrated Citadel-Temple (`1/1`) before creation.
+  static bool specRequiresConsecratedTemple(GameObjectSpec spec) {
+    if (spec.isEnergyCrystal ||
+        spec.isDefensiveWall ||
+        spec.isMainBase ||
+        spec.isCommander ||
+        spec.category == ObjectCategory.resourceNode ||
+        spec.category == ObjectCategory.obstacle ||
+        spec.category == ObjectCategory.projectile) {
+      return false;
+    }
+    return spec.isStructure ||
+        spec.isMount ||
+        spec.isSovereignSpecialTroop ||
+        spec.isUltimateWeapon ||
+        spec.requiredCrystals >= 1;
+  }
+
+  /// True when [teamId] already plugged enough crystals for [spec] but still needs to build its Citadel-Temple.
+  bool isSpecWaitingForTemple(int teamId, GameObjectSpec spec) =>
+      pluggedCrystalsOfTeam(teamId) >= spec.requiredCrystals &&
+      specRequiresConsecratedTemple(spec) &&
+      !hasTeamConsecratedCitadelTemple(teamId);
+
+  /// `O(1)` authoritative check combining crystal unlock, Temple consecration & `1/1 MAX` match limits.
   bool canTeamBuildSpec(int teamId, GameObjectSpec spec) {
     if (!isSpecUnlockedForTeam(teamId, spec)) return false;
-    if (spec.maxOnePerTeam && hasTeamBuiltUltimateReactor(teamId)) return false;
+    if (spec.isMainBase && hasTeamConsumedCitadelTemple(teamId)) return false;
+    if (spec.isUltimateReactor && hasTeamBuiltUltimateReactor(teamId)) return false;
     return true;
   }
 
@@ -1596,8 +1661,8 @@ class SimulationWorld {
 
   /// Populates the Earth 3021 Living Singularity Valley (`terra_3021_nexus`) deterministically.
   void setupScenario({String mapId = 'terra_3021_nexus'}) {
-    teamMinerals[team0] = 480;
-    teamMinerals[team1] = 480;
+    teamMinerals[team0] = 520;
+    teamMinerals[team1] = 520;
 
     if (enableEnemyAi && (aiTeam == team0 || aiTeam == team1)) {
       teamMinerals[aiTeam] += aiDifficulty.startingBonusMinerals;
@@ -2257,12 +2322,6 @@ class SimulationWorld {
     final clampedBy = by.clamp(4, mapHeight - 5);
 
     spawnEntity(
-      specId: fSpec.baseSpecId,
-      teamId: team,
-      x: Fix32.fromInt(clampedBx),
-      y: Fix32.fromInt(clampedBy),
-    );
-    spawnEntity(
       specId: fSpec.heroSpecId,
       teamId: team,
       x: Fix32.fromInt((clampedBx + 3 * dirSign).clamp(2, mapWidth - 3)),
@@ -2315,9 +2374,13 @@ class SimulationWorld {
     return false;
   }
 
-  /// Checks whether [teamId] meets both Crystal Resonance count and tech structure dependencies for [spec].
+  /// Checks whether [teamId] meets Crystal Resonance count, Temple consecration, and tech dependencies for [spec].
   bool isSpecUnlockedForTeam(int teamId, GameObjectSpec spec) {
     if (pluggedCrystalsOfTeam(teamId) < spec.requiredCrystals) {
+      return false;
+    }
+    if (specRequiresConsecratedTemple(spec) &&
+        !hasTeamConsecratedCitadelTemple(teamId)) {
       return false;
     }
     return hasCompletedStructure(teamId, spec.requiresTechId);
@@ -2655,10 +2718,16 @@ class SimulationWorld {
     weaponLockXRaw[slot] = 0;
     weaponLockYRaw[slot] = 0;
     weaponCloseCooldownTicks[slot] = 0;
-    if (spec.maxOnePerTeam &&
+    if (spec.isUltimateReactor &&
         teamId >= 0 &&
         teamId < teamUltimateReactorBuilt.length) {
       teamUltimateReactorBuilt[teamId] = 1;
+    }
+    if (spec.isMainBase &&
+        !startUnderConstruction &&
+        teamId >= 0 &&
+        teamId < teamCitadelTempleConsumed.length) {
+      teamCitadelTempleConsumed[teamId] = 1;
     }
     troopAbilityCd0[slot] = 0;
     troopAbilityCd1[slot] = 0;
@@ -3253,6 +3322,12 @@ class SimulationWorld {
             }
           }
         }
+      }
+
+      // Basal Sovereign Expedition Mana & Troop Cap (prevents Tick-0 soft-lock before 1st Crystal & Temple)
+      if (heroAlive) {
+        manaRate += sovereignExpeditionBaseManaPerSec;
+        troopCap += sovereignExpeditionBaseTroopCap;
       }
 
       // Faction Passive Economy Bonuses
@@ -4563,6 +4638,9 @@ class SimulationWorld {
         if (selfSpec.isEnergyCrystal) {
           teamCrystalsPluggedTotal[st]++;
         }
+        if (selfSpec.isMainBase && st < teamCitadelTempleConsumed.length) {
+          teamCitadelTempleConsumed[st] = 1;
+        }
       }
       _recomputeEconomyTelemetry();
       recentEvents.add(
@@ -4810,65 +4888,85 @@ class SimulationWorld {
       }
     }
 
-    // 2. Build Usina-Hangar, Tactical Field Weapon, New Crystal-Tier Producer Structures, or second Base
-    if (idleBuilderId > 0 && crystals >= 1 && teamMinerals[team] >= 220) {
-      final reaCount = _countStructuresOfSpec(team, fSpec.reactorSpecId);
-      final barCount = fSpec.barracksSpecId.isNotEmpty
-          ? _countStructuresOfSpec(team, fSpec.barracksSpecId)
-          : 1;
-      final facCount = fSpec.factorySpecId.isNotEmpty
-          ? _countStructuresOfSpec(team, fSpec.factorySpecId)
-          : 1;
-      final hngCount = fSpec.hangarSpecId.isNotEmpty
-          ? _countStructuresOfSpec(team, fSpec.hangarSpecId)
-          : 1;
-      final wepCount = _countStructuresOfSpec(team, fSpec.tacticalWeaponSpecId);
-      final baseCount = _countStructuresOfSpec(team, fSpec.baseSpecId);
+    // 2. Priority #2 after 1st Crystal: Consecrate unique Sovereign Citadel-Temple (`1/1 MAX`),
+    //    then unlock Usina-Hangar, Tactical Field Weapon, and Crystal-Tier Producer Structures.
+    if (idleBuilderId > 0 && crystals >= 1) {
+      if (!hasTeamConsecratedCitadelTemple(team)) {
+        final baseSpec = catalog.byId(fSpec.baseSpecId);
+        if (!hasActiveOrUnderConstructionMainBase(team) &&
+            teamMinerals[team] >= baseSpec.manaCost &&
+            canTeamBuildSpec(team, baseSpec)) {
+          final spot = canPlaceStructure(fSpec.baseSpecId, team, hqX, hqY)
+              ? (hqX, hqY)
+              : _findBuildSpotNear(fSpec.baseSpecId, team, hqX, hqY);
+          if (spot != null) {
+            _applyCommand(
+              BuildStructureCommand(
+                scheduledTick: currentTick,
+                teamId: team,
+                sequence: 704,
+                workerEntityId: idleBuilderId,
+                structureSpecId: fSpec.baseSpecId,
+                cellX: spot.$1,
+                cellY: spot.$2,
+              ),
+            );
+          }
+        }
+      } else if (teamMinerals[team] >= 220) {
+        final reaCount = _countStructuresOfSpec(team, fSpec.reactorSpecId);
+        final barCount = fSpec.barracksSpecId.isNotEmpty
+            ? _countStructuresOfSpec(team, fSpec.barracksSpecId)
+            : 1;
+        final facCount = fSpec.factorySpecId.isNotEmpty
+            ? _countStructuresOfSpec(team, fSpec.factorySpecId)
+            : 1;
+        final hngCount = fSpec.hangarSpecId.isNotEmpty
+            ? _countStructuresOfSpec(team, fSpec.hangarSpecId)
+            : 1;
+        final wepCount = _countStructuresOfSpec(team, fSpec.tacticalWeaponSpecId);
 
-      String? buildStructId;
-      if (reaCount < 1 && teamMinerals[team] >= catalog.byId(fSpec.reactorSpecId).manaCost) {
-        buildStructId = fSpec.reactorSpecId;
-      } else if (wepCount < 1 &&
-          teamMinerals[team] >= catalog.byId(fSpec.tacticalWeaponSpecId).manaCost) {
-        buildStructId = fSpec.tacticalWeaponSpecId;
-      } else if (barCount < 1 &&
-          fSpec.barracksSpecId.isNotEmpty &&
-          crystals >= 1 &&
-          teamMinerals[team] >= catalog.byId(fSpec.barracksSpecId).manaCost) {
-        buildStructId = fSpec.barracksSpecId;
-      } else if (facCount < 1 &&
-          fSpec.factorySpecId.isNotEmpty &&
-          crystals >= 2 &&
-          teamMinerals[team] >= catalog.byId(fSpec.factorySpecId).manaCost) {
-        buildStructId = fSpec.factorySpecId;
-      } else if (hngCount < 1 &&
-          fSpec.hangarSpecId.isNotEmpty &&
-          crystals >= 3 &&
-          teamMinerals[team] >= catalog.byId(fSpec.hangarSpecId).manaCost) {
-        buildStructId = fSpec.hangarSpecId;
-      } else if (wepCount < 2 &&
-          teamMinerals[team] >= catalog.byId(fSpec.tacticalWeaponSpecId).manaCost) {
-        buildStructId = fSpec.tacticalWeaponSpecId;
-      } else if (baseCount < 2 &&
-          !aiDifficulty.isPacifist &&
-          teamMinerals[team] >= 460) {
-        buildStructId = fSpec.baseSpecId;
-      }
+        String? buildStructId;
+        if (reaCount < 1 && teamMinerals[team] >= catalog.byId(fSpec.reactorSpecId).manaCost) {
+          buildStructId = fSpec.reactorSpecId;
+        } else if (wepCount < 1 &&
+            teamMinerals[team] >= catalog.byId(fSpec.tacticalWeaponSpecId).manaCost) {
+          buildStructId = fSpec.tacticalWeaponSpecId;
+        } else if (barCount < 1 &&
+            fSpec.barracksSpecId.isNotEmpty &&
+            crystals >= 1 &&
+            teamMinerals[team] >= catalog.byId(fSpec.barracksSpecId).manaCost) {
+          buildStructId = fSpec.barracksSpecId;
+        } else if (facCount < 1 &&
+            fSpec.factorySpecId.isNotEmpty &&
+            crystals >= 2 &&
+            teamMinerals[team] >= catalog.byId(fSpec.factorySpecId).manaCost) {
+          buildStructId = fSpec.factorySpecId;
+        } else if (hngCount < 1 &&
+            fSpec.hangarSpecId.isNotEmpty &&
+            crystals >= 3 &&
+            teamMinerals[team] >= catalog.byId(fSpec.hangarSpecId).manaCost) {
+          buildStructId = fSpec.hangarSpecId;
+        } else if (wepCount < 2 &&
+            teamMinerals[team] >= catalog.byId(fSpec.tacticalWeaponSpecId).manaCost) {
+          buildStructId = fSpec.tacticalWeaponSpecId;
+        }
 
-      if (buildStructId != null) {
-        final spot = _findBuildSpotNear(buildStructId, team, hqX, hqY);
-        if (spot != null) {
-          _applyCommand(
-            BuildStructureCommand(
-              scheduledTick: currentTick,
-              teamId: team,
-              sequence: 704,
-              workerEntityId: idleBuilderId,
-              structureSpecId: buildStructId,
-              cellX: spot.$1,
-              cellY: spot.$2,
-            ),
-          );
+        if (buildStructId != null) {
+          final spot = _findBuildSpotNear(buildStructId, team, hqX, hqY);
+          if (spot != null) {
+            _applyCommand(
+              BuildStructureCommand(
+                scheduledTick: currentTick,
+                teamId: team,
+                sequence: 704,
+                workerEntityId: idleBuilderId,
+                structureSpecId: buildStructId,
+                cellX: spot.$1,
+                cellY: spot.$2,
+              ),
+            );
+          }
         }
       }
     }
@@ -5784,22 +5882,34 @@ class SimulationWorld {
         );
 
         // Stall-arrival vs. corner-unstick guard:
-        // - Near goal (`<= 1.75` cells or touching settled destination allies within `2.85` cells): settle calmly.
-        // - Far from goal (`> 1.75` cells) and blocked for `>= 4` ticks: recompute full-map FlowField & detour out!
+        // - Near goal (`<= 1.75` cells or crowd-pinned with zero radial progress against settled
+        //   allies within `3.40` cells): settle calmly instead of oscillating sideways in V-pockets.
+        // - Far from goal and terrain-blocked for `>= 4` ticks: recompute FlowField & detour out!
         final movedManhattan =
             (posXRaw[i] - beforeX).abs() + (posYRaw[i] - beforeY).abs();
-        if (movedManhattan < 180) {
+        final afterDistToGoalRaw = FixVec2.distanceRaw(
+          posXRaw[i],
+          posYRaw[i],
+          goalPos.x.raw,
+          goalPos.y.raw,
+        );
+        final crowdPinned = distToGoal <= Fix32.fromMilli(3400) &&
+            (distToGoal.raw - afterDistToGoalRaw) < 180 &&
+            _isTouchingIdleAllyNearGoal(i, spec, flying, goalPos);
+        if (crowdPinned || movedManhattan < 180) {
           final nextBlocked = _blockedMoveTicks[i] < 250
               ? _blockedMoveTicks[i] + 1
               : 250;
-          final nearGoalSettle = distToGoal <= Fix32.fromMilli(1750) ||
-              (distToGoal <= Fix32.fromMilli(2850) &&
-                  _isTouchingIdleAllyNearGoal(i, spec, flying, goalPos));
+          final nearGoalSettle =
+              crowdPinned || distToGoal <= Fix32.fromMilli(1750);
           if (nearGoalSettle && nextBlocked >= 4) {
             orders[i] = EntityOrder.idle.index;
             flowSlots[i] = -1;
             _blockedMoveTicks[i] = 0;
-          } else if (!flying && !nearGoalSettle && nextBlocked >= 4) {
+          } else if (!flying &&
+              !nearGoalSettle &&
+              movedManhattan < 180 &&
+              nextBlocked >= 4) {
             final goalGx = goalPos.x.toIntFloor().clamp(0, mapWidth - 1);
             final goalGy = goalPos.y.toIntFloor().clamp(0, mapHeight - 1);
             flowSlots[i] = _allocateFlowField(goalGx, goalGy);
@@ -5841,6 +5951,7 @@ class SimulationWorld {
     final myTeam = teamIds[slot];
     final px = posXRaw[slot];
     final py = posYRaw[slot];
+    final myDistToGoal = FixVec2.fromRaw(px, py).distanceTo(goalPos);
     final myR = mySpec.collisionRadiusMilliCells;
     final cx = Fix32.fromRaw(px).toIntFloor().clamp(0, mapWidth - 1);
     final cy = Fix32.fromRaw(py).toIntFloor().clamp(0, mapHeight - 1);
@@ -5868,7 +5979,8 @@ class SimulationWorld {
           if (FixVec2.distanceRaw(px, py, posXRaw[j], posYRaw[j]) <=
               touchDistRaw) {
             final allyPos = FixVec2.fromRaw(posXRaw[j], posYRaw[j]);
-            if (allyPos.distanceTo(goalPos) <= Fix32.fromMilli(1550)) {
+            final allyDist = allyPos.distanceTo(goalPos);
+            if (allyDist <= Fix32.fromMilli(2250) && allyDist < myDistToGoal) {
               return true;
             }
           }
@@ -7608,6 +7720,7 @@ class SimulationWorld {
       mix(teamSupplyUsed[t]);
       mix(teamSupplyCap[t]);
       mix(teamUltimateReactorBuilt[t]);
+      mix(teamCitadelTempleConsumed[t]);
       mix(_aiLastCrystalPlugTick[t]);
       mix(_aiWavesSent[t]);
       mix(_aiProvoked[t]);

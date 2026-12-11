@@ -91,7 +91,7 @@ void main() {
   test(
     'v6.3.0 C.1 Unstuck Movement: units caught in newly stamped footprints or flow-field eviction escape & reach goal with bit-exact stateHashHex',
     () {
-      expect(catalog.checksumHex, equals('eb81e3c9'));
+      expect(catalog.checksumHex, equals('adc7834c'));
       expect(catalog.objects.length, equals(149));
 
       SimulationWorld buildWorld() => SimulationWorld.forMap(
@@ -565,6 +565,22 @@ void main() {
       }
       expect(game.simWorld.producingSpecIndex[heroSlot], equals(-1));
 
+      // Before Citadel-Temple consecration, Apex Dragons remain locked; after Temple consecration they queue cleanly!
+      game.queueUnitProductionOnStructure(heroId, 'spc_solar_draco_eclipse');
+      for (var t = 0; t < 3; t++) {
+        game.simWorld.stepTick();
+      }
+      expect(game.simWorld.producingSpecIndex[heroSlot], equals(-1));
+
+      game.simWorld.spawnEntity(
+        specId: 'bas_solar',
+        teamId: 0,
+        x: Fix32.fromInt(32),
+        y: Fix32.fromInt(24),
+        startUnderConstruction: false,
+      );
+      game.simWorld.stepTick();
+      await tester.pump();
       game.queueUnitProductionOnStructure(heroId, 'spc_solar_draco_eclipse');
       for (var t = 0; t < 3; t++) {
         game.simWorld.stepTick();

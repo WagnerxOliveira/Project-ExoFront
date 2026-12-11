@@ -1,4 +1,4 @@
-# História do Projeto — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.5.0+32`)
+# História do Projeto — TERRAVEIN: SOVEREIGNS OF 3021 (`v6.8.0+46`)
 
 > Este documento conta, em linguagem simples, cronológica e transparente, **toda a trajetória real do projeto**, desde o primeiro commit experimental até a era **`v5.5.0+32`** da **Inversão Ergonômica Vertical do Console Tático (`[A][S][B] | [1..6]` e 6 Quadradinhos HD Animados das Tropas no Topo + Escudo `O(1)` Anti-Edge-Scroll), Teclado Desktop/Navegador Fluido (`A, S, B, 1..6, Q, W, E, R, H, Tab`), Bússola Holográfica `N • E • S • W`, Cápsulas `TacticalCombatStatsBar` (`ATK | ARMOR | RANGE`) & Sistema Multi-Áudio Round-Robin `O(1)` (`12` Clipes de Estúdio de `audios/personagens/` + Alternância Soberano ↔ Tropa)** sobre o Mega-Continente `512×336` de **TERRAVEIN: SOVEREIGNS OF 3021**.
 
@@ -194,3 +194,12 @@ O projeto nasceu da paixão pelos grandes clássicos da era de ouro dos jogos de
 - **Atlas Duplo GPU-Safe & Renderizador `O(1)` (`V670HeroSolarRenderer`):** Empacotamento *BOX-premul* `512→256` em `hero_solar_v670_loco_sheet.png` (`2560×2048`, `1.483.584 B`) + `hero_solar_v670_action_sheet.png` (`2560×2048`, `1.549.637 B`, total `3.033.221 B` • `160` quadros em `8` direções e `20` poses com `minBorderMarginRatio: 0.0312` = `8 px` sem corte) e atualização isolada do sprite `v590` de `hero_solar` (`760.490 B`), preservando intactos os outros `5` Soberanos, `mnt_solar`, `bas_solar`, `TacticalRangeDecalRenderer` e o catálogo **`6.5.0|eb81e3c9|149`**.
 
 ![Turnaround Blender 3.6.23 v6.7.0+45 — Aurélio Vance SOLO hero_solar](./assets/hero_solar_aurelio_vance_v670_turnaround_sheet.png)
+
+---
+
+## `v6.8.0+46` — As 6 Cidadelas como Templos Soberanos Únicos (`1/1 MAX • 1+💎`) & Motor de Áudio Espacial 2.5D Psicoacústico
+
+- **Catálogo Determinístico `6.8.0|adc7834c|149` & Templos Soberanos `1/1 MAX`:** Todas as 6 Cidadelas (`bas_solar`, `bas_axiom`, `bas_cyborg`, `bas_alien`, `bas_gaia`, `bas_virus`) agora possuem `requiredCrystals: 1` e `maxOnePerTeam: true`, separadas de `isUltimateReactor` (`isStructure && isSubterraneanEmergence`) em `GameObjectSpec` e rastreadas em `teamCitadelTempleConsumed` dentro de `SimulationWorld` + `computeStateHash()`.
+- **Abertura Expedicionária & Progressão Sem *Soft-Lock*:** Partidas iniciam com `hero_*` + `bld_*` + `mon_*`, `520` Mana, `+4 Mana/s` basais e `8` de suprimento (`setupSovereignShowcaseScenario` preservado para o Menu Inicial). Plugar o `1º` Cristal libera o Templo `1/1`; concluí-lo consagra Usinas, Quartéis, Torres, Montarias e Tropas avançadas (`isSpecWaitingForTemple` e badges `1/1 TEMPLO` / `🔒 ERG. TEMPLO` na UI), enquanto a IA autônoma prioriza `1º` Cristal → Templo único (`1/1`).
+- **Correção Latente em Grupo Pesado (`SimulationWorld`):** Ajustado o bloqueio radial `crowdPinned` e raio de agrupamento (`2250` milli-células, `allyDist < myDistToGoal`) em `_isTouchingIdleAllyNearGoal`, eliminando oscilação residual de segunda fila sem abrir distância prematuramente.
+- **Motor de Áudio Espacial 2.5D (`TacticalAudioService` + `Web Audio API DSP` + `audioplayers`):** Escala acoplada ao centro e zoom da câmera (`12..68 px/cél.`) em `512×336` com perfis `skirmishWeapon` (`88` cél.), `heavyArtilleryAndExplosion` (`145` cél.) e `continentalCataclysm` (`>= 0.26`), *panning* estéreo `[-0.85, +0.85]`, filtro passa-baixas logarítmico (`950..20.000 Hz`), *override* por proximidade (`> prevGain + 0.18 && dt >= 24ms`) e *loop* contínuo de 16 *hotspots* (`Float64List` epoch-safe) resetado no fim da partida.

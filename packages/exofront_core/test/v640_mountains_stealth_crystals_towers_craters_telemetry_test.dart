@@ -22,8 +22,8 @@ void main() {
   });
 
   test('Catalog v6.4.0 preserves 149 objects & checksum 96a3dac7 with stronger Crystals and longer Defense Towers', () {
-    expect(catalog.schemaVersion, equals('6.5.0'));
-    expect(catalog.checksumHex, equals('eb81e3c9'));
+    expect(catalog.schemaVersion, equals('6.8.0'));
+    expect(catalog.checksumHex, equals('adc7834c'));
     expect(catalog.objects.length, equals(149));
 
     for (final suffix in const ['solar', 'axiom', 'cyborg', 'alien', 'gaia', 'virus']) {
@@ -66,7 +66,15 @@ void main() {
     world.teamPluggedCrystals[SimulationWorld.team0] = 2;
     expect(world.canPlaceStructure('wep_solar', SimulationWorld.team0, 92, 130), isFalse);
 
-    // Buildable plateau accepts a Defense Tower & grants extended sight (`+2.2` cells High Ground bonus)
+    // Before Citadel-Temple consecration, summit Defense Tower remains locked; once built, summit accepts it!
+    expect(world.canPlaceStructure('wep_solar', SimulationWorld.team0, 100, 130), isFalse);
+    world.spawnEntity(
+      specId: 'bas_solar',
+      teamId: SimulationWorld.team0,
+      x: Fix32.fromInt(38),
+      y: Fix32.fromInt(168),
+    );
+    world.teamPluggedCrystals[SimulationWorld.team0] = 2;
     expect(world.canPlaceStructure('wep_solar', SimulationWorld.team0, 100, 130), isTrue);
     final towerId = world.spawnEntity(
       specId: 'wep_solar',

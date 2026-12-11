@@ -6,11 +6,11 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.7.0%2B45-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.8.0%2B46-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
-  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-149%20Entidades%20(6.5.0%20%7C%20eb81e3c9)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
+  [![Catálogo 3D](https://img.shields.io/badge/Objetos%20RTS%203D-149%20Entidades%20(6.8.0%20%7C%20adc7834c)-A855F7)](./docs/GAME_OBJECTS_CATALOG.md)
 </div>
 
 ---
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v6.7.0+45`):**
-  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.7.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.7.0+45`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v6.8.0+46`):**
+  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.8.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.8.0+46`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,13 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.7.0+45`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.8.0+46`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **🏛️🔊 Cidadelas como Templos Soberanos Únicos (`1/1 MAX • TEMPLO` em `1+💎`), Abertura Expedicionária & Motor de Áudio Espacial 2.5D (`v6.8.0+46` • `6.8.0|adc7834c|149`):**
+  - **Templos Soberanos `1/1 MAX` Desbloqueados no `1º Cristal` (`1+💎`):** Todas as 6 Cidadelas (`bas_solar`, `bas_axiom`, `bas_cyborg`, `bas_alien`, `bas_gaia`, `bas_virus`) agora são Templos únicos erguidos **uma única vez por partida** (`requiredCrystals: 1`, `maxOnePerTeam: true`, em slot `1/1` independente dos reatores subterrâneos `ULTIMATE-Ω`). A partida inicia em abertura expedicionária limpa (`hero_*` + `bld_*` + `mon_*`, `520` Mana, `+4 Mana/s` e `8` de suprimento basal, preservando `forSovereignShowcase` intacto no Menu Inicial); ao consagrar o Templo, toda a árvore de Usinas, Quartéis, Torres, Montarias e Tropas avançadas é liberada em cascata (`O(1)` `Fix32`).
+  - **Motor Psicoacústico de Áudio Espacial 2.5D (`TacticalAudioService` + Web Audio API DSP):** Acompanha em tempo real a posição e o zoom da câmera (`12..68 px/cél.`) sobre o mega-continente `512×336` com 3 perfis de propagação (`88` cél. escaramuças, `145` cél. artilharia/voltaico, piso `>= 0.26` para cataclismas `ULTIMATE-Ω`), *panning* estéreo `[-0.85, +0.85]`, filtro passa-baixas atmosférico (`950..20.000 Hz`), prioridade anti-clipping por proximidade (`> +0.18` após `24ms`) e *loop* contínuo de proximidade de batalha em `16` *hotspots* Zero-GC — mantendo alertas críticos, vozes `pt-BR` e fanfarra sempre cristalinos.
 
 - **👑 Sculpt & Rigging Blender `3.6.23` PBR + Hover Kinematics (`60–144 FPS`) — Soberano Aurélio Vance (`SOLO • hero_solar` • `v6.7.0+45` • `6.5.0|eb81e3c9|149` intacto):**
   - **Escultura Hard-Surface Quad-Only (`quadRatio: 1.0`, `89.416` quads) em Blender `3.6.23` EEVEE PBR:** Remodelagem completa e exclusiva de `hero_solar` em escala canônica `1.89m` (`pelvisHoverBaseMeters: +0.18m`, `hoverAmplitudeMeters: ±0.12m`), com feições esculpidas, aletas aurais douradas, gema frontal ciano, peitoral e abdômen segmentados, ombreiras aladas de camada dupla, mãos articuladas de 5 dedos (2 falanges), joelheiras losangulares com driver `50%`, botas de levitação, **Coroa Solar aberta/oca** (`crownClearanceMeters: 0.194m`, `3 px` de vão em `256px`, rotador giroscópico `15°/s`) e **manto fotônico inteiriço em malha contínua `30×28` translúcida** (`4.431 px` ciano translúcido e `1.043 px` de bainha dourada `#E5C158` na vista traseira, com `maxCapePenetrationMeters: 0.0`).

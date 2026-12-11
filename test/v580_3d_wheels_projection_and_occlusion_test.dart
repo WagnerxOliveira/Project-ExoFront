@@ -110,8 +110,8 @@ void main() {
   });
 
   test('v5.8.0 Locomotion Census: exact 7 wheeled + 3 tracked units, zero legged/wolf misclassifications', () {
-    expect(catalog.schemaVersion, equals('6.5.0'));
-    expect(catalog.checksumHex, equals('eb81e3c9'));
+    expect(catalog.schemaVersion, equals('6.8.0'));
+    expect(catalog.checksumHex, equals('adc7834c'));
     expect(catalog.objects.length, equals(149));
 
     // Non-wheeled legged units MUST NOT get truck wheels or tank tracks!

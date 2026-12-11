@@ -263,7 +263,32 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
     expect(game.keyboardPanDir, equals(Offset.zero));
 
-    // 2. Assign tank to Control Group 1 (`Ctrl+1`), then verify plain `1` STILL queues `mnt_solar` production!
+    // Before Citadel-Temple consecration, Hold-[B] + [X] selects `bas_solar`, then cancel via Esc and consecrate Temple
+    game.selectSovereignHero();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyB);
+    expect(game.activeHotkeyFlashNotifier.value, equals('B'));
+    await tester.pump();
+    expect(find.byKey(const Key('tactical_build_popover')), findsOneWidget);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyB);
+    await tester.pump();
+    expect(game.pendingBuildSpecId, equals('bas_solar'));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    game.simWorld.spawnEntity(
+      specId: 'bas_solar',
+      teamId: SimulationWorld.team0,
+      x: hx - Fix32.fromInt(4),
+      y: hy + Fix32.fromInt(4),
+      startUnderConstruction: false,
+    );
+    game.simWorld.stepTick();
+    await tester.pump();
+
+    // 2. Assign tank to Control Group 1 (`Ctrl+1`), then verify plain `1` STILL queues `spc_solar` production!
     game.selectedEntityIds
       ..clear()
       ..add(tankId);
@@ -337,11 +362,11 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('tactical_build_popover')), findsOneWidget);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyC);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyB);
     await tester.pump();
-    expect(game.pendingBuildSpecId, equals('bas_solar'));
+    expect(game.pendingBuildSpecId, equals('rea_solar'));
 
     // Flash decays cleanly to `null` after >= 0.20s in `game.update(dt)` (Zero-GC, zero timers!)
     game.update(0.10);

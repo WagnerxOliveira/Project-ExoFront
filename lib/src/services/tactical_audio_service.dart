@@ -56,6 +56,35 @@ class HeroVoiceTransmission {
   });
 }
 
+/// Attenuation and atmospheric propagation profile calibrated for the `512×336` continent.
+enum SpatialSoundProfile {
+  /// Standard troop/hero skirmish firearms & tactical abilities (`88c` horizon cull).
+  skirmishWeapon,
+
+  /// Heavy artillery, voltaic arcs & structural explosions (`145c` horizon cull).
+  heavyArtilleryAndExplosion,
+
+  /// Global Ultimate-Ω seismic/orbital cataclysms (never culled; `>= 0.26` floor).
+  continentalCataclysm,
+}
+
+/// Immutable psychoacoustic mix computed in `O(1)` from listener camera position & zoom.
+class SpatialMixResult {
+  final double volume;
+  final double pan;
+  final double cutoffHz;
+  final double distanceCells;
+  final bool culled;
+
+  const SpatialMixResult({
+    required this.volume,
+    required this.pan,
+    required this.cutoffHz,
+    required this.distanceCells,
+    required this.culled,
+  });
+}
+
 class _EncodedWav {
   final Uint8List bytes;
   final String dataUri;
@@ -64,8 +93,9 @@ class _EncodedWav {
 }
 
 /// Cross-platform Procedural 16-bit PCM WAV Synthesizer, `O(1)` Multi-Clip Round-Robin
-/// Portuguese (`pt-BR`) Sovereign Voice Engine, Adaptive Battle Music Sequencer, and Distinct
-/// Combat Alert System for TERRAVEIN: SOVEREIGNS OF 3021.
+/// Portuguese (`pt-BR`) Sovereign Voice Engine, 2.5D Spatial Combat Audio Engine,
+/// Adaptive Battle Music Sequencer, and Distinct Combat Alert System for
+/// TERRAVEIN: SOVEREIGNS OF 3021.
 class TacticalAudioService {
   bool _muted = false;
   bool _musicActive = false;
@@ -75,6 +105,7 @@ class TacticalAudioService {
     if (_muted == value) return;
     _muted = value;
     if (_muted) {
+      _resetSpatialAmbienceState();
       stopPlatformLoopMusic();
       stopPlatformVoiceClip();
       stopAllPlatformSfx();
@@ -150,10 +181,11 @@ class TacticalAudioService {
     _studioSfxLoadFuture = null;
   }
 
-  /// Immediately pauses and rewinds every looping track, voice transmission, and active SFX channel.
+  /// Immediately pauses and rewinds every looping track, voice transmission, spatial ambience, and active SFX channel.
   void stopAllActiveSfxAndLoops() {
     _musicActive = false;
     _stopAllSfxCallCount++;
+    _resetSpatialAmbienceState();
     stopPlatformLoopMusic();
     stopPlatformVoiceClip();
     stopAllPlatformSfx();
@@ -162,6 +194,7 @@ class TacticalAudioService {
   /// Unlocks gameplay combat audio when starting/relaunching a fresh match.
   void resetMatchAudioLock() {
     _matchAudioLocked = false;
+    _resetSpatialAmbienceState();
   }
 
   /// Idempotent terminal match-end handler: cuts ALL ongoing loops/SFX dead so nothing ever repeats
@@ -410,14 +443,320 @@ class TacticalAudioService {
       <String, _EncodedWav>{};
   static bool _staticCachesBuilt = false;
   final Map<TacticalSfx, int> _lastPlayedMs = <TacticalSfx, int>{};
-  int _lastTroopShotMs = 0;
-  int _lastTroopPowerMs = 0;
+  final Map<TacticalSfx, double> _lastPlayedGain = <TacticalSfx, double>{};
+  int _lastTroopShotMs = -10000;
+  double _lastTroopShotGain = 0.0;
+  int _lastTroopPowerMs = -10000;
+  double _lastTroopPowerGain = 0.0;
+  double _lastSolarTankShotGain = 0.0;
+  double _lastSolarObeliscoImpactGain = 0.0;
+  double _lastSolarCitadelVoltaicGain = 0.0;
   int _lastHeroVoiceMs = 0;
 
   static int get uniqueTroopShotSfxCount => _troopShotWavCache.length;
   static int get uniqueTroopPowerSfxCount => _troopPowerWavCache.length;
 
   static _EncodedWav? _cachedBattleMusic;
+  static _EncodedWav? _cachedBattleAmbience;
+
+  // --- 2.5D Spatial Combat Audio Listener & Zero-GC Hotspot Ring Buffer ---
+  static const int _hotspotRingCapacity = 16;
+  double _listenerX = 256.0;
+  double _listenerY = 168.0;
+  double _listenerCellSize = 36.0;
+  bool _hasListener = false;
+
+  final Float64List _hotspotX = Float64List(_hotspotRingCapacity);
+  final Float64List _hotspotY = Float64List(_hotspotRingCapacity);
+  final Float64List _hotspotWeight = Float64List(_hotspotRingCapacity);
+  final Float64List _hotspotTimestampMs = Float64List(_hotspotRingCapacity);
+  int _hotspotWriteCursor = 0;
+  int _lastAmbienceStepMs = -1;
+  int _lastAmbiencePlatformPushMs = -1;
+  double _battleProximityGain = 0.0;
+  double _battleProximityPan = 0.0;
+  double _battleProximityCutoffHz = 20000.0;
+
+  double get listenerX => _listenerX;
+  double get listenerY => _listenerY;
+  double get listenerCellSize => _listenerCellSize;
+  bool get hasListener => _hasListener;
+  double get currentBattleProximityGain => _battleProximityGain;
+  double get currentBattleProximityPan => _battleProximityPan;
+  double get currentBattleProximityCutoffHz => _battleProximityCutoffHz;
+
+  /// Updates the spatial audio listener to the current camera center & zoom (`12..68 px/cell`)
+  /// and steps the Zero-GC battle-proximity ambience envelope in `O(1)`.
+  void updateListener({
+    required double worldX,
+    required double worldY,
+    double cellSize = 36.0,
+    int? nowMs,
+  }) {
+    _listenerX = worldX;
+    _listenerY = worldY;
+    _listenerCellSize = cellSize.clamp(12.0, 68.0);
+    _hasListener = true;
+    updateBattleProximityAmbience(nowMs: nowMs);
+  }
+
+  /// Records a combat flashpoint into the `16`-slot Zero-GC ring buffer (`O(1)`).
+  void registerCombatHotspot({
+    required double worldX,
+    required double worldY,
+    double intensity = 1.0,
+    int? nowMs,
+  }) {
+    if (_matchAudioLocked) return;
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    final nowF = now.toDouble();
+    final w = intensity.clamp(0.15, 1.5);
+    // Coalesce into an active nearby slot (`<= 6` cells) to preserve continent-wide coverage.
+    for (var i = 0; i < _hotspotRingCapacity; i++) {
+      final weight = _hotspotWeight[i];
+      if (weight <= 0.001) continue;
+      if (nowF - _hotspotTimestampMs[i] > 4200.0) continue;
+      final dx = _hotspotX[i] - worldX;
+      final dy = _hotspotY[i] - worldY;
+      if (dx * dx + dy * dy <= 36.0) {
+        _hotspotX[i] = (_hotspotX[i] + worldX) * 0.5;
+        _hotspotY[i] = (_hotspotY[i] + worldY) * 0.5;
+        _hotspotWeight[i] = math.min(1.5, math.max(weight * 0.72, w));
+        _hotspotTimestampMs[i] = nowF;
+        return;
+      }
+    }
+    final slot = _hotspotWriteCursor;
+    _hotspotWriteCursor = (_hotspotWriteCursor + 1) & (_hotspotRingCapacity - 1);
+    _hotspotX[slot] = worldX;
+    _hotspotY[slot] = worldY;
+    _hotspotWeight[slot] = w;
+    _hotspotTimestampMs[slot] = nowF;
+  }
+
+  /// Steps the smooth attack/release envelope of the continuous battle-proximity bed (`O(1)`).
+  void updateBattleProximityAmbience({
+    int? nowMs,
+    bool pushPlatform = true,
+  }) {
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    if (_muted || _matchAudioLocked || !_hasListener) {
+      if (_battleProximityGain > 0.0) {
+        _battleProximityGain = 0.0;
+        _battleProximityPan = 0.0;
+        _battleProximityCutoffHz = 20000.0;
+        if (pushPlatform) stopPlatformBattleAmbience();
+      }
+      _lastAmbienceStepMs = now;
+      return;
+    }
+
+    var energySum = 0.0;
+    var panWeightedSum = 0.0;
+    var maxCutoff = 950.0;
+
+    for (var i = 0; i < _hotspotRingCapacity; i++) {
+      final weight = _hotspotWeight[i];
+      if (weight <= 0.001) continue;
+      final ageMs = now - _hotspotTimestampMs[i];
+      if (ageMs < -60000.0 || ageMs > 4500.0) {
+        _hotspotWeight[i] = 0.0;
+        continue;
+      }
+      final decay = ageMs <= 0.0 ? 1.0 : math.exp(-ageMs / 950.0);
+      final mix = computeSpatialMixFor(
+        sourceX: _hotspotX[i],
+        sourceY: _hotspotY[i],
+        listenerX: _listenerX,
+        listenerY: _listenerY,
+        cellSize: _listenerCellSize,
+        profile: SpatialSoundProfile.heavyArtilleryAndExplosion,
+        baseGain: (weight * decay).clamp(0.0, 1.5),
+      );
+      if (!mix.culled && mix.volume > 0.005) {
+        energySum += mix.volume;
+        panWeightedSum += mix.pan * mix.volume;
+        if (mix.cutoffHz > maxCutoff) {
+          maxCutoff = mix.cutoffHz;
+        }
+      }
+    }
+
+    final targetGain = energySum <= 0.001
+        ? 0.0
+        : (0.68 * (1.0 - math.exp(-energySum * 0.75))).clamp(0.0, 0.68);
+    final dtMs = _lastAmbienceStepMs == -1
+        ? 50
+        : (now - _lastAmbienceStepMs).clamp(0, 250);
+    _lastAmbienceStepMs = now;
+    final dtSec = dtMs / 1000.0;
+    final rate = targetGain >= _battleProximityGain ? 6.5 : 2.2;
+    final alpha = dtSec <= 0.0 ? 0.0 : (1.0 - math.exp(-dtSec * rate));
+    _battleProximityGain =
+        (_battleProximityGain + (targetGain - _battleProximityGain) * alpha)
+            .clamp(0.0, 0.68);
+    if (targetGain == 0.0 && _battleProximityGain < 0.008) {
+      _battleProximityGain = 0.0;
+    }
+
+    if (energySum > 0.005) {
+      _battleProximityPan = (panWeightedSum / energySum).clamp(-0.85, 0.85);
+      _battleProximityCutoffHz = maxCutoff.clamp(950.0, 20000.0);
+    } else {
+      _battleProximityPan = 0.0;
+      _battleProximityCutoffHz = 20000.0;
+    }
+
+    if (!pushPlatform) return;
+    if (_battleProximityGain < 0.008) {
+      if (_lastAmbiencePlatformPushMs != -1) {
+        _lastAmbiencePlatformPushMs = -1;
+        stopPlatformBattleAmbience();
+      }
+      return;
+    }
+    if (_lastAmbiencePlatformPushMs != -1 &&
+        now - _lastAmbiencePlatformPushMs < 65) {
+      return;
+    }
+    _lastAmbiencePlatformPushMs = now;
+    _cachedBattleAmbience ??= _buildBattleProximityAmbienceLoop();
+    updatePlatformBattleAmbience(
+      wavDataUri: _cachedBattleAmbience!.dataUri,
+      wavBytes: _cachedBattleAmbience!.bytes,
+      volume: _battleProximityGain,
+      pan: _battleProximityPan,
+      cutoffHz: _battleProximityCutoffHz,
+    );
+  }
+
+  void _resetSpatialAmbienceState() {
+    _battleProximityGain = 0.0;
+    _battleProximityPan = 0.0;
+    _battleProximityCutoffHz = 20000.0;
+    _lastAmbienceStepMs = -1;
+    _lastAmbiencePlatformPushMs = -1;
+    for (var i = 0; i < _hotspotRingCapacity; i++) {
+      _hotspotWeight[i] = 0.0;
+      _hotspotTimestampMs[i] = 0.0;
+    }
+    stopPlatformBattleAmbience();
+  }
+
+  /// Pure `O(1)` psychoacoustic mix calculation calibrated for the `512×336` mega-continent.
+  static SpatialMixResult computeSpatialMixFor({
+    required double sourceX,
+    required double sourceY,
+    required double listenerX,
+    required double listenerY,
+    double cellSize = 36.0,
+    SpatialSoundProfile profile = SpatialSoundProfile.skirmishWeapon,
+    double baseGain = 1.0,
+  }) {
+    final dx = sourceX - listenerX;
+    final dy = sourceY - listenerY;
+    // Elliptical perception matches horizontal widescreen RTS camera frustum (`1.12x` Y weight).
+    final dyElliptical = dy * 1.12;
+    final dist = math.sqrt(dx * dx + dyElliptical * dyElliptical);
+    final safeCellSize = cellSize.clamp(12.0, 68.0);
+    final zoomGain =
+        math.pow(safeCellSize / 36.0, 0.22).toDouble().clamp(0.76, 1.12);
+    final panSpanCells = (640.0 / safeCellSize).clamp(16.0, 44.0);
+    final pan = (dx / panSpanCells).clamp(-0.85, 0.85);
+
+    final double nearFullCells;
+    final double maxRangeCells;
+    final double minFloorNorm;
+    final double rolloffPower;
+    switch (profile) {
+      case SpatialSoundProfile.skirmishWeapon:
+        nearFullCells = 12.0;
+        maxRangeCells = 88.0;
+        minFloorNorm = 0.0;
+        rolloffPower = 1.45;
+      case SpatialSoundProfile.heavyArtilleryAndExplosion:
+        nearFullCells = 16.0;
+        maxRangeCells = 145.0;
+        minFloorNorm = 0.0;
+        rolloffPower = 1.25;
+      case SpatialSoundProfile.continentalCataclysm:
+        nearFullCells = 24.0;
+        maxRangeCells = 340.0;
+        minFloorNorm = 0.26;
+        rolloffPower = 1.05;
+    }
+
+    if (minFloorNorm == 0.0 && dist > maxRangeCells) {
+      return SpatialMixResult(
+        volume: 0.0,
+        pan: pan,
+        cutoffHz: 950.0,
+        distanceCells: dist,
+        culled: true,
+      );
+    }
+
+    final double norm;
+    final double atten;
+    if (dist <= nearFullCells) {
+      norm = 0.0;
+      atten = 1.0;
+    } else {
+      norm = ((dist - nearFullCells) / (maxRangeCells - nearFullCells))
+          .clamp(0.0, 1.0);
+      final curve = math.pow(1.0 - norm, rolloffPower).toDouble();
+      atten = minFloorNorm > 0.0 ? math.max(minFloorNorm, curve) : curve;
+    }
+
+    var volume = (baseGain * atten * zoomGain).clamp(0.0, 1.0);
+    if (profile == SpatialSoundProfile.continentalCataclysm &&
+        baseGain > 0.0) {
+      final floorVol = math.min(baseGain, minFloorNorm).clamp(0.0, 1.0);
+      if (volume < floorVol) volume = floorVol;
+    }
+
+    final cutoffHz =
+        (20000.0 * math.pow(950.0 / 20000.0, norm)).toDouble().clamp(
+              950.0,
+              20000.0,
+            );
+
+    return SpatialMixResult(
+      volume: volume,
+      pan: pan,
+      cutoffHz: cutoffHz,
+      distanceCells: dist,
+      culled: volume <= 0.001,
+    );
+  }
+
+  /// Computes spatial attenuation, stereo pan, and low-pass cutoff relative to the current camera.
+  SpatialMixResult computeSpatialMix({
+    required double worldX,
+    required double worldY,
+    SpatialSoundProfile profile = SpatialSoundProfile.skirmishWeapon,
+    double baseGain = 1.0,
+  }) {
+    return computeSpatialMixFor(
+      sourceX: worldX,
+      sourceY: worldY,
+      listenerX: _listenerX,
+      listenerY: _listenerY,
+      cellSize: _listenerCellSize,
+      profile: profile,
+      baseGain: baseGain,
+    );
+  }
+
+  static bool _shouldThrottleChannel({
+    required int elapsedMs,
+    required int minGapMs,
+    required double incomingGain,
+    required double lastGain,
+  }) {
+    if (elapsedMs >= minGapMs) return false;
+    return !(elapsedMs >= 24 && incomingGain > lastGain + 0.18);
+  }
 
   TacticalAudioService() {
     ensureStudioVoicesLoaded();
@@ -651,30 +990,67 @@ class TacticalAudioService {
     }
   }
 
-  /// Plays the unique faction + unit-class weapon shot SFX in `O(1)` with anti-clipping throttle.
+  /// Plays the unique faction + unit-class weapon shot SFX in `O(1)` with spatial attenuation
+  /// and distance-priority anti-clipping override (`> prevGain + 0.18 && dt >= 24 ms`).
   /// Routes Aurélio Vance's `mac_solar` (Colosso Prisma-Titã MK-IX) exclusively to its mastered studio MP3.
-  void playTroopWeaponShot(GameObjectSpec spec) {
+  void playTroopWeaponShot(
+    GameObjectSpec spec, {
+    double? worldX,
+    double? worldY,
+    int? nowMs,
+  }) {
     if (_muted || _matchAudioLocked) return;
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    final useSpatial = worldX != null && worldY != null && _hasListener;
+    final profile = spec.id == 'mac_solar' ||
+            spec.id == 'wep_solar_siege_colossus' ||
+            spec.category == ObjectCategory.machine ||
+            spec.isStructure
+        ? SpatialSoundProfile.heavyArtilleryAndExplosion
+        : SpatialSoundProfile.skirmishWeapon;
+
     if (spec.id == 'mac_solar') {
-      if (now - _lastSolarTankShotMs < 110) return;
+      final mix = useSpatial
+          ? computeSpatialMix(
+              worldX: worldX,
+              worldY: worldY,
+              profile: profile,
+              baseGain: 0.72,
+            )
+          : const SpatialMixResult(
+              volume: 0.68,
+              pan: 0.0,
+              cutoffHz: 20000.0,
+              distanceCells: 0.0,
+              culled: false,
+            );
+      if (mix.culled) return;
+      if (_shouldThrottleChannel(
+        elapsedMs: now - _lastSolarTankShotMs,
+        minGapMs: 110,
+        incomingGain: mix.volume,
+        lastGain: _lastSolarTankShotGain,
+      )) {
+        return;
+      }
       _lastSolarTankShotMs = now;
+      _lastSolarTankShotGain = mix.volume;
       _solarTankShotTriggerCount++;
       final studio = _solarTankShotSfx;
       if (studio != null) {
         playPlatformAssetSfx(
           dataUri: studio.dataUri,
           audioBytes: studio.bytes,
-          volume: 0.68,
+          volume: mix.volume,
           mimeType: 'audio/mpeg',
+          pan: mix.pan,
+          cutoffHz: mix.cutoffHz,
         );
         return;
       }
       ensureStudioSfxLoaded();
     }
-    if (now - _lastTroopShotMs < 115) return;
-    _lastTroopShotMs = now;
-    final fIdx = spec.faction.index.clamp(0, 5);
+
     final cIdx = switch (spec.category) {
       ObjectCategory.commander => 0,
       ObjectCategory.harvester => 1,
@@ -684,36 +1060,104 @@ class TacticalAudioService {
       ObjectCategory.aircraft => 5,
       _ => 6,
     };
+    final heavy = cIdx == 4 || cIdx == 0;
+    final baseGain = heavy ? 0.42 : 0.28;
+    final mix = useSpatial
+        ? computeSpatialMix(
+            worldX: worldX,
+            worldY: worldY,
+            profile: profile,
+            baseGain: baseGain,
+          )
+        : SpatialMixResult(
+            volume: heavy ? 0.36 : 0.22,
+            pan: 0.0,
+            cutoffHz: 20000.0,
+            distanceCells: 0.0,
+            culled: false,
+          );
+    if (mix.culled) return;
+    if (_shouldThrottleChannel(
+      elapsedMs: now - _lastTroopShotMs,
+      minGapMs: 115,
+      incomingGain: mix.volume,
+      lastGain: _lastTroopShotGain,
+    )) {
+      return;
+    }
+    _lastTroopShotMs = now;
+    _lastTroopShotGain = mix.volume;
+    final fIdx = spec.faction.index.clamp(0, 5);
     final wav = _troopShotWavCache[(fIdx << 4) | cIdx] ??
         _wavCache[TacticalSfx.weaponShot];
     if (wav == null) return;
     playPlatformTone(
       wavDataUri: wav.dataUri,
       wavBytes: wav.bytes,
-      heavy: cIdx == 4 || cIdx == 0,
+      heavy: heavy,
+      volume: mix.volume,
+      pan: mix.pan,
+      cutoffHz: mix.cutoffHz,
     );
   }
 
   /// Plays the mastered studio detonation SFX when Aurélio Vance's `wep_solar_siege_colossus`
   /// (Obelisco Colossal Hélio-Sentinela MK-V) missile strikes its target (`Δt = 0ms`).
-  void playSolarObeliscoImpact() {
+  void playSolarObeliscoImpact({
+    double? worldX,
+    double? worldY,
+    SpatialSoundProfile profile = SpatialSoundProfile.heavyArtilleryAndExplosion,
+    int? nowMs,
+  }) {
     if (_muted || _matchAudioLocked) return;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (now - _lastSolarObeliscoImpactMs < 140) return;
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    final useSpatial = worldX != null && worldY != null && _hasListener;
+    final mix = useSpatial
+        ? computeSpatialMix(
+            worldX: worldX,
+            worldY: worldY,
+            profile: profile,
+            baseGain: 0.90,
+          )
+        : const SpatialMixResult(
+            volume: 0.88,
+            pan: 0.0,
+            cutoffHz: 20000.0,
+            distanceCells: 0.0,
+            culled: false,
+          );
+    if (mix.culled) return;
+    if (_shouldThrottleChannel(
+      elapsedMs: now - _lastSolarObeliscoImpactMs,
+      minGapMs: 140,
+      incomingGain: mix.volume,
+      lastGain: _lastSolarObeliscoImpactGain,
+    )) {
+      return;
+    }
     _lastSolarObeliscoImpactMs = now;
+    _lastSolarObeliscoImpactGain = mix.volume;
     _solarObeliscoImpactTriggerCount++;
     final studio = _solarObeliscoImpactSfx;
     if (studio != null) {
       playPlatformAssetSfx(
         dataUri: studio.dataUri,
         audioBytes: studio.bytes,
-        volume: 0.88,
+        volume: mix.volume,
         mimeType: 'audio/mpeg',
+        pan: mix.pan,
+        cutoffHz: mix.cutoffHz,
       );
       return;
     }
     ensureStudioSfxLoaded();
-    play(TacticalSfx.explosion);
+    play(
+      TacticalSfx.explosion,
+      worldX: worldX,
+      worldY: worldY,
+      profile: profile,
+      nowMs: now,
+    );
   }
 
   /// Plays one coalesced crystalline high-voltage discharge SFX per `bas_solar` volley tick
@@ -721,70 +1165,205 @@ class TacticalAudioService {
   void playSolarCitadelVoltaicVolley({
     required int arcCount,
     required bool hasCrit,
+    double? worldX,
+    double? worldY,
+    int? nowMs,
   }) {
     if (_muted || _matchAudioLocked || arcCount <= 0) return;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (now - _lastSolarCitadelVoltaicMs < 130) return;
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    final baseVol =
+        (0.50 + arcCount.clamp(1, 4) * 0.075 + (hasCrit ? 0.08 : 0.0))
+            .clamp(0.45, 0.90);
+    final useSpatial = worldX != null && worldY != null && _hasListener;
+    final mix = useSpatial
+        ? computeSpatialMix(
+            worldX: worldX,
+            worldY: worldY,
+            profile: SpatialSoundProfile.heavyArtilleryAndExplosion,
+            baseGain: baseVol,
+          )
+        : SpatialMixResult(
+            volume: baseVol,
+            pan: 0.0,
+            cutoffHz: 20000.0,
+            distanceCells: 0.0,
+            culled: false,
+          );
+    if (mix.culled) return;
+    if (_shouldThrottleChannel(
+      elapsedMs: now - _lastSolarCitadelVoltaicMs,
+      minGapMs: 130,
+      incomingGain: mix.volume,
+      lastGain: _lastSolarCitadelVoltaicGain,
+    )) {
+      return;
+    }
     _lastSolarCitadelVoltaicMs = now;
+    _lastSolarCitadelVoltaicGain = mix.volume;
     _solarCitadelVoltaicTriggerCount++;
     final studio = hasCrit ? _solarCitadelCritSfx : _solarCitadelArcSfx;
-    final vol = (0.50 + arcCount.clamp(1, 4) * 0.075 + (hasCrit ? 0.08 : 0.0))
-        .clamp(0.45, 0.90);
     if (studio != null) {
       playPlatformAssetSfx(
         dataUri: studio.dataUri,
         audioBytes: studio.bytes,
-        volume: vol,
+        volume: mix.volume,
         mimeType: 'audio/mpeg',
+        pan: mix.pan,
+        cutoffHz: mix.cutoffHz,
       );
       return;
     }
     ensureStudioSfxLoaded();
-    play(TacticalSfx.tacticalAbility);
+    play(
+      TacticalSfx.tacticalAbility,
+      worldX: worldX,
+      worldY: worldY,
+      profile: SpatialSoundProfile.heavyArtilleryAndExplosion,
+      nowMs: now,
+    );
   }
 
   /// Plays the unique faction-specific troop power SFX (`[W]`, `[E]`, `[R]`) in `O(1)`.
-  void playTroopPowerSfx(String vfxTag) {
+  void playTroopPowerSfx(
+    String vfxTag, {
+    double? worldX,
+    double? worldY,
+    SpatialSoundProfile profile = SpatialSoundProfile.skirmishWeapon,
+    int? nowMs,
+  }) {
     if (_muted || _matchAudioLocked) return;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (now - _lastTroopPowerMs < 90) return;
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    final heavy = vfxTag.endsWith('burst');
+    final useSpatial = worldX != null && worldY != null && _hasListener;
+    final effectiveProfile =
+        heavy && profile == SpatialSoundProfile.skirmishWeapon
+            ? SpatialSoundProfile.heavyArtilleryAndExplosion
+            : profile;
+    final mix = useSpatial
+        ? computeSpatialMix(
+            worldX: worldX,
+            worldY: worldY,
+            profile: effectiveProfile,
+            baseGain: heavy ? 0.44 : 0.30,
+          )
+        : SpatialMixResult(
+            volume: heavy ? 0.36 : 0.22,
+            pan: 0.0,
+            cutoffHz: 20000.0,
+            distanceCells: 0.0,
+            culled: false,
+          );
+    if (mix.culled) return;
+    if (_shouldThrottleChannel(
+      elapsedMs: now - _lastTroopPowerMs,
+      minGapMs: 90,
+      incomingGain: mix.volume,
+      lastGain: _lastTroopPowerGain,
+    )) {
+      return;
+    }
     _lastTroopPowerMs = now;
+    _lastTroopPowerGain = mix.volume;
     final wav = _troopPowerWavCache[vfxTag.toLowerCase()] ??
         _wavCache[TacticalSfx.tacticalAbility];
     if (wav == null) return;
     playPlatformTone(
       wavDataUri: wav.dataUri,
       wavBytes: wav.bytes,
-      heavy: vfxTag.endsWith('burst'),
+      heavy: heavy,
+      volume: mix.volume,
+      pan: mix.pan,
+      cutoffHz: mix.cutoffHz,
     );
   }
 
-  void play(TacticalSfx sfx) {
+  static bool _isDiegeticCombatSfx(TacticalSfx sfx) =>
+      sfx == TacticalSfx.weaponShot ||
+      sfx == TacticalSfx.explosion ||
+      sfx == TacticalSfx.mechanicalExplosion ||
+      sfx == TacticalSfx.abilityNova ||
+      sfx == TacticalSfx.tacticalAbility ||
+      sfx == TacticalSfx.ultimateForged;
+
+  void play(
+    TacticalSfx sfx, {
+    double? worldX,
+    double? worldY,
+    SpatialSoundProfile profile = SpatialSoundProfile.skirmishWeapon,
+    int? nowMs,
+  }) {
     if (_muted || _matchAudioLocked) return;
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
     final minGapMs = switch (sfx) {
       TacticalSfx.weaponShot => 135,
       TacticalSfx.unitUnderAttack => 3800,
       TacticalSfx.baseUnderAttack => 4200,
       _ => 80,
     };
-    final prev = _lastPlayedMs[sfx] ?? 0;
-    if (now - prev < minGapMs) return;
-    _lastPlayedMs[sfx] = now;
-
-    final wav = _wavCache[sfx];
-    if (wav == null) return;
     final heavy = sfx == TacticalSfx.startEngage ||
         sfx == TacticalSfx.explosion ||
+        sfx == TacticalSfx.mechanicalExplosion ||
         sfx == TacticalSfx.abilityNova ||
         sfx == TacticalSfx.ultimateForged ||
         sfx == TacticalSfx.baseUnderAttack ||
         sfx == TacticalSfx.victory ||
         sfx == TacticalSfx.defeat;
+
+    final useSpatial = _isDiegeticCombatSfx(sfx) &&
+        worldX != null &&
+        worldY != null &&
+        _hasListener;
+    final effectiveProfile =
+        (sfx == TacticalSfx.ultimateForged)
+            ? SpatialSoundProfile.continentalCataclysm
+            : ((sfx == TacticalSfx.explosion ||
+                        sfx == TacticalSfx.mechanicalExplosion) &&
+                    profile == SpatialSoundProfile.skirmishWeapon)
+                ? SpatialSoundProfile.heavyArtilleryAndExplosion
+                : profile;
+    final defaultVol = heavy ? 0.36 : 0.22;
+    final spatialBase = (sfx == TacticalSfx.ultimateForged)
+        ? 0.86
+        : (heavy ? 0.44 : 0.28);
+
+    final mix = useSpatial
+        ? computeSpatialMix(
+            worldX: worldX,
+            worldY: worldY,
+            profile: effectiveProfile,
+            baseGain: spatialBase,
+          )
+        : SpatialMixResult(
+            volume: defaultVol,
+            pan: 0.0,
+            cutoffHz: 20000.0,
+            distanceCells: 0.0,
+            culled: false,
+          );
+    if (mix.culled) return;
+
+    final prev = _lastPlayedMs[sfx] ?? -10000;
+    final prevGain = _lastPlayedGain[sfx] ?? 0.0;
+    if (_shouldThrottleChannel(
+      elapsedMs: now - prev,
+      minGapMs: minGapMs,
+      incomingGain: mix.volume,
+      lastGain: prevGain,
+    )) {
+      return;
+    }
+    _lastPlayedMs[sfx] = now;
+    _lastPlayedGain[sfx] = mix.volume;
+
+    final wav = _wavCache[sfx];
+    if (wav == null) return;
     playPlatformTone(
       wavDataUri: wav.dataUri,
       wavBytes: wav.bytes,
       heavy: heavy,
+      volume: mix.volume,
+      pan: mix.pan,
+      cutoffHz: mix.cutoffHz,
     );
   }
 
@@ -1122,6 +1701,52 @@ class TacticalAudioService {
 
       final mix = (bass + pad + arp + perc) * masterEnv;
       final pcm = (mix * 21000).round().clamp(-32767, 32767);
+      buffer.setInt16(44 + i * 2, pcm, Endian.little);
+    }
+
+    final bytes = buffer.buffer.asUint8List();
+    return _EncodedWav(bytes, 'data:audio/wav;base64,${base64Encode(bytes)}');
+  }
+
+  /// Synthesizes a seamless 4.0-second distant battlefield atmospheric proximity loop:
+  /// integer-cycle sub-harmonic pressure waves + filtered kinetic thuds + faint plasma hum.
+  static _EncodedWav _buildBattleProximityAmbienceLoop() {
+    const sampleRate = 11025;
+    const durationSec = 4.0;
+    final numSamples = (sampleRate * durationSec).round();
+    final dataSize = numSamples * 2;
+    final buffer = ByteData(44 + dataSize);
+    _writeWavHeader(buffer, sampleRate: sampleRate, dataSize: dataSize);
+
+    var lfsr = 0xD1CE;
+    var lpNoise = 0.0;
+    for (var i = 0; i < numSamples; i++) {
+      final sec = i / sampleRate;
+      final sub = math.sin(2.0 * math.pi * 44.0 * sec) * 0.28 +
+          math.sin(2.0 * math.pi * 66.0 * sec) * 0.18 +
+          math.sin(2.0 * math.pi * 110.0 * sec) * 0.10;
+      final swell = 0.68 +
+          0.22 * math.sin(2.0 * math.pi * 0.50 * sec) +
+          0.10 * math.sin(2.0 * math.pi * 1.25 * sec);
+
+      lfsr = (lfsr >> 1) ^ (-(lfsr & 1) & 0xB400);
+      final white = ((lfsr & 0xFFFF) / 32768.0) - 1.0;
+      lpNoise = lpNoise * 0.86 + white * 0.14;
+
+      // Distant artillery/kinetic micro-cadence (16 cycles in 4s = 4 Hz irregular pulse).
+      final beatPhase = (sec * 2.0) % 1.0;
+      final thudEnv = math.exp(-beatPhase * 5.2);
+      final rumble = lpNoise * (0.28 + 0.36 * thudEnv);
+
+      var env = 1.0;
+      if (sec < 0.04) {
+        env = sec / 0.04;
+      } else if (sec > durationSec - 0.04) {
+        env = (durationSec - sec) / 0.04;
+      }
+
+      final mix = (sub * swell + rumble) * env;
+      final pcm = (mix * 19500).round().clamp(-32767, 32767);
       buffer.setInt16(44 + i * 2, pcm, Endian.little);
     }
 

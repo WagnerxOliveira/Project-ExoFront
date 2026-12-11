@@ -12,9 +12,9 @@ void main() {
   });
 
   test('v5.7.0 Catalog exposes 125 objects (+18 producer structures, +18 troops, +6 unique walls) with canonical checksum fa0f5136', () {
-    expect(catalog.schemaVersion, '6.5.0');
+    expect(catalog.schemaVersion, '6.8.0');
     expect(catalog.objects.length, 149);
-    expect(catalog.checksumHex, 'eb81e3c9');
+    expect(catalog.checksumHex, 'adc7834c');
 
     for (final f in catalog.playableFactions) {
       expect(f.allBuildableStructureIds.length, 10);
@@ -169,7 +169,13 @@ void main() {
       enableEnemyAi: false,
     );
     world.teamMinerals[SimulationWorld.team0] = 2000;
-    // Plug 1 crystal so Tier-1 troops unlock
+    // Plug 1 crystal & consecrate Citadel-Temple (`1/1`) so Tier-1 troops unlock
+    world.spawnEntity(
+      specId: 'bas_solar',
+      teamId: SimulationWorld.team0,
+      x: Fix32.fromInt(38),
+      y: Fix32.fromInt(168),
+    );
     world.spawnEntity(
       specId: 'str_crystal_solar',
       teamId: SimulationWorld.team0,

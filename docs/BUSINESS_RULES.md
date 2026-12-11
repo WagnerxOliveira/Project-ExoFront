@@ -1,4 +1,4 @@
-# Regras de Negócio e Regras Operacionais — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.5.0+32`)
+# Regras de Negócio e Regras Operacionais — TERRAVEIN: SOVEREIGNS OF 3021 (`v6.8.0+46`)
 
 > Este documento define de forma clara, objetiva e numerada **todas as regras de negócio, mecânicas táticas 3D (`360°`), poderes táticos de teclado (`[Q]` + `[W]`, `[E]`, `[R]`) em `Fix32` determinístico, sistema multi-áudio Round-Robin `O(1)` (`12` clipes de estúdio + `24` falas em `pt-BR`), colisão física sólida `Fix32`, regra de Regicídio, construção fiel exclusiva por Construtores/Soberano, curva de dificuldade e IA estratégica em 3 Fases, mega-mapa `512×336`, regras de segurança, distribuição Web/Mobile e governança** de **TERRAVEIN: SOVEREIGNS OF 3021**.
 
@@ -12,16 +12,16 @@
 - Toda a simulação roda em ticks fixos de **20 ciclos por segundo** (`50ms` por tick), 100% isolada da renderização isométrica 3D (`60–144 FPS`).
 - Posições, alcances e velocidades usam exclusivamente **`Fix32` (`Q16.16`)** e `DeterministicRng`.
 
-### `RN-002` — Economia de Mana Primordial & Desbloqueio por Cristais (`0`, `1+`, `2+`, `3+`)
-- Cada facção inicia no *Vale da Singularidade Viva* (`256×168` = `43.008` células, bases em `(32, 84)` e `(224, 84)`) com **480 Mana**, sua **Base Soberana 3D (`+6 Mana/s`)**, seu **Soberano Construtor**, um **Construtor Especializado** e uma tropa inicial.
-- **Cristais de Energia (`str_crystal_*`)** só podem ser plugados em **Santuários das Veias (`res_terravein_node` — 25 alvéolos simétricos no Vale Continental, coroados pelo `Cor-Nexus` central em `(128, 84)` sob a Ponte Central e flanqueados pelas Passarelas Boreal `(128, 36)` e Austral `(128, 132)`)**, gerando **`+14 Mana/s`**, **`+6 Suprimento`** e elevando o Tier da facção:
-  - **`0💎`:** Base Soberana e Cristais de Energia.
-  - **`1+💎`:** Usina-Hangar 3D (`+9 Mana/s`, `+10 Suprimento`), Arma Tática de Defesa, Construtor Secundário, Montaria Única e Monstro/Vírus Único.
-  - **`2+💎`:** Tank Pesado / Mecha de Cerco (`mac_*`) e Nave de Supremacia Aérea (`air_*`).
-  - **`3+💎`:** Forja exclusiva da **Arma Suprema Lendária (`ult_*`)** pelo Soberano!
+### `RN-002` — Economia de Mana Primordial, Abertura Expedicionária & Desbloqueio do Templo (`0`, `1+`, `2+`, `3+`)
+- Cada facção inicia no *Vale da Singularidade Viva* (`512×336` = `172.032` células) em **Abertura Expedicionária** (`520` Mana, seu **Soberano Construtor (`+4 Mana/s` e `+8` Suprimento basais)**, um **Construtor Especializado** e uma tropa inicial — sem Cidadela pré-erguida no Tick `0`, exceto nos dioramas ao vivo `forSovereignShowcase` do Menu Inicial).
+- **Cristais de Energia (`str_crystal_*`)** só podem ser plugados em **Santuários das Veias (`res_terravein_node` — 37 alvéolos simétricos no Mega-Continente, coroados pelo `Cor-Nexus` central em `(256, 168)`)**, gerando **`+14 Mana/s`**, **`+5 Suprimento`** e elevando o Tier da facção:
+  - **`0💎`:** Cristais de Energia (`str_crystal_*`) e Muralhas Contíguas Únicas (`wal_*`).
+  - **`1+💎` (Consagração do Templo `1/1 MAX`):** Desbloqueia a **Cidadela / Templo Soberano Único (`bas_*` — `1/1` máximo por partida, independente do reator `ULTIMATE-Ω`)**. Assim que o Templo é concluído, libera Usina-Hangar 3D (`rea_*`), Quartel (`bar_*`), Torre/Artilharia Tática (`wep_*`), Construtor Secundário, Montaria Única (`mnt_*`) e Tropas Tier I.
+  - **`2+💎` (+ Templo Consagrado):** Fábrica Pesada (`fac_*`), Tank/Mecha de Cerco (`mac_*`) e Veículo Blindado (`veh_*`).
+  - **`3+💎` (+ Templo Consagrado):** Hangar Aéreo (`hng_*`), Nave/Colosso Apex (`air_*` / `spc_*`) e **Arma Suprema Lendária (`ult_*`)**.
 
-### `RN-003` — Limite Logístico de Suprimento (*Supply*)
-- Unidades móveis respeitam o teto de suprimento provido pelas Bases (`+16`), Usinas-Hangares (`+10`), Cristais (`+6`) e Torres Táticas (`+2`) concluídos.
+### `RN-003` — Limite Logístico de Suprimento (*Supply*) até `99` Tropas
+- Contingente máximo determinístico de **`99` tropas por equipe** (`maxProdQueue = 98` FIFO): inicia com **`+8`** da expedição soberana e expande por Cidadela-Templo (`+20` / `supplyProvided`), Usina (`+15`), Quartel/Fábrica/Hangar (`+6`) e Cristal (`+5`), com eficiência escalonada de Mana em 3 faixas (`01–35`: `100%`, `36–68`: `85%`, `69–99`: `70%`).
 
 ### `RN-004` — Construção Fiel Exclusiva por Construtores/Soberano, Filas Multi-Slot e Flow Fields (`v5.1.0+27`)
 - Apenas o **Soberano (`hero_*`)** e os **Construtores (`bld_*`)** constroem estruturas (`str_crystal_*`, `bas_*`, `rea_*`, `wep_*`): toda fundação permanece estritamente em **`0%`** até a chegada física de um construtor aliado com feixe de solda 3D (com limite de até `2` construtores cooperando e ritmo tático de `9s` para Cristais, `12s` para Torres, `16s` para Usinas e `22s` para Bases).
@@ -69,9 +69,10 @@
   - **`harvester` (Construtores):** `[W]` *Solda Turbo* (`+45%` velocidade por `5.0s` + `+12` ticks imediatos de obra adjacente, CD `16s`) • `[E]` *Campo Protetor* (`+160` Escudo, CD `16s`) • `[R]` *Auto-Manutenção* (`+160` Vida, CD `18s`).
   - **`structure` (Estruturas Concluídas):** `[W]` *Sobrecarga Defensiva* (`wep_*`: tiro imediato + `-35%` recarga por `6.0s`; demais: `+260` Escudo, CD `18s`) • `[E]` *Barreira Harmônica* (`+220` Escudo, CD `17s`) • `[R]` *Protocolo de Fortificação* (`+280` Vida + `+140` Escudo, CD `22s`).
 
-### `RN-009` — Ranking ELO Autoritativo e Catálogo Verificado (`cee1f8ec`)
+### `RN-009` — Ranking ELO Autoritativo e Catálogo Verificado (`adc7834c`)
 - Clientes jamais editam `elo_rating`, `matches_played` ou `matches_won` diretamente.
-- [`assets/data/game_objects.json`](../assets/data/game_objects.json) (`v5.1.0`, **83 entidades**) possui checksum FNV-1a **`cee1f8ec`**, validado em `public.game_catalog_versions` pelas Edge Functions `submit-match-result` e `matchmaking-lobby`.
+- [`assets/data/game_objects.json`](../assets/data/game_objects.json) (`v6.8.0`, **149 entidades**) possui checksum FNV-1a **`adc7834c`**, validado em `public.game_catalog_versions` pelas Edge Functions `submit-match-result` e `matchmaking-lobby`.
+- O áudio de combate opera em **Motor Espacial 2.5D Psicoacústico (`v6.8.0+46`)** acoplado à câmera e ao zoom (`88c` / `145c` / piso `>= 0.26`), *panning* estéreo, LPF atmosférico (`950..20.000 Hz`) e *loop* contínuo de 16 *hotspots* sem tocar `SimulationWorld`.
 
 ### `RN-010` — Arma Suprema Única (`3+💎`)
 - Cada equipe pode forjar no máximo **1 Arma Suprema** por partida, equipada diretamente nas mãos/chassi 3D do Soberano com bônus vitalício de HP, Escudo, alcance e devastação em área.

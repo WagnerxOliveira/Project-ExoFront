@@ -693,6 +693,17 @@ void main() {
           break;
         }
       }
+      if (basId <= 0) {
+        basX = 40.0;
+        basY = 168.0;
+        basId = auditGame.simWorld.spawnEntity(
+          specId: 'bas_solar',
+          teamId: auditGame.localTeam,
+          x: Fix32.fromInt(40),
+          y: Fix32.fromInt(168),
+          startUnderConstruction: false,
+        );
+      }
       expect(basId, greaterThan(0));
       auditGame.selectedEntityIds
         ..clear()

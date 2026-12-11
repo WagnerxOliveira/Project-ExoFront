@@ -765,17 +765,32 @@ class TacticalArsenalWindow extends StatelessWidget {
   }) {
     final unlocked = game.simWorld.isSpecUnlockedForTeam(hud.localTeam, spec);
     final withinLimit = game.simWorld.canTeamBuildSpec(hud.localTeam, spec);
-    final maxedUnique = spec.maxOnePerTeam && !withinLimit && unlocked;
+    final maxedUnique = spec.maxOnePerTeam &&
+        !withinLimit &&
+        game.simWorld.teamPluggedCrystals[hud.localTeam] >=
+            spec.requiredCrystals;
+    final waitingForTemple =
+        !unlocked && game.simWorld.isSpecWaitingForTemple(hud.localTeam, spec);
     final canAfford = hud.mana >= spec.manaCost;
     final enabled = unlocked && withinLimit && canAfford;
-    final isSpecial = spec.isUltimateReactor || spec.isBimodalArtillery;
+    final isSpecial =
+        spec.isUltimateReactor || spec.isBimodalArtillery || spec.isMainBase;
     final cardAccent = spec.isUltimateReactor
         ? const Color(0xFFFF3D71)
-        : (spec.isBimodalArtillery ? const Color(0xFFFACC15) : sectorTint);
+        : (spec.isBimodalArtillery || spec.isMainBase
+            ? const Color(0xFFFACC15)
+            : sectorTint);
     final isPending = game.pendingBuildSpecId == spec.id;
     final thumbSize = compact
         ? 34.0
         : (height >= 120.0 ? 60.0 : 49.0);
+    final String lockHint = maxedUnique
+        ? (spec.isMainBase
+            ? ' • TEMPLO ÚNICO 1/1 CONCLUÍDO'
+            : ' • LIMITE 1/1 ATINGIDO')
+        : (waitingForTemple
+            ? ' • Requer Templo (Cidadela 1/1) concluído'
+            : (!unlocked ? ' • Requer ${spec.requiredCrystals}💎' : ''));
 
     return Tooltip(
       waitDuration: const Duration(milliseconds: 220),
@@ -783,7 +798,8 @@ class TacticalArsenalWindow extends StatelessWidget {
           '${hotkey.isNotEmpty ? "Tecla [$hotkey] • " : ""}'
           'Custo: ${spec.manaCost} Mana • Requer: ${spec.requiredCrystals}💎 • '
           'HP: ${spec.maxHp}${spec.maxShield > 0 ? " / ESC: ${spec.maxShield}" : ""}'
-          '${spec.maxOnePerTeam ? " • LIMITE 1/1 POR TIME" : ""}\n'
+          '${spec.isMainBase ? " • TEMPLO ÚNICO 1/1" : (spec.maxOnePerTeam ? " • LIMITE 1/1 POR TIME" : "")}'
+          '$lockHint\n'
           '${spec.roleSummary}',
       child: _InteractiveMatrixTile(
         key: Key('build_menu_struct_${spec.id}'),
@@ -885,10 +901,12 @@ class TacticalArsenalWindow extends StatelessWidget {
                   alignment: Alignment.center,
                   child: Text(
                     maxedUnique
-                        ? '1/1 MAX'
-                        : (!unlocked
-                            ? '🔒 ${spec.requiredCrystals}💎'
-                            : '${spec.manaCost} M'),
+                        ? (spec.isMainBase ? 'TEMPLO 1/1' : '1/1 MAX')
+                        : (waitingForTemple
+                            ? (compact ? '🔒 TEMPLO' : '🔒 ERG. TEMPLO')
+                            : (!unlocked
+                                ? '🔒 ${spec.requiredCrystals}💎'
+                                : '${spec.manaCost} M')),
                     maxLines: 1,
                     style: AppConfig.monoStyle(
                       fontSize: compact ? 6.6 : 7.8,
@@ -911,11 +929,31 @@ class TacticalArsenalWindow extends StatelessWidget {
                 left: 3.5,
                 child: _keycapBadge(hotkey, cardAccent, compact: compact),
               ),
-            if (spec.maxOnePerTeam)
+            if (spec.isMainBase)
+              Positioned(
+                top: 3.5,
+                right: 3.5,
+                child: _tierCornerBadge(
+                  maxedUnique ? '1/1 ✓' : '1/1 TEMPLO',
+                  unlocked ? const Color(0xFF34D399) : const Color(0xFFFACC15),
+                  compact: compact,
+                ),
+              )
+            else if (spec.maxOnePerTeam)
               Positioned(
                 top: 3.5,
                 right: 3.5,
                 child: _tierCornerBadge('1/1', const Color(0xFFFACC15), compact: compact),
+              )
+            else if (waitingForTemple)
+              Positioned(
+                top: 3.5,
+                right: 3.5,
+                child: _tierCornerBadge(
+                  'TEMPLO',
+                  const Color(0xFFFBBF24),
+                  compact: compact,
+                ),
               )
             else if (spec.requiredCrystals > 0)
               Positioned(
@@ -943,6 +981,8 @@ class TacticalArsenalWindow extends StatelessWidget {
     required Color accent,
   }) {
     final unlocked = game.simWorld.isSpecUnlockedForTeam(hud.localTeam, spec);
+    final waitingForTemple =
+        !unlocked && game.simWorld.isSpecWaitingForTemple(hud.localTeam, spec);
     final canAfford = hud.mana >= spec.manaCost;
     final hasSupply =
         game.simWorld.canTeamReserveTroopSlot(hud.localTeam, spec);
@@ -957,12 +997,15 @@ class TacticalArsenalWindow extends StatelessWidget {
     final thumbSize = compact
         ? 30.0
         : (height >= 115.0 ? 58.0 : 42.0);
+    final String lockHint = waitingForTemple
+        ? ' • Erg. Templo (Cidadela 1/1)'
+        : (!unlocked ? ' • Requer: ${spec.requiredCrystals}💎' : '');
 
     return Tooltip(
       waitDuration: const Duration(milliseconds: 220),
       message: '${spec.name}\n'
           '${hotkey.isNotEmpty ? "Tecla [$hotkey] • " : ""}'
-          '${spec.manaCost} Mana • Suprimento: ${spec.supplyCost} • Requer: ${spec.requiredCrystals}💎\n'
+          '${spec.manaCost} Mana • Suprimento: ${spec.supplyCost} • Requer: ${spec.requiredCrystals}💎$lockHint\n'
           'HP: ${spec.maxHp}${spec.maxShield > 0 ? " / ESC: ${spec.maxShield}" : ""} • ATK: ${spec.attackDamage}\n'
           '${spec.roleSummary}',
       child: _InteractiveMatrixTile(
@@ -1073,11 +1116,13 @@ class TacticalArsenalWindow extends StatelessWidget {
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    !unlocked
-                        ? '🔒 ${spec.requiredCrystals}💎'
-                        : (!hasSupply && canAfford
-                            ? 'SUP!'
-                            : '${spec.manaCost} M'),
+                    waitingForTemple
+                        ? (compact ? '🔒 TEMPLO' : '🔒 ERG. TEMPLO')
+                        : (!unlocked
+                            ? '🔒 ${spec.requiredCrystals}💎'
+                            : (!hasSupply && canAfford
+                                ? 'SUP!'
+                                : '${spec.manaCost} M')),
                     maxLines: 1,
                     style: AppConfig.monoStyle(
                       fontSize: compact ? 6.3 : 7.3,

@@ -142,7 +142,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
-    expect(catalog.schemaVersion, equals('6.5.0'));
+    expect(catalog.schemaVersion, equals('6.8.0'));
     expect(
       find.textContaining(
         '149 Entidades • v${catalog.schemaVersion} • #${catalog.checksumHex}',
@@ -3770,7 +3770,7 @@ void main() {
   test(
     'v4.8.0 PhageOmegaSkeletonRig DP kinematics, O(1) harmonic LUT continuity, 16-angle 360° RGBA sweep across all 13 phageVirus models/states & 13 isolated PNG plates verification',
     () async {
-      expect(catalog.checksumHex, equals('eb81e3c9'));
+      expect(catalog.checksumHex, equals('adc7834c'));
 
       // 1. Verify strict topological order `parentIndex[b] < b` across all 7 Phage-Omega rig descriptors
       expect(PhageOmegaSkeletonRig.allDescriptors.length, equals(7));
@@ -5291,7 +5291,7 @@ void main() {
   test(
     'v4.8.0 Character 5 — Krag\'Mora (gaiaMonster) GaiaFeralSkeletonRig DP tabulation, periodic 0<->15 closure, idle vs stride differentiation, O(1) sub-microsecond 100k lookup benchmark, 32-angle 108x108 zero-clipping RGBA sweep & 15 isolated PNGs + KRAG_MORA_DOSSIER.md verification',
     () async {
-      expect(catalog.checksumHex, equals('eb81e3c9'));
+      expect(catalog.checksumHex, equals('adc7834c'));
 
       // 1. Verify all 15 isolated PNG plates exist, have valid PNG IHDR non-zero dimensions, and are referenced in docs/KRAG_MORA_DOSSIER.md
       const expectedGaiaPngs = <String>[

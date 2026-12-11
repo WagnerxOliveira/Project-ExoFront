@@ -1,6 +1,6 @@
 # Dossiê Ilustrado das Construções Únicas, Cristais de Energia & Relação com o Mapa dos 6 Soberanos (`TERRAVEIN 3021`)
 
-> **Versão Canônica:** `v5.7.0+34` • **Mapa Oficial:** `terra_3021_nexus` (`512 × 336` • 37 Santuários • 5 Pontes) • **Checksum do Catálogo:** `5.7.0|fa0f5136|125`  
+> **Versão Canônica:** `v6.8.0+46` • **Mapa Oficial:** `terra_3021_nexus` (`512 × 336` • 37 Santuários • 5 Pontes) • **Checksum do Catálogo:** `6.8.0|adc7834c|149`  
 > **Documentos Relacionados:** [`README.md`](../README.md) • [`MAP_OBJECTS_AND_DESTRUCTION.md`](./MAP_OBJECTS_AND_DESTRUCTION.md) • [`SINGULARITY_VALLEY_NEXUS.md`](./SINGULARITY_VALLEY_NEXUS.md) • [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md) • [`BUSINESS_RULES.md`](./BUSINESS_RULES.md) • [`GAME_OBJECTS_CATALOG.md`](./GAME_OBJECTS_CATALOG.md)
 
 ---
@@ -12,7 +12,7 @@ Embora cada um dos **6 Soberanos** possua geometria 3D procedural exclusiva, ani
 | Classe Estrutural | IDs Canônicos | Custo (Mana) | Cristal Req. | HP / Escudo / Armor | Fluxo & Suprimento | Raio (`Fix32`) & Pegada | Estados de Dano & Cicatriz `0 HP` |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
 | **Cristal de Energia Único** | `str_crystal_*` | `110` | `0` (Pluga em `res_terravein_node`) | `820` / `260` / `2` | `+14 Mana/s` (+ bônus passivo) • `+6 Sup` | `1.05` cél. (`2×2` sobre soquete) | `<65%` fissuras/fumaça • `<35%` chamas • `0 HP` gera `crystalSocketDischarge` e **reabre o Santuário intacto!** |
-| **Base Soberana Principal** | `bas_*` | `320` | `0` | `1850` / `420` / `4` | `+6 Mana/s` • `+16 Sup` • Ataque `26` (`6.5` cél.) | `1.55` cél. (`2×2` + zona `canPlaceStructure`) | `<65%` trincas/centelhas • `<35%` vigas/costelas expostas + fogo • `0 HP` gera `structureFoundationRuin` |
+| **Templo / Cidadela Soberana Única (`1/1 MAX`)** | `bas_*` | `320` | `1+` (Única `1/1`) | `1850–2600` / `420–600` / `4–5` | `+6 Mana/s` • `+16 Sup` • Defesa ativa (`bas_solar`: `120`–`145 CRIT` @ `11.5` cél.) | `1.75` cél. (consagra o Tier após `1º` Cristal) | `<65%` trincas/centelhas • `<35%` vigas expostas + fogo • `0 HP` gera ruína permanente e mantém slot `1/1` consumido |
 | **Usina-Hangar 3D** | `rea_*` | `195` | `1+` | `1320` / `320` / `3` | `+9 Mana/s` • `+10 Sup` • Ataque `20` (`6.0` cél.) | `1.32` cél. (`2×2`) | Andaime laser 3D na obra • Beacons de produção ativos • `<65%`/`<35%` avaria • `0 HP` `structureFoundationRuin` |
 | **Torre / Arma Tática `360°`** | `wep_*` | `135` | `1+` | `780` / `240` / `3` | `+2 Sup` • Ataque `42` (`7.8` cél., *splash* `0.95`) | `0.98` cél. (`2×2`) | Torreta `360°` independente do plinto + recuo balístico • Habilita forja de `ult_*` (`3+` Cristais) |
 | **Muro Defensivo Único (`v5.7.0`)** | `wal_*` | `35–44` | `0` | `460–680` / `0–260` / `4–7` | Bloqueio sólido terrestre + auto-conexão perimetral | `0.72` cél. (encaixe denso `1.35` cél. muro-a-muro) | **5 Fases de HP:** `100%` Íntegro → `65%` Fissurado → `35%` Rompido → `15%` Crítico/Chamas → `0%` Ruína |
@@ -305,3 +305,11 @@ Mantendo o catálogo determinístico **`6.5.0|eb81e3c9|149`** intacto em `assets
 - **Inspeção Universal Read-Only `LMB`:** Clicar com o botão esquerdo sobre qualquer estrutura rival visível (incluindo `ult_*` e `wal_*`) revela imediatamente sua fundação e raio efetivo em **Carmesim-Coral Dessaturado (`#E66771`)** sem conceder controle.
 
 ![Auditoria Universal de Alcance Ultra-Discreto v6.6.0+44](./assets/v660_ultra_discreet_range_decal_audit.png)
+
+---
+
+## Atualização `v6.8.0+46` — As 6 Cidadelas como Templos Soberanos Únicos (`1/1 MAX • TEMPLO` em `1+💎`) & Motor de Áudio Espacial 2.5D (`6.8.0|adc7834c|149`)
+
+- **Cidadelas como Templos Únicos (`bas_solar`, `bas_axiom`, `bas_cyborg`, `bas_alien`, `bas_gaia`, `bas_virus`):** Cada equipe só pode erguer **1 Cidadela-Templo por partida** (`requiredCrystals: 1`, `maxOnePerTeam: true`, faixa `teamCitadelTempleConsumed` independente de `teamUltimateReactorBuilt` em `SimulationWorld`).
+- **Abertura Expedicionária Sem *Soft-Lock*:** Partidas iniciam com `520` Mana, `+4 Mana/s` e `8` de suprimento basal vinculados ao Soberano (`hero_*`), sem Templo pré-construído no Tick `0` (enquanto `setupSovereignShowcaseScenario()` mantém Cidadela + `3` Cristais para os bastidores do Menu Inicial). Plugar o `1º` Cristal (`1+💎`) libera o Templo (`1/1`), que ao ser concluído desbloqueia todas as construções e tropas avançadas da facção (com cancelamento/destruição de obra inacabada devolvendo o slot `1/1` e bloqueio definitivo apenas após conclusão).
+- **Motor de Áudio Espacial 2.5D (`TacticalAudioService` + `Web Audio API DSP`):** Atenuação elíptica pela câmera e zoom (`12..68 px/cél.`), `88` cél. (escaramuça), `145` cél. (artilharia/explosão/voltaico), piso `>= 0.26` continental (`ULTIMATE-Ω`), *panning* estéreo `[-0.85, +0.85]`, filtro LPF `950..20.000 Hz`, override por proximidade e *loop* contínuo em `16` *hotspots* Zero-GC.

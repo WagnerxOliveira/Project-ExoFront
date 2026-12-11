@@ -274,6 +274,8 @@ class _ProducerTroopQueueCard extends StatelessWidget {
       game.localTeam,
       unitSpec,
     );
+    final waitingForTemple = !unlocked &&
+        game.simWorld.isSpecWaitingForTemple(game.localTeam, unitSpec);
     final canAfford = hud.mana >= unitSpec.manaCost;
     final hasSupply =
         game.simWorld.canTeamReserveTroopSlot(game.localTeam, unitSpec);
@@ -286,7 +288,9 @@ class _ProducerTroopQueueCard extends StatelessWidget {
     return Tooltip(
       message: unlocked
           ? '[Tecla $hotkeyNumber] ${unitSpec.name} • ${unitSpec.manaCost} Mana • ${unitSpec.roleSummary}'
-          : 'Bloqueado: requer ${unitSpec.requiredCrystals} Cristal(is) plugado(s) (${unitSpec.name})',
+          : (waitingForTemple
+              ? 'Bloqueado: requer Templo (Cidadela 1/1) concluído (${unitSpec.name})'
+              : 'Bloqueado: requer ${unitSpec.requiredCrystals} Cristal(is) plugado(s) (${unitSpec.name})'),
       child: Opacity(
         opacity: unlocked ? (canQueue ? 1.0 : 0.72) : 0.42,
         child: GestureDetector(
@@ -401,9 +405,9 @@ class _ProducerTroopQueueCard extends StatelessWidget {
                     top: 1.5,
                     right: 2.0,
                     child: Text(
-                      '${unitSpec.requiredCrystals}💎',
+                      waitingForTemple ? 'TEMPLO' : '${unitSpec.requiredCrystals}💎',
                       style: AppConfig.monoStyle(
-                        fontSize: compact ? 6.0 : 7.0,
+                        fontSize: compact ? 5.6 : 6.6,
                         fontWeight: FontWeight.w800,
                         color: AppConfig.amberCore,
                       ),
@@ -1772,6 +1776,8 @@ class _DeckForgeSlotKey extends StatelessWidget {
     final alreadyHasUlt =
         isUlt && game.simWorld.teamHasUltimateWeaponOrQueued(game.localTeam);
     final unlocked = game.simWorld.isSpecUnlockedForTeam(game.localTeam, spec);
+    final waitingForTemple =
+        !unlocked && game.simWorld.isSpecWaitingForTemple(game.localTeam, spec);
     final canAfford = hud.mana >= spec.manaCost;
     final enabled = unlocked && canAfford && !alreadyHasUlt;
 
@@ -1795,7 +1801,9 @@ class _DeckForgeSlotKey extends StatelessWidget {
         ? '${spec.name} (Equipada Ω)'
         : (unlocked
             ? '[$slotNumber] ${spec.name} (${spec.manaCost} Mana)'
-            : '[$slotNumber] ${spec.name} — Requer ${spec.requiredCrystals}💎 (${spec.manaCost} Mana)');
+            : (waitingForTemple
+                ? '[$slotNumber] ${spec.name} — Requer Templo (Cidadela 1/1) concluído (${spec.manaCost} Mana)'
+                : '[$slotNumber] ${spec.name} — Requer ${spec.requiredCrystals}💎 (${spec.manaCost} Mana)'));
 
     return ValueListenableBuilder<String?>(
       valueListenable: game.activeHotkeyFlashNotifier,

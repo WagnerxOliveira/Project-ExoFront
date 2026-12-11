@@ -39,8 +39,8 @@ void main() {
     expect(defaultWorld.aiDifficulty, equals(AiDifficulty.recruit));
     expect(defaultWorld.mapWidth, equals(512));
     expect(defaultWorld.mapHeight, equals(336));
-    expect(defaultWorld.teamMinerals[SimulationWorld.team0], equals(480));
-    expect(defaultWorld.teamMinerals[SimulationWorld.team1], equals(480));
+    expect(defaultWorld.teamMinerals[SimulationWorld.team0], equals(520));
+    expect(defaultWorld.teamMinerals[SimulationWorld.team1], equals(520));
   });
 
   test(

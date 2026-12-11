@@ -725,11 +725,12 @@ class _BattleScreenState extends State<BattleScreen>
     return null;
   }
 
-  String _tierLabelForCrystals(int count) {
+  String _tierLabelForCrystals(int count, {bool hasTemple = false}) {
+    if (count <= 0) return 'Tier 0 • Plugue 1º Cristal!';
+    if (!hasTemple) return 'Tier I • Erg. Templo (1/1)!';
     if (count >= 3) return 'Tier III • Arma Suprema!';
     if (count == 2) return 'Tier II • Tanks & Naves';
-    if (count == 1) return 'Tier I • Montaria & Monstros';
-    return 'Tier 0 • Plugue Cristais!';
+    return 'Tier I • Montaria & Base';
   }
 
   Widget _buildStrategicPhasePill(HudTelemetry hud) {
@@ -1420,7 +1421,7 @@ class _BattleScreenState extends State<BattleScreen>
                                       color: AppConfig.amberCore,
                                       label: 'Cristais',
                                       value:
-                                          '${hud.pluggedCrystals} (${_tierLabelForCrystals(hud.pluggedCrystals)})',
+                                          '${hud.pluggedCrystals} (${_tierLabelForCrystals(hud.pluggedCrystals, hasTemple: hud.hasCompletedTemple)})',
                                     ),
                                     const SizedBox(width: 12),
                                     Tooltip(

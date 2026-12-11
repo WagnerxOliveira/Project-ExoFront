@@ -57,8 +57,8 @@ void main() {
   }
 
   test('Catalog v6.5.0|eb81e3c9|149 upgrades ONLY bas_solar and preserves producesIds & other 5 Citadels', () {
-    expect(catalog.schemaVersion, equals('6.5.0'));
-    expect(catalog.checksumHex, equals('eb81e3c9'));
+    expect(catalog.schemaVersion, equals('6.8.0'));
+    expect(catalog.checksumHex, equals('adc7834c'));
     expect(catalog.objects.length, equals(149));
 
     final solarBase = catalog.byId('bas_solar');
@@ -377,7 +377,7 @@ void main() {
       commands: wA.recordedCommands,
     ).toJsonString();
     final decoded = MatchReplay.fromJsonString(replayJson);
-    expect(decoded.catalogChecksum, equals('eb81e3c9'));
+    expect(decoded.catalogChecksum, equals('adc7834c'));
     expect(decoded.finalStateHash, equals(wB.stateHashHex));
   });
 }

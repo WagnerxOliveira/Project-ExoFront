@@ -56,8 +56,8 @@ void main() {
   test(
       'AstralSkeletalKinematicsDp preserves O(1) topological DAG, finite values, periodic wrap 63->0, and exact 2-Bone IK lengths',
       () {
-    expect(catalog.schemaVersion, equals('6.5.0'));
-    expect(catalog.checksumHex, equals('eb81e3c9'));
+    expect(catalog.schemaVersion, equals('6.8.0'));
+    expect(catalog.checksumHex, equals('adc7834c'));
     expect(catalog.objects.length, equals(149));
 
     // 128 total bones * 64 phases * 6 fields * 8 bytes = 393,216 bytes

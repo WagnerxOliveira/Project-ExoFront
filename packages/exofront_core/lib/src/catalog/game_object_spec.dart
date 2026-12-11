@@ -345,8 +345,7 @@ class GameObjectSpec {
     return base.length > 26 ? '${base.substring(0, 25).trimRight()}…' : base;
   }
 
-  bool get isUltimateReactor =>
-      isStructure && (maxOnePerTeam || isSubterraneanEmergence);
+  bool get isUltimateReactor => isStructure && isSubterraneanEmergence;
   bool get isApexDragon =>
       id == 'spc_solar_draco_eclipse' ||
       id == 'spc_solar_draco_solaris' ||

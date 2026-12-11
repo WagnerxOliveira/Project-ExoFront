@@ -4,6 +4,9 @@ void playPlatformTone({
   required String wavDataUri,
   required Uint8List wavBytes,
   required bool heavy,
+  double? volume,
+  double pan = 0.0,
+  double cutoffHz = 20000.0,
 }) {}
 
 void playPlatformAssetSfx({
@@ -11,7 +14,19 @@ void playPlatformAssetSfx({
   required Uint8List audioBytes,
   double volume = 0.72,
   String mimeType = 'audio/mpeg',
+  double pan = 0.0,
+  double cutoffHz = 20000.0,
 }) {}
+
+void updatePlatformBattleAmbience({
+  required String wavDataUri,
+  required Uint8List wavBytes,
+  required double volume,
+  double pan = 0.0,
+  double cutoffHz = 20000.0,
+}) {}
+
+void stopPlatformBattleAmbience() {}
 
 void stopAllPlatformSfx() {}
 

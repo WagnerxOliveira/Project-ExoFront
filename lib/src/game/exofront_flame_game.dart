@@ -185,6 +185,7 @@ class HudTelemetry {
   final int mana;
   final int manaPerSec;
   final int pluggedCrystals;
+  final bool hasCompletedTemple;
   final int supplyUsed;
   final int supplyCap;
   final int selectedCount;
@@ -292,11 +293,12 @@ class HudTelemetry {
     this.localTeam = SimulationWorld.team0,
     this.localFaction = FactionId.solarHuman,
     this.enemyFaction = FactionId.phageVirus,
-    this.mana = 480,
-    this.manaPerSec = 6,
+    this.mana = 520,
+    this.manaPerSec = 4,
     this.pluggedCrystals = 0,
+    this.hasCompletedTemple = false,
     this.supplyUsed = 0,
-    this.supplyCap = 20,
+    this.supplyCap = 8,
     this.selectedCount = 0,
     this.selectedStructureEntityId,
     this.selectedPrimarySpecId,
@@ -1231,19 +1233,46 @@ class ExoFrontFlameGame extends FlameGame {
     }
   }
 
+  /// Centers camera on the team's Sovereign Citadel-Temple (`1/1`), falling back cleanly
+  /// at Tick 0 to the Sovereign Hero expedition (`hero_*`), any structure, or first unit.
   void centerCameraOnTeamBase(int teamId) {
     final maxSlot = simWorld.activeHighWaterSlot;
+    var baseSlot = -1;
+    var heroSlot = -1;
+    var structSlot = -1;
+    var anySlot = -1;
     for (var i = 0; i <= maxSlot; i++) {
       if (simWorld.active[i] == 0 || simWorld.teamIds[i] != teamId) continue;
       final spec = catalog.byIndex(simWorld.specIndices[i]);
-      if (spec.isMainBase || spec.isStructure) {
-        centerCameraOnWorldCell(
-          Fix32.fromRaw(simWorld.posXRaw[i]).toDouble(),
-          Fix32.fromRaw(simWorld.posYRaw[i]).toDouble(),
-        );
-        return;
+      if (spec.isMainBase) {
+        baseSlot = i;
+        break;
+      }
+      if (heroSlot < 0 && spec.isCommander) {
+        heroSlot = i;
+      } else if (structSlot < 0 && spec.isStructure) {
+        structSlot = i;
+      } else if (anySlot < 0 && !spec.isObstacle && !spec.isResource) {
+        anySlot = i;
       }
     }
+    final targetSlot = baseSlot >= 0
+        ? baseSlot
+        : (heroSlot >= 0 ? heroSlot : (structSlot >= 0 ? structSlot : anySlot));
+    if (targetSlot < 0) return;
+    centerCameraOnWorldCell(
+      Fix32.fromRaw(simWorld.posXRaw[targetSlot]).toDouble(),
+      Fix32.fromRaw(simWorld.posYRaw[targetSlot]).toDouble(),
+    );
+  }
+
+  void _syncSpatialAudioListener() {
+    if (!hasLayout || size.x <= 0 || size.y <= 0) return;
+    audio.updateListener(
+      worldX: (cameraOriginPx.dx + size.x * 0.5) / cellSize,
+      worldY: (cameraOriginPx.dy + size.y * 0.5) / cellSize,
+      cellSize: cellSize,
+    );
   }
 
   void _notifyCameraChanged() {
@@ -1265,6 +1294,7 @@ class ExoFrontFlameGame extends FlameGame {
     if (screenDelta == Offset.zero) return;
     cameraOriginPx -= screenDelta;
     _clampCamera();
+    _syncSpatialAudioListener();
     _notifyCameraChanged();
   }
 
@@ -1276,6 +1306,7 @@ class ExoFrontFlameGame extends FlameGame {
         Offset(beforeWorld.dx * cellSize, beforeWorld.dy * cellSize) -
             focalScreen;
     _clampCamera();
+    _syncSpatialAudioListener();
     _notifyCameraChanged();
   }
 
@@ -1286,6 +1317,7 @@ class ExoFrontFlameGame extends FlameGame {
       wy * cellSize - size.y * 0.5,
     );
     _clampCamera();
+    _syncSpatialAudioListener();
     _notifyCameraChanged();
   }
 
@@ -3242,6 +3274,7 @@ class ExoFrontFlameGame extends FlameGame {
     V650SolarCitadelRenderer.instance.update(clampedDt);
     V670HeroSolarRenderer.instance.update(clampedDt);
     _decayHpLagBars(clampedDt);
+    _syncSpatialAudioListener();
 
     if (_isPaused) return;
     if (simWorld.matchStatus != MatchStatus.ongoing) {
@@ -3637,6 +3670,9 @@ class ExoFrontFlameGame extends FlameGame {
   void _consumeSimEventsForVfxAndAudio() {
     var solarCitadelVolleyCount = 0;
     var solarCitadelVolleyCrit = false;
+    var solarCitadelOriginX = 0.0;
+    var solarCitadelOriginY = 0.0;
+    var solarCitadelBestDistSq = 1e12;
     for (final ev in simWorld.recentEvents) {
       final cx = ev.x.toIntFloor();
       final cy = ev.y.toIntFloor();
@@ -3675,12 +3711,15 @@ class ExoFrontFlameGame extends FlameGame {
 
         case SimEventType.weaponShot:
           if (isVisible) {
+            final wx = ev.x.toDouble();
+            final wy = ev.y.toDouble();
+            audio.registerCombatHotspot(worldX: wx, worldY: wy, intensity: 0.45);
             if (catalog.containsId(ev.specId)) {
               final wSpec = catalog.byId(ev.specId);
-              audio.playTroopWeaponShot(wSpec);
+              audio.playTroopWeaponShot(wSpec, worldX: wx, worldY: wy);
               // v6.0.0: Distinct Crimson Red Laser & Black-Purple Quasar Meteor Dragon attack VFX!
               if (wSpec.isApexDragon) {
-                final origin = Offset(ev.x.toDouble(), ev.y.toDouble());
+                final origin = Offset(wx, wy);
                 // Find closest live enemy near origin for visual ray/meteor direction
                 var dst = origin + const Offset(2.2, 0.5);
                 var bestD = 1e9;
@@ -3717,7 +3756,12 @@ class ExoFrontFlameGame extends FlameGame {
                 );
               }
             } else {
-              audio.play(TacticalSfx.weaponShot);
+              audio.play(
+                TacticalSfx.weaponShot,
+                worldX: wx,
+                worldY: wy,
+                profile: SpatialSoundProfile.skirmishWeapon,
+              );
             }
           }
 
@@ -3752,7 +3796,17 @@ class ExoFrontFlameGame extends FlameGame {
             surfaceBiome: expSurface,
           );
           if (!isVisible) break;
-          audio.play(TacticalSfx.explosion);
+          audio.registerCombatHotspot(
+            worldX: ex,
+            worldY: ey,
+            intensity: radCells >= 2.0 ? 1.10 : 0.72,
+          );
+          audio.play(
+            TacticalSfx.explosion,
+            worldX: ex,
+            worldY: ey,
+            profile: SpatialSoundProfile.heavyArtilleryAndExplosion,
+          );
           if (radCells >= 1.8) {
             if (_volumetricVfxs.length >= 24) _volumetricVfxs.removeAt(0);
             _volumetricVfxs.add(
@@ -3789,7 +3843,13 @@ class ExoFrontFlameGame extends FlameGame {
             _speakLocalSovereignVoice(bypassCooldown: false);
           }
           if (!isVisible) break;
-          audio.play(TacticalSfx.abilityNova);
+          audio.registerCombatHotspot(worldX: ax, worldY: ay, intensity: 0.95);
+          audio.play(
+            TacticalSfx.abilityNova,
+            worldX: ax,
+            worldY: ay,
+            profile: SpatialSoundProfile.heavyArtilleryAndExplosion,
+          );
           final pCol = AppConfig.factionPrimaryColor(fac);
           final aCol = AppConfig.factionAccentColor(fac);
           if (_volumetricVfxs.length >= 24) _volumetricVfxs.removeAt(0);
@@ -3806,12 +3866,19 @@ class ExoFrontFlameGame extends FlameGame {
 
         case SimEventType.troopTacticalAbility:
           if (!isVisible) break;
-          audio.playTroopPowerSfx(ev.specId);
+          final tx = ev.x.toDouble();
+          final ty = ev.y.toDouble();
+          audio.registerCombatHotspot(worldX: tx, worldY: ty, intensity: 0.68);
+          audio.playTroopPowerSfx(
+            ev.specId,
+            worldX: tx,
+            worldY: ty,
+          );
           if (_volumetricVfxs.length >= 24) _volumetricVfxs.removeAt(0);
           _volumetricVfxs.add(
             Vfx3DModels.fromTroopAbilityTag(
               vfxTag: ev.specId,
-              worldCell: Offset(ev.x.toDouble(), ev.y.toDouble()),
+              worldCell: Offset(tx, ty),
               radiusCells: ev.radius.toDouble(),
             ),
           );
@@ -3949,7 +4016,15 @@ class ExoFrontFlameGame extends FlameGame {
               seed: simWorld.currentTick ^ (dx.round() * 31),
             );
             if (isVisible && mechBoom) {
-              audio.play(TacticalSfx.mechanicalExplosion);
+              audio.registerCombatHotspot(worldX: dx, worldY: dy, intensity: 1.05);
+              audio.play(
+                TacticalSfx.mechanicalExplosion,
+                worldX: dx,
+                worldY: dy,
+                profile: SpatialSoundProfile.heavyArtilleryAndExplosion,
+              );
+            } else if (isVisible) {
+              audio.registerCombatHotspot(worldX: dx, worldY: dy, intensity: 0.55);
             }
           }
 
@@ -4025,10 +4100,22 @@ class ExoFrontFlameGame extends FlameGame {
               totalTtl: isSolarObelisco ? 4.40 : 0.95,
             ),
           );
-          if (isSolarObelisco) {
-            audio.playSolarObeliscoImpact();
-          } else if (isVisible) {
-            audio.play(TacticalSfx.explosion);
+          if (isVisible) {
+            audio.registerCombatHotspot(
+              worldX: tx,
+              worldY: ty,
+              intensity: isSolarObelisco ? 1.35 : 0.95,
+            );
+            if (isSolarObelisco) {
+              audio.playSolarObeliscoImpact(worldX: tx, worldY: ty);
+            } else {
+              audio.play(
+                TacticalSfx.explosion,
+                worldX: tx,
+                worldY: ty,
+                profile: SpatialSoundProfile.heavyArtilleryAndExplosion,
+              );
+            }
           }
 
         case SimEventType.radialBombBarrage:
@@ -4049,7 +4136,13 @@ class ExoFrontFlameGame extends FlameGame {
             ),
           );
           if (isVisible) {
-            audio.play(TacticalSfx.mechanicalExplosion);
+            audio.registerCombatHotspot(worldX: bx, worldY: by, intensity: 1.0);
+            audio.play(
+              TacticalSfx.mechanicalExplosion,
+              worldX: bx,
+              worldY: by,
+              profile: SpatialSoundProfile.heavyArtilleryAndExplosion,
+            );
           }
 
         case SimEventType.nuclearLockStart:
@@ -4059,13 +4152,37 @@ class ExoFrontFlameGame extends FlameGame {
             maxRadiusPx: ev.radius.toDouble() * cellSize * 0.75,
             totalTtl: 1.80,
           ));
-          audio.play(TacticalSfx.tacticalAbility);
+          if (isVisible) {
+            audio.play(
+              TacticalSfx.tacticalAbility,
+              worldX: ev.x.toDouble(),
+              worldY: ev.y.toDouble(),
+              profile: SpatialSoundProfile.heavyArtilleryAndExplosion,
+            );
+          }
 
         case SimEventType.nuclearMissileLaunch:
-          audio.play(TacticalSfx.ultimateForged);
+          final lx = ev.fromX.toDouble();
+          final ly = ev.fromY.toDouble();
+          final launchVisible = revealAllFog ||
+              ev.teamId == localTeam ||
+              simWorld.cellFogState(
+                    localTeam,
+                    ev.fromX.toIntFloor(),
+                    ev.fromY.toIntFloor(),
+                  ) ==
+                  SimulationWorld.fogVisible;
+          if (launchVisible) {
+            audio.play(
+              TacticalSfx.ultimateForged,
+              worldX: lx,
+              worldY: ly,
+              profile: SpatialSoundProfile.continentalCataclysm,
+            );
+          }
           windField.injectExplosionGust(
-            worldX: ev.fromX.toDouble(),
-            worldY: ev.fromY.toDouble(),
+            worldX: lx,
+            worldY: ly,
             radiusCells: 4.0,
             impulse: 1.8,
           );
@@ -4109,11 +4226,26 @@ class ExoFrontFlameGame extends FlameGame {
               totalTtl: 8.80,
             ),
           );
+          audio.registerCombatHotspot(worldX: nx, worldY: ny, intensity: 1.5);
           if (ev.specId == 'ult_solar_vance_helionova') {
-            audio.playSolarObeliscoImpact();
+            audio.playSolarObeliscoImpact(
+              worldX: nx,
+              worldY: ny,
+              profile: SpatialSoundProfile.continentalCataclysm,
+            );
           } else {
-            audio.play(TacticalSfx.mechanicalExplosion);
-            audio.play(TacticalSfx.explosion);
+            audio.play(
+              TacticalSfx.mechanicalExplosion,
+              worldX: nx,
+              worldY: ny,
+              profile: SpatialSoundProfile.continentalCataclysm,
+            );
+            audio.play(
+              TacticalSfx.explosion,
+              worldX: nx,
+              worldY: ny,
+              profile: SpatialSoundProfile.continentalCataclysm,
+            );
           }
 
         case SimEventType.citadelVoltaicArc:
@@ -4174,6 +4306,19 @@ class ExoFrontFlameGame extends FlameGame {
                 allowCoalesce: false,
               );
             }
+            audio.registerCombatHotspot(
+              worldX: fromWx,
+              worldY: fromWy,
+              intensity: 0.78,
+            );
+            final ldx = fromWx - audio.listenerX;
+            final ldy = fromWy - audio.listenerY;
+            final lDistSq = ldx * ldx + ldy * ldy;
+            if (lDistSq < solarCitadelBestDistSq) {
+              solarCitadelBestDistSq = lDistSq;
+              solarCitadelOriginX = fromWx;
+              solarCitadelOriginY = fromWy;
+            }
             solarCitadelVolleyCount++;
             if (ev.isCritical) solarCitadelVolleyCrit = true;
           }
@@ -4186,6 +4331,8 @@ class ExoFrontFlameGame extends FlameGame {
       audio.playSolarCitadelVoltaicVolley(
         arcCount: solarCitadelVolleyCount,
         hasCrit: solarCitadelVolleyCrit,
+        worldX: solarCitadelOriginX,
+        worldY: solarCitadelOriginY,
       );
     }
   }
@@ -4698,6 +4845,7 @@ class ExoFrontFlameGame extends FlameGame {
       mana: simWorld.teamMinerals[localTeam],
       manaPerSec: simWorld.teamManaPerSec[localTeam],
       pluggedCrystals: simWorld.teamPluggedCrystals[localTeam],
+      hasCompletedTemple: simWorld.hasTeamConsecratedCitadelTemple(localTeam),
       supplyUsed: simWorld.teamSupplyUsed[localTeam],
       supplyCap: simWorld.teamSupplyCap[localTeam],
       selectedCount: selectedEntityIds.length,

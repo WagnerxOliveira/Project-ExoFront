@@ -22,8 +22,8 @@ void main() {
   test(
       'Catalog v5.1.0 (#cee1f8ec, 83 entities) remains bit-identical and TroopTacticalAbilitySpec resolves in O(1)',
       () {
-    expect(catalog.schemaVersion, equals('6.5.0'));
-    expect(catalog.checksumHex, equals('eb81e3c9'));
+    expect(catalog.schemaVersion, equals('6.8.0'));
+    expect(catalog.checksumHex, equals('adc7834c'));
     expect(catalog.objects.length, equals(149));
 
     for (final fac in FactionId.playable) {

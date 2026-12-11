@@ -52,7 +52,7 @@ void main() {
   setUpAll(() {
     final raw = File('assets/data/game_objects.json').readAsStringSync();
     catalog = GameCatalog.fromJsonString(raw);
-    expect(catalog.checksumHex, equals('eb81e3c9'));
+    expect(catalog.checksumHex, equals('adc7834c'));
   });
 
   test(
@@ -75,11 +75,19 @@ void main() {
       final wMirror = makeWorld();
 
       // 1. Initial cap starts at 20 (NOT stalled at 6!)
-      expect(w.teamSupplyCap[0], equals(SimulationWorld.baseCitadelTroopCap));
+      // 1. Initial cap starts at 8 during Sovereign Expedition before Citadel-Temple consecration
+      expect(w.teamSupplyCap[0], equals(SimulationWorld.sovereignExpeditionBaseTroopCap));
       expect(SimulationWorld.maxTroopsPerTeam, equals(99));
       expect(SimulationWorld.maxProdQueue, equals(98));
 
-      // Expand infrastructure until hard cap clamps exactly at 99 (include 1 plugged crystal for unlocks)
+      // Consecrate 1/1 Citadel-Temple (`bas_solar`) and expand infrastructure until hard cap clamps exactly at 99
+      w.spawnEntity(
+        specId: 'bas_solar',
+        teamId: 0,
+        x: Fix32.fromInt(36),
+        y: Fix32.fromInt(44),
+        startUnderConstruction: false,
+      );
       w.spawnEntity(
         specId: 'str_crystal_solar',
         teamId: 0,
@@ -156,6 +164,13 @@ void main() {
         x: Fix32.fromInt(36),
         y: Fix32.fromInt(48),
       );
+      wMirror.spawnEntity(
+        specId: 'bas_solar',
+        teamId: 0,
+        x: Fix32.fromInt(32),
+        y: Fix32.fromInt(44),
+        startUnderConstruction: false,
+      );
       final b1 = wMirror.spawnEntity(
         specId: 'bld_solar',
         teamId: 0,
@@ -214,6 +229,20 @@ void main() {
         y: Fix32.fromInt(22),
         startUnderConstruction: false,
       );
+      wSolo.spawnEntity(
+        specId: 'bas_solar',
+        teamId: 0,
+        x: Fix32.fromInt(14),
+        y: Fix32.fromInt(14),
+        startUnderConstruction: false,
+      );
+      wCoop.spawnEntity(
+        specId: 'bas_solar',
+        teamId: 0,
+        x: Fix32.fromInt(14),
+        y: Fix32.fromInt(14),
+        startUnderConstruction: false,
+      );
       var soloHeroId = 0;
       var coopHeroId = 0;
       var coopHeroX = 60;

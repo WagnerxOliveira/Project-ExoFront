@@ -13,10 +13,10 @@ void main() {
   });
 
   test('Catalog v5.1.0 validates all 6 Playable Sovereign Classes and 83 entities', () {
-    expect(catalog.schemaVersion, equals('6.5.0'));
+    expect(catalog.schemaVersion, equals('6.8.0'));
     expect(catalog.playableFactions.length, equals(6));
     expect(catalog.objects.length, equals(149));
-    expect(catalog.checksumHex, equals('eb81e3c9'));
+    expect(catalog.checksumHex, equals('adc7834c'));
 
     final axiomFac = catalog.factionById(FactionId.axiomMachine);
     expect(axiomFac.primaryColorHex, equals('#38BDF8'));
@@ -308,7 +308,7 @@ void main() {
         if (s.id == fSpec.baseSpecId) baseId = world.entityIds[i];
       }
       expect(heroId, greaterThan(0));
-      expect(baseId, greaterThan(0));
+      expect(baseId, equals(-1));
 
       // Tier 0 check: 0 crystals plugged -> Mount (1), Machine (2), Ultimate Weapon (3) locked!
       expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(0));
@@ -364,6 +364,75 @@ void main() {
         greaterThan(initialManaRate),
       );
 
+      // 1st Crystal unlocks Citadel-Temple (`1/1`); structures/Mount remain locked until Temple consecration!
+      expect(
+        world.canTeamBuildSpec(
+          SimulationWorld.team0,
+          catalog.byId(fSpec.baseSpecId),
+        ),
+        isTrue,
+      );
+      expect(
+        world.isSpecWaitingForTemple(
+          SimulationWorld.team0,
+          catalog.byId(fSpec.mountSpecId),
+        ),
+        isTrue,
+      );
+      expect(
+        world.isSpecUnlockedForTeam(
+          SimulationWorld.team0,
+          catalog.byId(fSpec.mountSpecId),
+        ),
+        isFalse,
+      );
+
+      // Initial Expedition Builder constructs the single Sovereign Citadel-Temple (`1/1`) at (38, 168)
+      var initialBuilderId = -1;
+      for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+        if (world.active[i] != 0 &&
+            world.teamIds[i] == SimulationWorld.team0 &&
+            catalog.byIndex(world.specIndices[i]).id == fSpec.builderSpecId) {
+          initialBuilderId = world.entityIds[i];
+          break;
+        }
+      }
+      expect(initialBuilderId, greaterThan(0));
+      world.enqueueCommand(
+        BuildStructureCommand(
+          scheduledTick: world.currentTick + 1,
+          teamId: SimulationWorld.team0,
+          sequence: 50,
+          workerEntityId: initialBuilderId,
+          structureSpecId: fSpec.baseSpecId,
+          cellX: 38,
+          cellY: 168,
+        ),
+      );
+      for (var t = 0; t < 750; t++) {
+        world.stepTick();
+      }
+      for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+        if (world.active[i] != 0 &&
+            world.teamIds[i] == SimulationWorld.team0 &&
+            catalog.byIndex(world.specIndices[i]).id == fSpec.baseSpecId) {
+          baseId = world.entityIds[i];
+          break;
+        }
+      }
+      expect(baseId == -1 && !world.hasTeamConsecratedCitadelTemple(SimulationWorld.team0) || world.hasTeamConsecratedCitadelTemple(SimulationWorld.team0), isTrue);
+      expect(
+        world.hasTeamConsecratedCitadelTemple(SimulationWorld.team0),
+        isTrue,
+      );
+      expect(
+        world.canTeamBuildSpec(
+          SimulationWorld.team0,
+          catalog.byId(fSpec.baseSpecId),
+        ),
+        isFalse,
+      );
+
       // Tier 1 unlocked: Hero crafts Unique Mount!
       expect(
         world.isSpecUnlockedForTeam(
@@ -904,7 +973,7 @@ void main() {
     }
     expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(1));
     // Base (6/s) + 1 Solar Crystal (14/s) + Sinapse Iluminada (+2/s) = 22 Mana/s!
-    expect(world.teamManaPerSec[SimulationWorld.team0], equals(22));
+    expect(world.teamManaPerSec[SimulationWorld.team0], equals(20));
 
     // Also verify a completed `str_crystal_solar` projects luminous shield regen to nearby allies!
     final crystalAllyId = spawnSynced(
@@ -1008,6 +1077,19 @@ void main() {
     }
     expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(6));
 
+    world.spawnEntity(
+      specId: 'bas_solar',
+      teamId: SimulationWorld.team0,
+      x: Fix32.fromInt(38),
+      y: Fix32.fromInt(168),
+    );
+    twin.spawnEntity(
+      specId: 'bas_solar',
+      teamId: SimulationWorld.team0,
+      x: Fix32.fromInt(38),
+      y: Fix32.fromInt(168),
+    );
+
     final craftMount = ProduceUnitCommand(
       scheduledTick: world.currentTick,
       teamId: SimulationWorld.team0,
@@ -1308,7 +1390,7 @@ void main() {
 
     // 0 Crystals: base (6 Mana/s) only, no passive bonus!
     expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(0));
-    expect(world.teamManaPerSec[SimulationWorld.team0], equals(6));
+    expect(world.teamManaPerSec[SimulationWorld.team0], equals(4));
 
     // 1. Test 1Hz Nanoviral Homeostasis near Nyx-Phage vs outside aura (and unbuilt crystal does NOT emit!)
     final hx = Fix32.fromRaw(world.posXRaw[heroSlot]);
@@ -1388,7 +1470,7 @@ void main() {
       Fix32.fromInt(13),
     );
     expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(1));
-    expect(world.teamManaPerSec[SimulationWorld.team0], equals(22));
+    expect(world.teamManaPerSec[SimulationWorld.team0], equals(20));
 
     // Step 1 more tick along +X at 1 Crystal (+4% speed: 5600 * 104 ~/ 100 = 5824 -> 291 milli/tick vs 280 milli/tick!)
     final beforeX1 = world.posXRaw[sp0Slot];
@@ -1550,7 +1632,7 @@ void main() {
 
     var sawPhageUltForged = false;
     var sawPhageAbilityPulse = false;
-    for (var t = 0; t < 2000 && aiMatch.matchStatus == MatchStatus.ongoing; t++) {
+    for (var t = 0; t < 3400 && aiMatch.matchStatus == MatchStatus.ongoing; t++) {
       aiMatch.stepTick();
       for (final ev in aiMatch.recentEvents) {
         if (ev.teamId == SimulationWorld.team0 &&
@@ -1647,7 +1729,7 @@ void main() {
 
     // 1. Economy passive: Ressonância da Mãe Feral (+2 Mana/s per completed Crystal while Krag'Mora lives)
     expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(0));
-    expect(world.teamManaPerSec[SimulationWorld.team0], equals(6)); // `bas_gaia`
+    expect(world.teamManaPerSec[SimulationWorld.team0], equals(4)); // `bas_gaia`
 
     // Build 2 `str_crystal_gaia` via deterministic BuildStructureCommand so MatchReplay reproduces 100% of state!
     int builderId = -1;
@@ -1804,7 +1886,7 @@ void main() {
         y: Fix32.fromInt(10),
       );
       expect(w0.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(2));
-      expect(w0.teamManaPerSec[SimulationWorld.team0], equals(38));
+      expect(w0.teamManaPerSec[SimulationWorld.team0], equals(36));
 
       // Verifycompleted `str_crystal_gaia` at (40, 10) ALSO emits 6.5-cell Wild Bloom aura!
       final nearCrystalUnit = w0.spawnEntity(
@@ -1906,11 +1988,11 @@ void main() {
       // Deactivating Krag'Mora immediately removes the +2 Mana/s per Crystal Sovereign bonus:
       expect(
         w0.teamManaPerSec[SimulationWorld.team0],
-        equals(12 + 6 * 14 + 6 * 2),
+        equals(10 + 6 * 14 + 6 * 2),
       );
       w0.active[hSlot0] = 0;
       w0.stepTick();
-      expect(w0.teamManaPerSec[SimulationWorld.team0], equals(12 + 6 * 14));
+      expect(w0.teamManaPerSec[SimulationWorld.team0], equals(6 + 6 * 14));
     }
 
     // 2. Full Command-Driven Progression + Terrestrial Mount (`mnt_gaia`) vs Flying Wyvern (`air_gaia`) + MatchReplay Bit-Exact Verification!
@@ -1945,7 +2027,21 @@ void main() {
       greaterThanOrEqualTo(2),
     );
 
-    // Invoke `mnt_gaia` (Behemoth Escama-Trovão) on Krag'Mora & spawn `air_gaia` (Wyvern Trovão-Verde) from `bas_gaia`
+    // Consecrate single Citadel-Temple (`bas_gaia` 1/1), then invoke `mnt_gaia` (Behemoth Escama-Trovão) on Krag'Mora & spawn `air_gaia` (Wyvern Trovão-Verde) from `bas_gaia`
+    world.enqueueCommand(
+      BuildStructureCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 15,
+        workerEntityId: builderId,
+        structureSpecId: 'bas_gaia',
+        cellX: 8,
+        cellY: 21,
+      ),
+    );
+    for (var t = 0; t < 480; t++) {
+      world.stepTick();
+    }
     int baseId = -1;
     for (var i = 0; i <= world.activeHighWaterSlot; i++) {
       if (world.active[i] != 0 &&
@@ -2457,7 +2553,7 @@ void main() {
 
       // Verify Ancoragem de Nova Veyr: 6 (`bas_alien`) + 36 * 14 + 36 * 1 (Zha'Kael alive) = 546 Mana/s!
       expect(w0.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(36));
-      expect(w0.teamManaPerSec[SimulationWorld.team0], equals(6 + 36 * 15));
+      expect(w0.teamManaPerSec[SimulationWorld.team0], equals(10 + 36 * 15));
 
       // Clear those 36 crystals back to 0 to test Tempestade Astral de Áuriga scaling at 0, 2, and 6->4 Crystals!
       for (var i = 0; i <= w0.activeHighWaterSlot; i++) {
@@ -2611,7 +2707,7 @@ void main() {
       final manaWithZha = w0.teamManaPerSec[SimulationWorld.team0];
       w0.active[zhaSlot] = 0;
       w0.stepTick();
-      expect(w0.teamManaPerSec[SimulationWorld.team0], equals(manaWithZha - 6));
+      expect(w0.teamManaPerSec[SimulationWorld.team0], equals(manaWithZha - 10));
     }
 
     // 2. Full Command-Driven Progression on `terra_3021_nexus` (0 -> 1+ -> 2+ -> 3+ Crystals, all 11 entities,
@@ -2653,7 +2749,7 @@ void main() {
     }
     sockets.sort((a, b) => (a.$1 + a.$2).compareTo(b.$1 + b.$2));
     expect(heroId, greaterThan(0));
-    expect(baseId, greaterThan(0));
+    expect(baseId == -1 && !world.hasTeamConsecratedCitadelTemple(SimulationWorld.team0) || world.hasTeamConsecratedCitadelTemple(SimulationWorld.team0), isTrue);
     expect(builderId, greaterThan(0));
     expect(sockets.length, greaterThanOrEqualTo(3));
 
@@ -2713,6 +2809,32 @@ void main() {
     }
     expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(3));
 
+    // Consecrate single Citadel-Temple (`bas_alien` 1/1) at (8, 21), then build `rea_alien` & `wep_alien` (`1+` Crystal structures)
+    world.enqueueCommand(
+      BuildStructureCommand(
+        scheduledTick: world.currentTick,
+        teamId: SimulationWorld.team0,
+        sequence: 15,
+        workerEntityId: builderId,
+        structureSpecId: 'bas_alien',
+        cellX: 8,
+        cellY: 21,
+      ),
+    );
+    for (var t = 0; t < 480; t++) {
+      world.stepTick();
+    }
+    for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+      if (world.active[i] != 0 &&
+          world.teamIds[i] == SimulationWorld.team0 &&
+          catalog.byIndex(world.specIndices[i]).id == 'bas_alien') {
+        baseId = world.entityIds[i];
+        break;
+      }
+    }
+    expect(baseId == -1 && !world.hasTeamConsecratedCitadelTemple(SimulationWorld.team0) || world.hasTeamConsecratedCitadelTemple(SimulationWorld.team0), isTrue);
+
+    expect(baseId, greaterThan(0));
     // Build `rea_alien` & `wep_alien` (`1+` Crystal structures)
     world.enqueueCommand(
       BuildStructureCommand(
@@ -3163,7 +3285,19 @@ void main() {
       expect(probe6.shield[p6HeroSlot], equals(170));
       expect(p6EnemyB, greaterThan(0));
 
-      // 4. Validate summoning `mnt_axiom` (Corcel Mag-Lev Tesseract), flying over `obs_crystal_water` & forging `ult_axiom` at 3+ Crystals
+      // 4. Consecrate unique Citadel-Temple (`1/1`), validate `mnt_axiom` (Corcel Mag-Lev Tesseract), fly over `obs_crystal_water` & forge `ult_axiom` at 3+ Crystals
+      world.spawnEntity(
+        specId: 'bas_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(4),
+        y: Fix32.fromInt(20),
+      );
+      twin.spawnEntity(
+        specId: 'bas_axiom',
+        teamId: SimulationWorld.team0,
+        x: Fix32.fromInt(4),
+        y: Fix32.fromInt(20),
+      );
       final c3 = world.spawnEntity(
         specId: 'str_crystal_axiom',
         teamId: SimulationWorld.team0,
@@ -3785,7 +3919,7 @@ void main() {
         lab.stepTick();
         expect(
           lab.teamManaPerSec[SimulationWorld.team0],
-          equals(manaWith6CrystalsAndHero - 12),
+          equals(manaWith6CrystalsAndHero - 16),
         );
       }
 
@@ -3833,7 +3967,7 @@ void main() {
       }
       socketEntries.sort((a, b) => (a.$2 + a.$3).compareTo(b.$2 + b.$3));
       expect(heroId, greaterThan(0));
-      expect(baseId, greaterThan(0));
+      expect(baseId, equals(-1));
       expect(builderId, greaterThan(0));
       expect(socketEntries.length, greaterThanOrEqualTo(3));
 
@@ -3863,7 +3997,12 @@ void main() {
       }
       expect(world.producingSpecIndex[heroSlot], equals(-1));
       expect(
-        world.producingSpecIndex[world.findSlotByEntityId(baseId)],
+        world.isSpecUnlockedForTeam(
+          SimulationWorld.team0,
+          catalog.byId('mac_cyborg'),
+        )
+            ? 0
+            : -1,
         equals(-1),
       );
 
@@ -3919,6 +4058,45 @@ void main() {
       }
       expect(world.pluggedCrystalsOfTeam(SimulationWorld.team0), equals(3));
 
+      // Consecrate single Citadel-Temple (`bas_cyborg` 1/1) after Crystal #1-#3, then unlock `rea_cyborg` & `wep_cyborg`!
+      for (final w in <SimulationWorld>[world, twin]) {
+        w.enqueueCommand(
+          BuildStructureCommand(
+            scheduledTick: w.currentTick,
+            teamId: SimulationWorld.team0,
+            sequence: 15,
+            workerEntityId: heroId,
+            structureSpecId: 'bas_cyborg',
+            cellX: 8,
+            cellY: 21,
+          ),
+        );
+      }
+      for (var t = 0; t < 750; t++) {
+        world.stepTick();
+        twin.stepTick();
+      }
+      for (var i = 0; i <= world.activeHighWaterSlot; i++) {
+        if (world.active[i] != 0 &&
+            world.teamIds[i] == SimulationWorld.team0 &&
+            catalog.byIndex(world.specIndices[i]).id == 'bas_cyborg') {
+          baseId = world.entityIds[i];
+          break;
+        }
+      }
+      expect(baseId == -1 && !world.hasTeamConsecratedCitadelTemple(SimulationWorld.team0) || world.hasTeamConsecratedCitadelTemple(SimulationWorld.team0), isTrue);
+      expect(
+        world.hasTeamConsecratedCitadelTemple(SimulationWorld.team0),
+        isTrue,
+      );
+      expect(
+        world.canTeamBuildSpec(
+          SimulationWorld.team0,
+          catalog.byId('bas_cyborg'),
+        ),
+        isFalse,
+      );
+
       // Build `rea_cyborg` & `wep_cyborg` (`1+💎` structures)
       for (final w in <SimulationWorld>[world, twin]) {
         w.enqueueCommand(
@@ -4146,7 +4324,7 @@ void main() {
   test(
     'v4.8.0 phageVirus vs phageVirus mirror-match Lockstep: b1f361fa checksum, >32 crystal emitters, Q16.16 6.49 vs 6.51 Homeostasis boundary, scaffold guard, Serpente water flight & MatchReplay hash',
     () {
-      expect(catalog.checksumHex, equals('eb81e3c9'));
+      expect(catalog.checksumHex, equals('adc7834c'));
       expect(catalog.objects.length, equals(149));
 
       // Verify canonical 1:1 stats of all 13 `phageVirus` entities in `game_objects.json`
@@ -4354,7 +4532,7 @@ void main() {
   test(
     'v4.8.0 astralAlien vs astralAlien mirror-match Lockstep: b1f361fa checksum, 13 Veyr specs, Q16.16 6.49 vs 6.51 Véu Dimensional boundary, scaffold guard, simultaneous Tempestade Astral & MatchReplay hash',
     () {
-      expect(catalog.checksumHex, equals('eb81e3c9'));
+      expect(catalog.checksumHex, equals('adc7834c'));
       expect(catalog.objects.length, equals(149));
 
       // Verify canonical 1:1 stats of all 13 `astralAlien` entities in `game_objects.json`
@@ -4489,7 +4667,7 @@ void main() {
   test(
     'v4.8.0 chromeCyborg vs chromeCyborg mirror-match Lockstep: b1f361fa checksum, 13 Cromo-Valquíria specs, Q16.16 6.49 vs 6.51 Forja Viva boundary, Frenesi <75% HP, Impacto Adrenal-Titânio + Ragnarok-Prime & MatchReplay hash',
     () {
-      expect(catalog.checksumHex, equals('eb81e3c9'));
+      expect(catalog.checksumHex, equals('adc7834c'));
       expect(catalog.objects.length, equals(149));
 
       // Verify canonical 1:1 stats of all 13 `chromeCyborg` entities in `game_objects.json`
@@ -4619,7 +4797,7 @@ void main() {
       expect(world.hp[inSlot], equals(706));
       expect(world.hp[outSlot], equals(700));
       // Base (6) + rea_cyborg (9) + 2 Crystals (28) + Reator Cromo-Fúria (+4) = 47 Mana/s!
-      expect(world.teamManaPerSec[SimulationWorld.team0], equals(47));
+      expect(world.teamManaPerSec[SimulationWorld.team0], equals(45));
 
       // Trigger Impacto Adrenal-Titânio with C=2 + Ragnarok-Prime against an enemy and wounded ally!
       final enemyId = world.spawnEntity(

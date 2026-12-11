@@ -23,8 +23,8 @@ void main() {
   test(
     'v6.0.0 Catalog checksum 6.0.0|c0c621d8|149 wires all 24 new entities, walls on every builder/hero, and 2 exclusive apex dragons per Sovereign',
     () {
-      expect(catalog.schemaVersion, equals('6.5.0'));
-      expect(catalog.checksumHex, equals('eb81e3c9'));
+      expect(catalog.schemaVersion, equals('6.8.0'));
+      expect(catalog.checksumHex, equals('adc7834c'));
       expect(catalog.objects.length, equals(149));
 
       final playable = FactionId.values.where((f) => f != FactionId.neutral);
@@ -161,6 +161,16 @@ void main() {
           y: Fix32.fromInt(20),
           startUnderConstruction: false,
         );
+        // v6.8.0+: 1st Crystal unlocks the 1/1 Citadel-Temple, while ULTIMATE-Ω stays locked until Temple consecration!
+        expect(w.canTeamBuildSpec(0, catalog.byId('bas_solar')), isTrue);
+        expect(w.canTeamBuildSpec(0, ultSpec), isFalse);
+        w.spawnEntity(
+          specId: 'bas_solar',
+          teamId: 0,
+          x: Fix32.fromInt(16),
+          y: Fix32.fromInt(20),
+          startUnderConstruction: false,
+        );
         expect(w.canTeamBuildSpec(0, ultSpec), isTrue);
 
         final reactorId = w.spawnEntity(
