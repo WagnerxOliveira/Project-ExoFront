@@ -240,6 +240,10 @@ class _MinimapPainter extends CustomPainter {
     ..color = Colors.white70
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.2;
+  static final Paint _seismicRingPaint = Paint()
+    ..color = const Color(0xCCFB923C)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.5;
 
   final ExoFrontFlameGame game;
   final ui.Picture Function(Size size) resolveFogTerrain;
@@ -317,6 +321,22 @@ class _MinimapPainter extends CustomPainter {
           ..close();
         Iso3D.fillPath(canvas, Iso3D.scratchPath, const Color(0xFFFEF08A));
       }
+    }
+
+    // 4.5. Expanding global seismic wave rings from active Helionova detonations
+    final tremor = game.helionovaTremor;
+    for (var s = 0; s < tremor.slotCapacity; s++) {
+      if (!tremor.isSlotActive(s)) continue;
+      final el = tremor.slotElapsedSec(s);
+      if (el > 3.2) continue;
+      final fade = (1.0 - el / 3.2).clamp(0.0, 1.0);
+      _seismicRingPaint.color =
+          Color.fromRGBO(251, 146, 60, fade * 0.88);
+      canvas.drawCircle(
+        Offset(tremor.slotX(s) * sx, tremor.slotY(s) * sy),
+        (3.0 + el * 46.0) * sx,
+        _seismicRingPaint,
+      );
     }
 
     // 5. Camera viewport indicator box

@@ -50,3 +50,36 @@ void startPlatformLoopMusic({
 }) {}
 
 void stopPlatformLoopMusic() {}
+
+void preloadPlatformHelionovaAudio({
+  required String fullDataUri,
+  required Uint8List fullBytes,
+  required String subDataUri,
+  required Uint8List subBytes,
+}) {}
+
+void startPlatformHelionovaVoice({
+  required int slot,
+  required String fullDataUri,
+  required Uint8List fullBytes,
+  required String subDataUri,
+  required Uint8List subBytes,
+  required double gainLinear,
+  required double lpfCutoffHz,
+  required double lowShelfDb,
+  required double subMix,
+  required double subRate,
+  required double pan,
+}) {}
+
+void updatePlatformHelionovaVoice({
+  required int slot,
+  required double gainLinear,
+  required double lpfCutoffHz,
+  required double lowShelfDb,
+  required double subMix,
+  required double subRate,
+  required double pan,
+}) {}
+
+void stopAllPlatformHelionovaVoices() {}

@@ -131,3 +131,13 @@
 | Inspeção Inimiga / Bloqueado | `#E66771` | `#B34750` | Clique LMB *read-only* em construção rival / obra inválida |
 
 ![Auditoria Visual v6.6.0+44 — TacticalRangeDecalRenderer Ultra-Discreto Contínuo Adaptativo ao Relevo](./assets/v660_ultra_discreet_range_decal_audit.png)
+
+---
+
+## Evolução `v7.0.0+48` — Clarão Solar Atenuado (`0.78 → 0.08`), Tremor Sísmico Continental, Anel no Minimapa & Áudio DSP Interativo por Clique no Mapa (`ult_solar_vance_helionova`)
+
+1. **Clarão Atmosférico Atenuado (`HelionovaFlashRenderer`):** Substitui o antigo teto fixo `0.42` por um pulso solar em *screen-space* calibrado pela distância ao epicentro (`0.78` em `d = 0` → `0.08` em `d >= 160` cél., decaimento exponencial até `1.80s`) com faixa anamórfica horizontal sutil.
+2. **Tremor Sísmico Global Atenuado (`MapWideSeismicTremorController`) & Anel Sísmico no `TacticalMinimap`:** Vibração multi-harmônica `<= 16 px` + micro-rotação `<= 0.005 rad` governada por `distanceFactor(d)` (`100%` no epicentro, `~39%` em `55` cél., `~12%` em `140` cél., piso `>= 6%` nas bordas de `512×336`) + atraso sísmico `(d / 190)` e onda expansiva dourada no minimapa (`3.2s`).
+3. **Foco Acústico Realista ao Clicar no Mapa (`HelionovaSpatialDspController`):** Clicar em qualquer região da viewport (`BattleScreen.onPointerDown` → `notifyMapViewportClicked`) ou saltar pelo minimapa move suavemente (`tau = 55 ms`) o ouvinte espacial da explosão ativa, atenuando o volume até `-18.5 dB`, filtrando altas frequências via Biquad Low-Pass (`18.000 Hz → 235 Hz`) e reforçando sub-graves (`85 Hz +3.5 dB` + camada `0.94×`).
+
+![Auditoria Visual v7.0.0+48 — Cratera Profunda, Tremor por Distância & Curvas DSP](./assets/v700_helionova_deep_crater_fire_tremor_and_dsp_audit.png)

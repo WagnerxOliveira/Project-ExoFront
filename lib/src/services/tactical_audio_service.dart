@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../game/render3d/v690_aurelio_special_q_envelopes.dart';
+import '../game/render3d/v700_helionova_explosion_envelopes.dart';
+import '../game/render3d/v700_helionova_seismic_and_dsp.dart';
 import 'tactical_audio_backend.dart';
 
 enum TacticalSfx {
@@ -124,14 +126,23 @@ class TacticalAudioService {
       'assets/audio/sfx/bas_solar_voltaic_arc.mp3';
   static const String solarCitadelVoltaicCritAsset =
       'assets/audio/sfx/bas_solar_voltaic_crit.mp3';
+  static const String helionovaFullAsset =
+      V700HelionovaExplosionEnvelopes.fullAudioAssetPath;
+  static const String helionovaSubAsset =
+      V700HelionovaExplosionEnvelopes.subAudioAssetPath;
 
   static _EncodedWav? _solarTankShotSfx;
   static _EncodedWav? _solarObeliscoImpactSfx;
   static _EncodedWav? _solarCitadelArcSfx;
   static _EncodedWav? _solarCitadelCritSfx;
+  static _EncodedWav? _helionovaFullSfx;
+  static _EncodedWav? _helionovaSubSfx;
   static final List<_EncodedWav?> _aurelioSpecialQSfx =
       List<_EncodedWav?>.filled(V690AurelioSpecialQEnvelopes.variantCount, null);
   static Future<void>? _studioSfxLoadFuture;
+
+  final HelionovaSpatialDspController helionovaDsp =
+      HelionovaSpatialDspController();
 
   bool _matchAudioLocked = false;
   int _stopAllSfxCallCount = 0;
@@ -139,6 +150,7 @@ class TacticalAudioService {
   int _solarObeliscoImpactTriggerCount = 0;
   int _solarCitadelVoltaicTriggerCount = 0;
   int _aurelioSpecialQTriggerCount = 0;
+  int _helionovaDetonationTriggerCount = 0;
   int _lastAurelioSpecialQVariant = -1;
   int _lastSolarTankShotMs = 0;
   int _lastSolarObeliscoImpactMs = 0;
@@ -152,11 +164,14 @@ class TacticalAudioService {
   int get solarObeliscoImpactTriggerCount => _solarObeliscoImpactTriggerCount;
   int get solarCitadelVoltaicTriggerCount => _solarCitadelVoltaicTriggerCount;
   int get aurelioSpecialQTriggerCount => _aurelioSpecialQTriggerCount;
+  int get helionovaDetonationTriggerCount => _helionovaDetonationTriggerCount;
   int get lastAurelioSpecialQVariant => _lastAurelioSpecialQVariant;
   bool get hasSolarTankShotSfxLoaded => _solarTankShotSfx != null;
   bool get hasSolarObeliscoImpactSfxLoaded => _solarObeliscoImpactSfx != null;
   bool get hasSolarCitadelVoltaicSfxLoaded =>
       _solarCitadelArcSfx != null && _solarCitadelCritSfx != null;
+  bool get hasHelionovaNuclearSfxLoaded =>
+      _helionovaFullSfx != null && _helionovaSubSfx != null;
   bool get hasAurelioSpecialQSfxLoaded =>
       _aurelioSpecialQSfx.every((clip) => clip != null);
 
@@ -165,6 +180,7 @@ class TacticalAudioService {
         _solarObeliscoImpactSfx != null &&
         _solarCitadelArcSfx != null &&
         _solarCitadelCritSfx != null &&
+        hasHelionovaNuclearSfxLoaded &&
         hasAurelioSpecialQSfxLoaded) {
       return Future<void>.value();
     }
@@ -190,6 +206,16 @@ class TacticalAudioService {
     _solarObeliscoImpactSfx ??= await loadMp3(solarObeliscoImpactAsset);
     _solarCitadelArcSfx ??= await loadMp3(solarCitadelVoltaicArcAsset);
     _solarCitadelCritSfx ??= await loadMp3(solarCitadelVoltaicCritAsset);
+    _helionovaFullSfx ??= await loadMp3(helionovaFullAsset);
+    _helionovaSubSfx ??= await loadMp3(helionovaSubAsset);
+    if (_helionovaFullSfx != null && _helionovaSubSfx != null) {
+      preloadPlatformHelionovaAudio(
+        fullDataUri: _helionovaFullSfx!.dataUri,
+        fullBytes: _helionovaFullSfx!.bytes,
+        subDataUri: _helionovaSubSfx!.dataUri,
+        subBytes: _helionovaSubSfx!.bytes,
+      );
+    }
     for (var i = 0; i < V690AurelioSpecialQEnvelopes.variantCount; i++) {
       _aurelioSpecialQSfx[i] ??=
           await loadMp3(V690AurelioSpecialQEnvelopes.assetPaths[i]);
@@ -201,9 +227,11 @@ class TacticalAudioService {
   void stopAllActiveSfxAndLoops() {
     _musicActive = false;
     _stopAllSfxCallCount++;
+    helionovaDsp.stopAll();
     _resetSpatialAmbienceState();
     stopPlatformLoopMusic();
     stopPlatformVoiceClip();
+    stopAllPlatformHelionovaVoices();
     stopAllPlatformSfx();
   }
 
@@ -513,6 +541,11 @@ class TacticalAudioService {
     _listenerY = worldY;
     _listenerCellSize = cellSize.clamp(12.0, 68.0);
     _hasListener = true;
+    helionovaDsp.setCameraListener(
+      worldX,
+      worldY,
+      clearTransientOnLargePan: true,
+    );
     updateBattleProximityAmbience(nowMs: nowMs);
   }
 
@@ -1174,6 +1207,75 @@ class TacticalAudioService {
       profile: profile,
       nowMs: now,
     );
+  }
+
+  /// Plays the dedicated `16.00s` nuclear detonation audio (`ult_solar_vance_helionova`)
+  /// derived strictly from `obelisco_colossal_helio_sentinela_mk_v_som` (never video audio)
+  /// with real-time spatial LPF (`18000 -> 235 Hz`), low-shelf (`+3.5 dB`), and sub-bass companion.
+  void playHelionovaNuclearDetonation({
+    required double worldX,
+    required double worldY,
+  }) {
+    if (_muted || _matchAudioLocked) return;
+    _helionovaDetonationTriggerCount++;
+    final slot = helionovaDsp.registerVoice(
+      epicenterX: worldX,
+      epicenterY: worldY,
+      masterVolume: 0.96,
+      duration: V700HelionovaExplosionEnvelopes.durationSec,
+    );
+    final full = _helionovaFullSfx;
+    final sub = _helionovaSubSfx;
+    if (full != null && sub != null) {
+      startPlatformHelionovaVoice(
+        slot: slot,
+        fullDataUri: full.dataUri,
+        fullBytes: full.bytes,
+        subDataUri: sub.dataUri,
+        subBytes: sub.bytes,
+        gainLinear: helionovaDsp.curGainLinear[slot],
+        lpfCutoffHz: helionovaDsp.curLpfCutoffHz[slot],
+        lowShelfDb: helionovaDsp.curLowShelfDb[slot],
+        subMix: helionovaDsp.curSubMix[slot],
+        subRate: helionovaDsp.curSubRate[slot],
+        pan: helionovaDsp.curStereoPan[slot],
+      );
+      return;
+    }
+    ensureStudioSfxLoaded();
+    play(
+      TacticalSfx.explosion,
+      worldX: worldX,
+      worldY: worldY,
+      profile: SpatialSoundProfile.continentalCataclysm,
+    );
+  }
+
+  /// Focuses active Helionova acoustic listening at a map click / minimap click point (`2.6s` TTL).
+  void setTransientHelionovaListenPoint(
+    double worldX,
+    double worldY, {
+    double ttlSec = HelionovaSpatialDspController.defaultTransientFocusSec,
+  }) {
+    helionovaDsp.setTransientListenPoint(worldX, worldY, ttlSec: ttlSec);
+  }
+
+  /// Steps live Helionova spatial DSP voices with `55 ms` exponential smoothing (`O(1)`).
+  void stepHelionovaSpatialVoices(double dtSec) {
+    if (!helionovaDsp.hasActiveVoices) return;
+    helionovaDsp.step(dtSec, masterVolume: 0.96);
+    for (var s = 0; s < HelionovaSpatialDspController.maxVoices; s++) {
+      if (helionovaDsp.active[s] == 0) continue;
+      updatePlatformHelionovaVoice(
+        slot: s,
+        gainLinear: helionovaDsp.curGainLinear[s],
+        lpfCutoffHz: helionovaDsp.curLpfCutoffHz[s],
+        lowShelfDb: helionovaDsp.curLowShelfDb[s],
+        subMix: helionovaDsp.curSubMix[s],
+        subRate: helionovaDsp.curSubRate[s],
+        pan: helionovaDsp.curStereoPan[s],
+      );
+    }
   }
 
   /// Plays one coalesced crystalline high-voltage discharge SFX per `bas_solar` volley tick

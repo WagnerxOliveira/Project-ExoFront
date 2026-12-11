@@ -1401,6 +1401,18 @@ class SimulationWorld {
   int abilityCraterCount = 0;
   int _abilityCraterHead = 0;
 
+  // --- v7.0.0: Crateras Nucleares Eternas (`ult_solar_vance_helionova`) (Zero-GC Fix32) ---
+  static const int maxNuclearCraters = 8;
+  final Uint8List nuclearCraterActive = Uint8List(maxNuclearCraters);
+  final Uint8List nuclearCraterTeam = Uint8List(maxNuclearCraters);
+  final Uint8List nuclearCraterFaction = Uint8List(maxNuclearCraters);
+  final Int32List nuclearCraterXRaw = Int32List(maxNuclearCraters);
+  final Int32List nuclearCraterYRaw = Int32List(maxNuclearCraters);
+  final Int32List nuclearCraterRadiusMilli = Int32List(maxNuclearCraters);
+  final Int32List nuclearCraterTickCreated = Int32List(maxNuclearCraters);
+  int nuclearCraterCount = 0;
+  int _nuclearCraterHead = 0;
+
   // --- v6.5.0: Cidadela Noosférica Lumina (`bas_solar`) 4-Sphere Voltaic Defense (Zero-GC Fix32) ---
   static const int solarCitadelMaxTargets = 4;
   static const int solarCitadelInnerCritRangeMilli = 7500;
@@ -3585,6 +3597,7 @@ class SimulationWorld {
     _updateHomingIcbms();
     if (currentTick > 0 && currentTick % 20 == 0) {
       _updateAbilityCraterZones();
+      _updateNuclearCraterZones();
     }
     _updateStealthBrushes();
     if (currentTick % 5 == 0) {
@@ -7352,6 +7365,109 @@ class SimulationWorld {
     }
   }
 
+  /// v7.0.0: Records a permanent tactical nuclear crater for `ult_solar_vance_helionova`
+  /// without setting `terrainBlocked`, preserving smooth unit movement.
+  void _recordNuclearCrater({
+    required int teamId,
+    required int factionIndex,
+    required int xRaw,
+    required int yRaw,
+    required int radiusMilli,
+  }) {
+    var slot = -1;
+    for (var i = 0; i < maxNuclearCraters; i++) {
+      if (nuclearCraterActive[i] == 0) {
+        slot = i;
+        break;
+      }
+    }
+    if (slot < 0) {
+      slot = _nuclearCraterHead;
+      _nuclearCraterHead = (_nuclearCraterHead + 1) % maxNuclearCraters;
+    } else if (nuclearCraterCount < maxNuclearCraters) {
+      nuclearCraterCount++;
+    }
+    nuclearCraterActive[slot] = 1;
+    nuclearCraterTeam[slot] = teamId;
+    nuclearCraterFaction[slot] = factionIndex;
+    nuclearCraterXRaw[slot] = xRaw;
+    nuclearCraterYRaw[slot] = yRaw;
+    nuclearCraterRadiusMilli[slot] = radiusMilli > 0 ? radiusMilli : 5500;
+    nuclearCraterTickCreated[slot] = currentTick;
+  }
+
+  /// v7.0.0: Applies balanced 1 Hz thermal hazard (`16` raw damage) inside the inner
+  /// fissured basin (`radiusMilli * 780 ~/ 1000`) of permanent `ult_solar_vance_helionova`
+  /// craters starting at `created + 36` ticks (`1.80s`), skipping flyers and blueprints.
+  void _updateNuclearCraterZones() {
+    if (nuclearCraterCount <= 0) return;
+    final ultIdx = catalog.indexOfId('ult_solar_vance_helionova');
+    for (var c = 0; c < maxNuclearCraters; c++) {
+      if (nuclearCraterActive[c] == 0) continue;
+      final created = nuclearCraterTickCreated[c];
+      if (currentTick < created + 36) continue;
+
+      final cTeam = nuclearCraterTeam[c];
+      if (cTeam != team0 && cTeam != team1) continue;
+      final radMilli = (nuclearCraterRadiusMilli[c] * 780) ~/ 1000;
+      if (radMilli <= 0) continue;
+      final radRaw = Fix32.fromMilli(radMilli).raw;
+      final radSq = radRaw * radRaw;
+      final cxRaw = nuclearCraterXRaw[c];
+      final cyRaw = nuclearCraterYRaw[c];
+      const dmg = 16;
+
+      final atkSpecIdx = ultIdx >= 0
+          ? ultIdx
+          : catalog.indexOfId(
+              catalog
+                  .factionById(
+                    FactionId.values[nuclearCraterFaction[c]
+                        .clamp(0, FactionId.values.length - 1)],
+                  )
+                  .heroSpecId,
+            );
+
+      final rCells = (radMilli + 999) ~/ 1000 + 1;
+      final centerX = Fix32.fromRaw(cxRaw).toIntFloor().clamp(0, mapWidth - 1);
+      final centerY = Fix32.fromRaw(cyRaw).toIntFloor().clamp(0, mapHeight - 1);
+      final minY = (centerY - rCells).clamp(0, mapHeight - 1);
+      final maxY = (centerY + rCells).clamp(0, mapHeight - 1);
+      final minX = (centerX - rCells).clamp(0, mapWidth - 1);
+      final maxX = (centerX + rCells).clamp(0, mapWidth - 1);
+
+      for (var gy = minY; gy <= maxY; gy++) {
+        final rowOff = gy * mapWidth;
+        for (var gx = minX; gx <= maxX; gx++) {
+          for (var j = _cellHead[rowOff + gx]; j >= 0; j = _cellNext[j]) {
+            final jTeam = teamIds[j];
+            if (jTeam == cTeam || jTeam == teamNeutral) continue;
+            if (isUnstartedBlueprint(j)) continue;
+            final jSpec = catalog.byIndex(specIndices[j]);
+            if (jSpec.isFlying ||
+                jSpec.isResource ||
+                jSpec.id == 'obs_crystal_water') {
+              continue;
+            }
+            final dx = (posXRaw[j] - cxRaw).abs();
+            final dy = (posYRaw[j] - cyRaw).abs();
+            if (dx <= radRaw &&
+                dy <= radRaw &&
+                dx * dx + dy * dy <= radSq) {
+              _applyDamage(
+                j,
+                dmg,
+                cTeam,
+                attackerSpecIndex: atkSpecIdx,
+                isSpecialWeapon: true,
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+
   /// Applies deterministic `Fix32` radial splash damage centered at `(cxRaw, cyRaw)`.
   void _applyAreaSplashDamage(
     int attackerTeam,
@@ -7731,6 +7847,15 @@ class SimulationWorld {
           attackerSpecIndex: specIdx,
           isSpecialWeapon: true,
         );
+        if (!isObelisco && spec.id == 'ult_solar_vance_helionova') {
+          _recordNuclearCrater(
+            teamId: team,
+            factionIndex: factionOfTeam(team).index,
+            xRaw: hitX,
+            yRaw: hitY,
+            radiusMilli: icbmCraterMilli[m],
+          );
+        }
         recentEvents.add(
           SimVfxEvent(
             type: isObelisco
@@ -7798,6 +7923,16 @@ class SimulationWorld {
     }
     for (var t = 0; t < 3; t++) {
       mix(lastHeroAbilityVariantByTeam[t]);
+    }
+    mix(nuclearCraterCount);
+    for (var c = 0; c < maxNuclearCraters; c++) {
+      if (nuclearCraterActive[c] == 0) continue;
+      mix(nuclearCraterTeam[c]);
+      mix(nuclearCraterFaction[c]);
+      mix(nuclearCraterXRaw[c]);
+      mix(nuclearCraterYRaw[c]);
+      mix(nuclearCraterRadiusMilli[c]);
+      mix(nuclearCraterTickCreated[c]);
     }
     for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] == 0) continue;

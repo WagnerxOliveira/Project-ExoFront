@@ -1,6 +1,8 @@
 # 🧬 Catálogo Técnico Completo — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.8.0+36` • Catálogo `5.7.0`)
 
-> Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), **versão corrente `6.8.0|adc7834c|149` — 149 entidades**, preservado integralmente na release `v6.9.0+47`; a tabela histórica inicial abaixo documenta os 125 objetos base com adições listadas nas atualizações subsequentes).
+> Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), **versão corrente `6.8.0|adc7834c|149` — 149 entidades**, preservado integralmente na release `v7.0.0+48`; a tabela histórica inicial abaixo documenta os 125 objetos base com adições listadas nas atualizações subsequentes).
+>
+> **Auditoria Visual `v7.0.0+48` — `ult_solar_vance_helionova` (Explosão 3D 6 Fases, Rig `42` Ossos, Cratera `-3.2 m` & DSP Espacial):** [`v700_helionova_explosion_6phases_multiangle.png`](./assets/v700_helionova_explosion_6phases_multiangle.png) • [`v700_helionova_explosion_3d_skeleton_phases.png`](./assets/v700_helionova_explosion_3d_skeleton_phases.png) • [`v700_helionova_deep_crater_fire_tremor_and_dsp_audit.png`](./assets/v700_helionova_deep_crater_fire_tremor_and_dsp_audit.png)
 >
 > **Auditoria Visual `v6.9.0+47` — Poder Especial `[Q]` de Aurélio Vance (`hero_solar` • Blender `3.6.23`):** [`v690_aurelio_special_q_4_intensities_craters_and_scars.png`](./assets/v690_aurelio_special_q_4_intensities_craters_and_scars.png)
 >
@@ -265,3 +267,12 @@ O catálogo foi expandido de **125 → 149 entidades** (`+24` objetos: `6` Artil
 - **Conjunto Multimídia Exclusivo de `hero_solar` (`[Q]`):** 4 clipes reais masterizados (`assets/audio/sfx/aurelio_vance/special_q/aurelio_q_lightning_01..04.mp3`), envelopes acústicos `64-bin` (`V690AurelioSpecialQEnvelopes`), 3 folhas Blender `3.6.23` EEVEE PBR em `assets/atlases/v690/` (`aurelio_q_lightning_4variants_sheet.png`, `aurelio_q_crater_excavation_8stages_sheet.png`, `aurelio_q_ground_scars_4variants_sheet.png`), renderizador `O(1)` Zero-GC `V690AurelioSpecialQRenderer` e pose de levitação reforçada (`+0.45 m`, halo `3.2×`, janela `30` ticks) em `V670HeroSolarRenderer`.
 
 ![Auditoria Visual v6.9.0+47 — Poder Especial [Q] de Aurélio Vance](./assets/v690_aurelio_special_q_4_intensities_craters_and_scars.png)
+
+---
+
+## Atualização `v7.0.0+48` — Explosão Nuclear 3D `ult_solar_vance_helionova` (`HelionovaExplosionRig` `42` Ossos, Cratera `-3.2 m` & DSP Espacial • `6.8.0|adc7834c|149` intacto)
+
+- **Isolamento Estrito & Catálogo Intacto (`6.8.0|adc7834c|149`):** Evolução exclusiva da detonação termonuclear de `ult_solar_vance_helionova` (*ULTIMATE: Reator Helionova Vance-Ω*, Aurélio Vance), mantendo inalteradas as outras 5 super-armas, `V620.renderGuidedMissile3D`, `V650`, `V670`, `V690` e todas as 149 entidades do JSON.
+- **Pipeline Multimídia & `Fix32`:** Substituição integral do legado `obelisco_helio_sentinela_impact.mp3` por `helionova_nuclear_detonation_som.mp3` + `_sub_som.mp3` (`16.00s`, `0%` áudio do vídeo mudo), 3 folhas Blender `3.6.23` (`assets/atlases/v700/`), `maxNuclearCraters = 8` em `SimulationWorld` (`terrainBlocked = 0`, `16` dano `1 Hz` após `+36` ticks em `computeStateHash()`), clarão solar `0.78 → 0.08`, tremor sísmico `100% → 6%` e filtro Biquad Low-Pass em tempo real (`18.000 Hz → 235 Hz`, `-18.5 dB`) ao clicar em regiões distantes do mapa.
+
+![Auditoria Visual v7.0.0+48 — Explosão Nuclear 6 Fases e Multi-Ângulos](./assets/v700_helionova_explosion_6phases_multiangle.png)

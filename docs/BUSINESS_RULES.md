@@ -1,4 +1,4 @@
-# Regras de Negócio e Regras Operacionais — TERRAVEIN: SOVEREIGNS OF 3021 (`v6.9.0+47`)
+# Regras de Negócio e Regras Operacionais — TERRAVEIN: SOVEREIGNS OF 3021 (`v7.0.0+48`)
 
 > Este documento define de forma clara, objetiva e numerada **todas as regras de negócio, mecânicas táticas 3D (`360°`), poderes táticos de teclado (`[Q]` + `[W]`, `[E]`, `[R]`) em `Fix32` determinístico, sistema multi-áudio Round-Robin `O(1)` (`12` clipes de estúdio + `24` falas em `pt-BR`), colisão física sólida `Fix32`, regra de Regicídio, construção fiel exclusiva por Construtores/Soberano, curva de dificuldade e IA estratégica em 3 Fases, mega-mapa `512×336`, regras de segurança, distribuição Web/Mobile e governança** de **TERRAVEIN: SOVEREIGNS OF 3021**.
 
@@ -72,7 +72,7 @@
 ### `RN-009` — Ranking ELO Autoritativo e Catálogo Verificado (`adc7834c`)
 - Clientes jamais editam `elo_rating`, `matches_played` ou `matches_won` diretamente.
 - [`assets/data/game_objects.json`](../assets/data/game_objects.json) (`v6.8.0`, **149 entidades**) possui checksum FNV-1a **`adc7834c`**, validado em `public.game_catalog_versions` pelas Edge Functions `submit-match-result` e `matchmaking-lobby`.
-- O áudio de combate opera em **Motor Espacial 2.5D Psicoacústico (`v6.8.0+46`)** acoplado à câmera e ao zoom (`88c` / `145c` / piso `>= 0.26`), *panning* estéreo, LPF atmosférico (`950..20.000 Hz`) e *loop* contínuo de 16 *hotspots* sem tocar `SimulationWorld`.
+- O áudio de combate opera em **Motor Espacial 2.5D Psicoacústico (`v6.8.0+46` / `v7.0.0+48`)** acoplado à câmera, ao zoom e ao clique tático no mapa (`88c` / `145c` / piso `>= 0.26`), *panning* estéreo, LPF atmosférico (`950..20.000 Hz` geral e Biquad Low-Pass `18.000 Hz → 235 Hz` + `-18.5 dB` + Low-Shelf `85 Hz +3.5 dB` na detonação nuclear `ult_solar_vance_helionova`, cuja cratera profunda `-3.2 m` aplica `16` de dano térmico `1 Hz` determinístico em `Fix32` após `+36` ticks mantendo `terrainBlocked = 0`) sem alterar o catálogo `6.8.0|adc7834c|149`.
 
 ### `RN-010` — Arma Suprema Única (`3+💎`)
 - Cada equipe pode forjar no máximo **1 Arma Suprema** por partida, equipada diretamente nas mãos/chassi 3D do Soberano com bônus vitalício de HP, Escudo, alcance e devastação em área.

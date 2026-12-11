@@ -498,6 +498,9 @@ class ExoFrontFlameGame extends FlameGame {
   final List<_V600SkyVfx> _v600SkyVfxs = <_V600SkyVfx>[];
   final List<CombatLightningAlert> combatAlerts = <CombatLightningAlert>[];
 
+  final MapWideSeismicTremorController helionovaTremor =
+      MapWideSeismicTremorController();
+
   // v6.0.0+38: Client-only 1.60s Full-Map Perlin-Trauma Seismic Camera Shake (Zero simulation mutation!)
   double _seismicShakeTimeLeft = 0.0;
   double _seismicShakeMaxSec = 1.60;
@@ -978,6 +981,9 @@ class ExoFrontFlameGame extends FlameGame {
     V670HeroSolarRenderer.instance.ensureLoaded();
     V690AurelioSpecialQRenderer.instance.clearDynamicState();
     V690AurelioSpecialQRenderer.instance.ensureLoaded();
+    V700HelionovaNuclearRenderer.instance.clearDynamicState();
+    V700HelionovaNuclearRenderer.instance.ensureLoaded();
+    helionovaTremor.clear();
     if (!_isPaused && !isReplayMode && simWorld.matchStatus == MatchStatus.ongoing) {
       audio.startBattleMusic();
       _speakLocalSovereignVoice(
@@ -1083,6 +1089,8 @@ class ExoFrontFlameGame extends FlameGame {
   @override
   void onRemove() {
     audio.stopAllActiveSfxAndLoops();
+    V700HelionovaNuclearRenderer.instance.clearDynamicState();
+    helionovaTremor.clear();
     floatingDamage.dispose();
     rangeDecalRenderer.dispose();
     _disposeTerrainChunks();
@@ -1341,6 +1349,14 @@ class ExoFrontFlameGame extends FlameGame {
     _notifyCameraChanged();
   }
 
+  /// Notifies the spatial DSP audio engine when a player clicks anywhere in the
+  /// battlefield viewport so distant nuclear explosions sound lower, deeper, and more muffled.
+  void notifyMapViewportClicked(Offset localScreenPos) {
+    if (!hasLayout || cellSize <= 0.0) return;
+    final worldCell = screenToWorldCell(localScreenPos);
+    audio.setTransientHelionovaListenPoint(worldCell.dx, worldCell.dy);
+  }
+
   void centerCameraOnWorldCell(double wx, double wy) {
     if (!hasLayout) return;
     cameraOriginPx = Offset(
@@ -1348,6 +1364,9 @@ class ExoFrontFlameGame extends FlameGame {
       wy * cellSize - size.y * 0.5,
     );
     _clampCamera();
+    if (audio.helionovaDsp.hasActiveVoices) {
+      audio.setTransientHelionovaListenPoint(wx, wy);
+    }
     _syncSpatialAudioListener();
     _notifyCameraChanged();
   }
@@ -3475,8 +3494,17 @@ class ExoFrontFlameGame extends FlameGame {
     V650SolarCitadelRenderer.instance.update(clampedDt);
     V670HeroSolarRenderer.instance.update(clampedDt);
     V690AurelioSpecialQRenderer.instance.update(clampedDt);
+    V700HelionovaNuclearRenderer.instance.update(clampedDt);
+    final camWx = hasLayout && cellSize > 0.0
+        ? (cameraOriginPx.dx + size.x * 0.5) / cellSize
+        : 128.0;
+    final camWy = hasLayout && cellSize > 0.0
+        ? (cameraOriginPx.dy + size.y * 0.5) / cellSize
+        : 84.0;
+    helionovaTremor.step(clampedDt, camWx, camWy);
     _decayHpLagBars(clampedDt);
     _syncSpatialAudioListener();
+    audio.stepHelionovaSpatialVoices(clampedDt);
 
     if (_isPaused) return;
     if (simWorld.matchStatus != MatchStatus.ongoing) {
@@ -4420,48 +4448,62 @@ class ExoFrontFlameGame extends FlameGame {
           final ny = ev.y.toDouble();
           final craterRad = ev.radius.toDouble().clamp(4.0, 6.2);
           final nFac = simWorld.factionOfTeam(ev.teamId);
-          final nSurf = BiomeTerrainRenderer.instance.surfaceBiomeAtWorld(
-            nx,
-            ny,
-            mapWidth: simWorld.mapWidth,
-            mapHeight: simWorld.mapHeight,
+          windField.injectExplosionGust(
+            worldX: nx,
+            worldY: ny,
+            radiusCells: 9.0,
+            impulse: 3.2,
           );
-          // Carve GIANT persistent vitrified fractured nuclear crater (5.5 cells!)
-          groundCraters.recordImpact(
-            kind: GroundScarKind.quantumVeinCrater,
-            wx: nx,
-            wy: ny,
-            radius: craterRad,
-            faction: nFac,
-            surfaceBiome: nSurf,
-          );
-          windField.injectExplosionGust(worldX: nx, worldY: ny, radiusCells: 9.0, impulse: 3.2);
-          // Trigger FULL-MAP SEISMIC CAMERA SHAKE (1.60s Perlin Trauma Shake!) + white-gold atmospheric flash!
-          _seismicShakeTimeLeft = 1.60;
-          _seismicShakeMaxSec = 1.60;
-          _seismicShakeAmpPx = 22.0;
-          _nuclearFlashAlpha = 0.42;
-          _registerCombatLightning(Offset(nx, ny), isBase: true, victimTeam: 1 - ev.teamId);
-          if (_v600SkyVfxs.length >= 28) _v600SkyVfxs.removeAt(0);
-          _v600SkyVfxs.add(
-            _V600SkyVfx(
-              kind: _V600SkyVfxKind.nuclearCataclysm,
-              fromCell: Offset(nx, ny),
-              toCell: Offset(nx, ny),
-              radiusCells: 6.5,
-              primary: AppConfig.factionPrimaryColor(nFac),
-              accent: const Color(0xFFFEF08A),
-              totalTtl: 8.80,
-            ),
+          _registerCombatLightning(
+            Offset(nx, ny),
+            isBase: true,
+            victimTeam: 1 - ev.teamId,
           );
           audio.registerCombatHotspot(worldX: nx, worldY: ny, intensity: 1.5);
           if (ev.specId == 'ult_solar_vance_helionova') {
-            audio.playSolarObeliscoImpact(
+            V700HelionovaNuclearRenderer.instance.spawnDetonation(
+              wx: nx,
+              wy: ny,
+              radiusCells: craterRad,
+            );
+            helionovaTremor.trigger(nx, ny);
+            audio.playHelionovaNuclearDetonation(
               worldX: nx,
               worldY: ny,
-              profile: SpatialSoundProfile.continentalCataclysm,
             );
           } else {
+            final nSurf = BiomeTerrainRenderer.instance.surfaceBiomeAtWorld(
+              nx,
+              ny,
+              mapWidth: simWorld.mapWidth,
+              mapHeight: simWorld.mapHeight,
+            );
+            // Carve GIANT persistent vitrified fractured nuclear crater (5.5 cells!)
+            groundCraters.recordImpact(
+              kind: GroundScarKind.quantumVeinCrater,
+              wx: nx,
+              wy: ny,
+              radius: craterRad,
+              faction: nFac,
+              surfaceBiome: nSurf,
+            );
+            // Trigger FULL-MAP SEISMIC CAMERA SHAKE (1.60s Perlin Trauma Shake!) + white-gold atmospheric flash!
+            _seismicShakeTimeLeft = 1.60;
+            _seismicShakeMaxSec = 1.60;
+            _seismicShakeAmpPx = 22.0;
+            _nuclearFlashAlpha = 0.42;
+            if (_v600SkyVfxs.length >= 28) _v600SkyVfxs.removeAt(0);
+            _v600SkyVfxs.add(
+              _V600SkyVfx(
+                kind: _V600SkyVfxKind.nuclearCataclysm,
+                fromCell: Offset(nx, ny),
+                toCell: Offset(nx, ny),
+                radiusCells: 6.5,
+                primary: AppConfig.factionPrimaryColor(nFac),
+                accent: const Color(0xFFFEF08A),
+                totalTtl: 8.80,
+              ),
+            );
             audio.play(
               TacticalSfx.mechanicalExplosion,
               worldX: nx,
@@ -5210,6 +5252,14 @@ class ExoFrontFlameGame extends FlameGame {
             (math.cos(tq * 2.9) + 0.40 * math.sin(tq * 4.9)) * qShake * 0.80;
       }
     }
+    shakeX += helionovaTremor.offsetX;
+    shakeY += helionovaTremor.offsetY;
+    final tremorRot = helionovaTremor.rotationRad;
+    if (tremorRot.abs() > 1e-5 && size.x > 0.0 && size.y > 0.0) {
+      canvas.translate(size.x * 0.5, size.y * 0.5);
+      canvas.rotate(tremorRot);
+      canvas.translate(-size.x * 0.5, -size.y * 0.5);
+    }
     canvas.translate(-cameraOriginPx.dx + shakeX, -cameraOriginPx.dy + shakeY);
 
     final mapW = simWorld.mapWidth * cellSize;
@@ -5365,6 +5415,48 @@ class ExoFrontFlameGame extends FlameGame {
           );
         }
       }
+    }
+
+    // 2.56. v7.0.0: Permanent Deep -3.2m Nuclear Craters & Eternal 12-Frame Fissure Fires (ult_solar_vance_helionova)
+    if (simWorld.nuclearCraterCount > 0) {
+      for (var c = 0; c < SimulationWorld.maxNuclearCraters; c++) {
+        if (simWorld.nuclearCraterActive[c] == 0) continue;
+        final wx = Fix32.fromRaw(simWorld.nuclearCraterXRaw[c]).toDouble();
+        final wy = Fix32.fromRaw(simWorld.nuclearCraterYRaw[c]).toDouble();
+        if (!revealAllFog &&
+            simWorld.cellFogState(localTeam, wx.floor(), wy.floor()) ==
+                SimulationWorld.fogUnexplored) {
+          continue;
+        }
+        final radCells = simWorld.nuclearCraterRadiusMilli[c] / 1000.0;
+        final radPx = radCells * cellSize;
+        final px = wx * cellSize;
+        final elevLift =
+            simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
+        final py = wy * cellSize - elevLift;
+        if (px + radPx < cullLeft ||
+            px - radPx > cullRight ||
+            py + radPx < cullTop ||
+            py - radPx > cullBottom) {
+          continue;
+        }
+        final craterElapsedSec = math.max(
+          0.0,
+          ((simWorld.currentTick - simWorld.nuclearCraterTickCreated[c]) +
+                  groundSubTickAlpha) /
+              SimulationWorld.ticksPerSecond,
+        );
+        V700HelionovaNuclearRenderer.instance.renderPermanentDeepCrater(
+          canvas,
+          px: px,
+          py: py,
+          radiusCells: radCells,
+          cellSize: cellSize,
+          elapsedSec: craterElapsedSec,
+          visualTime: _visualTime,
+        );
+      }
+      V700HelionovaNuclearRenderer.instance.flushFissureFireAtlas(canvas);
     }
 
     // 2.6. Permanent Faction Blood (Fresh -> Dried) & Broken Machine Wreckage (Rendered Over Terrain & Inside Craters!)
@@ -5613,6 +5705,18 @@ class ExoFrontFlameGame extends FlameGame {
       revealAllFog: revealAllFog,
     );
 
+    // 5b4. v7.0.0: Zero-GC Blender 3.6.23 Volumetric Nuclear Explosion & Octant Parallax (`ult_solar_vance_helionova`)
+    V700HelionovaNuclearRenderer.instance.renderActiveDetonations(
+      canvas,
+      world: simWorld,
+      cellSize: cellSize,
+      visibleWorldRect: visibleRect,
+      camCenterWx: (cameraOriginPx.dx + size.x * 0.5) / cellSize,
+      camCenterWy: (cameraOriginPx.dy + size.y * 0.5) / cellSize,
+      localTeam: localTeam,
+      revealAllFog: revealAllFog,
+    );
+
     // 5c. v6.4.0: Zero-GC Pre-Baked Orbitron Floating Damage Numbers (below Fog of War)
     floatingDamage.render(
       canvas,
@@ -5759,6 +5863,16 @@ class ExoFrontFlameGame extends FlameGame {
     _renderAnimatedConstructionHammer3D(canvas);
 
     canvas.restore();
+
+    // 9.8. v7.0.0: Screen-Space Distance-Attenuated Solar Flash Glare (up to 0.78 near epicenter)
+    if (size.x > 0 && size.y > 0 && cellSize > 0.0) {
+      V700HelionovaNuclearRenderer.instance.renderScreenGlare(
+        canvas,
+        viewportSize: Size(size.x, size.y),
+        camCenterWx: (cameraOriginPx.dx + size.x * 0.5) / cellSize,
+        camCenterWy: (cameraOriginPx.dy + size.y * 0.5) / cellSize,
+      );
+    }
 
     // 10. Screen-Space Selection Box (LMB & Light-Blue RMB Marquee)
     if (dragSelectStartScreen != null && dragSelectCurrentScreen != null) {

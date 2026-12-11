@@ -914,6 +914,9 @@ class _BattleScreenState extends State<BattleScreen>
                       _secondaryDown =
                           (event.buttons & kSecondaryMouseButton) != 0;
                       _middleDown = (event.buttons & kMiddleMouseButton) != 0;
+                      if (!_middleDown) {
+                        _game.notifyMapViewportClicked(event.localPosition);
+                      }
                       if (_middleDown) {
                         _primaryDown = false;
                         _primaryDraggingBox = false;

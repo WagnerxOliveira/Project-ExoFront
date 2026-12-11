@@ -1,4 +1,4 @@
-# História do Projeto — TERRAVEIN: SOVEREIGNS OF 3021 (`v6.9.0+47`)
+# História do Projeto — TERRAVEIN: SOVEREIGNS OF 3021 (`v7.0.0+48`)
 
 > Este documento conta, em linguagem simples, cronológica e transparente, **toda a trajetória real do projeto**, desde o primeiro commit experimental até a era **`v5.5.0+32`** da **Inversão Ergonômica Vertical do Console Tático (`[A][S][B] | [1..6]` e 6 Quadradinhos HD Animados das Tropas no Topo + Escudo `O(1)` Anti-Edge-Scroll), Teclado Desktop/Navegador Fluido (`A, S, B, 1..6, Q, W, E, R, H, Tab`), Bússola Holográfica `N • E • S • W`, Cápsulas `TacticalCombatStatsBar` (`ATK | ARMOR | RANGE`) & Sistema Multi-Áudio Round-Robin `O(1)` (`12` Clipes de Estúdio de `audios/personagens/` + Alternância Soberano ↔ Tropa)** sobre o Mega-Continente `512×336` de **TERRAVEIN: SOVEREIGNS OF 3021**.
 
@@ -213,3 +213,17 @@ O projeto nasceu da paixão pelos grandes clássicos da era de ouro dos jogos de
 - **3 Folhas Blender `3.6.23` EEVEE PBR (`V690AurelioSpecialQRenderer` Zero-GC):** 4 variantes de raios (`6×4`), cratera isométrica de abertura lenta em 8 estágios (`0% → 100%` sincronizada a `3.85s` / `2.20s` / `4.40s` / `3.95s`) e riscos carbonizados permanentes (`PermanentSolarGroundScarBuffer`) com animação viva de raios sub-crustais dentro das fissuras do solo, preservando intacto o catálogo **`6.8.0|adc7834c|149`**.
 
 ![Auditoria Visual v6.9.0+47 — Poder Especial [Q] de Aurélio Vance: 4 Variantes Blender 3.6.23, Cratera Lenta & Riscos Permanentes](./assets/v690_aurelio_special_q_4_intensities_craters_and_scars.png)
+
+---
+
+## `v7.0.0+48` — Explosão Termonuclear AAA `ULTIMATE: Reator Helionova Vance-Ω` (`ult_solar_vance_helionova`): Rigging 3D `42` Ossos no Blender `3.6.23`, Cratera `-3.2 m` com Fogo Eterno, Tremor Sísmico por Distância & DSP Espacial ao Clicar no Mapa
+
+- **Mídia Pura & Substituição Acústica (`tool/build_v700_helionova_audio_and_envelopes.py`):** Uso estritamente visual do vídeo mudo de referência (`0%` de áudio do vídeo extraído) e masterização exclusiva a partir de `obelisco_colossal_helio_sentinela_mk_v_som.mp3`, gerando `helionova_nuclear_detonation_som.mp3` (`16.00s`, pico de choque em `4.94s`), `helionova_nuclear_detonation_sub_som.mp3` (`<180 Hz`), substituindo integralmente o legado `obelisco_helio_sentinela_impact.mp3` (`4.40s`) e exportando LUTs `Uint8List(128)` (`V700HelionovaExplosionEnvelopes`).
+- **Modelagem 3D Volumétrica, Rigging `HelionovaExplosionRig` (`42` Ossos) & Cratera `-3.2 m` no Blender `3.6.23` (`V700HelionovaNuclearRenderer`):** Armature completa com `STRETCH_TO`, `COPY_LOCATION` em `POSE` space e 24 ossos toroidais `vortex_curl`; 3 folhas RGBA GPU-safe (`helionova_blast_sequence_v700_sheet.png` `3072×1536`, `helionova_blast_octants_v700_sheet.png` `2048×1024`, `helionova_deep_crater_and_fire_v700_sheet.png` `1536×1536`) com escavação progressiva da cratera basáltica `-3.2 m` e loop perpétuo de `12` quadros de fogo sutil (`<800 K`) nas fendas via `Canvas.drawAtlas` Zero-GC (`t > 25s+`).
+- **Zona Térmica `Fix32`, Clarão `0.78 → 0.08`, Tremor `100% → 6%` & DSP Espacial em Tempo Real:** Pool SoA `maxNuclearCraters = 8` em `SimulationWorld` (`terrainBlocked = 0`, `16` dano `1 Hz` após `+36` ticks apenas em inimigos terrestres, integrado ao `computeStateHash()` com catálogo **`6.8.0|adc7834c|149`** intacto), `MapWideSeismicTremorController` (`distanceFactor(d)` + atraso sísmico + anel no minimapa) e `HelionovaSpatialDspController` (`Web Audio API` Biquad Low-Pass `18.000 Hz → 235 Hz` sem trava em `600 Hz`, `-18.5 dB`, Low-Shelf `85 Hz +3.5 dB` e crossfade nativo `0.94×` com suavização `tau = 55 ms` ao clicar em qualquer região do mapa).
+
+![Blender 3.6.23 — Explosão Helionova 6 Fases & Multi-Ângulos v7.0.0+48](./assets/v700_helionova_explosion_6phases_multiangle.png)
+
+![Blender 3.6.23 — Esqueleto 3D HelionovaExplosionRig (42 Ossos) v7.0.0+48](./assets/v700_helionova_explosion_3d_skeleton_phases.png)
+
+![Cratera Profunda (-3.2m), Fogo Sutil Eterno, Tremor & DSP Espacial v7.0.0+48](./assets/v700_helionova_deep_crater_fire_tremor_and_dsp_audit.png)

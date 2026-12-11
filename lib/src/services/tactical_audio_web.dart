@@ -15,6 +15,7 @@ extension type _JsAudio._(JSObject _) implements JSObject {
 extension type _JsAudioContext._(JSObject _) implements JSObject {
   external factory _JsAudioContext();
   external String get state;
+  external JSNumber get currentTime;
   external _JsAudioDestinationNode get destination;
   external JSPromise<JSAny?> resume();
   external JSPromise<_JsAudioBuffer> decodeAudioData(JSArrayBuffer audioData);
@@ -26,6 +27,11 @@ extension type _JsAudioContext._(JSObject _) implements JSObject {
 
 extension type _JsAudioParam._(JSObject _) implements JSObject {
   external set value(JSNumber val);
+  external void setTargetAtTime(
+    JSNumber target,
+    JSNumber startTime,
+    JSNumber timeConstant,
+  );
 }
 
 extension type _JsAudioNode._(JSObject _) implements JSObject {
@@ -40,6 +46,7 @@ extension type _JsAudioBuffer._(JSObject _) implements JSObject {}
 extension type _JsAudioBufferSourceNode._(JSObject _) implements _JsAudioNode {
   external set buffer(_JsAudioBuffer? val);
   external set loop(JSBoolean val);
+  external _JsAudioParam get playbackRate;
   external void start();
   external void stop();
 }
@@ -47,6 +54,7 @@ extension type _JsAudioBufferSourceNode._(JSObject _) implements _JsAudioNode {
 extension type _JsBiquadFilterNode._(JSObject _) implements _JsAudioNode {
   external set type(JSString val);
   external _JsAudioParam get frequency;
+  external _JsAudioParam get gain;
 }
 
 extension type _JsStereoPannerNode._(JSObject _) implements _JsAudioNode {
@@ -179,7 +187,7 @@ void playPlatformAssetSfx({
         src.buffer = cachedBuf;
         final lpf = ctx.createBiquadFilter();
         lpf.type = 'lowpass'.toJS;
-        lpf.frequency.value = cutoffHz.clamp(600.0, 20000.0).toJS;
+        lpf.frequency.value = cutoffHz.clamp(120.0, 20000.0).toJS;
         final panner = ctx.createStereoPanner();
         panner.pan.value = pan.clamp(-1.0, 1.0).toJS;
         final gainNode = ctx.createGain();
@@ -258,7 +266,7 @@ void updatePlatformBattleAmbience({
           _ambGainNode = gainNode;
           src.start();
         }
-        _ambLpfNode?.frequency.value = cutoffHz.clamp(600.0, 20000.0).toJS;
+        _ambLpfNode?.frequency.value = cutoffHz.clamp(120.0, 20000.0).toJS;
         _ambPanNode?.pan.value = pan.clamp(-1.0, 1.0).toJS;
         _ambGainNode?.gain.value = vol.toJS;
         return;
@@ -314,6 +322,7 @@ void stopPlatformBattleAmbience() {
 /// Immediately halts and rewinds every pooled Web SFX channel (prevents any lingering/looping sound at match end).
 void stopAllPlatformSfx() {
   stopPlatformBattleAmbience();
+  stopAllPlatformHelionovaVoices();
   try {
     for (final pool in _sfxRingPool.values) {
       for (var i = 0; i < pool.length; i++) {
@@ -438,4 +447,236 @@ void stopPlatformLoopMusic() {
   } on Object {
     _bgmAudio = null;
   }
+}
+
+class _HelionovaWebVoice {
+  _JsAudioBufferSourceNode? fullSrc;
+  _JsAudioBufferSourceNode? subSrc;
+  _JsBiquadFilterNode? lpf;
+  _JsBiquadFilterNode? lowShelf;
+  _JsStereoPannerNode? panner;
+  _JsGainNode? fullGain;
+  _JsGainNode? subGain;
+  _JsGainNode? masterGain;
+  _JsAudio? fallbackDomAudio;
+
+  void dispose() {
+    try {
+      fullSrc?.stop();
+    } on Object {
+      // Ignore already stopped
+    }
+    try {
+      subSrc?.stop();
+    } on Object {
+      // Ignore already stopped
+    }
+    try {
+      fullSrc?.disconnect();
+      subSrc?.disconnect();
+      fullGain?.disconnect();
+      subGain?.disconnect();
+      lpf?.disconnect();
+      lowShelf?.disconnect();
+      panner?.disconnect();
+      masterGain?.disconnect();
+    } on Object {
+      // Ignore
+    }
+    try {
+      fallbackDomAudio?.pause();
+      if (fallbackDomAudio != null) {
+        fallbackDomAudio!.currentTime = 0.0.toJS;
+      }
+    } on Object {
+      // Ignore
+    }
+    fullSrc = null;
+    subSrc = null;
+    lpf = null;
+    lowShelf = null;
+    panner = null;
+    fullGain = null;
+    subGain = null;
+    masterGain = null;
+    fallbackDomAudio = null;
+  }
+}
+
+final List<_HelionovaWebVoice?> _helionovaVoices =
+    List<_HelionovaWebVoice?>.filled(4, null);
+
+void preloadPlatformHelionovaAudio({
+  required String fullDataUri,
+  required Uint8List fullBytes,
+  required String subDataUri,
+  required Uint8List subBytes,
+}) {
+  try {
+    final ctx = _ensureWebAudioContext();
+    if (ctx == null) return;
+    _scheduleBufferDecode(ctx, fullDataUri, fullBytes);
+    _scheduleBufferDecode(ctx, subDataUri, subBytes);
+  } on Object {
+    // Ignore predecode errors before first gesture
+  }
+}
+
+void startPlatformHelionovaVoice({
+  required int slot,
+  required String fullDataUri,
+  required Uint8List fullBytes,
+  required String subDataUri,
+  required Uint8List subBytes,
+  required double gainLinear,
+  required double lpfCutoffHz,
+  required double lowShelfDb,
+  required double subMix,
+  required double subRate,
+  required double pan,
+}) {
+  if (slot < 0 || slot >= _helionovaVoices.length) return;
+  _helionovaVoices[slot]?.dispose();
+  _helionovaVoices[slot] = null;
+
+  final voice = _HelionovaWebVoice();
+  _helionovaVoices[slot] = voice;
+
+  final fullWeight = _cosEqualPower(subMix);
+  final subWeight = _sinEqualPower(subMix);
+  final vol = gainLinear.clamp(0.0, 1.0);
+
+  try {
+    final ctx = _ensureWebAudioContext();
+    if (ctx != null) {
+      final fullBuf = _decodedBuffers[fullDataUri];
+      final subBuf = _decodedBuffers[subDataUri];
+      if (fullBuf != null && ctx.state == 'running') {
+        final fullSrc = ctx.createBufferSource();
+        fullSrc.buffer = fullBuf;
+
+        final fullGain = ctx.createGain();
+        fullGain.gain.value = fullWeight.toJS;
+
+        final lpf = ctx.createBiquadFilter();
+        lpf.type = 'lowpass'.toJS;
+        lpf.frequency.value = lpfCutoffHz.clamp(120.0, 20000.0).toJS;
+
+        final lowShelf = ctx.createBiquadFilter();
+        lowShelf.type = 'lowshelf'.toJS;
+        lowShelf.frequency.value = 85.0.toJS;
+        lowShelf.gain.value = lowShelfDb.clamp(0.0, 6.0).toJS;
+
+        final panner = ctx.createStereoPanner();
+        panner.pan.value = pan.clamp(-1.0, 1.0).toJS;
+
+        final masterGain = ctx.createGain();
+        masterGain.gain.value = vol.toJS;
+
+        fullSrc.connect(fullGain);
+        fullGain.connect(lpf);
+        lpf.connect(lowShelf);
+        lowShelf.connect(panner);
+        panner.connect(masterGain);
+        masterGain.connect(ctx.destination);
+
+        _JsAudioBufferSourceNode? subSrc;
+        _JsGainNode? subGain;
+        if (subBuf != null) {
+          subSrc = ctx.createBufferSource();
+          subSrc.buffer = subBuf;
+          subSrc.playbackRate.value = subRate.clamp(0.90, 1.05).toJS;
+          subGain = ctx.createGain();
+          subGain.gain.value = subWeight.toJS;
+          subSrc.connect(subGain);
+          subGain.connect(lowShelf);
+          subSrc.start();
+        }
+        fullSrc.start();
+
+        voice.fullSrc = fullSrc;
+        voice.subSrc = subSrc;
+        voice.fullGain = fullGain;
+        voice.subGain = subGain;
+        voice.lpf = lpf;
+        voice.lowShelf = lowShelf;
+        voice.panner = panner;
+        voice.masterGain = masterGain;
+        return;
+      }
+      _scheduleBufferDecode(ctx, fullDataUri, fullBytes);
+      _scheduleBufferDecode(ctx, subDataUri, subBytes);
+    }
+
+    if (vol > 0.002) {
+      final dom = _JsAudio(fullDataUri.toJS);
+      dom.currentTime = 0.0.toJS;
+      dom.volume = vol.toJS;
+      voice.fallbackDomAudio = dom;
+      dom.play();
+    }
+  } on Object {
+    // Ignore browser autoplay restrictions before first gesture
+  }
+}
+
+void updatePlatformHelionovaVoice({
+  required int slot,
+  required double gainLinear,
+  required double lpfCutoffHz,
+  required double lowShelfDb,
+  required double subMix,
+  required double subRate,
+  required double pan,
+}) {
+  if (slot < 0 || slot >= _helionovaVoices.length) return;
+  final voice = _helionovaVoices[slot];
+  if (voice == null) return;
+  final vol = gainLinear.clamp(0.0, 1.0);
+  try {
+    final ctx = _webAudioCtx;
+    if (ctx != null && voice.masterGain != null) {
+      final t = ctx.currentTime;
+      const tau = 0.055;
+      voice.masterGain!.gain.setTargetAtTime(vol.toJS, t, tau.toJS);
+      voice.lpf?.frequency
+          .setTargetAtTime(lpfCutoffHz.clamp(120.0, 20000.0).toJS, t, tau.toJS);
+      voice.lowShelf?.gain
+          .setTargetAtTime(lowShelfDb.clamp(0.0, 6.0).toJS, t, tau.toJS);
+      voice.panner?.pan.setTargetAtTime(pan.clamp(-1.0, 1.0).toJS, t, tau.toJS);
+      voice.fullGain?.gain
+          .setTargetAtTime(_cosEqualPower(subMix).toJS, t, tau.toJS);
+      voice.subGain?.gain
+          .setTargetAtTime(_sinEqualPower(subMix).toJS, t, tau.toJS);
+      voice.subSrc?.playbackRate
+          .setTargetAtTime(subRate.clamp(0.90, 1.05).toJS, t, tau.toJS);
+      return;
+    }
+    voice.fallbackDomAudio?.volume = vol.toJS;
+  } on Object {
+    // Ignore live Web Audio update errors
+  }
+}
+
+void stopAllPlatformHelionovaVoices() {
+  for (var i = 0; i < _helionovaVoices.length; i++) {
+    _helionovaVoices[i]?.dispose();
+    _helionovaVoices[i] = null;
+  }
+}
+
+double _cosEqualPower(double mix01) {
+  final m = mix01.clamp(0.0, 1.0);
+  // Smooth polynomial approximation of cos(m * pi / 2) without extra dart:math import overhead
+  final x = m * 1.5707963267948966;
+  final x2 = x * x;
+  return (1.0 - x2 * 0.5 + (x2 * x2) * 0.04166667).clamp(0.0, 1.0);
+}
+
+double _sinEqualPower(double mix01) {
+  final m = mix01.clamp(0.0, 1.0);
+  final x = m * 1.5707963267948966;
+  final x2 = x * x;
+  return (x - (x * x2) * 0.16666667 + (x * x2 * x2) * 0.00833333)
+      .clamp(0.0, 1.0);
 }

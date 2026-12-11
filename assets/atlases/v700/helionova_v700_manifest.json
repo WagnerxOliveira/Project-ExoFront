@@ -1,0 +1,718 @@
+{
+  "schema": "7.0.0",
+  "blenderVersion": "3.6.23",
+  "videoAudioDiscarded": true,
+  "blastSequenceSheet": {
+    "asset": "assets/atlases/v700/helionova_blast_sequence_v700_sheet.png",
+    "cols": 8,
+    "rows": 4,
+    "frameWidth": 384,
+    "frameHeight": 384,
+    "frames": 32,
+    "groundAnchorX": 0.5,
+    "groundAnchorY": 0.69,
+    "bytes": 2190480
+  },
+  "blastOctantsSheet": {
+    "asset": "assets/atlases/v700/helionova_blast_octants_v700_sheet.png",
+    "cols": 8,
+    "rows": 4,
+    "frameWidth": 256,
+    "frameHeight": 256,
+    "octantAnglesDeg": [
+      0.0,
+      45.0,
+      90.0,
+      135.0,
+      180.0,
+      225.0,
+      270.0,
+      315.0
+    ],
+    "bandTimesSec": [
+      2.5,
+      4.1,
+      5.55,
+      9.2
+    ],
+    "groundAnchorX": 0.5,
+    "groundAnchorY": 0.69,
+    "bytes": 849938
+  },
+  "deepCraterAndFireSheet": {
+    "asset": "assets/atlases/v700/helionova_deep_crater_and_fire_v700_sheet.png",
+    "cols": 4,
+    "rows": 4,
+    "frameWidth": 384,
+    "frameHeight": 384,
+    "craterStages": 4,
+    "craterRow": 0,
+    "fireLoopFrames": 12,
+    "fireStartRow": 1,
+    "craterDepthSimulatedMeters": -3.2,
+    "centerAnchorX": 0.5,
+    "centerAnchorY": 0.54,
+    "bytes": 494386
+  },
+  "audio": {
+    "fullAsset": "assets/audio/sfx/helionova_nuclear_detonation_som.mp3",
+    "subAsset": "assets/audio/sfx/helionova_nuclear_detonation_sub_som.mp3",
+    "obeliscoImpactAsset": "assets/audio/sfx/obelisco_helio_sentinela_impact.mp3",
+    "durationSec": 16.0,
+    "measuredShockPeakSec": 4.9375,
+    "fullAudioSha256": "cc06154179380043bb89a795c9e3c4cb5a4f02d2f20ebc42a0e3baa3e4ee787f",
+    "subAudioSha256": "0a2910b0393d98dc18eb4538f94b8a8ec1a72c4e7ebe98e738bd4dcf502fa1a7",
+    "obeliscoImpactSha256": "a5e43702636588db069d22983bc983bab4a6a6de036cfcee896f293312ed4daf",
+    "legacyObeliscoImpactSha256": "7d9c78c8a409c902e4828298bcd6d9df96bf72d036dd0dde7bee051674a0a2bc"
+  },
+  "armatureAudit": {
+    "rigName": "HelionovaExplosionRig",
+    "boneCount": 42,
+    "bones": [
+      {
+        "name": "bone_blast_root",
+        "parent": null,
+        "head": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "tail": [
+          0.0,
+          0.0,
+          0.45
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_flash_core",
+        "parent": "bone_blast_root",
+        "head": [
+          0.0,
+          0.0,
+          0.1
+        ],
+        "tail": [
+          0.0,
+          0.0,
+          1.35
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_base_surge_01",
+        "parent": "bone_blast_root",
+        "head": [
+          0.25,
+          0.0,
+          0.05
+        ],
+        "tail": [
+          2.15,
+          0.0,
+          0.28
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_base_surge_02",
+        "parent": "bone_blast_root",
+        "head": [
+          0.1768,
+          0.1768,
+          0.05
+        ],
+        "tail": [
+          1.5203,
+          1.5203,
+          0.28
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_base_surge_03",
+        "parent": "bone_blast_root",
+        "head": [
+          0.0,
+          0.25,
+          0.05
+        ],
+        "tail": [
+          0.0,
+          2.15,
+          0.28
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_base_surge_04",
+        "parent": "bone_blast_root",
+        "head": [
+          -0.1768,
+          0.1768,
+          0.05
+        ],
+        "tail": [
+          -1.5203,
+          1.5203,
+          0.28
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_base_surge_05",
+        "parent": "bone_blast_root",
+        "head": [
+          -0.25,
+          0.0,
+          0.05
+        ],
+        "tail": [
+          -2.15,
+          0.0,
+          0.28
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_base_surge_06",
+        "parent": "bone_blast_root",
+        "head": [
+          -0.1768,
+          -0.1768,
+          0.05
+        ],
+        "tail": [
+          -1.5203,
+          -1.5203,
+          0.28
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_base_surge_07",
+        "parent": "bone_blast_root",
+        "head": [
+          -0.0,
+          -0.25,
+          0.05
+        ],
+        "tail": [
+          -0.0,
+          -2.15,
+          0.28
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_base_surge_08",
+        "parent": "bone_blast_root",
+        "head": [
+          0.1768,
+          -0.1768,
+          0.05
+        ],
+        "tail": [
+          1.5203,
+          -1.5203,
+          0.28
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_cap_torus_core",
+        "parent": "bone_blast_root",
+        "head": [
+          0.0,
+          0.0,
+          2.4
+        ],
+        "tail": [
+          0.0,
+          0.0,
+          3.3
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_stem_01",
+        "parent": "bone_blast_root",
+        "head": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "tail": [
+          0.0,
+          0.0,
+          0.6
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_stem_02",
+        "parent": "bone_stem_01",
+        "head": [
+          0.0,
+          0.0,
+          0.6
+        ],
+        "tail": [
+          0.0,
+          0.0,
+          1.2
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_stem_03",
+        "parent": "bone_stem_02",
+        "head": [
+          0.0,
+          0.0,
+          1.2
+        ],
+        "tail": [
+          0.0,
+          0.0,
+          1.8
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_stem_04",
+        "parent": "bone_stem_03",
+        "head": [
+          0.0,
+          0.0,
+          1.8
+        ],
+        "tail": [
+          0.0,
+          0.0,
+          2.4
+        ],
+        "constraints": [
+          "STRETCH_TO -> bone_cap_torus_core"
+        ]
+      },
+      {
+        "name": "bone_vortex_curl_01_inner_up",
+        "parent": "bone_cap_torus_core",
+        "head": [
+          0.38,
+          0.0,
+          2.4
+        ],
+        "tail": [
+          1.15,
+          0.0,
+          2.96
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_01_apex_out",
+        "parent": "bone_vortex_curl_01_inner_up",
+        "head": [
+          1.15,
+          0.0,
+          2.96
+        ],
+        "tail": [
+          1.78,
+          0.0,
+          2.56
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_01_outer_roll_down",
+        "parent": "bone_vortex_curl_01_apex_out",
+        "head": [
+          1.78,
+          0.0,
+          2.56
+        ],
+        "tail": [
+          1.58,
+          0.0,
+          1.98
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_02_inner_up",
+        "parent": "bone_cap_torus_core",
+        "head": [
+          0.2687,
+          0.2687,
+          2.4
+        ],
+        "tail": [
+          0.8132,
+          0.8132,
+          2.96
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_02_apex_out",
+        "parent": "bone_vortex_curl_02_inner_up",
+        "head": [
+          0.8132,
+          0.8132,
+          2.96
+        ],
+        "tail": [
+          1.2587,
+          1.2587,
+          2.56
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_02_outer_roll_down",
+        "parent": "bone_vortex_curl_02_apex_out",
+        "head": [
+          1.2587,
+          1.2587,
+          2.56
+        ],
+        "tail": [
+          1.1172,
+          1.1172,
+          1.98
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_03_inner_up",
+        "parent": "bone_cap_torus_core",
+        "head": [
+          0.0,
+          0.38,
+          2.4
+        ],
+        "tail": [
+          0.0,
+          1.15,
+          2.96
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_03_apex_out",
+        "parent": "bone_vortex_curl_03_inner_up",
+        "head": [
+          0.0,
+          1.15,
+          2.96
+        ],
+        "tail": [
+          0.0,
+          1.78,
+          2.56
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_03_outer_roll_down",
+        "parent": "bone_vortex_curl_03_apex_out",
+        "head": [
+          0.0,
+          1.78,
+          2.56
+        ],
+        "tail": [
+          0.0,
+          1.58,
+          1.98
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_04_inner_up",
+        "parent": "bone_cap_torus_core",
+        "head": [
+          -0.2687,
+          0.2687,
+          2.4
+        ],
+        "tail": [
+          -0.8132,
+          0.8132,
+          2.96
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_04_apex_out",
+        "parent": "bone_vortex_curl_04_inner_up",
+        "head": [
+          -0.8132,
+          0.8132,
+          2.96
+        ],
+        "tail": [
+          -1.2587,
+          1.2587,
+          2.56
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_04_outer_roll_down",
+        "parent": "bone_vortex_curl_04_apex_out",
+        "head": [
+          -1.2587,
+          1.2587,
+          2.56
+        ],
+        "tail": [
+          -1.1172,
+          1.1172,
+          1.98
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_05_inner_up",
+        "parent": "bone_cap_torus_core",
+        "head": [
+          -0.38,
+          0.0,
+          2.4
+        ],
+        "tail": [
+          -1.15,
+          0.0,
+          2.96
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_05_apex_out",
+        "parent": "bone_vortex_curl_05_inner_up",
+        "head": [
+          -1.15,
+          0.0,
+          2.96
+        ],
+        "tail": [
+          -1.78,
+          0.0,
+          2.56
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_05_outer_roll_down",
+        "parent": "bone_vortex_curl_05_apex_out",
+        "head": [
+          -1.78,
+          0.0,
+          2.56
+        ],
+        "tail": [
+          -1.58,
+          0.0,
+          1.98
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_06_inner_up",
+        "parent": "bone_cap_torus_core",
+        "head": [
+          -0.2687,
+          -0.2687,
+          2.4
+        ],
+        "tail": [
+          -0.8132,
+          -0.8132,
+          2.96
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_06_apex_out",
+        "parent": "bone_vortex_curl_06_inner_up",
+        "head": [
+          -0.8132,
+          -0.8132,
+          2.96
+        ],
+        "tail": [
+          -1.2587,
+          -1.2587,
+          2.56
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_06_outer_roll_down",
+        "parent": "bone_vortex_curl_06_apex_out",
+        "head": [
+          -1.2587,
+          -1.2587,
+          2.56
+        ],
+        "tail": [
+          -1.1172,
+          -1.1172,
+          1.98
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_07_inner_up",
+        "parent": "bone_cap_torus_core",
+        "head": [
+          -0.0,
+          -0.38,
+          2.4
+        ],
+        "tail": [
+          -0.0,
+          -1.15,
+          2.96
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_07_apex_out",
+        "parent": "bone_vortex_curl_07_inner_up",
+        "head": [
+          -0.0,
+          -1.15,
+          2.96
+        ],
+        "tail": [
+          -0.0,
+          -1.78,
+          2.56
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_07_outer_roll_down",
+        "parent": "bone_vortex_curl_07_apex_out",
+        "head": [
+          -0.0,
+          -1.78,
+          2.56
+        ],
+        "tail": [
+          -0.0,
+          -1.58,
+          1.98
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_08_inner_up",
+        "parent": "bone_cap_torus_core",
+        "head": [
+          0.2687,
+          -0.2687,
+          2.4
+        ],
+        "tail": [
+          0.8132,
+          -0.8132,
+          2.96
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_08_apex_out",
+        "parent": "bone_vortex_curl_08_inner_up",
+        "head": [
+          0.8132,
+          -0.8132,
+          2.96
+        ],
+        "tail": [
+          1.2587,
+          -1.2587,
+          2.56
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_vortex_curl_08_outer_roll_down",
+        "parent": "bone_vortex_curl_08_apex_out",
+        "head": [
+          1.2587,
+          -1.2587,
+          2.56
+        ],
+        "tail": [
+          1.1172,
+          -1.1172,
+          1.98
+        ],
+        "constraints": []
+      },
+      {
+        "name": "bone_wilson_ring_lower",
+        "parent": "bone_blast_root",
+        "head": [
+          0.0,
+          0.0,
+          1.35
+        ],
+        "tail": [
+          1.75,
+          0.0,
+          1.35
+        ],
+        "constraints": [
+          "COPY_LOCATION(LOCAL Z, inf=0.48) -> bone_cap_torus_core"
+        ]
+      },
+      {
+        "name": "bone_wilson_ring_upper",
+        "parent": "bone_blast_root",
+        "head": [
+          0.0,
+          0.0,
+          1.85
+        ],
+        "tail": [
+          1.5,
+          0.0,
+          1.85
+        ],
+        "constraints": [
+          "COPY_LOCATION(LOCAL Z, inf=0.72) -> bone_cap_torus_core"
+        ]
+      },
+      {
+        "name": "bone_shockwave_front",
+        "parent": "bone_blast_root",
+        "head": [
+          0.0,
+          0.0,
+          0.05
+        ],
+        "tail": [
+          0.0,
+          0.0,
+          1.75
+        ],
+        "constraints": []
+      }
+    ],
+    "phaseCapApexZ": {
+      "phase_1": 1.476,
+      "phase_2": 2.856,
+      "phase_3": 4.011,
+      "phase_4": 4.691,
+      "phase_5": 5.613,
+      "phase_6": 5.956
+    }
+  }
+}

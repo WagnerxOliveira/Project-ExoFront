@@ -1,0 +1,1562 @@
+"""
+TERRAVEIN: SOVEREIGNS OF 3021 (v7.0.0+48)
+Headless Blender 3.6.23 (bpy EEVEE PBR + 42-Bone HelionovaExplosionRig Armature):
+Renders scratch RGBA frames into the conversation scratch folder (for Pillow packing):
+  1. 32 Blast Sequence frames (384x384 RGBA, t=0.0s..16.0s, isometric RTS 3/4)
+  2. 32 Multi-Octant frames (256x256 RGBA, 8 azimuths 0..315 x 4 phases)
+  3.  4 Deep Crater (-3.2m stepped rock basin) progressive excavation stages (384x384 RGBA)
+  4. 12 Seamless Periodic Fissure-Fire & Micro-Smoke frames (384x384 RGBA, pixel-registered to Crater)
+  5. Documentation Beauty, Multi-Angle Wireframe, X-Ray Armature & Crater Cutaway frames + `rig_audit.json`.
+
+Strictly NEVER extracts or touches any audio from reference video; uses only BLENDER_EEVEE Standard view
+with proper EEVEE `blend_method = 'BLEND'` transparency and LOCAL-space constraint tracking.
+"""
+
+import json
+import math
+import os
+import time
+
+import bpy
+import bmesh
+import numpy as np
+from mathutils import Euler, Matrix, Vector
+
+SCRATCH_DIR = (
+    r"C:\Users\Wagner Oliveira\.gemini\antigravity\brain"
+    r"\c0327cae-294a-44f2-b705-e7cd63c7a1dc\scratch\v700_helionova_frames"
+)
+AUDIO_META_PATH = os.path.join(SCRATCH_DIR, "audio_meta.json")
+RIG_AUDIT_PATH = os.path.join(SCRATCH_DIR, "rig_audit.json")
+
+
+def clear_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def setup_eevee(
+    width,
+    height,
+    samples=14,
+    transparent=True,
+    bloom=True,
+    bloom_int=0.045,
+    bg_rgb=(0.03, 0.06, 0.11),
+):
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE"
+    scene.render.resolution_x = width
+    scene.render.resolution_y = height
+    scene.render.resolution_percentage = 100
+    scene.render.film_transparent = transparent
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.render.image_settings.color_depth = "8"
+    scene.render.image_settings.compression = 4
+
+    scene.eevee.taa_render_samples = samples
+    scene.eevee.use_gtao = True
+    scene.eevee.gtao_distance = 0.85
+    scene.eevee.use_bloom = bloom
+    scene.eevee.bloom_threshold = 1.65
+    scene.eevee.bloom_intensity = bloom_int if bloom else 0.0
+    scene.eevee.bloom_radius = 2.2
+    scene.eevee.bloom_clamp = 5.5
+
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "None"
+    scene.view_settings.exposure = 0.0
+
+    world = bpy.data.worlds.new("HelionovaWorld")
+    scene.world = world
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get("Background")
+    if bg:
+        bg.inputs[0].default_value = (bg_rgb[0], bg_rgb[1], bg_rgb[2], 1.0)
+        bg.inputs[1].default_value = 0.80 if not transparent else 0.45
+
+
+def add_lighting(core_energy=850.0, sun_energy=3.0):
+    sun_data = bpy.data.lights.new("KeySun", type="SUN")
+    sun_data.energy = sun_energy
+    sun_data.color = (1.0, 0.94, 0.86)
+    sun_obj = bpy.data.objects.new("KeySun", sun_data)
+    bpy.context.collection.objects.link(sun_obj)
+    sun_obj.rotation_euler = Euler((math.radians(48), math.radians(16), math.radians(-35)), "XYZ")
+
+    fill_data = bpy.data.lights.new("FillSky", type="AREA")
+    fill_data.energy = 110.0
+    fill_data.size = 14.0
+    fill_data.color = (0.58, 0.78, 1.0)
+    fill_obj = bpy.data.objects.new("FillSky", fill_data)
+    bpy.context.collection.objects.link(fill_obj)
+    fill_obj.location = (-7.5, -6.5, 9.0)
+    direction = Vector((0.0, 0.0, 2.0)) - fill_obj.location
+    fill_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+
+    core_data = bpy.data.lights.new("EpicenterUpGlow", type="POINT")
+    core_data.energy = core_energy
+    core_data.shadow_soft_size = 1.2
+    core_data.color = (1.0, 0.52, 0.14)
+    core_obj = bpy.data.objects.new("EpicenterUpGlow", core_data)
+    bpy.context.collection.objects.link(core_obj)
+    core_obj.location = (0.0, 0.0, 0.55)
+    return core_obj
+
+
+def add_camera(name="CamMain", location=(9.0, -9.0, 7.5), target=(0.0, 0.0, 2.55), ortho=True, ortho_scale=12.0):
+    cam_data = bpy.data.cameras.new(name)
+    if ortho:
+        cam_data.type = "ORTHO"
+        cam_data.ortho_scale = ortho_scale
+    else:
+        cam_data.type = "PERSP"
+        cam_data.lens = 42.0
+    cam_data.clip_start = 0.05
+    cam_data.clip_end = 150.0
+    cam_obj = bpy.data.objects.new(name, cam_data)
+    bpy.context.collection.objects.link(cam_obj)
+    cam_obj.location = Vector(location)
+    direction = Vector(target) - cam_obj.location
+    cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    bpy.context.scene.camera = cam_obj
+    return cam_obj
+
+
+def set_camera_pose(cam_obj, azimuth_deg, elevation_deg, dist=16.0, target=(0.0, 0.0, 2.55), ortho_scale=12.0):
+    az = math.radians(azimuth_deg)
+    el = math.radians(elevation_deg)
+    cx = target[0] + dist * math.cos(el) * math.sin(az)
+    cy = target[1] - dist * math.cos(el) * math.cos(az)
+    cz = target[2] + dist * math.sin(el)
+    cam_obj.location = Vector((cx, cy, cz))
+    cam_obj.data.ortho_scale = ortho_scale
+    d = Vector(target) - cam_obj.location
+    rot = d.to_track_quat("-Z", "Y").to_euler()
+    cam_obj.rotation_euler = rot
+
+
+def clean_alpha_file(filepath, boost_rgb=1.05, black_floor=0.018, gamma_pow=1.02, margin_zero_px=3):
+    img = bpy.data.images.load(filepath, check_existing=False)
+    img.colorspace_settings.name = "Non-Color"
+    w, h = img.size[0], img.size[1]
+    px = np.array(img.pixels[:], dtype=np.float32).reshape((h, w, 4))
+    bpy.data.images.remove(img)
+
+    rgb = px[:, :, :3]
+    alpha = px[:, :, 3]
+    lum = np.max(rgb, axis=2)
+
+    mask_dim = lum < black_floor
+    fade = np.clip((lum - black_floor * 0.4) / max(black_floor * 1.4, 1e-4), 0.0, 1.0)
+    alpha = np.where(mask_dim & (alpha < 0.22), alpha * fade * 0.12, alpha)
+
+    if margin_zero_px > 0:
+        alpha[:margin_zero_px, :] = 0.0
+        alpha[-margin_zero_px:, :] = 0.0
+        alpha[:, :margin_zero_px] = 0.0
+        alpha[:, -margin_zero_px:] = 0.0
+
+    rgb = np.clip(rgb * boost_rgb, 0.0, 1.0)
+    alpha = np.clip(np.power(np.clip(alpha, 0.0, 1.0), gamma_pow), 0.0, 1.0)
+    rgb = np.where(alpha[:, :, None] > 0.004, rgb, 0.0)
+
+    out_rgba = np.concatenate([rgb, alpha[:, :, None]], axis=2)
+    out_img = bpy.data.images.new("CleanTmp", width=w, height=h, alpha=True)
+    out_img.colorspace_settings.name = "Non-Color"
+    out_img.pixels[:] = out_rgba.reshape(-1).tolist()
+    out_img.filepath_raw = filepath
+    out_img.file_format = "PNG"
+    out_img.save()
+    bpy.data.images.remove(out_img)
+
+
+# ---------------------------------------------------------------------------
+# 1. CANONICAL 42-BONE ARMATURE (`HelionovaExplosionRig`)
+# ---------------------------------------------------------------------------
+REST_CAP_Z = 2.40
+REST_WILSON_LOWER_Z = 1.35
+REST_WILSON_UPPER_Z = 1.85
+
+
+def build_helionova_armature():
+    arm_data = bpy.data.armatures.new("HelionovaExplosionRigData")
+    arm_obj = bpy.data.objects.new("HelionovaExplosionRig", arm_data)
+    bpy.context.collection.objects.link(arm_obj)
+    bpy.context.view_layer.objects.active = arm_obj
+    bpy.ops.object.mode_set(mode="EDIT")
+
+    eb = arm_data.edit_bones
+    bone_meta = []
+
+    def make_bone(name, head, tail, parent=None, use_connect=False, align_z=(0.0, 0.0, 1.0)):
+        b = eb.new(name)
+        b.head = Vector(head)
+        b.tail = Vector(tail)
+        b.align_roll(Vector(align_z))
+        if parent is not None:
+            b.parent = parent
+            b.use_connect = use_connect
+        bone_meta.append({
+            "name": name,
+            "parent": parent.name if parent else None,
+            "head": [round(float(v), 4) for v in head],
+            "tail": [round(float(v), 4) for v in tail],
+            "constraints": [],
+        })
+        return b
+
+    b_root = make_bone("bone_blast_root", (0.0, 0.0, 0.0), (0.0, 0.0, 0.45), align_z=(0.0, 1.0, 0.0))
+    make_bone("bone_flash_core", (0.0, 0.0, 0.10), (0.0, 0.0, 1.35), parent=b_root, align_z=(0.0, 1.0, 0.0))
+
+    for k in range(8):
+        ang = math.radians(k * 45.0)
+        hx = 0.25 * math.cos(ang)
+        hy = 0.25 * math.sin(ang)
+        tx = 2.15 * math.cos(ang)
+        ty = 2.15 * math.sin(ang)
+        make_bone(f"bone_base_surge_{k + 1:02d}", (hx, hy, 0.05), (tx, ty, 0.28), parent=b_root)
+
+    # Cap core centered at Z = REST_CAP_Z (2.40 BU)
+    b_cap = make_bone("bone_cap_torus_core", (0.0, 0.0, REST_CAP_Z), (0.0, 0.0, REST_CAP_Z + 0.90), parent=b_root, align_z=(0.0, 1.0, 0.0))
+
+    # 4 vertical telescopic stem bones evenly from 0.0 to REST_CAP_Z (0.60 each)
+    prev = b_root
+    for i in range(4):
+        z0 = i * (REST_CAP_Z / 4.0)
+        z1 = (i + 1) * (REST_CAP_Z / 4.0)
+        st = make_bone(f"bone_stem_{i + 1:02d}", (0.0, 0.0, z0), (0.0, 0.0, z1), parent=prev, use_connect=(i > 0), align_z=(0.0, 1.0, 0.0))
+        prev = st
+
+    # 8 toroidal convection curl chains x 3 bones = 24 bones symmetrically around `bone_cap_torus_core`
+    for k in range(8):
+        ang = math.radians(k * 45.0)
+        ca, sa = math.cos(ang), math.sin(ang)
+        p0 = (0.38 * ca, 0.38 * sa, REST_CAP_Z)
+        p1 = (1.15 * ca, 1.15 * sa, REST_CAP_Z + 0.56)
+        p2 = (1.78 * ca, 1.78 * sa, REST_CAP_Z + 0.16)
+        p3 = (1.58 * ca, 1.58 * sa, REST_CAP_Z - 0.42)
+        bi = make_bone(f"bone_vortex_curl_{k + 1:02d}_inner_up", p0, p1, parent=b_cap)
+        ba = make_bone(f"bone_vortex_curl_{k + 1:02d}_apex_out", p1, p2, parent=bi, use_connect=True)
+        make_bone(f"bone_vortex_curl_{k + 1:02d}_outer_roll_down", p2, p3, parent=ba, use_connect=True)
+
+    make_bone("bone_wilson_ring_lower", (0.0, 0.0, REST_WILSON_LOWER_Z), (1.75, 0.0, REST_WILSON_LOWER_Z), parent=b_root)
+    make_bone("bone_wilson_ring_upper", (0.0, 0.0, REST_WILSON_UPPER_Z), (1.50, 0.0, REST_WILSON_UPPER_Z), parent=b_root)
+    make_bone("bone_shockwave_front", (0.0, 0.0, 0.05), (0.0, 0.0, 1.75), parent=b_root, align_z=(0.0, 1.0, 0.0))
+
+    bpy.ops.object.mode_set(mode="POSE")
+    pb = arm_obj.pose.bones
+
+    c_stretch = pb["bone_stem_04"].constraints.new("STRETCH_TO")
+    c_stretch.target = arm_obj
+    c_stretch.subtarget = "bone_cap_torus_core"
+    c_stretch.rest_length = REST_CAP_Z / 4.0
+    c_stretch.bulge = 0.0
+    c_stretch.volume = "NO_VOLUME"
+
+    # POSE space COPY_LOCATION blends owner rest Z -> target pose Z strictly along world Z!
+    c_wl = pb["bone_wilson_ring_lower"].constraints.new("COPY_LOCATION")
+    c_wl.target = arm_obj
+    c_wl.subtarget = "bone_cap_torus_core"
+    c_wl.target_space = "POSE"
+    c_wl.owner_space = "POSE"
+    c_wl.use_x = False
+    c_wl.use_y = False
+    c_wl.use_z = True
+    c_wl.use_offset = False
+    c_wl.influence = 0.44
+
+    c_wu = pb["bone_wilson_ring_upper"].constraints.new("COPY_LOCATION")
+    c_wu.target = arm_obj
+    c_wu.subtarget = "bone_cap_torus_core"
+    c_wu.target_space = "POSE"
+    c_wu.owner_space = "POSE"
+    c_wu.use_x = False
+    c_wu.use_y = False
+    c_wu.use_z = True
+    c_wu.use_offset = False
+    c_wu.influence = 0.68
+
+    meta_by_name = {m["name"]: m for m in bone_meta}
+    meta_by_name["bone_stem_04"]["constraints"].append("STRETCH_TO -> bone_cap_torus_core")
+    meta_by_name["bone_wilson_ring_lower"]["constraints"].append("COPY_LOCATION(LOCAL Z, inf=0.48) -> bone_cap_torus_core")
+    meta_by_name["bone_wilson_ring_upper"]["constraints"].append("COPY_LOCATION(LOCAL Z, inf=0.72) -> bone_cap_torus_core")
+
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return arm_obj, bone_meta
+
+
+# ---------------------------------------------------------------------------
+# 2. PROCEDURAL SKINNED VOLUMETRIC BLAST MESHES + EEVEE BLEND SHADERS
+# ---------------------------------------------------------------------------
+def _enable_alpha_blend(mat, shadow="NONE"):
+    mat.blend_method = "BLEND"
+    mat.shadow_method = shadow
+    mat.use_backface_culling = False
+
+
+def make_emission_flare_shader(name):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    _enable_alpha_blend(mat, "NONE")
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    nodes.clear()
+
+    out = nodes.new("ShaderNodeOutputMaterial")
+    mix_tr = nodes.new("ShaderNodeMixShader")
+    trans = nodes.new("ShaderNodeBsdfTransparent")
+    emit = nodes.new("ShaderNodeEmission")
+
+    alpha_val = nodes.new("ShaderNodeValue")
+    alpha_val.name = "AlphaControl"
+    alpha_val.outputs[0].default_value = 1.0
+
+    str_val = nodes.new("ShaderNodeValue")
+    str_val.name = "EmitStrength"
+    str_val.outputs[0].default_value = 20.0
+
+    lw = nodes.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.42
+    grad = nodes.new("ShaderNodeValToRGB")
+    grad.color_ramp.elements[0].position = 0.0
+    grad.color_ramp.elements[0].color = (1.0, 0.99, 0.90, 1.0)
+    grad.color_ramp.elements[1].position = 0.72
+    grad.color_ramp.elements[1].color = (1.0, 0.64, 0.14, 1.0)
+
+    inv = nodes.new("ShaderNodeMath")
+    inv.operation = "SUBTRACT"
+    inv.inputs[0].default_value = 1.0
+    pw = nodes.new("ShaderNodeMath")
+    pw.operation = "POWER"
+    pw.inputs[1].default_value = 1.65
+    mul_a = nodes.new("ShaderNodeMath")
+    mul_a.operation = "MULTIPLY"
+
+    links.new(lw.outputs["Facing"], grad.inputs["Fac"])
+    links.new(grad.outputs["Color"], emit.inputs["Color"])
+    links.new(str_val.outputs[0], emit.inputs["Strength"])
+
+    links.new(lw.outputs["Facing"], inv.inputs[1])
+    links.new(inv.outputs[0], pw.inputs[0])
+    links.new(pw.outputs[0], mul_a.inputs[0])
+    links.new(alpha_val.outputs[0], mul_a.inputs[1])
+
+    links.new(mul_a.outputs[0], mix_tr.inputs["Fac"])
+    links.new(trans.outputs["BSDF"], mix_tr.inputs[1])
+    links.new(emit.outputs["Emission"], mix_tr.inputs[2])
+    links.new(mix_tr.outputs["Shader"], out.inputs["Surface"])
+    return mat
+
+
+def make_pyroclastic_shader(name, is_cap=True):
+    """Multi-phase plasma -> magma-boiling voronoi -> dark volcanic cauliflower cap lit amber below."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    _enable_alpha_blend(mat, "NONE")
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    nodes.clear()
+
+    out = nodes.new("ShaderNodeOutputMaterial")
+    mix_tr = nodes.new("ShaderNodeMixShader")
+    trans = nodes.new("ShaderNodeBsdfTransparent")
+    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Roughness"].default_value = 0.92
+    if "Specular" in bsdf.inputs:
+        bsdf.inputs["Specular"].default_value = 0.06
+
+    cool_val = nodes.new("ShaderNodeValue")
+    cool_val.name = "CoolFactor"
+    cool_val.outputs[0].default_value = 0.25
+
+    fade_val = nodes.new("ShaderNodeValue")
+    fade_val.name = "OpacityFactor"
+    fade_val.outputs[0].default_value = 1.0
+
+    tc = nodes.new("ShaderNodeTexCoord")
+    vor = nodes.new("ShaderNodeTexVoronoi")
+    vor.feature = "DISTANCE_TO_EDGE"
+    vor.inputs["Scale"].default_value = 3.6 if is_cap else 3.0
+
+    noi = nodes.new("ShaderNodeTexNoise")
+    noi.inputs["Scale"].default_value = 4.2
+    noi.inputs["Detail"].default_value = 6.0
+    noi.inputs["Roughness"].default_value = 0.65
+
+    # Vertical heat weighting (underside glows amber-orange longest)
+    sep = nodes.new("ShaderNodeSeparateXYZ")
+    inv_z = nodes.new("ShaderNodeMapRange")
+    inv_z.inputs["From Min"].default_value = 0.0
+    inv_z.inputs["From Max"].default_value = 1.0
+    inv_z.inputs["To Min"].default_value = 1.0
+    inv_z.inputs["To Max"].default_value = 0.14
+
+    fissure_hot = nodes.new("ShaderNodeMath")
+    fissure_hot.operation = "SUBTRACT"
+    fissure_hot.inputs[0].default_value = 1.0
+
+    hot_cracks = nodes.new("ShaderNodeMath")
+    hot_cracks.operation = "POWER"
+    hot_cracks.inputs[1].default_value = 2.8
+
+    underlit = nodes.new("ShaderNodeMath")
+    underlit.operation = "MULTIPLY_ADD"
+
+    # Modulate heat strongly by CoolFactor (hot white-gold early -> dark smoke + ember belly late)
+    heat_rem = nodes.new("ShaderNodeMapRange")
+    heat_rem.inputs["From Min"].default_value = 0.0
+    heat_rem.inputs["From Max"].default_value = 1.0
+    heat_rem.inputs["To Min"].default_value = 1.65
+    heat_rem.inputs["To Max"].default_value = 0.10
+
+    heat_prod = nodes.new("ShaderNodeMath")
+    heat_prod.operation = "MULTIPLY"
+
+    smoke_ramp = nodes.new("ShaderNodeValToRGB")
+    smoke_ramp.color_ramp.elements[0].position = 0.22
+    smoke_ramp.color_ramp.elements[0].color = (0.09, 0.08, 0.08, 1.0)
+    smoke_ramp.color_ramp.elements[1].position = 0.80
+    smoke_ramp.color_ramp.elements[1].color = (0.28, 0.25, 0.24, 1.0)
+
+    emit_ramp = nodes.new("ShaderNodeValToRGB")
+    cr = emit_ramp.color_ramp
+    cr.elements[0].position = 0.0
+    cr.elements[0].color = (0.02, 0.005, 0.0, 1.0)
+    cr.elements[1].position = 0.42
+    cr.elements[1].color = (0.95, 0.28, 0.03, 1.0)
+    e2 = cr.elements.new(0.76)
+    e2.color = (1.0, 0.72, 0.22, 1.0)
+    e3 = cr.elements.new(0.95)
+    e3.color = (1.0, 0.97, 0.86, 1.0)
+
+    emit_strength = nodes.new("ShaderNodeMath")
+    emit_strength.operation = "MULTIPLY"
+    emit_strength.inputs[1].default_value = 6.5
+
+    lw = nodes.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.22
+    inv_lw = nodes.new("ShaderNodeMath")
+    inv_lw.operation = "SUBTRACT"
+    inv_lw.inputs[0].default_value = 1.0
+    soft_op = nodes.new("ShaderNodeMath")
+    soft_op.operation = "MULTIPLY"
+    clamp_op = nodes.new("ShaderNodeClamp")
+
+    links.new(tc.outputs["Object"], vor.inputs["Vector"])
+    links.new(tc.outputs["Object"], noi.inputs["Vector"])
+    links.new(tc.outputs["Generated"], sep.inputs["Vector"])
+    links.new(sep.outputs["Z"], inv_z.inputs["Value"])
+
+    links.new(noi.outputs["Fac"], smoke_ramp.inputs["Fac"])
+    links.new(smoke_ramp.outputs["Color"], bsdf.inputs["Base Color"])
+
+    links.new(vor.outputs["Distance"], fissure_hot.inputs[1])
+    links.new(fissure_hot.outputs[0], hot_cracks.inputs[0])
+    links.new(hot_cracks.outputs[0], underlit.inputs[0])
+    links.new(inv_z.outputs["Result"], underlit.inputs[1])
+    links.new(inv_z.outputs["Result"], underlit.inputs[2])
+
+    links.new(cool_val.outputs[0], heat_rem.inputs["Value"])
+    links.new(underlit.outputs[0], heat_prod.inputs[0])
+    links.new(heat_rem.outputs["Result"], heat_prod.inputs[1])
+
+    links.new(heat_prod.outputs[0], emit_ramp.inputs["Fac"])
+    links.new(emit_ramp.outputs["Color"], bsdf.inputs["Emission"])
+    links.new(heat_prod.outputs[0], emit_strength.inputs[0])
+    links.new(emit_strength.outputs[0], bsdf.inputs["Emission Strength"])
+
+    links.new(lw.outputs["Facing"], inv_lw.inputs[1])
+    links.new(inv_lw.outputs[0], soft_op.inputs[0])
+    links.new(fade_val.outputs[0], soft_op.inputs[1])
+    links.new(soft_op.outputs[0], clamp_op.inputs["Value"])
+
+    links.new(clamp_op.outputs["Result"], mix_tr.inputs["Fac"])
+    links.new(trans.outputs["BSDF"], mix_tr.inputs[1])
+    links.new(bsdf.outputs["BSDF"], mix_tr.inputs[2])
+    links.new(mix_tr.outputs["Shader"], out.inputs["Surface"])
+    return mat
+
+
+def make_wilson_shader(name):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    _enable_alpha_blend(mat, "NONE")
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    nodes.clear()
+
+    out = nodes.new("ShaderNodeOutputMaterial")
+    mix_tr = nodes.new("ShaderNodeMixShader")
+    trans = nodes.new("ShaderNodeBsdfTransparent")
+    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Base Color"].default_value = (0.94, 0.94, 0.96, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.82
+
+    alpha_val = nodes.new("ShaderNodeValue")
+    alpha_val.name = "WilsonAlpha"
+    alpha_val.outputs[0].default_value = 0.42
+
+    tc = nodes.new("ShaderNodeTexCoord")
+    sep = nodes.new("ShaderNodeSeparateXYZ")
+    warm_z = nodes.new("ShaderNodeMapRange")
+    warm_z.inputs["From Min"].default_value = 0.0
+    warm_z.inputs["From Max"].default_value = 1.0
+    warm_z.inputs["To Min"].default_value = 1.0
+    warm_z.inputs["To Max"].default_value = 0.08
+
+    noi = nodes.new("ShaderNodeTexNoise")
+    noi.inputs["Scale"].default_value = 3.5
+    noi.inputs["Detail"].default_value = 4.0
+
+    ramp = nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.15
+    ramp.color_ramp.elements[0].color = (0.86, 0.88, 0.92, 1.0)
+    ramp.color_ramp.elements[1].position = 0.85
+    ramp.color_ramp.elements[1].color = (1.0, 0.60, 0.24, 1.0)
+
+    lw = nodes.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.24
+    inv_lw = nodes.new("ShaderNodeMath")
+    inv_lw.operation = "SUBTRACT"
+    inv_lw.inputs[0].default_value = 1.0
+    mul1 = nodes.new("ShaderNodeMath")
+    mul1.operation = "MULTIPLY"
+    mul2 = nodes.new("ShaderNodeMath")
+    mul2.operation = "MULTIPLY"
+
+    links.new(tc.outputs["Generated"], sep.inputs["Vector"])
+    links.new(sep.outputs["Z"], warm_z.inputs["Value"])
+    links.new(tc.outputs["Object"], noi.inputs["Vector"])
+
+    links.new(warm_z.outputs["Result"], ramp.inputs["Fac"])
+    links.new(ramp.outputs["Color"], bsdf.inputs["Emission"])
+    bsdf.inputs["Emission Strength"].default_value = 0.65
+
+    links.new(inv_lw.outputs[0], mul1.inputs[0])
+    links.new(noi.outputs["Fac"], mul1.inputs[1])
+    links.new(lw.outputs["Facing"], inv_lw.inputs[1])
+    links.new(mul1.outputs[0], mul2.inputs[0])
+    links.new(alpha_val.outputs[0], mul2.inputs[1])
+
+    links.new(mul2.outputs[0], mix_tr.inputs["Fac"])
+    links.new(trans.outputs["BSDF"], mix_tr.inputs[1])
+    links.new(bsdf.outputs["BSDF"], mix_tr.inputs[2])
+    links.new(mix_tr.outputs["Shader"], out.inputs["Surface"])
+    return mat
+
+
+def make_shockwave_shader(name):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    _enable_alpha_blend(mat, "NONE")
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    nodes.clear()
+
+    out = nodes.new("ShaderNodeOutputMaterial")
+    mix_tr = nodes.new("ShaderNodeMixShader")
+    trans = nodes.new("ShaderNodeBsdfTransparent")
+    emit = nodes.new("ShaderNodeEmission")
+    emit.inputs["Color"].default_value = (0.88, 0.95, 1.0, 1.0)
+    emit.inputs["Strength"].default_value = 2.6
+
+    alpha_val = nodes.new("ShaderNodeValue")
+    alpha_val.name = "ShockAlpha"
+    alpha_val.outputs[0].default_value = 0.36
+
+    lw = nodes.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.25
+    pw = nodes.new("ShaderNodeMath")
+    pw.operation = "POWER"
+    pw.inputs[1].default_value = 3.2
+    mul = nodes.new("ShaderNodeMath")
+    mul.operation = "MULTIPLY"
+
+    links.new(lw.outputs["Facing"], pw.inputs[0])
+    links.new(pw.outputs[0], mul.inputs[0])
+    links.new(alpha_val.outputs[0], mul.inputs[1])
+    links.new(mul.outputs[0], mix_tr.inputs["Fac"])
+    links.new(trans.outputs["BSDF"], mix_tr.inputs[1])
+    links.new(emit.outputs["Emission"], mix_tr.inputs[2])
+    links.new(mix_tr.outputs["Shader"], out.inputs["Surface"])
+    return mat
+
+
+def bind_to_armature(obj, arm_obj, group_weights_fn):
+    mod = obj.modifiers.new("HelionovaRig", type="ARMATURE")
+    mod.object = arm_obj
+    mod.use_vertex_groups = True
+
+    vgroups = {}
+    for b in arm_obj.data.bones:
+        vgroups[b.name] = obj.vertex_groups.new(name=b.name)
+
+    mesh = obj.data
+    for v in mesh.vertices:
+        weights = group_weights_fn(v.co)
+        total = sum(w for w in weights.values() if w > 0.0)
+        if total <= 0.0:
+            continue
+        for bname, w in weights.items():
+            wn = w / total
+            if wn > 0.001 and bname in vgroups:
+                vgroups[bname].add([v.index], wn, "REPLACE")
+
+
+def create_blast_parts(arm_obj):
+    parts = {}
+
+    # 1. Flash Core & Solar Flare Star (bone_flash_core)
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=3, radius=0.82)
+    # Symmetrical 3D spindle flare arms (x, y, and isometric diagonal)
+    for ang_z in (0.0, math.radians(90.0), math.radians(45.0)):
+        rot = Matrix.Rotation(ang_z, 4, "Z")
+        verts_spindle = [
+            bm.verts.new(rot @ Vector((-3.6, 0.0, 0.35))),
+            bm.verts.new(rot @ Vector((3.6, 0.0, 0.35))),
+            bm.verts.new(rot @ Vector((0.0, 0.22, 0.56))),
+            bm.verts.new(rot @ Vector((0.0, -0.22, 0.14))),
+            bm.verts.new(rot @ Vector((0.0, 0.22, 0.14))),
+            bm.verts.new(rot @ Vector((0.0, -0.22, 0.56))),
+        ]
+        bm.faces.new((verts_spindle[0], verts_spindle[2], verts_spindle[5]))
+        bm.faces.new((verts_spindle[0], verts_spindle[4], verts_spindle[3]))
+        bm.faces.new((verts_spindle[1], verts_spindle[5], verts_spindle[2]))
+        bm.faces.new((verts_spindle[1], verts_spindle[3], verts_spindle[4]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh_flash = bpy.data.meshes.new("FlashCoreMesh")
+    bm.to_mesh(mesh_flash)
+    bm.free()
+    for p in mesh_flash.polygons:
+        p.use_smooth = True
+    obj_flash = bpy.data.objects.new("Helionova_FlashCore", mesh_flash)
+    bpy.context.collection.objects.link(obj_flash)
+    mat_flash = make_emission_flare_shader("Mat_Helionova_Flash")
+    obj_flash.data.materials.append(mat_flash)
+    bind_to_armature(obj_flash, arm_obj, lambda co: {"bone_flash_core": 1.0})
+    parts["flash"] = (obj_flash, mat_flash)
+
+    # 2. Continuous Pyroclastic Base Surge Cloud (full radial disk r=0.2..2.2, zero doughnut gap!)
+    bm = bmesh.new()
+    rings = 36
+    r_steps = 12
+    grid = []
+    for ir in range(r_steps):
+        u = ir / (r_steps - 1)  # 0 inner collar -> 1 outer toe
+        rad = 0.18 + u * 2.18
+        # Rising rounded puff wall at u=0.65..0.95 tapering back to Z=0.02 at u=1.0
+        bump_z = 0.62 * math.sin(u * math.pi) + 0.16 * math.sin(u * math.pi * 3.0)
+        row = []
+        for ia in range(rings):
+            phi = (ia / rings) * 2.0 * math.pi
+            billow = 1.0 + 0.14 * math.sin(phi * 7.0 + u * 3.0) + 0.08 * math.cos(phi * 11.0 - u * 4.0)
+            rr = rad * (1.0 + 0.08 * math.sin(phi * 8.0) * u)
+            zz = max(0.02, bump_z * billow)
+            row.append(bm.verts.new((rr * math.cos(phi), rr * math.sin(phi), zz)))
+        grid.append(row)
+    for ir in range(r_steps - 1):
+        for ia in range(rings):
+            nia = (ia + 1) % rings
+            bm.faces.new((grid[ir][ia], grid[ir + 1][ia], grid[ir + 1][nia], grid[ir][nia]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh_surge = bpy.data.meshes.new("BaseSurgeMesh")
+    bm.to_mesh(mesh_surge)
+    bm.free()
+    for p in mesh_surge.polygons:
+        p.use_smooth = True
+    obj_surge = bpy.data.objects.new("Helionova_BaseSurge", mesh_surge)
+    bpy.context.collection.objects.link(obj_surge)
+    mat_surge = make_pyroclastic_shader("Mat_Helionova_Surge", is_cap=False)
+    obj_surge.data.materials.append(mat_surge)
+    tex_s = bpy.data.textures.new("DispSurgeTex", type="VORONOI")
+    tex_s.noise_scale = 0.52
+    dsp_s = obj_surge.modifiers.new("SurgeDisp", type="DISPLACE")
+    dsp_s.texture = tex_s
+    dsp_s.strength = 0.24
+
+    def surge_weights(co):
+        r_xy = math.hypot(co.x, co.y)
+        if r_xy < 0.35:
+            return {"bone_blast_root": 1.0}
+        ang = math.atan2(co.y, co.x)
+        if ang < 0:
+            ang += 2.0 * math.pi
+        sector = (ang / (2.0 * math.pi)) * 8.0
+        k0 = int(math.floor(sector)) % 8
+        k1 = (k0 + 1) % 8
+        t = sector - math.floor(sector)
+        return {
+            f"bone_base_surge_{k0 + 1:02d}": 1.0 - t,
+            f"bone_base_surge_{k1 + 1:02d}": t,
+        }
+
+    bind_to_armature(obj_surge, arm_obj, surge_weights)
+    parts["surge"] = (obj_surge, mat_surge)
+
+    # 3. Stem Column (Z = 0.0 .. REST_CAP_Z, evenly bound to stem_01..04)
+    bm = bmesh.new()
+    segs_z = 24
+    segs_r = 32
+    stem_grid = []
+    for iz in range(segs_z + 1):
+        u = iz / segs_z
+        z = u * (REST_CAP_Z + 0.12)
+        # Flared skirt base -> waist -> flared cap throat
+        r = 0.58 * (1.0 - 0.32 * math.sin(u * math.pi)) + 0.48 * ((1.0 - u) ** 2.6) + 0.25 * (u ** 3)
+        row = []
+        for ir in range(segs_r):
+            a = (ir / segs_r) * 2.0 * math.pi
+            n = 1.0 + 0.09 * math.sin(a * 6.0 + u * 6.0)
+            row.append(bm.verts.new((r * n * math.cos(a), r * n * math.sin(a), z)))
+        stem_grid.append(row)
+    for iz in range(segs_z):
+        for ir in range(segs_r):
+            nir = (ir + 1) % segs_r
+            bm.faces.new((stem_grid[iz][ir], stem_grid[iz + 1][ir], stem_grid[iz + 1][nir], stem_grid[iz][nir]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh_stem = bpy.data.meshes.new("StemMesh")
+    bm.to_mesh(mesh_stem)
+    bm.free()
+    for p in mesh_stem.polygons:
+        p.use_smooth = True
+    obj_stem = bpy.data.objects.new("Helionova_Stem", mesh_stem)
+    bpy.context.collection.objects.link(obj_stem)
+    mat_stem = make_pyroclastic_shader("Mat_Helionova_Stem", is_cap=False)
+    obj_stem.data.materials.append(mat_stem)
+    tex_st = bpy.data.textures.new("DispStemTex", type="CLOUDS")
+    tex_st.noise_scale = 0.42
+    dsp_st = obj_stem.modifiers.new("StemDisp", type="DISPLACE")
+    dsp_st.texture = tex_st
+    dsp_st.strength = 0.16
+
+    def stem_weights(co):
+        u = max(0.0, min(0.999, co.z / REST_CAP_Z)) * 3.0
+        idx = int(u)
+        f = u - idx
+        return {
+            f"bone_stem_{idx + 1:02d}": 1.0 - f,
+            f"bone_stem_{min(idx + 2, 4):02d}": f,
+        }
+
+    bind_to_armature(obj_stem, arm_obj, stem_weights)
+    parts["stem"] = (obj_stem, mat_stem)
+
+    # 4. Symmetrical Mushroom Cauliflower Cap centered at (0, 0, REST_CAP_Z)
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1.0)
+    for v in bm.verts:
+        co = v.co
+        # Wide rounded dome top + flat billowy toroidal roll skirt beneath
+        z_local = co.z
+        r_mult = 1.62 + (0.20 if z_local < 0.0 else 0.0)
+        z_mult = 0.88 if z_local > 0.0 else 0.56
+        ang = math.atan2(co.y, co.x)
+        cauliflower = 1.0 + 0.14 * math.sin(ang * 8.0 + z_local * 2.5) + 0.09 * math.cos(ang * 5.0 - z_local * 6.0)
+        co.x = co.x * r_mult * cauliflower
+        co.y = co.y * r_mult * cauliflower
+        co.z = REST_CAP_Z + z_local * z_mult + 0.10 * math.sin(ang * 8.0) * max(0.0, -z_local)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh_cap = bpy.data.meshes.new("CapMesh")
+    bm.to_mesh(mesh_cap)
+    bm.free()
+    for p in mesh_cap.polygons:
+        p.use_smooth = True
+    obj_cap = bpy.data.objects.new("Helionova_MushroomCap", mesh_cap)
+    bpy.context.collection.objects.link(obj_cap)
+    mat_cap = make_pyroclastic_shader("Mat_Helionova_Cap", is_cap=True)
+    obj_cap.data.materials.append(mat_cap)
+    tex_c = bpy.data.textures.new("DispCapTex", type="VORONOI")
+    tex_c.noise_scale = 0.46
+    dsp_c = obj_cap.modifiers.new("CapDisp", type="DISPLACE")
+    dsp_c.texture = tex_c
+    dsp_c.strength = 0.22
+
+    def cap_weights(co):
+        ang = math.atan2(co.y, co.x)
+        if ang < 0:
+            ang += 2.0 * math.pi
+        sector = (ang / (2.0 * math.pi)) * 8.0
+        k0 = int(math.floor(sector)) % 8 + 1
+        r_xy = math.hypot(co.x, co.y)
+        dz = co.z - REST_CAP_Z
+        stage = "_inner_up" if r_xy < 0.85 else ("_apex_out" if dz > 0.0 else "_outer_roll_down")
+        return {
+            "bone_cap_torus_core": 0.72,
+            f"bone_vortex_curl_{k0:02d}{stage}": 0.28,
+        }
+
+    bind_to_armature(obj_cap, arm_obj, cap_weights)
+    parts["cap"] = (obj_cap, mat_cap)
+
+    # 5. Twin Wide Flat Condensation Wilson Shelves at exact rest Z heights
+    def build_wilson_mesh(name, r_in, r_out, thickness, rest_z):
+        bm = bmesh.new()
+        rings_w = 40
+        prof = 12
+        grid = []
+        for i in range(rings_w):
+            phi = (i / rings_w) * 2.0 * math.pi
+            cp, sp = math.cos(phi), math.sin(phi)
+            row = []
+            for j in range(prof):
+                th = (j / prof) * 2.0 * math.pi
+                rad = (r_in + r_out) * 0.5 + (r_out - r_in) * 0.5 * math.cos(th)
+                zz = rest_z + thickness * math.sin(th)
+                row.append(bm.verts.new((rad * cp, rad * sp, zz)))
+            grid.append(row)
+        for i in range(rings_w):
+            ni = (i + 1) % rings_w
+            for j in range(prof):
+                nj = (j + 1) % prof
+                bm.faces.new((grid[i][j], grid[ni][j], grid[ni][nj], grid[i][nj]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        m = bpy.data.meshes.new(name + "Mesh")
+        bm.to_mesh(m)
+        bm.free()
+        for p in m.polygons:
+            p.use_smooth = True
+        o = bpy.data.objects.new(name, m)
+        bpy.context.collection.objects.link(o)
+        return o
+
+    mat_wilson = make_wilson_shader("Mat_Helionova_Wilson")
+    obj_wl = build_wilson_mesh("Helionova_WilsonLower", 0.95, 2.55, 0.12, REST_WILSON_LOWER_Z)
+    obj_wl.data.materials.append(mat_wilson)
+    bind_to_armature(obj_wl, arm_obj, lambda co: {"bone_wilson_ring_lower": 1.0})
+
+    obj_wu = build_wilson_mesh("Helionova_WilsonUpper", 0.85, 2.20, 0.11, REST_WILSON_UPPER_Z)
+    obj_wu.data.materials.append(mat_wilson)
+    bind_to_armature(obj_wu, arm_obj, lambda co: {"bone_wilson_ring_upper": 1.0})
+    parts["wilson_lower"] = (obj_wl, mat_wilson)
+    parts["wilson_upper"] = (obj_wu, mat_wilson)
+
+    # 6. Translucent Supersonic Refractive Shockwave Hemisphere (bone_shockwave_front)
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=36, v_segments=18, radius=1.0)
+    for v in list(bm.verts):
+        if v.co.z < 0.0:
+            v.co.z = 0.0
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh_sh = bpy.data.meshes.new("ShockwaveMesh")
+    bm.to_mesh(mesh_sh)
+    bm.free()
+    for p in mesh_sh.polygons:
+        p.use_smooth = True
+    obj_sh = bpy.data.objects.new("Helionova_Shockwave", mesh_sh)
+    bpy.context.collection.objects.link(obj_sh)
+    mat_sh = make_shockwave_shader("Mat_Helionova_Shock")
+    obj_sh.data.materials.append(mat_sh)
+    bind_to_armature(obj_sh, arm_obj, lambda co: {"bone_shockwave_front": 1.0})
+    parts["shock"] = (obj_sh, mat_sh)
+
+    return parts
+
+
+def pose_and_shade_blast_at_time(arm_obj, parts, light_obj, t_sec):
+    """Evaluates continuous physics-driven pose & shader state cleanly centered around Z."""
+    pb = arm_obj.pose.bones
+
+    if t_sec <= 1.8:
+        u1 = t_sec / 1.8
+        cap_z = 0.70 + 1.05 * (u1 ** 1.15)
+        cap_scale = 0.34 + 0.38 * math.sin(u1 * math.pi * 0.5)
+        flash_s = 1.65 * (1.0 - 0.55 * u1)
+        flash_a = 1.0 if t_sec <= 0.65 else max(0.0, 1.0 - (t_sec - 0.65) / 1.15)
+        surge_s = 0.30 + 0.58 * u1
+        wl_s, wu_s, wil_a = 0.05, 0.05, 0.0
+        sh_s, sh_a = 0.05, 0.0
+        cool = 0.02
+        stem_op = 0.35 * u1
+        cap_op = 0.65 + 0.35 * u1
+    elif t_sec <= 3.2:
+        u2 = (t_sec - 1.8) / 1.4
+        cap_z = 1.75 + 0.90 * u2
+        cap_scale = 0.72 + 0.24 * u2
+        flash_s = max(0.01, 0.74 * (1.0 - u2))
+        flash_a = 0.18 * (1.0 - u2)
+        surge_s = 0.88 + 0.48 * u2
+        wl_s, wu_s = 0.58 + 0.34 * u2, 0.45 + 0.32 * u2
+        wil_a = 0.42 * u2
+        sh_s, sh_a = 0.05, 0.0
+        cool = 0.08 + 0.16 * u2
+        stem_op = 0.70 + 0.30 * u2
+        cap_op = 1.0
+    elif t_sec <= 4.7:
+        u3 = (t_sec - 3.2) / 1.5
+        cap_z = 2.65 + 0.85 * u3
+        cap_scale = 0.96 + 0.18 * u3
+        flash_s, flash_a = 0.01, 0.0
+        surge_s = 1.36 + 0.34 * u3
+        wl_s, wu_s = 0.92 + 0.32 * u3, 0.77 + 0.34 * u3
+        wil_a = 0.42 + 0.30 * math.sin(u3 * math.pi * 0.5)
+        sh_s, sh_a = 0.05, 0.0
+        cool = 0.24 + 0.22 * u3
+        stem_op, cap_op = 1.0, 1.0
+    elif t_sec <= 6.8:
+        u4 = (t_sec - 4.7) / 2.1
+        cap_z = 3.50 + 0.65 * u4
+        cap_scale = 1.14 + 0.18 * u4
+        flash_s, flash_a = 0.01, 0.0
+        surge_s = 1.70 + 0.30 * u4
+        wl_s, wu_s = 1.24 + 0.24 * u4, 1.11 + 0.24 * u4
+        wil_a = 0.68 - 0.16 * u4
+        sh_s = 0.90 + 3.65 * (u4 ** 0.70)
+        sh_a = 0.78 * (1.0 - u4)
+        cool = 0.46 + 0.24 * u4
+        stem_op, cap_op = 1.0, 1.0
+    elif t_sec <= 11.5:
+        u5 = (t_sec - 6.8) / 4.7
+        cap_z = 4.15 + 0.45 * math.sin(u5 * math.pi * 0.5)
+        cap_scale = 1.32 + 0.14 * u5
+        flash_s, flash_a = 0.01, 0.0
+        surge_s = 2.00 + 0.20 * u5
+        wl_s, wu_s = 1.48 + 0.14 * u5, 1.35 + 0.14 * u5
+        wil_a = 0.52 * (1.0 - 0.58 * u5)
+        sh_s, sh_a = 0.05, 0.0
+        cool = 0.70 + 0.20 * u5
+        stem_op = 1.0 - 0.15 * u5
+        cap_op = 1.0 - 0.10 * u5
+    else:
+        u6 = min(1.0, (t_sec - 11.5) / 4.5)
+        cap_z = 4.60 + 0.25 * u6
+        cap_scale = 1.46 + 0.08 * u6
+        flash_s, flash_a = 0.01, 0.0
+        surge_s = 2.20 + 0.12 * u6
+        wl_s, wu_s = 1.62, 1.49
+        wil_a = max(0.0, 0.22 * (1.0 - u6 * 1.35))
+        sh_s, sh_a = 0.05, 0.0
+        cool = 0.90 + 0.10 * u6
+        stem_op = max(0.0, 0.85 * (1.0 - u6 * 1.08))
+        cap_op = max(0.0, 0.90 * (1.0 - u6 * 1.05))
+
+    # Move cap STRICTLY along world Z axis by transforming delta into bone-local space!
+    p_cap = pb["bone_cap_torus_core"]
+    p_cap.location = p_cap.bone.matrix_local.to_3x3().inverted() @ Vector((0.0, 0.0, cap_z - REST_CAP_Z))
+    # Since align_z=(0,1,0), bone local Y is world Z, local X is world X, local Z is world Y -> scale radially (cap_scale, cap_scale*0.92, cap_scale)
+    p_cap.scale = Vector((cap_scale, cap_scale * 0.92, cap_scale))
+
+    # Stretch stem uniformly along vertical Y-bone axis so base stays anchored at Z=0
+    stem_sz = max(0.25, cap_z / REST_CAP_Z)
+    pb["bone_stem_01"].scale = Vector((1.0, stem_sz, 1.0))
+
+    pb["bone_flash_core"].scale = Vector((flash_s, flash_s, flash_s))
+    curl_roll = min(0.85, max(0.0, (t_sec - 2.2) * 0.095))
+    for k in range(8):
+        ang = math.radians(k * 45.0)
+        wave = 1.0 + 0.06 * math.sin(t_sec * 2.1 + k * 1.3)
+        pb[f"bone_base_surge_{k + 1:02d}"].scale = Vector((surge_s * wave, surge_s * wave, 0.95 + 0.22 * min(1.0, t_sec / 4.8)))
+
+        # Compute exact local horizontal tangent axis for outward/downward convection curl!
+        tan_w = Vector((-math.sin(ang), math.cos(ang), 0.0))
+        for stage, factor in (("_inner_up", 0.32), ("_apex_out", 0.48), ("_outer_roll_down", 0.68)):
+            pbone = pb[f"bone_vortex_curl_{k + 1:02d}{stage}"]
+            local_ax = pbone.bone.matrix_local.to_3x3().inverted() @ tan_w
+            local_ax.normalize()
+            pbone.rotation_mode = "AXIS_ANGLE"
+            pbone.rotation_axis_angle = (curl_roll * factor, local_ax.x, local_ax.y, local_ax.z)
+
+    pb["bone_wilson_ring_lower"].scale = Vector((wl_s, wl_s, 1.0))
+    pb["bone_wilson_ring_upper"].scale = Vector((wu_s, wu_s, 1.0))
+    pb["bone_shockwave_front"].scale = Vector((sh_s, sh_s * 0.65, sh_s))
+
+    def set_mat_val(mat, node_name, v):
+        n = mat.node_tree.nodes.get(node_name)
+        if n:
+            n.outputs[0].default_value = v
+
+    parts["flash"][0].hide_render = flash_a <= 0.01
+    set_mat_val(parts["flash"][1], "AlphaControl", flash_a)
+    set_mat_val(parts["flash"][1], "EmitStrength", 22.0 if t_sec < 1.2 else 11.0)
+
+    parts["surge"][0].hide_render = stem_op <= 0.01
+    set_mat_val(parts["surge"][1], "CoolFactor", min(1.0, cool + 0.14))
+    set_mat_val(parts["surge"][1], "OpacityFactor", max(stem_op, cap_op) * 0.94)
+
+    parts["stem"][0].hide_render = stem_op <= 0.01
+    set_mat_val(parts["stem"][1], "CoolFactor", cool)
+    set_mat_val(parts["stem"][1], "OpacityFactor", stem_op)
+
+    parts["cap"][0].hide_render = cap_op <= 0.01
+    set_mat_val(parts["cap"][1], "CoolFactor", cool)
+    set_mat_val(parts["cap"][1], "OpacityFactor", cap_op)
+
+    parts["wilson_lower"][0].hide_render = wil_a <= 0.01
+    parts["wilson_upper"][0].hide_render = wil_a <= 0.01
+    set_mat_val(parts["wilson_lower"][1], "WilsonAlpha", wil_a)
+    set_mat_val(parts["wilson_upper"][1], "WilsonAlpha", wil_a * 0.88)
+
+    parts["shock"][0].hide_render = sh_a <= 0.01
+    set_mat_val(parts["shock"][1], "ShockAlpha", sh_a)
+
+    light_obj.data.energy = 1200.0 * (1.0 - 0.70 * cool)
+    bpy.context.view_layer.update()
+
+
+# ---------------------------------------------------------------------------
+# 3. HEADLESS X-RAY ARMATURE OVERLAY (TRANSLUCENT SHELL + BRIGHT BONES)
+# ---------------------------------------------------------------------------
+def make_xray_bone_material(name, color_rgba, strength=3.4):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    nodes.clear()
+    out = nodes.new("ShaderNodeOutputMaterial")
+    emit = nodes.new("ShaderNodeEmission")
+    emit.inputs["Color"].default_value = color_rgba
+    emit.inputs["Strength"].default_value = strength
+    links.new(emit.outputs["Emission"], out.inputs["Surface"])
+    return mat
+
+
+def make_ghost_wire_shader(name):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    _enable_alpha_blend(mat, "NONE")
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    nodes.clear()
+    out = nodes.new("ShaderNodeOutputMaterial")
+    mix = nodes.new("ShaderNodeMixShader")
+    trans = nodes.new("ShaderNodeBsdfTransparent")
+    emit = nodes.new("ShaderNodeEmission")
+    emit.inputs["Color"].default_value = (0.36, 0.62, 0.88, 1.0)
+    emit.inputs["Strength"].default_value = 0.85
+    lw = nodes.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.25
+    pw = nodes.new("ShaderNodeMath")
+    pw.operation = "POWER"
+    pw.inputs[1].default_value = 2.6
+    mul = nodes.new("ShaderNodeMath")
+    mul.operation = "MULTIPLY"
+    mul.inputs[1].default_value = 0.22
+    links.new(lw.outputs["Facing"], pw.inputs[0])
+    links.new(pw.outputs[0], mul.inputs[0])
+    links.new(mul.outputs[0], mix.inputs["Fac"])
+    links.new(trans.outputs["BSDF"], mix.inputs[1])
+    links.new(emit.outputs["Emission"], mix.inputs[2])
+    links.new(mix.outputs["Shader"], out.inputs["Surface"])
+    return mat
+
+
+def rebuild_evaluated_xray_bones(arm_obj, xray_col, mat_gold, mat_cyan, mat_green):
+    for o in list(xray_col.objects):
+        bpy.data.objects.remove(o, do_unlink=True)
+
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    eval_arm = arm_obj.evaluated_get(depsgraph)
+    mw = eval_arm.matrix_world
+
+    for pbone in eval_arm.pose.bones:
+        h = mw @ pbone.head
+        t = mw @ pbone.tail
+        vec = t - h
+        length = vec.length
+        if length < 0.03:
+            continue
+        mid = h + vec * 0.20
+        r = max(0.055, min(0.14, length * 0.16))
+
+        bm = bmesh.new()
+        z_dir = vec.normalized()
+        up_ref = Vector((0, 0, 1)) if abs(z_dir.z) < 0.9 else Vector((1, 0, 0))
+        x_dir = z_dir.cross(up_ref).normalized()
+        y_dir = z_dir.cross(x_dir).normalized()
+
+        v_h = bm.verts.new(h)
+        v_t = bm.verts.new(t)
+        ring = [
+            bm.verts.new(mid + x_dir * r),
+            bm.verts.new(mid + y_dir * r),
+            bm.verts.new(mid - x_dir * r),
+            bm.verts.new(mid - y_dir * r),
+        ]
+        for i in range(4):
+            ni = (i + 1) % 4
+            bm.faces.new((v_h, ring[ni], ring[i]))
+            bm.faces.new((v_t, ring[i], ring[ni]))
+        # Joint cap sphere at head for clear X-Ray node articulation
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r * 0.72, matrix=Matrix.Translation(h))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        m = bpy.data.meshes.new(f"XRay_{pbone.name}")
+        bm.to_mesh(m)
+        bm.free()
+        o = bpy.data.objects.new(f"XRay_{pbone.name}", m)
+        xray_col.objects.link(o)
+
+        if "vortex" in pbone.name or "cap" in pbone.name:
+            o.data.materials.append(mat_cyan)
+        elif "wilson" in pbone.name or "shockwave" in pbone.name:
+            o.data.materials.append(mat_green)
+        else:
+            o.data.materials.append(mat_gold)
+
+
+# ---------------------------------------------------------------------------
+# 4. DEEP 3D CRATER (-3.2m) & SEAMLESS 12-FRAME PERIODIC FISSURE FIRE
+# ---------------------------------------------------------------------------
+FISSURE_ANGLES = [0.22, 1.05, 1.88, 2.75, 3.60, 4.45, 5.38]
+
+
+def _crack_intensity(x, y):
+    r = math.hypot(x, y)
+    if r < 0.08 or r > 2.05:
+        return 0.0
+    ang = math.atan2(y, x)
+    if ang < 0:
+        ang += 2.0 * math.pi
+    best = 0.0
+    for idx, fa in enumerate(FISSURE_ANGLES):
+        wobble = 0.14 * math.sin(r * 4.5 + idx * 1.7)
+        diff = abs(((ang - fa - wobble + math.pi) % (2.0 * math.pi)) - math.pi)
+        ang_w = diff * max(r, 0.35)
+        if ang_w < 0.062 and r < 1.90 - (idx % 2) * 0.20:
+            val = (1.0 - ang_w / 0.062) * max(0.25, 1.0 - abs(r - 0.85) * 0.62)
+            if val > best:
+                best = val
+    if r < 0.38:
+        best = max(best, (1.0 - r / 0.38) * 0.78)
+    return min(1.0, best)
+
+
+def build_deep_crater_mesh(name, depth_scale=1.0, cutaway_front=False):
+    bm = bmesh.new()
+    n = 72
+    span = 2.65
+    grid = []
+    for iy in range(n):
+        y = -span + (2.0 * span * iy) / (n - 1)
+        row = []
+        for ix in range(n):
+            x = -span + (2.0 * span * ix) / (n - 1)
+            r = math.hypot(x, y)
+            ang = math.atan2(y, x)
+            noise = 0.08 * math.sin(ang * 7.0 + r * 3.1) + 0.05 * math.cos(ang * 11.0 - r * 4.5)
+            rn = r + noise
+            if rn > 2.26:
+                z = 0.0
+            elif rn > 1.70:
+                u = (rn - 1.70) / (2.26 - 1.70)
+                z = 0.34 * math.sin(u * math.pi) * (0.72 + 0.48 * abs(math.sin(ang * 9.0))) * depth_scale
+            else:
+                # 3 deep stepped terraces descending to -1.60 BU (-3.2m tactical relief)
+                u = rn / 1.70
+                raw_bowl = -1.60 * ((1.0 - u * u) ** 1.32)
+                terrace = raw_bowl + 0.12 * math.sin(u * math.pi * 6.0)
+                z = terrace * depth_scale
+            crack = _crack_intensity(x, y)
+            z -= crack * 0.16 * depth_scale
+            if cutaway_front and y < -0.04:
+                row.append(None)
+            else:
+                row.append((bm.verts.new((x, y, z)), crack, rn))
+        grid.append(row)
+
+    uv_layer = bm.loops.layers.uv.new("CraterData")
+    for iy in range(n - 1):
+        for ix in range(n - 1):
+            c00 = grid[iy][ix]
+            c10 = grid[iy][ix + 1]
+            c11 = grid[iy + 1][ix + 1]
+            c01 = grid[iy + 1][ix]
+            if not (c00 and c10 and c11 and c01):
+                continue
+            f = bm.faces.new((c00[0], c10[0], c11[0], c01[0]))
+            for loop, cell in zip(f.loops, (c00, c10, c11, c01)):
+                loop[uv_layer].uv = (cell[1], min(1.0, cell[2] / 2.65))
+
+    if cutaway_front:
+        mid_row_idx = min(range(n), key=lambda iy: abs((-span + (2.0 * span * iy) / (n - 1)) - (-0.02)))
+        wall_top = [cell[0] for cell in grid[mid_row_idx] if cell is not None]
+        wall_bot = [bm.verts.new((v.co.x, v.co.y, -2.15)) for v in wall_top]
+        for k in range(len(wall_top) - 1):
+            f = bm.faces.new((wall_top[k], wall_bot[k], wall_bot[k + 1], wall_top[k + 1]))
+            for loop in f.loops:
+                loop[uv_layer].uv = (0.0, 0.45)
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new(name + "Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    for p in mesh.polygons:
+        p.use_smooth = True
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
+def make_crater_shader(name):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    _enable_alpha_blend(mat, "NONE")
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    nodes.clear()
+
+    out = nodes.new("ShaderNodeOutputMaterial")
+    mix_tr = nodes.new("ShaderNodeMixShader")
+    trans = nodes.new("ShaderNodeBsdfTransparent")
+    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Roughness"].default_value = 0.90
+    if "Specular" in bsdf.inputs:
+        bsdf.inputs["Specular"].default_value = 0.08
+
+    uv = nodes.new("ShaderNodeUVMap")
+    uv.uv_map = "CraterData"
+    sep = nodes.new("ShaderNodeSeparateXYZ")
+
+    tc = nodes.new("ShaderNodeTexCoord")
+    noi = nodes.new("ShaderNodeTexNoise")
+    noi.inputs["Scale"].default_value = 6.5
+    noi.inputs["Detail"].default_value = 8.0
+
+    # Charred vitrified obsidian basalt bowl -> fractured stone terrace -> dusty ejecta
+    rock_ramp = nodes.new("ShaderNodeValToRGB")
+    rock_ramp.color_ramp.elements[0].position = 0.22
+    rock_ramp.color_ramp.elements[0].color = (0.055, 0.045, 0.040, 1.0)
+    rock_ramp.color_ramp.elements[1].position = 0.80
+    rock_ramp.color_ramp.elements[1].color = (0.24, 0.20, 0.17, 1.0)
+
+    # Sharp incandescent <800K ember glow strictly inside cracks
+    crack_pw = nodes.new("ShaderNodeMath")
+    crack_pw.operation = "POWER"
+    crack_pw.inputs[1].default_value = 2.1
+
+    ember_ramp = nodes.new("ShaderNodeValToRGB")
+    ember_ramp.color_ramp.elements[0].position = 0.06
+    ember_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+    ember_ramp.color_ramp.elements[1].position = 0.88
+    ember_ramp.color_ramp.elements[1].color = (1.0, 0.36, 0.04, 1.0)
+
+    emit_mul = nodes.new("ShaderNodeMath")
+    emit_mul.operation = "MULTIPLY"
+    emit_mul.inputs[1].default_value = 3.8
+
+    # Feathered circular alpha fade so crater sits organically on grass/sand/rock
+    alpha_ramp = nodes.new("ShaderNodeMapRange")
+    alpha_ramp.inputs["From Min"].default_value = 0.68
+    alpha_ramp.inputs["From Max"].default_value = 0.90
+    alpha_ramp.inputs["To Min"].default_value = 1.0
+    alpha_ramp.inputs["To Max"].default_value = 0.0
+
+    links.new(uv.outputs["UV"], sep.inputs["Vector"])
+    links.new(tc.outputs["Object"], noi.inputs["Vector"])
+    links.new(noi.outputs["Fac"], rock_ramp.inputs["Fac"])
+    links.new(rock_ramp.outputs["Color"], bsdf.inputs["Base Color"])
+
+    links.new(sep.outputs["X"], crack_pw.inputs[0])
+    links.new(crack_pw.outputs[0], ember_ramp.inputs["Fac"])
+    links.new(ember_ramp.outputs["Color"], bsdf.inputs["Emission"])
+    links.new(crack_pw.outputs[0], emit_mul.inputs[0])
+    links.new(emit_mul.outputs[0], bsdf.inputs["Emission Strength"])
+
+    links.new(sep.outputs["Y"], alpha_ramp.inputs["Value"])
+    links.new(alpha_ramp.outputs["Result"], mix_tr.inputs["Fac"])
+    links.new(trans.outputs["BSDF"], mix_tr.inputs[1])
+    links.new(bsdf.outputs["BSDF"], mix_tr.inputs[2])
+    links.new(mix_tr.outputs["Shader"], out.inputs["Surface"])
+    return mat
+
+
+def make_fissure_flame_shader(name):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    _enable_alpha_blend(mat, "NONE")
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    nodes.clear()
+
+    out = nodes.new("ShaderNodeOutputMaterial")
+    mix_tr = nodes.new("ShaderNodeMixShader")
+    trans = nodes.new("ShaderNodeBsdfTransparent")
+    emit = nodes.new("ShaderNodeEmission")
+
+    tc = nodes.new("ShaderNodeTexCoord")
+    sep = nodes.new("ShaderNodeSeparateXYZ")
+    noi = nodes.new("ShaderNodeTexNoise")
+    noi.inputs["Scale"].default_value = 6.2
+    noi.inputs["Detail"].default_value = 4.0
+
+    ramp = nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.0
+    ramp.color_ramp.elements[0].color = (1.0, 0.22, 0.01, 1.0)
+    ramp.color_ramp.elements[1].position = 0.72
+    ramp.color_ramp.elements[1].color = (0.96, 0.46, 0.05, 1.0)
+
+    grad_v = nodes.new("ShaderNodeMapRange")
+    grad_v.inputs["From Min"].default_value = 0.0
+    grad_v.inputs["From Max"].default_value = 1.0
+    grad_v.inputs["To Min"].default_value = 0.85
+    grad_v.inputs["To Max"].default_value = 0.0
+
+    mul = nodes.new("ShaderNodeMath")
+    mul.operation = "MULTIPLY"
+    mul_s = nodes.new("ShaderNodeMath")
+    mul_s.operation = "MULTIPLY"
+    mul_s.inputs[1].default_value = 0.78
+
+    links.new(tc.outputs["Generated"], sep.inputs["Vector"])
+    links.new(tc.outputs["Object"], noi.inputs["Vector"])
+    links.new(sep.outputs["Z"], ramp.inputs["Fac"])
+    links.new(ramp.outputs["Color"], emit.inputs["Color"])
+    emit.inputs["Strength"].default_value = 1.85
+
+    links.new(sep.outputs["Z"], grad_v.inputs["Value"])
+    links.new(grad_v.outputs["Result"], mul.inputs[0])
+    links.new(noi.outputs["Fac"], mul.inputs[1])
+    links.new(mul.outputs[0], mul_s.inputs[0])
+    links.new(mul_s.outputs[0], mix_tr.inputs["Fac"])
+    links.new(trans.outputs["BSDF"], mix_tr.inputs[1])
+    links.new(emit.outputs["Emission"], mix_tr.inputs[2])
+    links.new(mix_tr.outputs["Shader"], out.inputs["Surface"])
+    return mat
+
+
+def create_fissure_flames_group():
+    mat_flame = make_fissure_flame_shader("Mat_Fissure_Flames")
+    flames = []
+    pts = [
+        (0.16, 0.06, -1.52, 1.0),
+        (-0.18, -0.08, -1.52, 1.05),
+        (0.05, -0.20, -1.48, 0.95),
+    ]
+    for idx, fa in enumerate(FISSURE_ANGLES):
+        for r, sc in ((0.55, 0.95), (1.02, 1.15), (1.42, 0.85)):
+            wob = 0.14 * math.sin(r * 4.5 + idx * 1.7)
+            a = fa + wob
+            x, y = r * math.cos(a), r * math.sin(a)
+            u = r / 1.70
+            z = -1.60 * ((1.0 - min(0.95, u * u)) ** 1.32) + 0.02
+            pts.append((x, y, z, sc))
+
+    for idx, (fx, fy, fz, sc) in enumerate(pts):
+        bm = bmesh.new()
+        bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=8, radius1=0.14 * sc, radius2=0.02, depth=0.52 * sc)
+        for v in bm.verts:
+            v.co.z += 0.24 * sc
+            # Organic curved flame ribbon twist
+            t_u = v.co.z / max(0.25, 0.52 * sc)
+            v.co.x += 0.06 * math.sin(t_u * 4.2 + idx)
+            v.co.y += 0.05 * math.cos(t_u * 3.8 + idx)
+        m = bpy.data.meshes.new(f"Flame_{idx}")
+        bm.to_mesh(m)
+        bm.free()
+        for p in m.polygons:
+            p.use_smooth = True
+        o = bpy.data.objects.new(f"Flame_{idx}", m)
+        bpy.context.collection.objects.link(o)
+        o.location = (fx, fy, fz)
+        o.data.materials.append(mat_flame)
+        flames.append((o, fx, fy, fz, idx))
+    return flames
+
+
+# ---------------------------------------------------------------------------
+# 5. MAIN EXECUTION PIPELINE
+# ---------------------------------------------------------------------------
+def main():
+    t0 = time.time()
+    os.makedirs(SCRATCH_DIR, exist_ok=True)
+    for sub in ("seq", "octants", "crater", "fire", "doc_phases", "doc_angles", "doc_xray"):
+        os.makedirs(os.path.join(SCRATCH_DIR, sub), exist_ok=True)
+
+    # ===== PART A: HELIONOVA BLAST + 42-BONE ARMATURE + DOC RENDERS =====
+    clear_scene()
+    setup_eevee(384, 384, samples=14, transparent=True, bloom=True, bloom_int=0.045)
+    light_obj = add_lighting(core_energy=850.0, sun_energy=3.0)
+    cam = add_camera(ortho=True, ortho_scale=12.0)
+    set_camera_pose(cam, azimuth_deg=45.0, elevation_deg=30.0, dist=16.0, target=(0.0, 0.0, 2.55), ortho_scale=12.0)
+
+    arm_obj, bone_meta = build_helionova_armature()
+    parts = create_blast_parts(arm_obj)
+
+    # A1. 32 Sequence frames (0.0s .. 16.0s)
+    seq_times = [16.0 * (i / 31.0) for i in range(32)]
+    for idx, t_s in enumerate(seq_times):
+        pose_and_shade_blast_at_time(arm_obj, parts, light_obj, t_s)
+        out_p = os.path.join(SCRATCH_DIR, "seq", f"seq_{idx:02d}.png")
+        bpy.context.scene.render.filepath = out_p
+        bpy.ops.render.render(write_still=True)
+        clean_alpha_file(out_p, boost_rgb=1.05, black_floor=0.018)
+
+    # A2. 32 Octant frames (8 azimuths x 4 bands @ 256x256)
+    setup_eevee(256, 256, samples=12, transparent=True, bloom=True, bloom_int=0.042)
+    octant_times = [2.50, 4.10, 5.55, 9.20]
+    octant_angles = [0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0]
+    for row_idx, t_s in enumerate(octant_times):
+        pose_and_shade_blast_at_time(arm_obj, parts, light_obj, t_s)
+        for col_idx, az in enumerate(octant_angles):
+            set_camera_pose(cam, azimuth_deg=az, elevation_deg=30.0, dist=16.0, target=(0.0, 0.0, 2.50), ortho_scale=11.6)
+            out_p = os.path.join(SCRATCH_DIR, "octants", f"oct_r{row_idx}_c{col_idx}.png")
+            bpy.context.scene.render.filepath = out_p
+            bpy.ops.render.render(write_still=True)
+            clean_alpha_file(out_p, boost_rgb=1.05, black_floor=0.018)
+
+    # A3. Doc Plate 1 Beauty 6 Phases + 5 Wireframe/Shaded Multi-Angle views
+    setup_eevee(440, 330, samples=14, transparent=False, bloom=True, bloom_int=0.045, bg_rgb=(0.04, 0.07, 0.12))
+    set_camera_pose(cam, azimuth_deg=45.0, elevation_deg=24.0, dist=16.0, target=(0.0, 0.0, 2.50), ortho_scale=11.4)
+    doc_phase_times = [0.65, 2.45, 4.05, 5.35, 9.10, 13.60]
+    for idx, t_s in enumerate(doc_phase_times):
+        pose_and_shade_blast_at_time(arm_obj, parts, light_obj, t_s)
+        bpy.context.scene.render.filepath = os.path.join(SCRATCH_DIR, "doc_phases", f"phase_{idx}.png")
+        bpy.ops.render.render(write_still=True)
+
+    # Wireframe + Shaded overlay at Phase 4/5 peak (t=6.2s)
+    pose_and_shade_blast_at_time(arm_obj, parts, light_obj, 6.20)
+    wire_mat = bpy.data.materials.new("DocWireMat")
+    wire_mat.use_nodes = True
+    wire_mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.78, 0.88, 0.96, 1.0)
+    wire_mat.node_tree.nodes["Principled BSDF"].inputs["Emission"].default_value = (0.14, 0.42, 0.62, 1.0)
+    wire_mat.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.65
+    for key in ("surge", "stem", "cap", "wilson_lower", "wilson_upper", "shock"):
+        obj = parts[key][0]
+        obj.hide_render = False
+        m_grey = bpy.data.materials.new(f"MatteGrey_{key}")
+        m_grey.use_nodes = True
+        if key == "shock":
+            _enable_alpha_blend(m_grey, "NONE")
+            m_grey = make_shockwave_shader("WireShockTrans")
+        else:
+            m_grey.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.46, 0.52, 0.60, 1.0)
+        obj.data.materials[0] = m_grey
+        wf = obj.modifiers.new("DocWireMod", type="WIREFRAME")
+        wf.thickness = 0.016
+        wf.use_replace = False
+        wf.material_offset = 1
+        obj.data.materials.append(wire_mat)
+    parts["flash"][0].hide_render = True
+
+    angle_views = [
+        ("iso", 45.0, 24.0, (0.0, 0.0, 2.55), 11.4),
+        ("front", 0.0, 4.0, (0.0, 0.0, 2.55), 10.8),
+        ("side", 90.0, 4.0, (0.0, 0.0, 2.55), 10.8),
+        ("back", 180.0, 4.0, (0.0, 0.0, 2.55), 10.8),
+        ("top", 0.0, 89.2, (0.0, 0.0, 0.0), 10.8),
+    ]
+    for label, az, el, tgt, osc in angle_views:
+        set_camera_pose(cam, azimuth_deg=az, elevation_deg=el, dist=16.0, target=tgt, ortho_scale=osc)
+        bpy.context.scene.render.filepath = os.path.join(SCRATCH_DIR, "doc_angles", f"wire_{label}.png")
+        bpy.ops.render.render(write_still=True)
+
+    # A4. Doc Plate 2 — Real X-Ray Armature Skeleton Renders (Translucent ghost shell + Bright 42 bones!)
+    ghost_mat = make_ghost_wire_shader("GhostShellMat")
+    for key in ("surge", "stem", "cap", "wilson_lower", "wilson_upper", "shock"):
+        o = parts[key][0]
+        for m in list(o.modifiers):
+            if m.type == "WIREFRAME":
+                o.modifiers.remove(m)
+        o.data.materials.clear()
+        o.data.materials.append(ghost_mat)
+
+    xray_col = bpy.data.collections.new("XRayBonesCol")
+    bpy.context.scene.collection.children.link(xray_col)
+    m_gold = make_xray_bone_material("XRayGold", (1.0, 0.80, 0.16, 1.0), 3.4)
+    m_cyan = make_xray_bone_material("XRayCyan", (0.12, 0.90, 1.0, 1.0), 3.4)
+    m_green = make_xray_bone_material("XRayGreen", (0.28, 0.98, 0.58, 1.0), 3.4)
+
+    setup_eevee(420, 320, samples=10, transparent=False, bloom=True, bloom_int=0.05, bg_rgb=(0.03, 0.06, 0.11))
+    set_camera_pose(cam, azimuth_deg=45.0, elevation_deg=22.0, dist=16.0, target=(0.0, 0.0, 2.55), ortho_scale=11.4)
+    phase_bone_audit = {}
+    for idx, t_s in enumerate(doc_phase_times):
+        pose_and_shade_blast_at_time(arm_obj, parts, light_obj, t_s)
+        parts["flash"][0].hide_render = idx > 0
+        parts["surge"][0].hide_render = idx == 0
+        parts["stem"][0].hide_render = idx < 1
+        parts["cap"][0].hide_render = idx < 1
+        parts["wilson_lower"][0].hide_render = idx < 2
+        parts["wilson_upper"][0].hide_render = idx < 2
+        parts["shock"][0].hide_render = idx != 3
+        rebuild_evaluated_xray_bones(arm_obj, xray_col, m_gold, m_cyan, m_green)
+        bpy.context.scene.render.filepath = os.path.join(SCRATCH_DIR, "doc_xray", f"xray_phase_{idx}.png")
+        bpy.ops.render.render(write_still=True)
+
+        dp = bpy.context.evaluated_depsgraph_get()
+        cap_tail_z = (arm_obj.evaluated_get(dp).matrix_world @ arm_obj.evaluated_get(dp).pose.bones["bone_cap_torus_core"].tail).z
+        phase_bone_audit[f"phase_{idx + 1}"] = round(float(cap_tail_z), 3)
+
+    pose_and_shade_blast_at_time(arm_obj, parts, light_obj, 6.20)
+    parts["flash"][0].hide_render = True
+    parts["shock"][0].hide_render = False
+    parts["wilson_lower"][0].hide_render = False
+    parts["wilson_upper"][0].hide_render = False
+    rebuild_evaluated_xray_bones(arm_obj, xray_col, m_gold, m_cyan, m_green)
+
+    setup_eevee(560, 440, samples=12, transparent=False, bloom=True, bloom_int=0.05, bg_rgb=(0.03, 0.06, 0.11))
+    for label, az, el, tgt, osc in angle_views:
+        set_camera_pose(cam, azimuth_deg=az, elevation_deg=el, dist=16.0, target=tgt, ortho_scale=osc)
+        bpy.context.scene.render.filepath = os.path.join(SCRATCH_DIR, "doc_xray", f"xray_angle_{label}.png")
+        bpy.ops.render.render(write_still=True)
+
+    # ===== PART B: DEEP 3D CRATER (-3.2m) & 12 SEAMLESS PERIODIC FIRE FRAMES =====
+    clear_scene()
+    setup_eevee(384, 384, samples=16, transparent=True, bloom=True, bloom_int=0.038)
+    # Subtle core glow so rocky terraced obsidian contrast shines instead of washing out orange!
+    add_lighting(core_energy=45.0, sun_energy=2.8)
+    cam_cr = add_camera(ortho=True, ortho_scale=5.4)
+    set_camera_pose(cam_cr, azimuth_deg=45.0, elevation_deg=38.0, dist=12.0, target=(0.0, 0.0, -0.35), ortho_scale=5.4)
+
+    mat_crater = make_crater_shader("Mat_DeepCrater")
+    depth_stages = [0.22, 0.48, 0.78, 1.00]
+    crater_final_obj = None
+    for st_idx, ds in enumerate(depth_stages):
+        obj_cr = build_deep_crater_mesh(f"CraterStage_{st_idx}", depth_scale=ds, cutaway_front=False)
+        obj_cr.data.materials.append(mat_crater)
+        out_c = os.path.join(SCRATCH_DIR, "crater", f"crater_stage_{st_idx}.png")
+        bpy.context.scene.render.filepath = out_c
+        bpy.ops.render.render(write_still=True)
+        clean_alpha_file(out_c, boost_rgb=1.04, black_floor=0.012)
+        if st_idx < len(depth_stages) - 1:
+            bpy.data.objects.remove(obj_cr, do_unlink=True)
+        else:
+            crater_final_obj = obj_cr
+
+    crater_final_obj.is_holdout = True
+    flames = create_fissure_flames_group()
+    for f_idx in range(12):
+        phase = (2.0 * math.pi * f_idx) / 12.0
+        for o, fx, fy, fz, seed_idx in flames:
+            flick = 0.65 + 0.45 * math.sin(phase + seed_idx * 1.15)
+            sway_x = 0.045 * math.sin(phase + seed_idx * 0.9)
+            sway_y = 0.045 * math.cos(phase + seed_idx * 1.3)
+            o.location = (fx + sway_x, fy + sway_y, fz)
+            o.scale = (0.88 + 0.24 * math.cos(phase + seed_idx), 0.88 + 0.24 * math.cos(phase + seed_idx), max(0.35, flick))
+        bpy.context.view_layer.update()
+        out_f = os.path.join(SCRATCH_DIR, "fire", f"fire_{f_idx:02d}.png")
+        bpy.context.scene.render.filepath = out_f
+        bpy.ops.render.render(write_still=True)
+        clean_alpha_file(out_f, boost_rgb=1.05, black_floor=0.016)
+
+    for o, *_ in flames:
+        bpy.data.objects.remove(o, do_unlink=True)
+    bpy.data.objects.remove(crater_final_obj, do_unlink=True)
+
+    setup_eevee(560, 290, samples=14, transparent=False, bloom=True, bloom_int=0.036, bg_rgb=(0.04, 0.07, 0.12))
+    cut_obj = build_deep_crater_mesh("CraterCutaway", depth_scale=1.0, cutaway_front=True)
+    cut_obj.data.materials.append(mat_crater)
+    set_camera_pose(cam_cr, azimuth_deg=0.0, elevation_deg=8.0, dist=12.0, target=(0.0, 0.0, -0.78), ortho_scale=5.6)
+    bpy.context.scene.render.filepath = os.path.join(SCRATCH_DIR, "crater", "crater_cutaway.png")
+    bpy.ops.render.render(write_still=True)
+
+    audit = {
+        "blenderVersion": "3.6.23",
+        "rigName": "HelionovaExplosionRig",
+        "boneCount": len(bone_meta),
+        "bones": bone_meta,
+        "phaseCapApexZ": phase_bone_audit,
+        "octantAnglesDeg": octant_angles,
+        "octantBandTimesSec": octant_times,
+        "sequenceFrameCount": len(seq_times),
+        "craterDepthSimulatedMeters": -3.2,
+        "craterStages": len(depth_stages),
+        "fireLoopFrames": 12,
+        "elapsedSec": round(time.time() - t0, 2),
+    }
+    with open(RIG_AUDIT_PATH, "w", encoding="utf-8") as f:
+        json.dump(audit, f, indent=2)
+    print(f"BLENDER_V700_COMPLETE bones={len(bone_meta)} elapsed={audit['elapsedSec']}s")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,6 +1,7 @@
 # Catálogo Anatômico 3D, Esqueletos de Colisão, Ventos DP, Crateras & Destruição — Vale da Singularidade Viva (`terra_3021_nexus`)
 
-> **Versão Canônica Atual:** `v6.9.0+47` • **Mapa Oficial:** `terra_3021_nexus` (`512 × 336` células determinísticas `Fix32` Q16.16) • **Checksum do Catálogo Atual:** `6.8.0|adc7834c|149` (**149 entidades**)
+> **Versão Canônica Atual:** `v7.0.0+48` • **Mapa Oficial:** `terra_3021_nexus` (`512 × 336` células determinísticas `Fix32` Q16.16) • **Checksum do Catálogo Atual:** `6.8.0|adc7834c|149` (**149 entidades**)
+> **Pranchas v7.0.0+48 (`ult_solar_vance_helionova` — Explosão 6 Fases, Esqueleto `42` Ossos & Cratera `-3.2 m`):** [`v700_helionova_explosion_6phases_multiangle.png`](./assets/v700_helionova_explosion_6phases_multiangle.png) • [`v700_helionova_explosion_3d_skeleton_phases.png`](./assets/v700_helionova_explosion_3d_skeleton_phases.png) • [`v700_helionova_deep_crater_fire_tremor_and_dsp_audit.png`](./assets/v700_helionova_deep_crater_fire_tremor_and_dsp_audit.png)
 > **Prancha v6.9.0+47 (`hero_solar` [Q] — Cratera Lenta & Riscos Permanentes):** [`v690_aurelio_special_q_4_intensities_craters_and_scars.png`](./assets/v690_aurelio_special_q_4_intensities_craters_and_scars.png)
 > **Prancha 360° Rodas & Lagartas 3D (`v5.8.0+36`):** [`wheeled_troops_360_turnaround_v580.png`](./assets/wheeled_troops_360_turnaround_v580.png)
 > **Documentos Relacionados:** [`README.md`](../README.md) • [`SINGULARITY_VALLEY_NEXUS.md`](./SINGULARITY_VALLEY_NEXUS.md) • [`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md) • [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md) • [`ARCHITECTURE.md`](./ARCHITECTURE.md) • [`GAME_OBJECTS_CATALOG.md`](./GAME_OBJECTS_CATALOG.md)
@@ -271,3 +272,17 @@ Cada Soberano dispõe de seu próprio Muro Defensivo 3D (`wal_solar`, `wal_axiom
 - **Riscos Carbonizados Eternos & Raios Dentro das Fissuras (`PermanentSolarGroundScarBuffer`):** Capacidade fixa pré-alocada (`256` registros Zero-GC sem expiração durante a partida e `terrainBlocked == 0`), combinando coluna carbonizada permanente (`Col 0`) com máscara de plasma canalizado (`Col 1`) e descargas elétricas vetoriais animadas ao longo das rachaduras do solo, resfriando suavemente após o término do trovão em brasas residuais perpétuas.
 
 ![Prancha Blender 3.6.23 — Poder Especial [Q] de Aurélio Vance: Cratera Lenta & Riscos Permanentes v6.9.0+47](./assets/v690_aurelio_special_q_4_intensities_craters_and_scars.png)
+
+---
+
+## Atualização `v7.0.0+48` — Explosão Termonuclear AAA `ULTIMATE: Reator Helionova Vance-Ω` (`ult_solar_vance_helionova`), Rigging `HelionovaExplosionRig` (`42` Ossos), Cratera `-3.2 m` c/ Fogo Eterno & DSP Espacial
+
+- **Modelagem 3D Multi-Ângulos & Armature `42` Ossos no Blender `3.6.23` (`V700HelionovaNuclearRenderer`):** Evolução volumétrica em 6 fases (`0.0s → 16.0s`) + 8 octantes azimutais (`0°..315°`) com duplo anel de Wilson e cúpula supersônica refrativa, guiada por `HelionovaExplosionRig` (`STRETCH_TO` + `COPY_LOCATION`) e sincronizada a `helionova_nuclear_detonation_som.mp3` (`Uint8List(128)`, `0%` áudio do vídeo mudo).
+- **Cratera 3D Profunda Fixa (`-3.2 m`) & Fogo Sutil Eterno nas Fendas (`<800 K`):** Escavação progressiva em 3 degraus basálticos com *holdout* labial, loop contínuo eterno de `12` quadros em `Canvas.drawAtlas` Zero-GC (`t > 25s+`) e zona térmica determinística `Fix32` (`maxNuclearCraters = 8`, `terrainBlocked == 0`, `16` dano `1 Hz` após `+36` ticks em tropas terrestres inimigas, ignorando aeronaves e obras não iniciadas).
+- **Tremor Sísmico Global Atenuado (`100% → 6%`) & Áudio DSP por Clique no Mapa:** `MapWideSeismicTremorController` atenua o tremor pela distância ao epicentro com atraso sísmico de propagação; clicar em qualquer região distante do mapa aciona `HelionovaSpatialDspController` (`tau = 55 ms`: volume `0 → -18.5 dB`, Biquad Low-Pass `18.000 Hz → 235 Hz`, Low-Shelf `85 Hz +3.5 dB` e camada sub-grave `0.94×`).
+
+![Blender 3.6.23 — Explosão Nuclear 6 Fases & Multi-Ângulos v7.0.0+48](./assets/v700_helionova_explosion_6phases_multiangle.png)
+
+![Blender 3.6.23 — Esqueleto 3D HelionovaExplosionRig (42 Ossos) v7.0.0+48](./assets/v700_helionova_explosion_3d_skeleton_phases.png)
+
+![Cratera 3D Profunda (-3.2m), Fogo Sutil Eterno, Tremor & DSP Espacial v7.0.0+48](./assets/v700_helionova_deep_crater_fire_tremor_and_dsp_audit.png)

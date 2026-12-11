@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
@@ -149,6 +150,7 @@ void stopPlatformBattleAmbience() {
 void stopAllPlatformSfx() {
   _sfxGeneration++;
   stopPlatformBattleAmbience();
+  stopAllPlatformHelionovaVoices();
   if (_isHeadlessTest) return;
   for (final p in _sfxPool) {
     try {
@@ -235,5 +237,142 @@ void stopPlatformLoopMusic() {
     _bgmPlayer?.stop();
   } on Object {
     // Ignore
+  }
+}
+
+class _NativeHelionovaVoice {
+  AudioPlayer? fullPlayer;
+  AudioPlayer? subPlayer;
+  int generation = -1;
+  double lastFullVol = -1.0;
+  double lastSubVol = -1.0;
+  double lastPan = -99.0;
+  double lastSubRate = -1.0;
+}
+
+final List<_NativeHelionovaVoice?> _nativeHelionovaVoices =
+    List<_NativeHelionovaVoice?>.filled(4, null);
+int _helionovaGeneration = 0;
+
+void preloadPlatformHelionovaAudio({
+  required String fullDataUri,
+  required Uint8List fullBytes,
+  required String subDataUri,
+  required Uint8List subBytes,
+}) {
+  // Decoded lazily via BytesSource upon detonation; nothing needed on native platforms.
+}
+
+void startPlatformHelionovaVoice({
+  required int slot,
+  required String fullDataUri,
+  required Uint8List fullBytes,
+  required String subDataUri,
+  required Uint8List subBytes,
+  required double gainLinear,
+  required double lpfCutoffHz,
+  required double lowShelfDb,
+  required double subMix,
+  required double subRate,
+  required double pan,
+}) {
+  if (_isHeadlessTest) return;
+  if (slot < 0 || slot >= _nativeHelionovaVoices.length) return;
+  final gen = _helionovaGeneration;
+  final m = subMix.clamp(0.0, 1.0);
+  final angle = m * (math.pi * 0.5);
+  final vol = gainLinear.clamp(0.0, 1.0);
+  final fullVol = (vol * math.cos(angle)).clamp(0.0, 1.0);
+  final subVol = (vol * math.sin(angle)).clamp(0.0, 1.0);
+  final bal = pan.clamp(-1.0, 1.0);
+  final rate = subRate.clamp(0.94, 1.00);
+
+  final voice = _nativeHelionovaVoices[slot] ??= _NativeHelionovaVoice();
+  voice.generation = gen;
+  voice.lastFullVol = fullVol;
+  voice.lastSubVol = subVol;
+  voice.lastPan = bal;
+  voice.lastSubRate = rate;
+
+  () async {
+    try {
+      final fp = voice.fullPlayer ??= AudioPlayer();
+      final sp = voice.subPlayer ??= AudioPlayer();
+      await fp.stop();
+      await sp.stop();
+      if (gen != _helionovaGeneration || voice.generation != gen) return;
+      await fp.setReleaseMode(ReleaseMode.stop);
+      await sp.setReleaseMode(ReleaseMode.stop);
+      await fp.setVolume(fullVol);
+      await sp.setVolume(subVol);
+      fp.setBalance(bal).catchError((_) {});
+      sp.setBalance(bal).catchError((_) {});
+      sp.setPlaybackRate(rate).catchError((_) {});
+      // Launch both synchronized layers back-to-back without awaiting completion
+      fp.play(BytesSource(fullBytes, mimeType: 'audio/mpeg'), volume: fullVol)
+          .catchError((_) {});
+      sp.play(BytesSource(subBytes, mimeType: 'audio/mpeg'), volume: subVol)
+          .catchError((_) {});
+    } on Object {
+      // Ignore native audio device errors
+    }
+  }();
+}
+
+void updatePlatformHelionovaVoice({
+  required int slot,
+  required double gainLinear,
+  required double lpfCutoffHz,
+  required double lowShelfDb,
+  required double subMix,
+  required double subRate,
+  required double pan,
+}) {
+  if (_isHeadlessTest) return;
+  if (slot < 0 || slot >= _nativeHelionovaVoices.length) return;
+  final voice = _nativeHelionovaVoices[slot];
+  if (voice == null || voice.generation != _helionovaGeneration) return;
+
+  final m = subMix.clamp(0.0, 1.0);
+  final angle = m * (math.pi * 0.5);
+  final vol = gainLinear.clamp(0.0, 1.0);
+  final fullVol = (vol * math.cos(angle)).clamp(0.0, 1.0);
+  final subVol = (vol * math.sin(angle)).clamp(0.0, 1.0);
+  final bal = pan.clamp(-1.0, 1.0);
+  final rate = subRate.clamp(0.94, 1.00);
+
+  if ((fullVol - voice.lastFullVol).abs() >= 0.01 ||
+      (subVol - voice.lastSubVol).abs() >= 0.01) {
+    voice.lastFullVol = fullVol;
+    voice.lastSubVol = subVol;
+    voice.fullPlayer?.setVolume(fullVol).catchError((_) {});
+    voice.subPlayer?.setVolume(subVol).catchError((_) {});
+  }
+  if ((bal - voice.lastPan).abs() >= 0.025) {
+    voice.lastPan = bal;
+    voice.fullPlayer?.setBalance(bal).catchError((_) {});
+    voice.subPlayer?.setBalance(bal).catchError((_) {});
+  }
+  if ((rate - voice.lastSubRate).abs() >= 0.008) {
+    voice.lastSubRate = rate;
+    voice.subPlayer?.setPlaybackRate(rate).catchError((_) {});
+  }
+}
+
+void stopAllPlatformHelionovaVoices() {
+  _helionovaGeneration++;
+  if (_isHeadlessTest) return;
+  for (final v in _nativeHelionovaVoices) {
+    if (v == null) continue;
+    try {
+      v.fullPlayer?.stop();
+    } on Object {
+      // Ignore
+    }
+    try {
+      v.subPlayer?.stop();
+    } on Object {
+      // Ignore
+    }
   }
 }
