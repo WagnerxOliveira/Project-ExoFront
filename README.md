@@ -6,7 +6,7 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.8.0%2B46-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v6.9.0%2B47-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v6.8.0+46`):**
-  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.8.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.8.0+46`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v6.9.0+47`):**
+  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v6.9.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v6.9.0+47`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,9 +30,14 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.8.0+46`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v6.9.0+47`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
+
+- **🖱️⚡ Retângulo Azul Claro de Seleção `RMB` & Poder Especial `[Q]` de Aurélio Vance no Blender `3.6.23` (`v6.9.0+47` • Catálogo `6.8.0|adc7834c|149` preservado):**
+  - **Seleção em Grupo por Retângulo Azul Claro (`RMB Marquee Box`):** Clicar, segurar e arrastar o **Botão Direito (`RMB`)** (`>= 6 px`) a partir de qualquer ponto do campo de batalha (chão vazio, sobre tropas ou sobre o Soberano — mesmo com unidades ou o Soberano já selecionados) desenha um contorno retangular azul claro (`#38BDF8` / `#7DD3FC` / `#E0F2FE`) que seleciona continuamente todas as tropas aliadas e o Soberano incluídos (sem disparar movimento durante o arraste); clique curto `RMB` (`< 6 px`) move o grupo de forma coesa (`Alt + RMB` preserva o acompanhamento contínuo).
+  - **Poder Especial `[Q]` Unificado de Aurélio Vance (`hero_solar`) & 4 Áudios Reais Sincronizados:** Acionamento unificado tanto pela tecla **`[Q]` com Aurélio Vance selecionado** (sozinho ou acompanhado de tropas) quanto pelo **clique esquerdo no botão dourado `[Q]` do HUD**, com pose ampliada de canalização (`+0.45 m`, halo giroscópico `3.2×`) e escolha determinística anti-repetição entre **4 faixas reais masterizadas** em [`assets/audio/sfx/aurelio_vance/special_q/`](./assets/audio/sfx/aurelio_vance/special_q/aurelio_q_lightning_01.mp3) acopladas a LUTs RMS `64-bin` (`V690AurelioSpecialQEnvelopes`).
+  - **3 Folhas Blender `3.6.23` EEVEE PBR (`V690AurelioSpecialQRenderer`):** 4 tempestades elétricas volumétricas distintas (*Pilar Helicoidal Cataclísmico*, *Lança Hipervoltaica*, *Pilar Monolítico Sísmico* e *Cascata Bifurcada*), cratera 3D em **8 estágios de abertura lenta progressiva (`0% → 100%`)** sincronizada aos picos acústicos e **riscos carbonizados permanentes com animação viva de raios dentro das fissuras do solo** ao longo de toda a partida ([`docs/assets/v690_aurelio_special_q_4_intensities_craters_and_scars.png`](./docs/assets/v690_aurelio_special_q_4_intensities_craters_and_scars.png)).
 
 - **🏛️🔊 Cidadelas como Templos Soberanos Únicos (`1/1 MAX • TEMPLO` em `1+💎`), Abertura Expedicionária & Motor de Áudio Espacial 2.5D (`v6.8.0+46` • `6.8.0|adc7834c|149`):**
   - **Templos Soberanos `1/1 MAX` Desbloqueados no `1º Cristal` (`1+💎`):** Todas as 6 Cidadelas (`bas_solar`, `bas_axiom`, `bas_cyborg`, `bas_alien`, `bas_gaia`, `bas_virus`) agora são Templos únicos erguidos **uma única vez por partida** (`requiredCrystals: 1`, `maxOnePerTeam: true`, em slot `1/1` independente dos reatores subterrâneos `ULTIMATE-Ω`). A partida inicia em abertura expedicionária limpa (`hero_*` + `bld_*` + `mon_*`, `520` Mana, `+4 Mana/s` e `8` de suprimento basal, preservando `forSovereignShowcase` intacto no Menu Inicial); ao consagrar o Templo, toda a árvore de Usinas, Quartéis, Torres, Montarias e Tropas avançadas é liberada em cascata (`O(1)` `Fix32`).

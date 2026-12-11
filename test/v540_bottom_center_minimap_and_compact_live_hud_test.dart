@@ -416,9 +416,14 @@ void main() {
     expect(game.hudNotifier.value.rightPanelCount, equals(3));
     expect(find.text('+1'), findsOneWidget);
 
-    // 2. Press `Q` while Tanks are selected -> Sovereign casts Convergência Helioprisma immediately!
+    // 2. Pressing [Q] when ONLY Tanks are selected (Hero NOT selected) keeps Sovereign ready;
+    //    tapping the HUD `[Q]` button (`sovereign_active_power_button`) casts Convergência Helioprisma!
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyQ);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyQ);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(game.simWorld.abilityCooldownLeft[heroSlot], equals(0));
+
+    await tester.tap(find.byKey(const Key('sovereign_active_power_button')));
     await tester.pump(const Duration(milliseconds: 120));
     expect(game.simWorld.abilityCooldownLeft[heroSlot], greaterThan(0));
     expect(find.textContaining('Poder '), findsOneWidget);

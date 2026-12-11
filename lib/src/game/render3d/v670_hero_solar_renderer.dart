@@ -385,9 +385,9 @@ class V670HeroSolarRenderer {
 
     if (castProgress > 0.001) {
       final ascend = math.sin(castProgress * math.pi);
-      liftPx += ascend * 6.5;
-      scalePulse = 1.0 + ascend * 0.045;
-      bankTiltRad = math.sin(castProgress * math.pi * 2.0) * 0.025;
+      liftPx += ascend * math.max(9.5, radius * 0.48);
+      scalePulse = 1.0 + ascend * 0.075;
+      bankTiltRad = math.sin(castProgress * math.pi * 2.0) * 0.032;
     } else {
       // Blender Glide frames already hold true 3D 20° pitch -> apply ONLY subtle banking!
       bankTiltRad = (turnBank.clamp(-0.14, 0.14) * 0.27);
@@ -521,8 +521,10 @@ class V670HeroSolarRenderer {
     final crIdx = cellIdx * 2;
     final crownX = hasMeta ? xformX(_crownUvs[crIdx], _crownUvs[crIdx + 1]) : pivotX;
     final crownY = hasMeta ? xformY(_crownUvs[crIdx], _crownUvs[crIdx + 1]) : pivotY - spriteHeight * 0.72;
-    final crownGyroAngle = visualTime * crownSpinRadPerSec + seedSlot * 0.9;
-    final crownGlowR = radius * 0.48;
+    final crownGyroAngle =
+        visualTime * crownSpinRadPerSec * (castProgress > 0.001 ? 3.2 : 1.0) +
+            seedSlot * 0.9;
+    final crownGlowR = radius * (castProgress > 0.001 ? 0.62 : 0.48);
     Iso3D.strokeArc(
       canvas,
       Rect.fromCenter(
@@ -531,10 +533,27 @@ class V670HeroSolarRenderer {
         height: crownGlowR * 2.0 * Iso3D.tiltY,
       ),
       crownGyroAngle,
-      math.pi * 0.82,
-      Iso3D.withAlpha(const Color(0xFFFDE047), castProgress > 0.001 ? 0.46 : 0.24),
-      1.15,
+      math.pi * (castProgress > 0.001 ? 1.35 : 0.82),
+      Iso3D.withAlpha(
+        const Color(0xFFFDE047),
+        castProgress > 0.001 ? 0.72 : 0.24,
+      ),
+      castProgress > 0.001 ? 1.65 : 1.15,
     );
+    if (castProgress > 0.001) {
+      Iso3D.strokeArc(
+        canvas,
+        Rect.fromCenter(
+          center: Offset(crownX, crownY - radius * 0.14),
+          width: crownGlowR * 1.55,
+          height: crownGlowR * 1.55 * Iso3D.tiltY,
+        ),
+        -crownGyroAngle * 1.4,
+        math.pi * 1.15,
+        Iso3D.withAlpha(const Color(0xFF00F0FF), 0.58),
+        1.25,
+      );
+    }
 
     // 6. Photonic Core flare during Attack / [Q] Cast
     if (isFiring || castProgress > 0.001) {

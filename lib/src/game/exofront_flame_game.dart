@@ -806,6 +806,35 @@ class ExoFrontFlameGame extends FlameGame {
     ..strokeCap = StrokeCap.round
     ..strokeWidth = 1.25
     ..isAntiAlias = true;
+  // v6.9.0+47: Zero-GC RMB Light-Blue Marquee Box Selection state
+  Offset? rmbMarqueeStartScreen;
+  Offset? rmbMarqueeCurrentScreen;
+  bool _rmbMarqueeActive = false;
+  bool _rmbMarqueeAdditive = false;
+  bool _rmbMarqueeCapturedAny = false;
+  int _rmbMarqueeInitialCount = 0;
+  final Int32List _rmbMarqueeInitialIds = Int32List(SimulationWorld.maxEntities);
+  int _rmbMarqueeInitialMobileCount = 0;
+  final Int32List _rmbMarqueeInitialMobileIds =
+      Int32List(SimulationWorld.maxEntities);
+  final Uint8List _rmbMarqueeMatchedSlot =
+      Uint8List(SimulationWorld.maxEntities);
+  int _rmbMarqueeLastSelHash = 0;
+  int _rmbMarqueeLastSelCount = -1;
+  final Paint _rmbBoxFill = Paint()..color = const Color(0x2238BDF8);
+  final Paint _rmbBoxOuterGlow = Paint()
+    ..color = const Color(0x4838BDF8)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 3.0;
+  final Paint _rmbBoxStroke = Paint()
+    ..color = const Color(0xF27DD3FC)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.75;
+  final Paint _rmbBoxCorner = Paint()
+    ..color = const Color(0xFFE0F2FE)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.0
+    ..strokeCap = StrokeCap.square;
   final Paint _hpBgPaint = Paint()..color = const Color(0xCC020617);
   final Paint _hpFillPaint = Paint()..color = const Color(0xFF22C55E);
   final Paint _shieldFillPaint = Paint()..color = const Color(0xFF38BDF8);
@@ -947,6 +976,8 @@ class ExoFrontFlameGame extends FlameGame {
     V650SolarCitadelRenderer.instance.ensureLoaded();
     V670HeroSolarRenderer.instance.clearDynamicState();
     V670HeroSolarRenderer.instance.ensureLoaded();
+    V690AurelioSpecialQRenderer.instance.clearDynamicState();
+    V690AurelioSpecialQRenderer.instance.ensureLoaded();
     if (!_isPaused && !isReplayMode && simWorld.matchStatus == MatchStatus.ongoing) {
       audio.startBattleMusic();
       _speakLocalSovereignVoice(
@@ -1566,8 +1597,26 @@ class ExoFrontFlameGame extends FlameGame {
     return hitSlot < 0;
   }
 
-  /// True while an RMB Empty-Start continuous sweep-selection gesture is active.
-  bool get isRmbSweepSelecting => _rmbSweepActive;
+  /// True while an RMB Empty-Start sweep OR RMB light-blue marquee box is active.
+  bool get isRmbSweepSelecting => _rmbSweepActive || _rmbMarqueeActive;
+
+  /// True while an RMB Light-Blue Marquee Box selection gesture is active.
+  bool get isRmbMarqueeSelecting => _rmbMarqueeActive;
+
+  /// True in `O(k_selected)` when the alive allied Main Sovereign (`isCommander`)
+  /// is currently inside [selectedEntityIds] (solo or alongside troops).
+  bool get isLocalCommanderSelected {
+    for (final id in selectedEntityIds) {
+      final s = simWorld.findSlotByEntityId(id);
+      if (s < 0 || simWorld.active[s] == 0 || simWorld.teamIds[s] != localTeam) {
+        continue;
+      }
+      if (catalog.byIndex(simWorld.specIndices[s]).isCommander) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   /// True in `O(k_selected)` when `selectedEntityIds` contains at least one active allied
   /// Troop, Builder, Special Dragon, or Main Sovereign (`isMobile == true`).
@@ -1713,6 +1762,157 @@ class ExoFrontFlameGame extends FlameGame {
     _rmbSweepTrailCount = 0;
     _rmbSweepTrailHead = 0;
     _rmbSweepVisitedSlot.fillRange(0, SimulationWorld.maxEntities, 0);
+    if (captured && selectedEntityIds.isNotEmpty) {
+      _notifyPlayerSelectionChangedForVoice();
+    }
+  }
+
+  /// Begins a Zero-GC Light-Blue RMB Marquee Box selection (`v6.9.0+47`) that works
+  /// from any starting point (empty ground OR over units/Sovereign) and selects
+  /// allied Troops + Main Sovereign together cleanly.
+  void beginRmbMarqueeSelection(
+    Offset startScreen, {
+    bool additive = false,
+  }) {
+    _rmbMarqueeActive = true;
+    _rmbMarqueeAdditive = additive;
+    _rmbMarqueeCapturedAny = false;
+    rmbMarqueeStartScreen = startScreen;
+    rmbMarqueeCurrentScreen = startScreen;
+    _rmbMarqueeMatchedSlot.fillRange(0, SimulationWorld.maxEntities, 0);
+
+    var initCount = 0;
+    var initMobileCount = 0;
+    var initHash = 0;
+    for (final id in selectedEntityIds) {
+      if (initCount < SimulationWorld.maxEntities) {
+        _rmbMarqueeInitialIds[initCount++] = id;
+        initHash ^= id;
+      }
+      final s = simWorld.findSlotByEntityId(id);
+      if (s >= 0 &&
+          simWorld.active[s] != 0 &&
+          simWorld.teamIds[s] == localTeam &&
+          catalog.byIndex(simWorld.specIndices[s]).isMobile &&
+          initMobileCount < SimulationWorld.maxEntities) {
+        _rmbMarqueeInitialMobileIds[initMobileCount++] = id;
+      }
+    }
+    _rmbMarqueeInitialCount = initCount;
+    _rmbMarqueeInitialMobileCount = initMobileCount;
+    _rmbMarqueeLastSelCount = initCount;
+    _rmbMarqueeLastSelHash = initHash;
+
+    final hadInspected = inspectedEnemyEntityId != null;
+    inspectedEnemyEntityId = null;
+    updateHoverAtScreen(null);
+    if (hadInspected) {
+      _publishHudTelemetry();
+    }
+  }
+
+  /// Updates the live RMB Light-Blue Marquee Box and selects all allied mobile units
+  /// (Troops, Builders, Special Dragons, Mounts & Main Sovereign Hero) intersecting it.
+  int updateRmbMarqueeSelection(Offset currentScreen) {
+    if (!_rmbMarqueeActive || rmbMarqueeStartScreen == null) return 0;
+    rmbMarqueeCurrentScreen = currentScreen;
+    final box = Rect.fromPoints(rmbMarqueeStartScreen!, currentScreen).inflate(4.0);
+    final subTickAlpha =
+        _isPaused ? 1.0 : (_accumulator / fixedStepSeconds).clamp(0.0, 1.0);
+    final maxSlot = simWorld.activeHighWaterSlot;
+    var matchCount = 0;
+
+    for (var i = 0; i <= maxSlot; i++) {
+      _rmbMarqueeMatchedSlot[i] = 0;
+      if (simWorld.active[i] == 0 || simWorld.teamIds[i] != localTeam) continue;
+      final spec = catalog.byIndex(simWorld.specIndices[i]);
+      if (!spec.isMobile) continue;
+
+      final wx = _interpolatedWorldX(i, subTickAlpha);
+      final wy = _interpolatedWorldY(i, subTickAlpha);
+      final terrainLift =
+          simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
+      final groundBase = worldCellToScreen(wx, wy);
+      final groundPxX = groundBase.dx;
+      final groundPxY = groundBase.dy - terrainLift;
+      final liftPx = _entityVisualLiftPx(i, spec);
+      final radPx =
+          math.max(12.0, (spec.collisionRadiusMilliCells / 1000.0) * cellSize);
+      final bodyCenterY = groundPxY -
+          (liftPx > 0.0 ? liftPx : math.max(12.0, radPx * 0.78));
+      final halfW = radPx * 0.95 + 10.0;
+      final halfH = radPx + 10.0;
+
+      if (box.overlaps(
+        Rect.fromLTRB(
+          groundPxX - halfW,
+          bodyCenterY - halfH,
+          groundPxX + halfW,
+          groundPxY + radPx * 0.35,
+        ),
+      )) {
+        _rmbMarqueeMatchedSlot[i] = 1;
+        matchCount++;
+      }
+    }
+
+    selectedEntityIds.clear();
+    if (matchCount > 0) {
+      if (_rmbMarqueeAdditive) {
+        for (var k = 0; k < _rmbMarqueeInitialMobileCount; k++) {
+          selectedEntityIds.add(_rmbMarqueeInitialMobileIds[k]);
+        }
+      }
+      for (var i = 0; i <= maxSlot; i++) {
+        if (_rmbMarqueeMatchedSlot[i] != 0) {
+          selectedEntityIds.add(simWorld.entityIds[i]);
+        }
+      }
+      _rmbMarqueeCapturedAny = true;
+    } else {
+      for (var k = 0; k < _rmbMarqueeInitialCount; k++) {
+        selectedEntityIds.add(_rmbMarqueeInitialIds[k]);
+      }
+    }
+
+    var selHash = 0;
+    for (final id in selectedEntityIds) {
+      selHash ^= id;
+    }
+    if (selectedEntityIds.length != _rmbMarqueeLastSelCount ||
+        selHash != _rmbMarqueeLastSelHash) {
+      _rmbMarqueeLastSelCount = selectedEntityIds.length;
+      _rmbMarqueeLastSelHash = selHash;
+      inspectedEnemyEntityId = null;
+      _focusedSubgroupIndex = 0;
+      _focusedSubgroupSpecId = null;
+      _squadPageOffset = 0;
+      _publishHudTelemetry();
+    }
+    return matchCount;
+  }
+
+  /// Completes or cancels the active RMB Light-Blue Marquee Box selection.
+  void endRmbMarqueeSelection({bool cancelled = false}) {
+    if (!_rmbMarqueeActive &&
+        rmbMarqueeStartScreen == null &&
+        rmbMarqueeCurrentScreen == null) {
+      return;
+    }
+    final captured = _rmbMarqueeCapturedAny && !cancelled;
+    if (cancelled) {
+      selectedEntityIds.clear();
+      for (var k = 0; k < _rmbMarqueeInitialCount; k++) {
+        selectedEntityIds.add(_rmbMarqueeInitialIds[k]);
+      }
+      _publishHudTelemetry();
+    }
+    _rmbMarqueeActive = false;
+    _rmbMarqueeAdditive = false;
+    _rmbMarqueeCapturedAny = false;
+    rmbMarqueeStartScreen = null;
+    rmbMarqueeCurrentScreen = null;
+    _rmbMarqueeMatchedSlot.fillRange(0, SimulationWorld.maxEntities, 0);
     if (captured && selectedEntityIds.isNotEmpty) {
       _notifyPlayerSelectionChangedForVoice();
     }
@@ -2319,7 +2519,7 @@ class ExoFrontFlameGame extends FlameGame {
     }
   }
 
-  void triggerCommanderAbility() {
+  void triggerCommanderAbility({bool requireCommanderSelected = false}) {
     if (isReplayMode || simWorld.matchStatus != MatchStatus.ongoing) return;
     if (_lastCastCommanderTick == simWorld.currentTick) return;
     int? heroId;
@@ -2335,6 +2535,7 @@ class ExoFrontFlameGame extends FlameGame {
       }
     }
     if (heroId == null) return;
+    if (requireCommanderSelected && !selectedEntityIds.contains(heroId)) return;
     _lastCastCommanderTick = simWorld.currentTick;
     _dispatchLocalCommand(
       CastAbilityCommand(
@@ -3273,6 +3474,7 @@ class ExoFrontFlameGame extends FlameGame {
     floatingDamage.update(clampedDt);
     V650SolarCitadelRenderer.instance.update(clampedDt);
     V670HeroSolarRenderer.instance.update(clampedDt);
+    V690AurelioSpecialQRenderer.instance.update(clampedDt);
     _decayHpLagBars(clampedDt);
     _syncSpatialAudioListener();
 
@@ -3833,6 +4035,18 @@ class ExoFrontFlameGame extends FlameGame {
           final ay = ev.y.toDouble();
           final aRad = ev.radius.toDouble();
           final fac = simWorld.factionOfTeam(ev.teamId);
+          final isAurelioSpecialQ =
+              fac == FactionId.solarHuman && ev.specId == 'solar_helioprism_dome';
+          final qVariant = ev.emitterIndex >= 0 ? (ev.emitterIndex & 3) : 0;
+          if (isAurelioSpecialQ) {
+            V690AurelioSpecialQRenderer.instance.recordScar(
+              variant: qVariant,
+              wx: ax,
+              wy: ay,
+              radiusCells: aRad,
+              tickCreated: ev.tick,
+            );
+          }
           windField.injectExplosionGust(
             worldX: ax,
             worldY: ay,
@@ -3844,12 +4058,26 @@ class ExoFrontFlameGame extends FlameGame {
           }
           if (!isVisible) break;
           audio.registerCombatHotspot(worldX: ax, worldY: ay, intensity: 0.95);
-          audio.play(
-            TacticalSfx.abilityNova,
-            worldX: ax,
-            worldY: ay,
-            profile: SpatialSoundProfile.heavyArtilleryAndExplosion,
-          );
+          if (isAurelioSpecialQ) {
+            audio.playAurelioSpecialQLightning(
+              qVariant,
+              worldX: ax,
+              worldY: ay,
+            );
+            V690AurelioSpecialQRenderer.instance.spawnStrike(
+              variant: qVariant,
+              wx: ax,
+              wy: ay,
+              radiusCells: aRad,
+            );
+          } else {
+            audio.play(
+              TacticalSfx.abilityNova,
+              worldX: ax,
+              worldY: ay,
+              profile: SpatialSoundProfile.heavyArtilleryAndExplosion,
+            );
+          }
           final pCol = AppConfig.factionPrimaryColor(fac);
           final aCol = AppConfig.factionAccentColor(fac);
           if (_volumetricVfxs.length >= 24) _volumetricVfxs.removeAt(0);
@@ -4969,6 +5197,19 @@ class ExoFrontFlameGame extends FlameGame {
       shakeX = (math.sin(t * 2.1) + 0.55 * math.cos(t * 4.7)) * _seismicShakeAmpPx * trauma;
       shakeY = (math.cos(t * 2.6) + 0.50 * math.sin(t * 5.3)) * _seismicShakeAmpPx * 0.82 * trauma;
     }
+    if (cellSize > 0.0 && size.x > 0.0) {
+      final camCenterWx = (cameraOriginPx.dx + size.x * 0.5) / cellSize;
+      final camCenterWy = (cameraOriginPx.dy + size.y * 0.5) / cellSize;
+      final viewSpan = math.max(size.x, size.y) / cellSize;
+      final qShake = V690AurelioSpecialQRenderer.instance.strikePool
+          .currentShakeAmpPx(camCenterWx, camCenterWy, viewSpan);
+      if (qShake > 0.0) {
+        final tq = _visualTime * 34.0;
+        shakeX += (math.sin(tq * 2.3) + 0.45 * math.cos(tq * 5.1)) * qShake;
+        shakeY +=
+            (math.cos(tq * 2.9) + 0.40 * math.sin(tq * 4.9)) * qShake * 0.80;
+      }
+    }
     canvas.translate(-cameraOriginPx.dx + shakeX, -cameraOriginPx.dy + shakeY);
 
     final mapW = simWorld.mapWidth * cellSize;
@@ -5025,6 +5266,22 @@ class ExoFrontFlameGame extends FlameGame {
       revealAllFog: revealAllFog,
     );
 
+    // 2.52. v6.9.0: Permanent In-Ground Scars & Live Sub-Crustal Lightning Pulses (`hero_solar` [Q])
+    final groundSubTickAlpha =
+        (_accumulator * SimulationWorld.ticksPerSecond).clamp(0.0, 1.0);
+    final groundVisRect = Rect.fromLTRB(cullLeft, cullTop, cullRight, cullBottom);
+    V690AurelioSpecialQRenderer.instance.syncSolarCraters(simWorld);
+    V690AurelioSpecialQRenderer.instance.renderPermanentGroundScars(
+      canvas,
+      world: simWorld,
+      cellSize: cellSize,
+      visibleWorldRect: groundVisRect,
+      subTickAlpha: groundSubTickAlpha,
+      visualTime: _visualTime,
+      localTeam: localTeam,
+      revealAllFog: revealAllFog,
+    );
+
     // 2.55. Permanent Sovereign [Q] Ability Craters (Blender 3D Sculpted Scars + Residual 1 Hz Hazard Rim)
     if (simWorld.abilityCraterCount > 0) {
       for (var c = 0; c < SimulationWorld.maxAbilityCraters; c++) {
@@ -5049,22 +5306,50 @@ class ExoFrontFlameGame extends FlameGame {
         }
         final facIdx = simWorld.abilityCraterFaction[c].clamp(0, FactionId.values.length - 1);
         final fac = FactionId.values[facIdx];
-        final rendered = V640BlenderWorldRenderer.instance.renderAbilityCrater(
-          canvas,
-          factionIndex: facIdx,
-          cx: px,
-          cy: py,
-          radiusPx: radPx,
-          visualTime: _visualTime,
-          rimColor: AppConfig.factionPrimaryColor(fac),
-        );
+        final isSolarCrater = fac == FactionId.solarHuman;
+        final qVariant = simWorld.abilityCraterVariant[c] & 3;
+        final solarElapsedSec = isSolarCrater
+            ? math.max(
+                0.0,
+                ((simWorld.currentTick - simWorld.abilityCraterTickCreated[c]) +
+                        groundSubTickAlpha) /
+                    SimulationWorld.ticksPerSecond,
+              )
+            : 0.0;
+        final rendered = isSolarCrater
+            ? V690AurelioSpecialQRenderer.instance.renderProgressiveCrater(
+                canvas,
+                variant: qVariant,
+                cx: px,
+                cy: py,
+                radiusPx: radPx,
+                elapsedSec: solarElapsedSec,
+                visualTime: _visualTime,
+              )
+            : V640BlenderWorldRenderer.instance.renderAbilityCrater(
+                canvas,
+                factionIndex: facIdx,
+                cx: px,
+                cy: py,
+                radiusPx: radPx,
+                visualTime: _visualTime,
+                rimColor: AppConfig.factionPrimaryColor(fac),
+              );
         if (!rendered) {
+          final fallbackScale = isSolarCrater
+              ? (0.35 +
+                  0.65 *
+                      V690AurelioSpecialQEnvelopes.craterProgress(
+                        qVariant,
+                        solarElapsedSec,
+                      ))
+              : 1.0;
           Iso3D.fillOval(
             canvas,
             Rect.fromCenter(
               center: Offset(px, py),
-              width: radPx * 1.85,
-              height: radPx * 1.85 * Iso3D.tiltY,
+              width: radPx * 1.85 * fallbackScale,
+              height: radPx * 1.85 * Iso3D.tiltY * fallbackScale,
             ),
             const Color(0x881C1917),
           );
@@ -5072,8 +5357,8 @@ class ExoFrontFlameGame extends FlameGame {
             canvas,
             Rect.fromCenter(
               center: Offset(px, py),
-              width: radPx * 1.85,
-              height: radPx * 1.85 * Iso3D.tiltY,
+              width: radPx * 1.85 * fallbackScale,
+              height: radPx * 1.85 * Iso3D.tiltY * fallbackScale,
             ),
             Iso3D.withAlpha(AppConfig.factionPrimaryColor(fac), 0.55),
             1.8,
@@ -5317,6 +5602,17 @@ class ExoFrontFlameGame extends FlameGame {
       visibleWorldRect: visibleRect,
     );
 
+    // 5b3. v6.9.0: Zero-GC Blender 3D Volumetric Lightning Strikes & Starburst Impacts (`hero_solar` [Q])
+    V690AurelioSpecialQRenderer.instance.renderActiveLightningStrikes(
+      canvas,
+      world: simWorld,
+      cellSize: cellSize,
+      visibleWorldRect: visibleRect,
+      visualTime: _visualTime,
+      localTeam: localTeam,
+      revealAllFog: revealAllFog,
+    );
+
     // 5c. v6.4.0: Zero-GC Pre-Baked Orbitron Floating Damage Numbers (below Fog of War)
     floatingDamage.render(
       canvas,
@@ -5464,12 +5760,70 @@ class ExoFrontFlameGame extends FlameGame {
 
     canvas.restore();
 
-    // 10. Screen-Space Selection Box
+    // 10. Screen-Space Selection Box (LMB & Light-Blue RMB Marquee)
     if (dragSelectStartScreen != null && dragSelectCurrentScreen != null) {
       final box =
           Rect.fromPoints(dragSelectStartScreen!, dragSelectCurrentScreen!);
       canvas.drawRect(box, _dragBoxFill);
       canvas.drawRect(box, _dragBoxStroke);
+    }
+
+    if (rmbMarqueeStartScreen != null && rmbMarqueeCurrentScreen != null) {
+      final rmbBox =
+          Rect.fromPoints(rmbMarqueeStartScreen!, rmbMarqueeCurrentScreen!);
+      canvas.drawRect(rmbBox, _rmbBoxFill);
+      canvas.drawRect(rmbBox, _rmbBoxOuterGlow);
+      canvas.drawRect(rmbBox, _rmbBoxStroke);
+      final len = math.min(
+        8.0,
+        math.min(rmbBox.width, rmbBox.height) * 0.25,
+      );
+      if (len >= 1.5) {
+        // Top-left
+        canvas.drawLine(
+          rmbBox.topLeft,
+          Offset(rmbBox.left + len, rmbBox.top),
+          _rmbBoxCorner,
+        );
+        canvas.drawLine(
+          rmbBox.topLeft,
+          Offset(rmbBox.left, rmbBox.top + len),
+          _rmbBoxCorner,
+        );
+        // Top-right
+        canvas.drawLine(
+          rmbBox.topRight,
+          Offset(rmbBox.right - len, rmbBox.top),
+          _rmbBoxCorner,
+        );
+        canvas.drawLine(
+          rmbBox.topRight,
+          Offset(rmbBox.right, rmbBox.top + len),
+          _rmbBoxCorner,
+        );
+        // Bottom-left
+        canvas.drawLine(
+          rmbBox.bottomLeft,
+          Offset(rmbBox.left + len, rmbBox.bottom),
+          _rmbBoxCorner,
+        );
+        canvas.drawLine(
+          rmbBox.bottomLeft,
+          Offset(rmbBox.left, rmbBox.bottom - len),
+          _rmbBoxCorner,
+        );
+        // Bottom-right
+        canvas.drawLine(
+          rmbBox.bottomRight,
+          Offset(rmbBox.right - len, rmbBox.bottom),
+          _rmbBoxCorner,
+        );
+        canvas.drawLine(
+          rmbBox.bottomRight,
+          Offset(rmbBox.right, rmbBox.bottom - len),
+          _rmbBoxCorner,
+        );
+      }
     }
 
     // 10.5. v6.6.0: Discreet Fading RMB Empty-Start Sweep Selection Trail
@@ -7058,8 +7412,10 @@ class ExoFrontFlameGame extends FlameGame {
         if (cdLeft > 0) {
           final subTickAlpha = (_accumulator / fixedStepSeconds).clamp(0.0, 1.0);
           final ticksSinceCast = (spec.abilityCooldownTicks - cdLeft) + subTickAlpha;
-          if (ticksSinceCast >= 0.0 && ticksSinceCast <= 20.0) {
-            heroCastProgress = (ticksSinceCast / 20.0).clamp(0.001, 1.0);
+          final castWindowTicks =
+              spec.id == V670HeroSolarRenderer.specId ? 30.0 : 20.0;
+          if (ticksSinceCast >= 0.0 && ticksSinceCast <= castWindowTicks) {
+            heroCastProgress = (ticksSinceCast / castWindowTicks).clamp(0.001, 1.0);
           }
         }
       }

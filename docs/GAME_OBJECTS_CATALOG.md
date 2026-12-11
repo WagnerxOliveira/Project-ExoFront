@@ -1,6 +1,8 @@
 # 🧬 Catálogo Técnico Completo — TERRAVEIN: SOVEREIGNS OF 3021 (`v5.8.0+36` • Catálogo `5.7.0`)
 
-> Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), checksum FNV-1a `#fa0f5136`) contendo **125 entidades modeladas em 3D** distribuídas entre as **6 Classes Jogáveis de Soberano** e o **Ecossistema da Terra 3021**.
+> Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), **versão corrente `6.8.0|adc7834c|149` — 149 entidades**, preservado integralmente na release `v6.9.0+47`; a tabela histórica inicial abaixo documenta os 125 objetos base com adições listadas nas atualizações subsequentes).
+>
+> **Auditoria Visual `v6.9.0+47` — Poder Especial `[Q]` de Aurélio Vance (`hero_solar` • Blender `3.6.23`):** [`v690_aurelio_special_q_4_intensities_craters_and_scars.png`](./assets/v690_aurelio_special_q_4_intensities_craters_and_scars.png)
 >
 > **Auditoria 3D `v5.8.0+36` — Projeção Cilíndrica de Rodas (`6×6` / `8×8` / `4×4` Giro / Bio-Rodas) & Lagartas em 3 Passes (`360°`):**
 > ![Turnaround 360° de Todas as Tropas Rodadas e Lagartas (v5.8.0)](./assets/wheeled_troops_360_turnaround_v580.png)
@@ -254,3 +256,12 @@ O catálogo foi expandido de **125 → 149 entidades** (`+24` objetos: `6` Artil
 - **Alteração Exclusiva em `bas_solar` (`solarHuman`):** `attackDamage: 120`, `attackRangeMilliCells: 11500` (`11.5` cél.), `sightRangeMilliCells: 13000` (`13.0` cél.), `attackCooldownTicks: 20` (`1.0s`), até `4` alvos simultâneos distintos (`120` base / `135 CRIT` / `145 CRIT` via `SimulationWorld._stepSolarCitadelLumina`). Todos os 6 `producesIds` (`bld_solar`, `mon_solar`, `mac_solar`, `air_solar`, `inf_solar`, `veh_solar`), `maxHp: 2600`, `maxShield: 600`, `armor: 5`, `collisionRadiusMilliCells: 1750` e **todas as outras 5 Cidadelas** permanecem inalterados.
 
 ![Prancha Blender 3.6.23 — Cidadela Noosférica Lumina bas_solar v6.5.0+43](./assets/v650_bas_solar_lumina_production_sheet.png)
+
+---
+
+## Atualização `v6.9.0+47` — Retângulo Azul Claro `RMB` & Poder Especial `[Q]` de Aurélio Vance (`hero_solar` • Blender `3.6.23` • `6.8.0|adc7834c|149` intacto)
+
+- **Preservação do Catálogo Determinístico (`6.8.0|adc7834c|149`):** Nenhuma estatística numérica de `assets/data/game_objects.json` foi alterada em `v6.9.0+47`; `hero_solar` preserva `maxHp: 3500`, `maxShield: 1450`, `armor: 6`, `abilityId: "solar_helioprism_dome"` e `computeStateHash()` agora inclui `abilityCraterVariant` + `lastHeroAbilityVariantByTeam` escolhidos via `_splitMix32` sem consumir o PRNG de combate.
+- **Conjunto Multimídia Exclusivo de `hero_solar` (`[Q]`):** 4 clipes reais masterizados (`assets/audio/sfx/aurelio_vance/special_q/aurelio_q_lightning_01..04.mp3`), envelopes acústicos `64-bin` (`V690AurelioSpecialQEnvelopes`), 3 folhas Blender `3.6.23` EEVEE PBR em `assets/atlases/v690/` (`aurelio_q_lightning_4variants_sheet.png`, `aurelio_q_crater_excavation_8stages_sheet.png`, `aurelio_q_ground_scars_4variants_sheet.png`), renderizador `O(1)` Zero-GC `V690AurelioSpecialQRenderer` e pose de levitação reforçada (`+0.45 m`, halo `3.2×`, janela `30` ticks) em `V670HeroSolarRenderer`.
+
+![Auditoria Visual v6.9.0+47 — Poder Especial [Q] de Aurélio Vance](./assets/v690_aurelio_special_q_4_intensities_craters_and_scars.png)

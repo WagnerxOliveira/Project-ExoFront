@@ -1396,6 +1396,8 @@ class SimulationWorld {
   final Int32List abilityCraterYRaw = Int32List(maxAbilityCraters);
   final Int32List abilityCraterRadiusMilli = Int32List(maxAbilityCraters);
   final Int32List abilityCraterTickCreated = Int32List(maxAbilityCraters);
+  final Uint8List abilityCraterVariant = Uint8List(maxAbilityCraters);
+  final Int8List lastHeroAbilityVariantByTeam = Int8List(3)..fillRange(0, 3, -1);
   int abilityCraterCount = 0;
   int _abilityCraterHead = 0;
 
@@ -4356,12 +4358,17 @@ class SimulationWorld {
           }
         }
 
+        final abilityVariant = _pickDeterministicAbilityVariant(
+          cmd.teamId,
+          cmd.casterEntityId,
+        );
         _recordAbilityCrater(
           teamId: cmd.teamId,
           factionIndex: factionOfTeam(cmd.teamId).index,
           xRaw: center.x.raw,
           yRaw: center.y.raw,
           radiusMilli: spec.abilityRadiusMilliCells,
+          variantIndex: abilityVariant,
         );
         recentEvents.add(
           SimVfxEvent(
@@ -4372,6 +4379,7 @@ class SimulationWorld {
             y: center.y,
             radius: radius,
             specId: abilityId,
+            emitterIndex: abilityVariant,
           ),
         );
 
@@ -7195,6 +7203,44 @@ class SimulationWorld {
     return bestSlot;
   }
 
+  static int _imul32(int a, int b) {
+    final ua = a & 0xFFFFFFFF;
+    final ub = b & 0xFFFFFFFF;
+    final lo = (ua & 0xFFFF) * ub;
+    final hi = (((ua >>> 16) & 0xFFFF) * ub) & 0xFFFF;
+    return (lo + (hi << 16)) & 0xFFFFFFFF;
+  }
+
+  static int _splitMix32(int x) {
+    var z = (x + 0x9E3779B9) & 0xFFFFFFFF;
+    z = _imul32(z ^ (z >>> 16), 0x85EBCA6B);
+    z = _imul32(z ^ (z >>> 13), 0xC2B2AE35);
+    return (z ^ (z >>> 16)) & 0xFFFFFFFF;
+  }
+
+  /// Picks a deterministic `[0..3]` `[Q]` storm variant using pure 32-bit integer
+  /// mixing without advancing combat `rng`, filtering immediate back-to-back repeats.
+  int _pickDeterministicAbilityVariant(int teamId, int casterEntityId) {
+    final casts = (teamId >= 0 && teamId < 3) ? teamHeroAbilityCasts[teamId] : 0;
+    final h = _splitMix32(
+      initialSeed ^
+          rng.state ^
+          _imul32(teamId + 1, 0x9E3779B9) ^
+          _imul32(casts, 0x85EBCA6B) ^
+          _imul32(currentTick + 1, 0xC2B2AE35) ^
+          casterEntityId,
+    );
+    var variant = h & 3;
+    if (teamId >= 0 && teamId < 3) {
+      final prev = lastHeroAbilityVariantByTeam[teamId];
+      if (variant == prev) {
+        variant = (variant + 1 + ((h >>> 4) % 3)) & 3;
+      }
+      lastHeroAbilityVariantByTeam[teamId] = variant;
+    }
+    return variant;
+  }
+
   /// v6.4.0: Registers a permanent Sovereign `[Q]` crater scar in `O(1)`,
   /// coalescing within `2.2` cells of the same team to prevent clutter.
   void _recordAbilityCrater({
@@ -7203,7 +7249,9 @@ class SimulationWorld {
     required int xRaw,
     required int yRaw,
     required int radiusMilli,
+    int variantIndex = 0,
   }) {
+    final vIdx = variantIndex.clamp(0, 3);
     final mergeRaw = Fix32.fromMilli(2200).raw;
     for (var c = 0; c < maxAbilityCraters; c++) {
       if (abilityCraterActive[c] == 0) continue;
@@ -7215,6 +7263,7 @@ class SimulationWorld {
         abilityCraterYRaw[c] = yRaw;
         abilityCraterRadiusMilli[c] = radiusMilli > 0 ? radiusMilli : 2800;
         abilityCraterTickCreated[c] = currentTick;
+        abilityCraterVariant[c] = vIdx;
         return;
       }
     }
@@ -7239,6 +7288,7 @@ class SimulationWorld {
     abilityCraterYRaw[slot] = yRaw;
     abilityCraterRadiusMilli[slot] = radiusMilli > 0 ? radiusMilli : 2800;
     abilityCraterTickCreated[slot] = currentTick;
+    abilityCraterVariant[slot] = vIdx;
   }
 
   /// v6.4.0: Applies balanced 1 Hz residual tectonic hazard inside permanent `[Q]` craters
@@ -7744,6 +7794,10 @@ class SimulationWorld {
       mix(abilityCraterYRaw[c]);
       mix(abilityCraterRadiusMilli[c]);
       mix(abilityCraterTickCreated[c]);
+      mix(abilityCraterVariant[c]);
+    }
+    for (var t = 0; t < 3; t++) {
+      mix(lastHeroAbilityVariantByTeam[t]);
     }
     for (var i = 0; i <= _activeHighWater; i++) {
       if (active[i] == 0) continue;

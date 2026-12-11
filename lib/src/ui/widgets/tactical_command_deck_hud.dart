@@ -898,7 +898,10 @@ class _LeftSovereignWing extends StatelessWidget {
                 compact: compact,
                 phaseListenable: game.portraitPhaseNotifier,
                 hotkeyFlashListenable: game.activeHotkeyFlashNotifier,
-                onTrigger: game.triggerCommanderAbility,
+                onTrigger: () {
+                  game.pulseHotkeyFlash('Q');
+                  game.triggerCommanderAbility(requireCommanderSelected: false);
+                },
               ),
 
               // 3. 3RD ROW: Sovereign Header `[H]` + State Subtitle + Radiant Vector Passive Emblem

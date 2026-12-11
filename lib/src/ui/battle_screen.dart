@@ -24,13 +24,13 @@ import 'widgets/tactical_fullscreen_button.dart';
 import 'widgets/tactical_minimap.dart';
 import 'widgets/terravein_icons.dart';
 
-/// Locked at RMB press (`onPointerDown`) so `RMB Empty-Start Sweep Selection` never flips
-/// mid-drag into movement commands after touching the first allied troop/Sovereign (`v6.6.0+44`).
+/// Locked at RMB press (`onPointerDown`) so an RMB Marquee Box or Click (`v6.9.0+47`)
+/// never flips mid-drag between selection and movement orders.
 enum RmbGestureMode {
   none,
+  pendingClickOrMarquee,
+  marqueeBoxSelect,
   commandFollow,
-  sweepSelect,
-  structureRallyCandidate,
 }
 
 class BattleLaunchConfig {
@@ -132,6 +132,7 @@ class _BattleScreenState extends State<BattleScreen>
     _rmbDownPos = null;
     _lastRmbFollowCell = null;
     _game.endRmbSweepSelection(cancelled: true);
+    _game.endRmbMarqueeSelection(cancelled: true);
   }
 
   static const double _edgePanMarginPx = 36.0;
@@ -489,7 +490,6 @@ class _BattleScreenState extends State<BattleScreen>
           setState(() => _showBuildMenu = true);
         }
       } else if (event.logicalKey == LogicalKeyboardKey.keyQ) {
-        _game.pulseHotkeyFlash('Q');
         final hudNow = _game.hudNotifier.value;
         final selSpec = hudNow.selectedPrimarySpecId != null
             ? widget.catalog.tryById(hudNow.selectedPrimarySpecId!)
@@ -502,9 +502,11 @@ class _BattleScreenState extends State<BattleScreen>
             selEid != null &&
             selSlot >= 0 &&
             _game.simWorld.underConstruction[selSlot] == 0) {
+          _game.pulseHotkeyFlash('Q');
           _enterManualIcbmTargetMode(selEid);
-        } else {
-          _game.triggerCommanderAbility();
+        } else if (_game.isLocalCommanderSelected) {
+          _game.pulseHotkeyFlash('Q');
+          _game.triggerCommanderAbility(requireCommanderSelected: true);
         }
       } else if (!altHeld && event.logicalKey == LogicalKeyboardKey.keyW) {
         _game.pulseHotkeyFlash('W');
@@ -920,6 +922,7 @@ class _BattleScreenState extends State<BattleScreen>
                         _rmbDownPos = null;
                         _lastRmbFollowCell = null;
                         _game.endRmbSweepSelection(cancelled: true);
+                        _game.endRmbMarqueeSelection(cancelled: true);
                         _lastMiddlePos = event.localPosition;
                         _lastHoverPos = event.localPosition;
                         _game.dragSelectStartScreen = null;
@@ -940,7 +943,8 @@ class _BattleScreenState extends State<BattleScreen>
                             _touchMode == TacticalTouchMode.buildPlace) {
                           setState(_cancelAllPendingPlacementAndTargetModes);
                           _syncContextualCursor(event.localPosition);
-                        } else if (_game.hasSelectedAlliedMobileOrHero) {
+                        } else if (HardwareKeyboard.instance.isAltPressed &&
+                            _game.hasSelectedAlliedMobileOrHero) {
                           _rmbGestureMode = RmbGestureMode.commandFollow;
                           _rmbDownPos = event.localPosition;
                           _lastRmbFollowMs =
@@ -951,34 +955,13 @@ class _BattleScreenState extends State<BattleScreen>
                             event.localPosition,
                             forceAttackMove: false,
                           );
-                        } else if (_touchMode == TacticalTouchMode.select &&
-                            _game.isEmptyMapAreaForGrabPan(
-                              event.localPosition,
-                            )) {
+                        } else {
+                          // v6.9.0+47: Hold >= 6px opens the Light-Blue RMB Marquee Selection Box
+                          // (whether starting on troops, Sovereign, or empty terrain); short < 6px
+                          // click executes smart movement/attack/rally order on release!
                           _rmbDownPos = event.localPosition;
                           _lastHoverPos = event.localPosition;
-                          if (_game.selectedEntityIds.isEmpty) {
-                            _rmbGestureMode = RmbGestureMode.sweepSelect;
-                            _game.beginRmbSweepSelection(
-                              event.localPosition,
-                              replaceStructureOnFirstHit: false,
-                            );
-                          } else {
-                            // Producer structure selected: short click sets rally, drag >= 6px sweeps troops!
-                            _rmbGestureMode =
-                                RmbGestureMode.structureRallyCandidate;
-                          }
-                        } else {
-                          _rmbGestureMode = RmbGestureMode.commandFollow;
-                          _rmbDownPos = event.localPosition;
-                          _lastRmbFollowMs =
-                              DateTime.now().millisecondsSinceEpoch;
-                          _lastRmbFollowCell =
-                              _game.screenToWorldCell(event.localPosition);
-                          _game.issueSmartContextOrderAtScreen(
-                            event.localPosition,
-                            forceAttackMove: false,
-                          );
+                          _rmbGestureMode = RmbGestureMode.pendingClickOrMarquee;
                         }
                         return;
                       }
@@ -1029,19 +1012,30 @@ class _BattleScreenState extends State<BattleScreen>
                           _game.pendingBuildSpecId == null) {
                         _lastHoverPos = event.localPosition;
                         switch (_rmbGestureMode) {
-                          case RmbGestureMode.sweepSelect:
-                            _game.extendRmbSweepSelection(event.localPosition);
-                            _syncContextualCursor(event.localPosition, screenSize);
-                          case RmbGestureMode.structureRallyCandidate:
+                          case RmbGestureMode.pendingClickOrMarquee:
                             final down = _rmbDownPos ?? event.localPosition;
                             if ((event.localPosition - down).distance >= 6.0) {
-                              _rmbGestureMode = RmbGestureMode.sweepSelect;
-                              _game.beginRmbSweepSelection(
+                              _rmbGestureMode = RmbGestureMode.marqueeBoxSelect;
+                              _game.beginRmbMarqueeSelection(
                                 down,
-                                replaceStructureOnFirstHit: true,
+                                additive: HardwareKeyboard.instance.isShiftPressed,
                               );
-                              _game.extendRmbSweepSelection(event.localPosition);
+                              _game.updateRmbMarqueeSelection(
+                                event.localPosition,
+                              );
+                              _syncContextualCursor(
+                                event.localPosition,
+                                screenSize,
+                              );
                             }
+                          case RmbGestureMode.marqueeBoxSelect:
+                            _game.updateRmbMarqueeSelection(
+                              event.localPosition,
+                            );
+                            _syncContextualCursor(
+                              event.localPosition,
+                              screenSize,
+                            );
                           case RmbGestureMode.commandFollow:
                             final nowMs = DateTime.now().millisecondsSinceEpoch;
                             final cell =
@@ -1154,11 +1148,11 @@ class _BattleScreenState extends State<BattleScreen>
                         return;
                       }
                       if (rmbReleased) {
-                        if (prevRmbMode == RmbGestureMode.sweepSelect) {
-                          _game.extendRmbSweepSelection(event.localPosition);
-                          _game.endRmbSweepSelection();
+                        if (prevRmbMode == RmbGestureMode.marqueeBoxSelect) {
+                          _game.updateRmbMarqueeSelection(event.localPosition);
+                          _game.endRmbMarqueeSelection();
                         } else if (prevRmbMode ==
-                            RmbGestureMode.structureRallyCandidate) {
+                            RmbGestureMode.pendingClickOrMarquee) {
                           _game.issueSmartContextOrderAtScreen(
                             rmbDownPos ?? event.localPosition,
                             forceAttackMove: false,
@@ -1247,6 +1241,7 @@ class _BattleScreenState extends State<BattleScreen>
                       _lastMiddlePos = null;
                       _lastRmbFollowCell = null;
                       _game.endRmbSweepSelection(cancelled: true);
+                      _game.endRmbMarqueeSelection(cancelled: true);
                       _game.dragSelectStartScreen = null;
                       _game.dragSelectCurrentScreen = null;
                       if (wasMiddle) {

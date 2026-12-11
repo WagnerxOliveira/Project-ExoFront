@@ -1,0 +1,55 @@
+{
+  "schema": "6.9.0",
+  "generator": "tool/blender_build_v690_aurelio_special_q.py",
+  "blenderVersion": "3.6.23",
+  "lightningSheet": {
+    "asset": "assets/atlases/v690/aurelio_q_lightning_4variants_sheet.png",
+    "cols": 6,
+    "rows": 4,
+    "frameWidth": 256,
+    "frameHeight": 384,
+    "impactAnchorX": 0.5,
+    "impactAnchorY": 0.88,
+    "variants": [
+      {
+        "index": 0,
+        "name": "SOM 01 \u2014 Pilar Helicoidal Catacl\u00edsmico"
+      },
+      {
+        "index": 1,
+        "name": "SOM 02 \u2014 Lan\u00e7a Hipervoltaica Focada"
+      },
+      {
+        "index": 2,
+        "name": "SOM 03 \u2014 Pilar Monol\u00edtico S\u00edsmico"
+      },
+      {
+        "index": 3,
+        "name": "SOM 04 \u2014 Tempestade Multi-Pulso Bifurcada"
+      }
+    ]
+  },
+  "craterSheet": {
+    "asset": "assets/atlases/v690/aurelio_q_crater_excavation_8stages_sheet.png",
+    "cols": 4,
+    "rows": 2,
+    "frameWidth": 256,
+    "frameHeight": 256,
+    "stages": 8,
+    "centerAnchorX": 0.5,
+    "centerAnchorY": 0.5
+  },
+  "groundScarsSheet": {
+    "asset": "assets/atlases/v690/aurelio_q_ground_scars_4variants_sheet.png",
+    "cols": 2,
+    "rows": 4,
+    "frameWidth": 320,
+    "frameHeight": 320,
+    "columns": [
+      "permanentCarbonizedScar",
+      "inGroundChanneledLightningMask"
+    ],
+    "centerAnchorX": 0.5,
+    "centerAnchorY": 0.5
+  }
+}

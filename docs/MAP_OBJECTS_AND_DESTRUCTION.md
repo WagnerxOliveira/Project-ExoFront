@@ -1,6 +1,7 @@
 # Catálogo Anatômico 3D, Esqueletos de Colisão, Ventos DP, Crateras & Destruição — Vale da Singularidade Viva (`terra_3021_nexus`)
 
-> **Versão Canônica:** `v5.8.0+36` • **Mapa Oficial:** `terra_3021_nexus` (`512 × 336` células = `172.032` células determinísticas `Fix32` Q16.16) • **Checksum do Catálogo:** `5.7.0|fa0f5136|125`
+> **Versão Canônica Atual:** `v6.9.0+47` • **Mapa Oficial:** `terra_3021_nexus` (`512 × 336` células determinísticas `Fix32` Q16.16) • **Checksum do Catálogo Atual:** `6.8.0|adc7834c|149` (**149 entidades**)
+> **Prancha v6.9.0+47 (`hero_solar` [Q] — Cratera Lenta & Riscos Permanentes):** [`v690_aurelio_special_q_4_intensities_craters_and_scars.png`](./assets/v690_aurelio_special_q_4_intensities_craters_and_scars.png)
 > **Prancha 360° Rodas & Lagartas 3D (`v5.8.0+36`):** [`wheeled_troops_360_turnaround_v580.png`](./assets/wheeled_troops_360_turnaround_v580.png)
 > **Documentos Relacionados:** [`README.md`](../README.md) • [`SINGULARITY_VALLEY_NEXUS.md`](./SINGULARITY_VALLEY_NEXUS.md) • [`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md) • [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md) • [`ARCHITECTURE.md`](./ARCHITECTURE.md) • [`GAME_OBJECTS_CATALOG.md`](./GAME_OBJECTS_CATALOG.md)
 
@@ -261,3 +262,12 @@ Cada Soberano dispõe de seu próprio Muro Defensivo 3D (`wal_solar`, `wal_axiom
 ![Prancha Blender 3.6.23 — Duas Montanhas Táticas e Rampas v6.4.0+42](./assets/v640_mountains_and_ramps_plate.png)
 
 ![Prancha Blender 3.6.23 — Fissuras Geológicas, Matas Furtivas & Crateras Permanentes [Q] v6.4.0+42](./assets/v640_fissures_brush_and_craters_plate.png)
+
+---
+
+## Atualização `v6.9.0+47` — Abertura Lenta Progressiva da Cratera `[Q]` & Riscos Permanentes c/ Raios Sub-Crustais (`hero_solar`)
+
+- **Escavação Progressiva (`0% → 100%`) Sincronizada ao Áudio (`V690AurelioSpecialQRenderer.renderProgressiveCrater`):** As crateras solares `[Q]` de Aurélio Vance abandonam o surgimento instantâneo, evoluindo em 8 estágios volumétricos Blender `3.6.23` com *cross-fade* contínuo e brilho térmico acoplado à envoltória RMS de cada som real (`3.85s`, `2.20s`, `4.40s`, `3.95s`).
+- **Riscos Carbonizados Eternos & Raios Dentro das Fissuras (`PermanentSolarGroundScarBuffer`):** Capacidade fixa pré-alocada (`256` registros Zero-GC sem expiração durante a partida e `terrainBlocked == 0`), combinando coluna carbonizada permanente (`Col 0`) com máscara de plasma canalizado (`Col 1`) e descargas elétricas vetoriais animadas ao longo das rachaduras do solo, resfriando suavemente após o término do trovão em brasas residuais perpétuas.
+
+![Prancha Blender 3.6.23 — Poder Especial [Q] de Aurélio Vance: Cratera Lenta & Riscos Permanentes v6.9.0+47](./assets/v690_aurelio_special_q_4_intensities_craters_and_scars.png)

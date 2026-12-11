@@ -348,7 +348,10 @@ void main() {
     expect(game.activeHotkeyFlashNotifier.value, equals('S'));
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyS);
 
-    // 5. `Q` fires Sovereign Active Power (`flash == 'Q'`), `B` opens Build Menu (`flash == 'B'`) & `X` picks Citadel
+    // 5. `Q` fires Sovereign Active Power (`flash == 'Q'`) when Hero is selected,
+    //    `B` opens Build Menu (`flash == 'B'`) & `C` picks Reactor!
+    game.selectSovereignHero(centerCamera: false);
+    await tester.pump();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyQ);
     expect(game.activeHotkeyFlashNotifier.value, equals('Q'));
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyQ);

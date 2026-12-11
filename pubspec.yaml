@@ -1,7 +1,7 @@
 name: exofront
 description: "TERRAVEIN: SOVEREIGNS OF 3021 — Estratégia em Tempo Real (RTS) na Terra Pós-Singularidade (Android, iOS e WebAssembly)."
 publish_to: 'none'
-version: 6.8.0+46
+version: 6.9.0+47
 
 environment:
   sdk: ^3.13.4
@@ -68,6 +68,10 @@ flutter:
     - assets/audio/sfx/obelisco_helio_sentinela_impact.mp3
     - assets/audio/sfx/bas_solar_voltaic_arc.mp3
     - assets/audio/sfx/bas_solar_voltaic_crit.mp3
+    - assets/audio/sfx/aurelio_vance/special_q/aurelio_q_lightning_01.mp3
+    - assets/audio/sfx/aurelio_vance/special_q/aurelio_q_lightning_02.mp3
+    - assets/audio/sfx/aurelio_vance/special_q/aurelio_q_lightning_03.mp3
+    - assets/audio/sfx/aurelio_vance/special_q/aurelio_q_lightning_04.mp3
     - assets/branding/terravein_crest_1024.png
     - assets/branding/terravein_panorama_1024.png
     - assets/intro/earth_3021_equirect.png
@@ -124,6 +128,10 @@ flutter:
     - assets/atlases/v670/hero_solar_v670_manifest.json
     - assets/atlases/v670/hero_solar_v670_loco_sheet.png
     - assets/atlases/v670/hero_solar_v670_action_sheet.png
+    - assets/atlases/v690/aurelio_special_q_v690_manifest.json
+    - assets/atlases/v690/aurelio_q_lightning_4variants_sheet.png
+    - assets/atlases/v690/aurelio_q_crater_excavation_8stages_sheet.png
+    - assets/atlases/v690/aurelio_q_ground_scars_4variants_sheet.png
   fonts:
     - family: Orbitron
       fonts:

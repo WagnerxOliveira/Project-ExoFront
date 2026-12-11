@@ -1112,55 +1112,75 @@ void main() {
       );
       await rmbGesture.down(rmbStartPt);
       await tester.pump();
-      expect(game.isRmbSweepSelecting, isTrue);
+      expect(game.isRmbMarqueeSelecting, isFalse);
 
+      // Dragging >= 6px opens Light-Blue RMB Marquee Box & captures allied troops + Hero!
       await rmbGesture.moveTo(infPt);
       await tester.pump();
+      expect(game.isRmbMarqueeSelecting, isTrue);
       await rmbGesture.moveTo(tankPt);
       await tester.pump();
       await rmbGesture.moveTo(bldPt);
       await tester.pump();
       await rmbGesture.moveTo(barPt);
       await tester.pump();
+      expect(game.selectedEntityIds.contains(barId), isFalse);
       await rmbGesture.moveTo(heroPt);
       await tester.pump();
       await rmbGesture.moveTo(enemyPt);
       await tester.pump();
 
-      expect(game.isRmbSweepSelecting, isTrue);
+      expect(game.isRmbMarqueeSelecting, isTrue);
       expect(game.selectedEntityIds, containsAll(<int>[infId, tankId, bldId, heroId]));
       expect(game.selectedEntityIds.contains(barId), isFalse);
       expect(game.selectedEntityIds.contains(enemyId), isFalse);
 
       await rmbGesture.up();
       await tester.pump();
-      expect(game.isRmbSweepSelecting, isFalse);
+      expect(game.isRmbMarqueeSelecting, isFalse);
 
-      // ZERO MoveUnitsCommand emitted during the entire RMB sweep!
+      // ZERO MoveUnitsCommand emitted during the entire RMB marquee drag!
       final newCmdsAfterSweep =
           game.simWorld.recordedCommands.sublist(beforeQueueLen);
       expect(newCmdsAfterSweep.whereType<MoveUnitsCommand>(), isEmpty);
       expect(game.hasSelectedAlliedMobileOrHero, isTrue);
 
-      // 2. Subsequent RMB click & drag with selection active -> normal command & drag-follow!
+      // 2a. Short RMB click (<6px) with selection active -> cohesive group MoveUnitsCommand!
       final rmbOrderTarget = game.worldCellToScreen(84.0, 162.0);
-      final rmbMoveGesture = await tester.createGesture(
+      final rmbClickGesture = await tester.createGesture(
         kind: PointerDeviceKind.mouse,
         buttons: kSecondaryMouseButton,
       );
-      await rmbMoveGesture.down(rmbOrderTarget);
-      await tester.pump(const Duration(milliseconds: 110));
-      await rmbMoveGesture.moveBy(const Offset(60, 0));
-      await tester.pump(const Duration(milliseconds: 110));
-      await rmbMoveGesture.up();
+      await rmbClickGesture.down(rmbOrderTarget);
+      await tester.pump();
+      await rmbClickGesture.up();
       await tester.pump();
 
-      final newCmdsAfterMove =
+      final newCmdsAfterClick =
           game.simWorld.recordedCommands.sublist(beforeQueueLen);
-      expect(newCmdsAfterMove.whereType<MoveUnitsCommand>(), isNotEmpty);
+      expect(newCmdsAfterClick.whereType<MoveUnitsCommand>(), isNotEmpty);
 
-      // 3. Producer Structure Selected Fallback vs Sweep Promote:
-      // Short RMB click (<6px) sets Rally Point; dragging >= 6px over troops promotes to sweep-select!
+      // 2b. Alt + RMB drag-follow also issues MoveUnitsCommand cleanly!
+      final altMoveBefore = game.simWorld.recordedCommands.length;
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      final rmbAltGesture = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await rmbAltGesture.down(rmbOrderTarget);
+      await tester.pump(const Duration(milliseconds: 110));
+      await rmbAltGesture.moveBy(const Offset(60, 0));
+      await tester.pump(const Duration(milliseconds: 110));
+      await rmbAltGesture.up();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pump();
+
+      final newCmdsAfterAltMove =
+          game.simWorld.recordedCommands.sublist(altMoveBefore);
+      expect(newCmdsAfterAltMove.whereType<MoveUnitsCommand>(), isNotEmpty);
+
+      // 3. Producer Structure Selected Fallback vs Marquee Promote:
+      // Short RMB click (<6px) sets Rally Point; dragging >= 6px over troops promotes to marquee-select!
       game.selectedEntityIds
         ..clear()
         ..add(barId);
@@ -1183,14 +1203,21 @@ void main() {
       );
 
       final rallyDragBefore = game.simWorld.recordedCommands.length;
+      final promoteInfSlot = game.simWorld.findSlotByEntityId(infId);
+      final infCurX = Fix32.fromRaw(game.simWorld.posXRaw[promoteInfSlot]).toDouble();
+      final infCurY = Fix32.fromRaw(game.simWorld.posYRaw[promoteInfSlot]).toDouble();
+      final promoteStart =
+          game.worldCellToScreen(infCurX - 1.1, infCurY - 0.8);
+      final promoteEnd = game.worldCellToScreen(infCurX + 0.9, infCurY + 0.8);
       final rmbPromoteSweep = await tester.createGesture(
         kind: PointerDeviceKind.mouse,
         buttons: kSecondaryMouseButton,
       );
-      await rmbPromoteSweep.down(rmbStartPt);
+      await rmbPromoteSweep.down(promoteStart);
       await tester.pump();
-      await rmbPromoteSweep.moveTo(infPt);
+      await rmbPromoteSweep.moveTo(promoteEnd);
       await tester.pump();
+      expect(game.isRmbMarqueeSelecting, isTrue);
       await rmbPromoteSweep.up();
       await tester.pump();
       expect(game.selectedEntityIds, equals(<int>{infId}));

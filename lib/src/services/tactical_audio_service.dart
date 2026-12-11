@@ -5,6 +5,7 @@ import 'package:exofront_core/exofront_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../game/render3d/v690_aurelio_special_q_envelopes.dart';
 import 'tactical_audio_backend.dart';
 
 enum TacticalSfx {
@@ -128,6 +129,8 @@ class TacticalAudioService {
   static _EncodedWav? _solarObeliscoImpactSfx;
   static _EncodedWav? _solarCitadelArcSfx;
   static _EncodedWav? _solarCitadelCritSfx;
+  static final List<_EncodedWav?> _aurelioSpecialQSfx =
+      List<_EncodedWav?>.filled(V690AurelioSpecialQEnvelopes.variantCount, null);
   static Future<void>? _studioSfxLoadFuture;
 
   bool _matchAudioLocked = false;
@@ -135,25 +138,34 @@ class TacticalAudioService {
   int _solarTankShotTriggerCount = 0;
   int _solarObeliscoImpactTriggerCount = 0;
   int _solarCitadelVoltaicTriggerCount = 0;
+  int _aurelioSpecialQTriggerCount = 0;
+  int _lastAurelioSpecialQVariant = -1;
   int _lastSolarTankShotMs = 0;
   int _lastSolarObeliscoImpactMs = 0;
   int _lastSolarCitadelVoltaicMs = 0;
+  int _lastAurelioSpecialQMs = 0;
+  double _lastAurelioSpecialQGain = 0.0;
 
   bool get isMatchAudioLocked => _matchAudioLocked;
   int get stopAllSfxCallCount => _stopAllSfxCallCount;
   int get solarTankShotTriggerCount => _solarTankShotTriggerCount;
   int get solarObeliscoImpactTriggerCount => _solarObeliscoImpactTriggerCount;
   int get solarCitadelVoltaicTriggerCount => _solarCitadelVoltaicTriggerCount;
+  int get aurelioSpecialQTriggerCount => _aurelioSpecialQTriggerCount;
+  int get lastAurelioSpecialQVariant => _lastAurelioSpecialQVariant;
   bool get hasSolarTankShotSfxLoaded => _solarTankShotSfx != null;
   bool get hasSolarObeliscoImpactSfxLoaded => _solarObeliscoImpactSfx != null;
   bool get hasSolarCitadelVoltaicSfxLoaded =>
       _solarCitadelArcSfx != null && _solarCitadelCritSfx != null;
+  bool get hasAurelioSpecialQSfxLoaded =>
+      _aurelioSpecialQSfx.every((clip) => clip != null);
 
   Future<void> ensureStudioSfxLoaded() {
     if (_solarTankShotSfx != null &&
         _solarObeliscoImpactSfx != null &&
         _solarCitadelArcSfx != null &&
-        _solarCitadelCritSfx != null) {
+        _solarCitadelCritSfx != null &&
+        hasAurelioSpecialQSfxLoaded) {
       return Future<void>.value();
     }
     return _studioSfxLoadFuture ??= _loadStudioSfx();
@@ -178,6 +190,10 @@ class TacticalAudioService {
     _solarObeliscoImpactSfx ??= await loadMp3(solarObeliscoImpactAsset);
     _solarCitadelArcSfx ??= await loadMp3(solarCitadelVoltaicArcAsset);
     _solarCitadelCritSfx ??= await loadMp3(solarCitadelVoltaicCritAsset);
+    for (var i = 0; i < V690AurelioSpecialQEnvelopes.variantCount; i++) {
+      _aurelioSpecialQSfx[i] ??=
+          await loadMp3(V690AurelioSpecialQEnvelopes.assetPaths[i]);
+    }
     _studioSfxLoadFuture = null;
   }
 
@@ -1216,6 +1232,69 @@ class TacticalAudioService {
     ensureStudioSfxLoaded();
     play(
       TacticalSfx.tacticalAbility,
+      worldX: worldX,
+      worldY: worldY,
+      profile: SpatialSoundProfile.heavyArtilleryAndExplosion,
+      nowMs: now,
+    );
+  }
+
+  /// Plays one of the 4 mastered Aurélio Vance Special `[Q]` lightning & thunder
+  /// studio tracks selected deterministically by [variantIndex] (`0..3`), routed
+  /// through the 2.5D spatial attenuation & stereo engine.
+  void playAurelioSpecialQLightning(
+    int variantIndex, {
+    double? worldX,
+    double? worldY,
+    int? nowMs,
+  }) {
+    if (_muted || _matchAudioLocked) return;
+    final v = variantIndex.clamp(0, V690AurelioSpecialQEnvelopes.variantCount - 1);
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    final useSpatial = worldX != null && worldY != null && _hasListener;
+    final mix = useSpatial
+        ? computeSpatialMix(
+            worldX: worldX,
+            worldY: worldY,
+            profile: SpatialSoundProfile.heavyArtilleryAndExplosion,
+            baseGain: 0.94,
+          )
+        : const SpatialMixResult(
+            volume: 0.90,
+            pan: 0.0,
+            cutoffHz: 20000.0,
+            distanceCells: 0.0,
+            culled: false,
+          );
+    if (mix.culled) return;
+    if (_shouldThrottleChannel(
+      elapsedMs: now - _lastAurelioSpecialQMs,
+      minGapMs: 80,
+      incomingGain: mix.volume,
+      lastGain: _lastAurelioSpecialQGain,
+    )) {
+      return;
+    }
+    _lastAurelioSpecialQMs = now;
+    _lastAurelioSpecialQGain = mix.volume;
+    _aurelioSpecialQTriggerCount++;
+    _lastAurelioSpecialQVariant = v;
+
+    final clip = _aurelioSpecialQSfx[v];
+    if (clip != null) {
+      playPlatformAssetSfx(
+        dataUri: clip.dataUri,
+        audioBytes: clip.bytes,
+        volume: mix.volume,
+        mimeType: 'audio/mpeg',
+        pan: mix.pan,
+        cutoffHz: mix.cutoffHz,
+      );
+      return;
+    }
+    ensureStudioSfxLoaded();
+    play(
+      TacticalSfx.abilityNova,
       worldX: worldX,
       worldY: worldY,
       profile: SpatialSoundProfile.heavyArtilleryAndExplosion,
