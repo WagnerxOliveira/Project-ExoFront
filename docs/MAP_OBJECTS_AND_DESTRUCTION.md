@@ -1,7 +1,7 @@
 # Catálogo Anatômico 3D, Esqueletos de Colisão, Ventos DP, Crateras & Destruição — Vale da Singularidade Viva (`terra_3021_nexus`)
 
 > **Versão Canônica Atual:** `v7.0.0+48` • **Mapa Oficial:** `terra_3021_nexus` (`512 × 336` células determinísticas `Fix32` Q16.16) • **Checksum do Catálogo Atual:** `6.8.0|adc7834c|149` (**149 entidades**)
-> **Pranchas v7.0.0+48 (`ult_solar_vance_helionova` — Explosão 6 Fases, Esqueleto `42` Ossos & Cratera `-3.2 m`):** [`v700_helionova_explosion_6phases_multiangle.png`](./assets/v700_helionova_explosion_6phases_multiangle.png) • [`v700_helionova_explosion_3d_skeleton_phases.png`](./assets/v700_helionova_explosion_3d_skeleton_phases.png) • [`v700_helionova_deep_crater_fire_tremor_and_dsp_audit.png`](./assets/v700_helionova_deep_crater_fire_tremor_and_dsp_audit.png)
+> **Pranchas v7.0.0+48 (`ult_solar_vance_helionova` — Explosão 6 Fases, Esqueleto `42` Ossos & Cratera `-3.2 m`):** [`v710_helionova_hbomb_explosion_6phases_multiangle.png`](./assets/v710_helionova_hbomb_explosion_6phases_multiangle.png) • [`v710_helionova_hbomb_explosion_3d_skeleton_phases.png`](./assets/v710_helionova_hbomb_explosion_3d_skeleton_phases.png) • [`v710_helionova_hbomb_deep_crater_fire_tremor_and_dsp_audit.png`](./assets/v710_helionova_hbomb_deep_crater_fire_tremor_and_dsp_audit.png)
 > **Prancha v6.9.0+47 (`hero_solar` [Q] — Cratera Lenta & Riscos Permanentes):** [`v690_aurelio_special_q_4_intensities_craters_and_scars.png`](./assets/v690_aurelio_special_q_4_intensities_craters_and_scars.png)
 > **Prancha 360° Rodas & Lagartas 3D (`v5.8.0+36`):** [`wheeled_troops_360_turnaround_v580.png`](./assets/wheeled_troops_360_turnaround_v580.png)
 > **Documentos Relacionados:** [`README.md`](../README.md) • [`SINGULARITY_VALLEY_NEXUS.md`](./SINGULARITY_VALLEY_NEXUS.md) • [`SOVEREIGN_STRUCTURES_AND_CRYSTALS.md`](./SOVEREIGN_STRUCTURES_AND_CRYSTALS.md) • [`EARTH_3021_LORE.md`](./EARTH_3021_LORE.md) • [`ARCHITECTURE.md`](./ARCHITECTURE.md) • [`GAME_OBJECTS_CATALOG.md`](./GAME_OBJECTS_CATALOG.md)
@@ -275,14 +275,27 @@ Cada Soberano dispõe de seu próprio Muro Defensivo 3D (`wal_solar`, `wal_axiom
 
 ---
 
+## Atualização `v7.1.0+49` — Cratera Nuclear Navegável & Bomba H Monumental (Catálogo **`7.1.0|748feb0c|149`**)
+
+- **Causa-raiz corrigida:** o *frustum culling* do cogumelo comparava coordenadas em **células** com um retângulo visível em **pixels** (cogumelo sempre descartado) e a faixa branca horizontal era um `drawRect` anamórfico de tela cheia. Agora o clarão é um gradiente **radial** (`ui.Gradient.radial` + `BlendMode.plus`, `HelionovaIgnitionGlareRenderer`) e o cogumelo é desenhado na **High-Altitude VFX Layer** (acima de terreno, cratera, construções, tropas e névoa) com `64` quadros Blender `3.6.23` (`HelionovaExplosionRig`, `42` ossos, 6 fases) em quadro de **`26,0 × 32,5` células** e onda de choque até **`32` células** (`V710HelionovaHBombRenderer`, [`tool/blender_build_helionova_h_bomb_3d_atlas.py`](../tool/blender_build_helionova_h_bomb_3d_atlas.py)). O **som existente da bomba foi preservado** (`helionova_nuclear_detonation_som.mp3`) e todo o visual segue sua LUT de envelope (pico de choque ≈ `4,8–4,94 s`); `0%` do áudio do vídeo de referência.
+- **Dano de bomba de hidrogênio `Fix32` (inteiros):** raio total **`26,0` células** — Zona 1 (`≤ 8,5`) `2800`; Zona 2 (`8,5–17,5`) interpolação `2800 → 950` com empuxo radial `3,0 → 1,5` células; Zona 3 (`17,5–26`) `950 → 260` + drenagem de escudo; alvo a `30` células ileso. Ordem canônica por slot ascendente (`MatchReplay` bit-a-bit).
+- **Cratera profunda navegável:** `R = 6,5` células, borda `+480`, paredes em terraços até a bacia a **`−3200` milli** (`terrainElevationMilliAtO1(cx, cy) == −3200`), `terrainBlocked = 0` (aliados, inimigos e o Soberano entram e saem), `canPlaceStructure` bloqueado em `r < 5,8`, subida a `0,88×` da velocidade, afundamento em Z das unidades, *Split-Rim* (crista traseira + frontal), ~`12%` de escurecimento e fogo sutil eterno (`12` quadros `drawAtlas`); dano residual `35` a cada `20` ticks em `r ≤ 5,5`.
+- **Reticle de mira nuclear** rente ao terreno (externo `26`, interno `8,5`, cratera `6,5`, glifo, sem pontilhados) e tremor global `distanceFactor(d) = max(0,06, 1/(1+(d/45)^1,60))`, DSP espacial preservado (`−18,5 dB`, Biquad LPF `18000 → 235 Hz`).
+![Blender 3.6.23 — Bomba H: 6 fases & multi-ângulos v7.1.0+49](./assets/v710_helionova_hbomb_explosion_6phases_multiangle.png)
+
+![Zonas de dano, relevo da cratera & reticle v7.1.0+49](./assets/v710_helionova_hbomb_damage_zones_relief_and_reticle.png)
+![Auditoria: cratera profunda, fogo eterno, tremor & DSP v7.1.0+49](./assets/v710_helionova_hbomb_deep_crater_fire_tremor_and_dsp_audit.png)
+
+![Esqueleto 3D HelionovaExplosionRig v7.1.0+49](./assets/v710_helionova_hbomb_explosion_3d_skeleton_phases.png)
+
 ## Atualização `v7.0.0+48` — Explosão Termonuclear AAA `ULTIMATE: Reator Helionova Vance-Ω` (`ult_solar_vance_helionova`), Rigging `HelionovaExplosionRig` (`42` Ossos), Cratera `-3.2 m` c/ Fogo Eterno & DSP Espacial
 
-- **Modelagem 3D Multi-Ângulos & Armature `42` Ossos no Blender `3.6.23` (`V700HelionovaNuclearRenderer`):** Evolução volumétrica em 6 fases (`0.0s → 16.0s`) + 8 octantes azimutais (`0°..315°`) com duplo anel de Wilson e cúpula supersônica refrativa, guiada por `HelionovaExplosionRig` (`STRETCH_TO` + `COPY_LOCATION`) e sincronizada a `helionova_nuclear_detonation_som.mp3` (`Uint8List(128)`, `0%` áudio do vídeo mudo).
+- **Modelagem 3D Multi-Ângulos & Armature `42` Ossos no Blender `3.6.23` (`V710HelionovaHBombRenderer`):** Evolução volumétrica em 6 fases (`0.0s → 16.0s`) + 8 octantes azimutais (`0°..315°`) com duplo anel de Wilson e cúpula supersônica refrativa, guiada por `HelionovaExplosionRig` (`STRETCH_TO` + `COPY_LOCATION`) e sincronizada a `helionova_nuclear_detonation_som.mp3` (`Uint8List(128)`, `0%` áudio do vídeo mudo).
 - **Cratera 3D Profunda Fixa (`-3.2 m`) & Fogo Sutil Eterno nas Fendas (`<800 K`):** Escavação progressiva em 3 degraus basálticos com *holdout* labial, loop contínuo eterno de `12` quadros em `Canvas.drawAtlas` Zero-GC (`t > 25s+`) e zona térmica determinística `Fix32` (`maxNuclearCraters = 8`, `terrainBlocked == 0`, `16` dano `1 Hz` após `+36` ticks em tropas terrestres inimigas, ignorando aeronaves e obras não iniciadas).
 - **Tremor Sísmico Global Atenuado (`100% → 6%`) & Áudio DSP por Clique no Mapa:** `MapWideSeismicTremorController` atenua o tremor pela distância ao epicentro com atraso sísmico de propagação; clicar em qualquer região distante do mapa aciona `HelionovaSpatialDspController` (`tau = 55 ms`: volume `0 → -18.5 dB`, Biquad Low-Pass `18.000 Hz → 235 Hz`, Low-Shelf `85 Hz +3.5 dB` e camada sub-grave `0.94×`).
 
-![Blender 3.6.23 — Explosão Nuclear 6 Fases & Multi-Ângulos v7.0.0+48](./assets/v700_helionova_explosion_6phases_multiangle.png)
+![Blender 3.6.23 — Explosão Nuclear 6 Fases & Multi-Ângulos v7.0.0+48](./assets/v710_helionova_hbomb_explosion_6phases_multiangle.png)
 
-![Blender 3.6.23 — Esqueleto 3D HelionovaExplosionRig (42 Ossos) v7.0.0+48](./assets/v700_helionova_explosion_3d_skeleton_phases.png)
+![Blender 3.6.23 — Esqueleto 3D HelionovaExplosionRig (42 Ossos) v7.0.0+48](./assets/v710_helionova_hbomb_explosion_3d_skeleton_phases.png)
 
-![Cratera 3D Profunda (-3.2m), Fogo Sutil Eterno, Tremor & DSP Espacial v7.0.0+48](./assets/v700_helionova_deep_crater_fire_tremor_and_dsp_audit.png)
+![Cratera 3D Profunda (-3.2m), Fogo Sutil Eterno, Tremor & DSP Espacial v7.0.0+48](./assets/v710_helionova_hbomb_deep_crater_fire_tremor_and_dsp_audit.png)

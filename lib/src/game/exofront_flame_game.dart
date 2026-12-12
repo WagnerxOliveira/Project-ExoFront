@@ -981,8 +981,8 @@ class ExoFrontFlameGame extends FlameGame {
     V670HeroSolarRenderer.instance.ensureLoaded();
     V690AurelioSpecialQRenderer.instance.clearDynamicState();
     V690AurelioSpecialQRenderer.instance.ensureLoaded();
-    V700HelionovaNuclearRenderer.instance.clearDynamicState();
-    V700HelionovaNuclearRenderer.instance.ensureLoaded();
+    V710HelionovaHBombRenderer.instance.clearDynamicState();
+    V710HelionovaHBombRenderer.instance.ensureLoaded();
     helionovaTremor.clear();
     if (!_isPaused && !isReplayMode && simWorld.matchStatus == MatchStatus.ongoing) {
       audio.startBattleMusic();
@@ -1089,7 +1089,7 @@ class ExoFrontFlameGame extends FlameGame {
   @override
   void onRemove() {
     audio.stopAllActiveSfxAndLoops();
-    V700HelionovaNuclearRenderer.instance.clearDynamicState();
+    V710HelionovaHBombRenderer.instance.clearDynamicState();
     helionovaTremor.clear();
     floatingDamage.dispose();
     rangeDecalRenderer.dispose();
@@ -3494,7 +3494,7 @@ class ExoFrontFlameGame extends FlameGame {
     V650SolarCitadelRenderer.instance.update(clampedDt);
     V670HeroSolarRenderer.instance.update(clampedDt);
     V690AurelioSpecialQRenderer.instance.update(clampedDt);
-    V700HelionovaNuclearRenderer.instance.update(clampedDt);
+    V710HelionovaHBombRenderer.instance.update(clampedDt);
     final camWx = hasLayout && cellSize > 0.0
         ? (cameraOriginPx.dx + size.x * 0.5) / cellSize
         : 128.0;
@@ -4461,11 +4461,7 @@ class ExoFrontFlameGame extends FlameGame {
           );
           audio.registerCombatHotspot(worldX: nx, worldY: ny, intensity: 1.5);
           if (ev.specId == 'ult_solar_vance_helionova') {
-            V700HelionovaNuclearRenderer.instance.spawnDetonation(
-              wx: nx,
-              wy: ny,
-              radiusCells: craterRad,
-            );
+            V710HelionovaHBombRenderer.instance.spawnDetonation(wx: nx, wy: ny);
             helionovaTremor.trigger(nx, ny);
             audio.playHelionovaNuclearDetonation(
               worldX: nx,
@@ -5431,8 +5427,9 @@ class ExoFrontFlameGame extends FlameGame {
         final radCells = simWorld.nuclearCraterRadiusMilli[c] / 1000.0;
         final radPx = radCells * cellSize;
         final px = wx * cellSize;
+        // v7.1.0: anchor on the BASE terrain elevation (the crater relief itself is drawn by the sprite).
         final elevLift =
-            simWorld.terrainElevationAtWorld(wx, wy) * cellSize * 1.45;
+            simWorld.terrainBaseElevationAtWorld(wx, wy) * cellSize * 1.45;
         final py = wy * cellSize - elevLift;
         if (px + radPx < cullLeft ||
             px - radPx > cullRight ||
@@ -5446,17 +5443,15 @@ class ExoFrontFlameGame extends FlameGame {
                   groundSubTickAlpha) /
               SimulationWorld.ticksPerSecond,
         );
-        V700HelionovaNuclearRenderer.instance.renderPermanentDeepCrater(
+        V710HelionovaHBombRenderer.instance.renderCraterBack(
           canvas,
           px: px,
           py: py,
-          radiusCells: radCells,
           cellSize: cellSize,
           elapsedSec: craterElapsedSec,
-          visualTime: _visualTime,
         );
       }
-      V700HelionovaNuclearRenderer.instance.flushFissureFireAtlas(canvas);
+      V710HelionovaHBombRenderer.instance.flushFissureFireAtlas(canvas);
     }
 
     // 2.6. Permanent Faction Blood (Fresh -> Dried) & Broken Machine Wreckage (Rendered Over Terrain & Inside Craters!)
@@ -5705,17 +5700,38 @@ class ExoFrontFlameGame extends FlameGame {
       revealAllFog: revealAllFog,
     );
 
-    // 5b4. v7.0.0: Zero-GC Blender 3.6.23 Volumetric Nuclear Explosion & Octant Parallax (`ult_solar_vance_helionova`)
-    V700HelionovaNuclearRenderer.instance.renderActiveDetonations(
-      canvas,
-      world: simWorld,
-      cellSize: cellSize,
-      visibleWorldRect: visibleRect,
-      camCenterWx: (cameraOriginPx.dx + size.x * 0.5) / cellSize,
-      camCenterWy: (cameraOriginPx.dy + size.y * 0.5) / cellSize,
-      localTeam: localTeam,
-      revealAllFog: revealAllFog,
-    );
+    // 5b4. v7.1.0: Nuclear crater FRONT crest + ambient occlusion (Split-Rim depth sorting: drawn after units).
+    for (var c = 0; c < simWorld.nuclearCraterCount; c++) {
+      final cwx = Fix32.fromRaw(simWorld.nuclearCraterXRaw[c]).toDouble();
+      final cwy = Fix32.fromRaw(simWorld.nuclearCraterYRaw[c]).toDouble();
+      if (!revealAllFog &&
+          simWorld.cellFogState(localTeam, cwx.floor(), cwy.floor()) ==
+              SimulationWorld.fogUnexplored) {
+        continue;
+      }
+      final cRadPx = simWorld.nuclearCraterRadiusMilli[c] / 1000.0 * cellSize;
+      final cpx = cwx * cellSize;
+      final cpy = cwy * cellSize -
+          simWorld.terrainBaseElevationAtWorld(cwx, cwy) * cellSize * 1.45;
+      if (cpx + cRadPx < cullLeft ||
+          cpx - cRadPx > cullRight ||
+          cpy + cRadPx < cullTop ||
+          cpy - cRadPx > cullBottom) {
+        continue;
+      }
+      V710HelionovaHBombRenderer.instance.renderCraterFront(
+        canvas,
+        px: cpx,
+        py: cpy,
+        cellSize: cellSize,
+        elapsedSec: math.max(
+          0.0,
+          ((simWorld.currentTick - simWorld.nuclearCraterTickCreated[c]) +
+                  groundSubTickAlpha) /
+              SimulationWorld.ticksPerSecond,
+        ),
+      );
+    }
 
     // 5c. v6.4.0: Zero-GC Pre-Baked Orbitron Floating Damage Numbers (below Fog of War)
     floatingDamage.render(
@@ -5862,11 +5878,22 @@ class ExoFrontFlameGame extends FlameGame {
     // 9.5. Render Animated Construction Hammer (`🔨`) directly above hovered pending/unfinished structures!
     _renderAnimatedConstructionHammer3D(canvas);
 
+    // 9.6. v7.1.0: HIGH-ALTITUDE VFX LAYER — hydrogen-bomb glare, shock rings and 26 x 32.5 cell Blender mushroom
+    // drawn above terrain, crater, buildings, troops and fog (visibleRect is in world PIXELS).
+    V710HelionovaHBombRenderer.instance.renderHighAltitudeVfx(
+      canvas,
+      world: simWorld,
+      cellSize: cellSize,
+      visibleWorldRectPx: visibleRect,
+      localTeam: localTeam,
+      revealAllFog: revealAllFog,
+    );
+
     canvas.restore();
 
-    // 9.8. v7.0.0: Screen-Space Distance-Attenuated Solar Flash Glare (up to 0.78 near epicenter)
+    // 9.8. v7.1.0: Screen-space distance-attenuated radial solar flash (no rectangles, no horizontal band).
     if (size.x > 0 && size.y > 0 && cellSize > 0.0) {
-      V700HelionovaNuclearRenderer.instance.renderScreenGlare(
+      V710HelionovaHBombRenderer.instance.renderScreenFlash(
         canvas,
         viewportSize: Size(size.x, size.y),
         camCenterWx: (cameraOriginPx.dx + size.x * 0.5) / cellSize,
@@ -7995,6 +8022,29 @@ class ExoFrontFlameGame extends FlameGame {
     }
   }
 
+  /// v7.1.0: draws the H-bomb aim reticle (blast radius from the catalog) at world cell (wx, wy).
+  void _renderNuclearAimReticle(
+    Canvas canvas,
+    double wx,
+    double wy,
+    GameObjectSpec spec,
+  ) {
+    final blast = spec.splashRadiusMilliCells > 0
+        ? spec.splashRadiusMilliCells / 1000.0
+        : 6.5;
+    final isHBomb = spec.id == 'ult_solar_vance_helionova';
+    V710HelionovaHBombRenderer.instance.renderAimReticle(
+      canvas,
+      world: simWorld,
+      wx: wx,
+      wy: wy,
+      cellSize: cellSize,
+      visualTime: _visualTime,
+      outerCells: blast,
+      innerCells: isHBomb ? 8.5 : blast * 0.4,
+      craterCells: isHBomb ? 6.5 : blast * 0.8,
+    );
+  }
   /// Renders all `v6.0.0+38` Super-Weapon & Apex Dragon combat VFX in `O(1)` Zero-GC:
   /// - Live `1.8s` optical laser target-lock beams from `ULTIMATE-Ω` reactors
   /// - Live in-flight Active Homing ICBMs climbing vertically and chasing moving troops
@@ -8002,6 +8052,20 @@ class ExoFrontFlameGame extends FlameGame {
   /// - Multi-stage Helionova-Ω nuclear mushroom clouds & shockwaves
   /// - Apex Dragon Crimson Red Lasers & Black-Purple Quasar Fire Meteors!
   void _renderV600SuperWeaponAndDragonVfxs(Canvas canvas) {
+    // 0. v7.1.0: terrain-hugging nuclear aim reticle while choosing a target for the ULTIMATE-Ω missile.
+    final aimReactor = pendingIcbmReactorEntityId;
+    final aimHover = buildHoverWorldCell;
+    if (aimReactor != null && aimHover != null) {
+      final aimSlot = simWorld.findSlotByEntityId(aimReactor);
+      if (aimSlot >= 0) {
+        _renderNuclearAimReticle(
+          canvas,
+          aimHover.dx,
+          aimHover.dy,
+          catalog.byIndex(simWorld.specIndices[aimSlot]),
+        );
+      }
+    }
     // 1. Live Optical Target-Lock Laser Beams (`weaponLockMode == 3` or `1`)
     final maxSlot = simWorld.activeHighWaterSlot;
     for (var i = 0; i <= maxSlot; i++) {
@@ -8022,14 +8086,12 @@ class ExoFrontFlameGame extends FlameGame {
         final dstPt = Offset(tx, ty);
         Iso3D.drawLineRound(canvas, srcPt, dstPt, Iso3D.withAlpha(accent, 0.35), 4.2);
         Iso3D.drawLineButt(canvas, srcPt, dstPt, const Color(0xCCFF1744), 1.4);
-        final retR = cellSize * (1.2 + 0.28 * math.sin(_visualTime * 18.0));
-        Iso3D.strokeOval(
+        _renderNuclearAimReticle(
           canvas,
-          Rect.fromCenter(center: dstPt, width: retR * 2.0, height: retR * 2.0 * Iso3D.tiltY),
-          const Color(0xEEFF1744),
-          2.2,
+          simWorld.weaponLockXRaw[i] / Fix32.scaleFactor,
+          simWorld.weaponLockYRaw[i] / Fix32.scaleFactor,
+          catalog.byIndex(simWorld.specIndices[i]),
         );
-        Iso3D.strokeCircle(canvas, dstPt, retR * 0.45, const Color(0xFFFACC15), 1.6);
       } else {
         // 1.5s Orbital Sky-Laser charge reticle on distant target
         final dstPt = Offset(tx, ty);
@@ -8072,6 +8134,17 @@ class ExoFrontFlameGame extends FlameGame {
         accent: AppConfig.factionAccentColor(fac),
         isNuclearUltimate: isNuclear,
       );
+      if (isNuclear && fac == FactionId.solarHuman && t < 0.985) {
+        // v7.1.0: monumental terrain-hugging reticle (26-cell blast / 8.5-cell vaporization) on the impact point.
+        V710HelionovaHBombRenderer.instance.renderAimReticle(
+          canvas,
+          world: simWorld,
+          wx: simWorld.icbmTargetXRaw[m] / Fix32.scaleFactor,
+          wy: simWorld.icbmTargetYRaw[m] / Fix32.scaleFactor,
+          cellSize: cellSize,
+          visualTime: _visualTime,
+        );
+      }
     }
 
     // 3. Timed Sky/Weapon/Dragon VFX Instances

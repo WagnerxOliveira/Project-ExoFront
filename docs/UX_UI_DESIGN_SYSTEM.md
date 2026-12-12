@@ -140,4 +140,4 @@
 2. **Tremor Sísmico Global Atenuado (`MapWideSeismicTremorController`) & Anel Sísmico no `TacticalMinimap`:** Vibração multi-harmônica `<= 16 px` + micro-rotação `<= 0.005 rad` governada por `distanceFactor(d)` (`100%` no epicentro, `~39%` em `55` cél., `~12%` em `140` cél., piso `>= 6%` nas bordas de `512×336`) + atraso sísmico `(d / 190)` e onda expansiva dourada no minimapa (`3.2s`).
 3. **Foco Acústico Realista ao Clicar no Mapa (`HelionovaSpatialDspController`):** Clicar em qualquer região da viewport (`BattleScreen.onPointerDown` → `notifyMapViewportClicked`) ou saltar pelo minimapa move suavemente (`tau = 55 ms`) o ouvinte espacial da explosão ativa, atenuando o volume até `-18.5 dB`, filtrando altas frequências via Biquad Low-Pass (`18.000 Hz → 235 Hz`) e reforçando sub-graves (`85 Hz +3.5 dB` + camada `0.94×`).
 
-![Auditoria Visual v7.0.0+48 — Cratera Profunda, Tremor por Distância & Curvas DSP](./assets/v700_helionova_deep_crater_fire_tremor_and_dsp_audit.png)
+![Auditoria Visual v7.0.0+48 — Cratera Profunda, Tremor por Distância & Curvas DSP](./assets/v710_helionova_hbomb_deep_crater_fire_tremor_and_dsp_audit.png)

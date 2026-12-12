@@ -22,8 +22,8 @@ void main() {
   });
 
   test('Catalog v6.4.0 preserves 149 objects & checksum 96a3dac7 with stronger Crystals and longer Defense Towers', () {
-    expect(catalog.schemaVersion, equals('6.8.0'));
-    expect(catalog.checksumHex, equals('adc7834c'));
+    expect(catalog.schemaVersion, equals('7.1.0'));
+    expect(catalog.checksumHex, equals('748feb0c'));
     expect(catalog.objects.length, equals(149));
 
     for (final suffix in const ['solar', 'axiom', 'cyborg', 'alien', 'gaia', 'virus']) {

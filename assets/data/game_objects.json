@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "6.8.0",
+  "schemaVersion": "7.1.0",
   "gameTitle": "TERRAVEIN: SOVEREIGNS OF 3021",
   "factions": [
     {
@@ -4690,7 +4690,7 @@
       "attackDamage": 0,
       "attackRangeMilliCells": 95000,
       "attackCooldownTicks": 0,
-      "splashRadiusMilliCells": 6500,
+      "splashRadiusMilliCells": 26000,
       "sightRangeMilliCells": 12500,
       "collisionRadiusMilliCells": 1450,
       "manaCost": 650,
@@ -4705,7 +4705,7 @@
       "isSubterraneanEmergence": true,
       "isBimodalArtillery": false,
       "longRangeLockTicks": 36,
-      "craterRadiusMilliCells": 5500,
+      "craterRadiusMilliCells": 6500,
       "supplyCost": 4,
       "supplyProvided": 0,
       "buildTicks": 900,
@@ -4714,10 +4714,10 @@
       "buildsIds": [],
       "abilityId": "solar_helionova_icbm_manual",
       "abilityName": "Impacto Nuclear Teleguiado Helionova-Ω",
-      "abilitySummary": "100% MANUAL (nunca atira sozinha). Trava óptica 1.8s → míssil vertical teleguiado infalível em alvo móvel • Raio 6.5 cél. • Cratera 5.5 cél. • Tremor global 1.6s • CD 45s.",
+      "abilitySummary": "100% MANUAL (nunca atira sozinha). Trava óptica 1.8s → míssil vertical teleguiado infalível • BOMBA DE HIDROGÊNIO: raio total 26.0 cél. (Zona 1 ≤8.5 cél. 2800 dano • Zona 2 ≤17.5 cél. 2800→950 + onda de choque • Zona 3 ≤26.0 cél. 950→260) • Cratera navegável -3.2m (raio 6.5 cél.) com fogo residual • Tremor global • CD 45s.",
       "abilityCooldownTicks": 900,
-      "abilityRadiusMilliCells": 6500,
-      "abilityPower": 720,
+      "abilityRadiusMilliCells": 26000,
+      "abilityPower": 2800,
       "passiveName": "Emersão Subterrânea & Unicidade 1/1 MAX",
       "passiveSummary": "Emergência telescópica em 5 estágios (45s). Limite absoluto de 1 reator por equipe na partida.",
       "businessRuleRefs": [

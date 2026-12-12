@@ -61,7 +61,7 @@ Future<void> main() async {
     V640BlenderWorldRenderer.instance.ensureLoaded(),
     V650SolarCitadelRenderer.instance.ensureLoaded(),
     V670HeroSolarRenderer.instance.ensureLoaded(),
-    V700HelionovaNuclearRenderer.instance.ensureLoaded(),
+    V710HelionovaHBombRenderer.instance.ensureLoaded(),
     IntroCinematicAssets.instance.preloadFromBundle(),
     BiomeTerrainRenderer.instance.preloadFromBundle(),
     WaterShaderRenderer.instance.preloadFromBundle(),

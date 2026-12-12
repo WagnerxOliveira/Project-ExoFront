@@ -17,9 +17,9 @@ void main() {
   });
 
   group('v6.8.0+46 Citadel-Temples (1/1 MAX unlocked at 1+ Crystal)', () {
-    test('Catalog 6.8.0|adc7834c|149 enforces requiredCrystals=1 & maxOnePerTeam=true on all 6 Citadels cleanly', () {
-      expect(catalog.schemaVersion, equals('6.8.0'));
-      expect(catalog.checksumHex, equals('adc7834c'));
+    test('Catalog 6.8.0|748feb0c|149 enforces requiredCrystals=1 & maxOnePerTeam=true on all 6 Citadels cleanly', () {
+      expect(catalog.schemaVersion, equals('7.1.0'));
+      expect(catalog.checksumHex, equals('748feb0c'));
       expect(catalog.objects.length, equals(149));
 
       for (final faction in FactionId.playable) {

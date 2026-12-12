@@ -1371,6 +1371,10 @@ class SimulationWorld {
   final Uint8List terrainBlockedCount;
   /// `0` = flat ground, `1..999` = navigable sculpted mountain ramp slope, `1000` = buildable summit plateau.
   final Uint16List terrainElevationMilli;
+
+  /// v7.1.0: Signed permanent crater relief delta (milli-cells, `-3200..+480`) painted by
+  /// `ult_solar_vance_helionova` hydrogen blasts. Never touches `terrainBlocked` (100% walkable).
+  final Int16List craterReliefMilli;
   Int32List? _blockedSat;
   bool _blockedSatDirty = true;
 
@@ -1403,6 +1407,68 @@ class SimulationWorld {
 
   // --- v7.0.0: Crateras Nucleares Eternas (`ult_solar_vance_helionova`) (Zero-GC Fix32) ---
   static const int maxNuclearCraters = 8;
+
+  // --- v7.1.0: Hydrogen-Bomb Blast Zones & Deep Navigable Crater Relief (`Fix32`/int milli-cells) ---
+  static const int hBombOuterRadiusMilli = 26000;
+  static const int hBombZone1RadiusMilli = 8500;
+  static const int hBombZone2RadiusMilli = 17500;
+  static const int hBombZone1Damage = 2800;
+  static const int hBombZone2EdgeDamage = 950;
+  static const int hBombZone3EdgeDamage = 260;
+  static const int hBombKnockbackNearMilli = 3000;
+  static const int hBombKnockbackFarMilli = 1500;
+  static const int nuclearCraterOuterRadiusMilli = 6500;
+  static const int nuclearCraterRimStartMilli = 5200;
+  static const int nuclearCraterBasinRadiusMilli = 2200;
+  static const int nuclearCraterBuildBlockMilli = 5800;
+  static const int nuclearCraterRimHeightMilli = 480;
+  static const int nuclearCraterDepthMilli = -3200;
+  static const int nuclearCraterResidualRadiusMilli = 5500;
+  static const int nuclearCraterResidualDamage = 35;
+  static const int nuclearCraterUphillSpeedPct = 88;
+
+  static int _smoothstep1000(int t) {
+    final c = t < 0 ? 0 : (t > 1000 ? 1000 : t);
+    return (c * c * (3000 - 2 * c)) ~/ 1000000;
+  }
+
+  /// Pure `O(1)` integer radial crater relief profile (milli-cells) for radial distance [rMilli]:
+  /// `r >= 6.5` => `0` • rim `6.5..5.2` => smoothstep `0 -> +480` • walls `5.2..2.2` =>
+  /// smoothstep `+480 -> -3200` • basin `r <= 2.2` => flat `-3200`.
+  static int craterReliefProfileMilli(int rMilli) {
+    if (rMilli >= nuclearCraterOuterRadiusMilli) return 0;
+    if (rMilli >= nuclearCraterRimStartMilli) {
+      final t = ((nuclearCraterOuterRadiusMilli - rMilli) * 1000) ~/
+          (nuclearCraterOuterRadiusMilli - nuclearCraterRimStartMilli);
+      return (nuclearCraterRimHeightMilli * _smoothstep1000(t)) ~/ 1000;
+    }
+    if (rMilli > nuclearCraterBasinRadiusMilli) {
+      final t = ((rMilli - nuclearCraterBasinRadiusMilli) * 1000) ~/
+          (nuclearCraterRimStartMilli - nuclearCraterBasinRadiusMilli);
+      final span = nuclearCraterRimHeightMilli - nuclearCraterDepthMilli;
+      return nuclearCraterDepthMilli + (span * _smoothstep1000(t)) ~/ 1000;
+    }
+    return nuclearCraterDepthMilli;
+  }
+
+  /// Hydrogen-bomb radial damage (`Fix32`-safe ints) for distance [dMilli]: `2800` (`<= 8.5`),
+  /// `2800 -> 950` (`<= 17.5`), `950 -> 260` (`<= 26.0`), else `0`.
+  static int hBombDamageAtMilli(int dMilli) {
+    if (dMilli > hBombOuterRadiusMilli) return 0;
+    if (dMilli <= hBombZone1RadiusMilli) return hBombZone1Damage;
+    if (dMilli <= hBombZone2RadiusMilli) {
+      final span = hBombZone2RadiusMilli - hBombZone1RadiusMilli;
+      return hBombZone1Damage -
+          (((hBombZone1Damage - hBombZone2EdgeDamage) *
+                  (dMilli - hBombZone1RadiusMilli)) ~/
+              span);
+    }
+    final span = hBombOuterRadiusMilli - hBombZone2RadiusMilli;
+    return hBombZone2EdgeDamage -
+        (((hBombZone2EdgeDamage - hBombZone3EdgeDamage) *
+                (dMilli - hBombZone2RadiusMilli)) ~/
+            span);
+  }
   final Uint8List nuclearCraterActive = Uint8List(maxNuclearCraters);
   final Uint8List nuclearCraterTeam = Uint8List(maxNuclearCraters);
   final Uint8List nuclearCraterFaction = Uint8List(maxNuclearCraters);
@@ -1516,6 +1582,7 @@ class SimulationWorld {
         terrainBlocked = Uint8List(mapWidth * mapHeight),
         terrainBlockedCount = Uint8List(mapWidth * mapHeight),
         terrainElevationMilli = Uint16List(mapWidth * mapHeight),
+        craterReliefMilli = Int16List(mapWidth * mapHeight),
         fogTeam0 = Uint8List(mapWidth * mapHeight),
         fogTeam1 = Uint8List(mapWidth * mapHeight),
         _cellHead = Int32List(mapWidth * mapHeight)
@@ -2028,19 +2095,76 @@ class SimulationWorld {
   }
 
   /// Float helper used purely by client renderers to compute `Z` elevation lift (`O(1)`).
+  /// Includes permanent signed nuclear-crater relief (negative inside craters) when present.
   double terrainElevationAtWorld(double wx, double wy) {
+    if (!hasTacticalLandmarks && nuclearCraterCount == 0) return 0.0;
+    final xRaw = (wx * Fix32.scaleFactor).round();
+    final yRaw = (wy * Fix32.scaleFactor).round();
+    if (nuclearCraterCount > 0) {
+      return terrainElevationSignedMilliAtRaw(xRaw, yRaw) / 1000.0;
+    }
+    return terrainElevationMilliAtRaw(xRaw, yRaw) / 1000.0;
+  }
+
+  /// Ground-level (base) terrain elevation WITHOUT crater relief (`0..1`) — used to anchor
+  /// crater sprites and mushroom clouds on the original ground plane.
+  double terrainBaseElevationAtWorld(double wx, double wy) {
     if (!hasTacticalLandmarks) return 0.0;
     final xRaw = (wx * Fix32.scaleFactor).round();
     final yRaw = (wy * Fix32.scaleFactor).round();
     return terrainElevationMilliAtRaw(xRaw, yRaw) / 1000.0;
   }
 
-  /// Integer milli-cell helper (`0..1000`) used purely by client ground-decal renderers (`O(1)`).
+  /// Integer milli-cell helper used by client ground-decal renderers (`O(1)`); signed inside craters.
   int terrainElevationMilliAtWorldO1(double wx, double wy) {
-    if (!hasTacticalLandmarks) return 0;
+    if (!hasTacticalLandmarks && nuclearCraterCount == 0) return 0;
     final xRaw = (wx * Fix32.scaleFactor).round();
     final yRaw = (wy * Fix32.scaleFactor).round();
+    if (nuclearCraterCount > 0) {
+      return terrainElevationSignedMilliAtRaw(xRaw, yRaw);
+    }
     return terrainElevationMilliAtRaw(xRaw, yRaw);
+  }
+
+  /// `O(1)` exact signed elevation (`base + crater relief`) at an integer cell — equals `-3200`
+  /// at the exact center of a hydrogen-bomb crater.
+  int terrainElevationMilliAtO1(int cx, int cy) {
+    if (cx < 0 || cx >= mapWidth || cy < 0 || cy >= mapHeight) return 0;
+    final idx = cy * mapWidth + cx;
+    return terrainElevationMilli[idx] + craterReliefMilli[idx];
+  }
+
+  /// `O(1)` bilinear signed elevation (`base + crater relief`) at fixed-point `(xRaw, yRaw)`.
+  int terrainElevationSignedMilliAtRaw(int xRaw, int yRaw) {
+    final fx = Fix32.fromRaw(xRaw).toIntFloor().clamp(0, mapWidth - 1);
+    final fy = Fix32.fromRaw(yRaw).toIntFloor().clamp(0, mapHeight - 1);
+    final nx = fx + 1 < mapWidth ? fx + 1 : fx;
+    final ny = fy + 1 < mapHeight ? fy + 1 : fy;
+    final e00 = terrainElevationMilliAtO1(fx, fy);
+    final e10 = terrainElevationMilliAtO1(nx, fy);
+    final e01 = terrainElevationMilliAtO1(fx, ny);
+    final e11 = terrainElevationMilliAtO1(nx, ny);
+    final wx = ((xRaw & 0xFFFF) * 1000) >> 16;
+    final wy = ((yRaw & 0xFFFF) * 1000) >> 16;
+    final top = e00 + (((e10 - e00) * wx) ~/ 1000);
+    final bot = e01 + (((e11 - e01) * wx) ~/ 1000);
+    return top + (((bot - top) * wy) ~/ 1000);
+  }
+
+  /// `true` when integer cell `(cellX, cellY)` lies inside any permanent nuclear crater's
+  /// no-build zone (`r < 5.8` cells).
+  bool isInsideNuclearCraterBuildBlock(int cellX, int cellY) {
+    if (nuclearCraterCount <= 0) return false;
+    for (var c = 0; c < maxNuclearCraters; c++) {
+      if (nuclearCraterActive[c] == 0) continue;
+      final cx = nuclearCraterXRaw[c] >> 16;
+      final cy = nuclearCraterYRaw[c] >> 16;
+      final dx = cellX - cx;
+      final dy = cellY - cy;
+      final rMilli = Fix32.isqrt((dx * dx + dy * dy) * 1000000);
+      if (rMilli < nuclearCraterBuildBlockMilli) return true;
+    }
+    return false;
   }
 
   void _initStealthBrushes() {
@@ -2564,6 +2688,11 @@ class SimulationWorld {
         cellX > mapWidth - 3 ||
         cellY < 2 ||
         cellY > mapHeight - 3) {
+      return false;
+    }
+
+    // v7.1.0: Nobody may build a structure floating over the deep nuclear crater basin (`r < 5.8`).
+    if (nuclearCraterCount > 0 && isInsideNuclearCraterBuildBlock(cellX, cellY)) {
       return false;
     }
 
@@ -5710,6 +5839,17 @@ class SimulationWorld {
         spd = (spd * (100 + clamped * phageCrystalSpeedBonusPct)) ~/ 100;
       }
     }
+    // v7.1.0: Heavier physical feel climbing the steep nuclear-crater walls (`0.88x` uphill).
+    if (nuclearCraterCount > 0 && !_isEntityFlying(slot, spec)) {
+      final curE = terrainElevationSignedMilliAtRaw(posXRaw[slot], posYRaw[slot]);
+      final aheadE = terrainElevationSignedMilliAtRaw(
+        posXRaw[slot] + facingXRaw[slot],
+        posYRaw[slot] + facingYRaw[slot],
+      );
+      if (aheadE > curE + 40) {
+        spd = (spd * nuclearCraterUphillSpeedPct) ~/ 100;
+      }
+    }
     return spd;
   }
 
@@ -7390,10 +7530,111 @@ class SimulationWorld {
     nuclearCraterActive[slot] = 1;
     nuclearCraterTeam[slot] = teamId;
     nuclearCraterFaction[slot] = factionIndex;
-    nuclearCraterXRaw[slot] = xRaw;
-    nuclearCraterYRaw[slot] = yRaw;
-    nuclearCraterRadiusMilli[slot] = radiusMilli > 0 ? radiusMilli : 5500;
+    // Snap crater center to the nearest integer cell so relief at the exact center equals `-3200`.
+    final snapX = ((xRaw + 0x8000) >> 16).clamp(0, mapWidth - 1);
+    final snapY = ((yRaw + 0x8000) >> 16).clamp(0, mapHeight - 1);
+    nuclearCraterXRaw[slot] = snapX << 16;
+    nuclearCraterYRaw[slot] = snapY << 16;
+    nuclearCraterRadiusMilli[slot] = nuclearCraterOuterRadiusMilli;
     nuclearCraterTickCreated[slot] = currentTick;
+    _paintNuclearCraterRelief(snapX, snapY);
+  }
+
+  /// Paints the permanent signed relief (`-3200 .. +480` milli-cells) around [cx], [cy] in `O(R²)` once.
+  /// The strongest relief wins on overlapping craters. `terrainBlocked` is NEVER modified.
+  void _paintNuclearCraterRelief(int cx, int cy) {
+    const reach = 7;
+    final minY = (cy - reach).clamp(0, mapHeight - 1);
+    final maxY = (cy + reach).clamp(0, mapHeight - 1);
+    final minX = (cx - reach).clamp(0, mapWidth - 1);
+    final maxX = (cx + reach).clamp(0, mapWidth - 1);
+    for (var gy = minY; gy <= maxY; gy++) {
+      for (var gx = minX; gx <= maxX; gx++) {
+        final dx = gx - cx;
+        final dy = gy - cy;
+        final rMilli = Fix32.isqrt((dx * dx + dy * dy) * 1000000);
+        final v = craterReliefProfileMilli(rMilli);
+        if (v == 0) continue;
+        final idx = gy * mapWidth + gx;
+        final cur = craterReliefMilli[idx];
+        if (v.abs() > cur.abs() || (v.abs() == cur.abs() && v < cur)) {
+          craterReliefMilli[idx] = v;
+        }
+      }
+    }
+  }
+
+  /// v7.1.0: Hydrogen-bomb radial blast (`Fix32`/int, deterministic ascending-slot order):
+  /// Zone 1 `<= 8.5` cells `2800` • Zone 2 `<= 17.5` `2800 -> 950` + radial knockback (`3.0 -> 1.5` cells)
+  /// • Zone 3 `<= 26.0` `950 -> 260` + shield drain. Skips flyers' knockback, blueprints and neutrals.
+  void _applyHydrogenBlast(
+    int attackerTeam,
+    int cxRaw,
+    int cyRaw,
+    int attackerSpecIndex,
+  ) {
+    for (var s = 0; s <= _activeHighWater; s++) {
+      if (active[s] == 0) continue;
+      final st = teamIds[s];
+      if (st == attackerTeam || st == teamNeutral) continue;
+      if (underConstruction[s] != 0 && constructionStarted[s] == 0) continue;
+      final spec = catalog.byIndex(specIndices[s]);
+      if (spec.isResource || spec.id == 'obs_crystal_water') continue;
+      final distRaw =
+          FixVec2.distanceRaw(posXRaw[s], posYRaw[s], cxRaw, cyRaw);
+      final dMilli = (distRaw * 1000) >> 16;
+      final dmg = hBombDamageAtMilli(dMilli);
+      if (dmg <= 0) continue;
+
+      // Zone 3: energetic shield overload drain (`-40%`) on arrival of the supersonic front.
+      if (dMilli > hBombZone2RadiusMilli && shield[s] > 0) {
+        shield[s] -= (shield[s] * 40) ~/ 100;
+      }
+      _applyDamage(
+        s,
+        dmg,
+        attackerTeam,
+        attackerSpecIndex: attackerSpecIndex,
+        isSpecialWeapon: true,
+      );
+
+      // Zone 2: sub-surface overpressure radial knockback of surviving mobile ground units.
+      if (dMilli > hBombZone1RadiusMilli &&
+          dMilli <= hBombZone2RadiusMilli &&
+          active[s] != 0 &&
+          hp[s] > 0 &&
+          !spec.isStructure &&
+          !spec.isObstacle &&
+          spec.moveSpeedMilliCellsPerSec > 0 &&
+          !_isEntityFlying(s, spec) &&
+          distRaw > 0) {
+        final span = hBombZone2RadiusMilli - hBombZone1RadiusMilli;
+        final pushMilli = hBombKnockbackNearMilli -
+            (((hBombKnockbackNearMilli - hBombKnockbackFarMilli) *
+                    (dMilli - hBombZone1RadiusMilli)) ~/
+                span);
+        final pushRaw = (pushMilli << 16) ~/ 1000;
+        final dxRaw = posXRaw[s] - cxRaw;
+        final dyRaw = posYRaw[s] - cyRaw;
+        // Normalize with Q16.16 integer math: unit = delta * 65536 / dist
+        final ux = (dxRaw << 16) ~/ distRaw;
+        final uy = (dyRaw << 16) ~/ distRaw;
+        for (var frac = 100; frac >= 0; frac -= 34) {
+          final f = frac < 0 ? 0 : frac;
+          final nx = posXRaw[s] + (((ux * pushRaw) >> 16) * f) ~/ 100;
+          final ny = posYRaw[s] + (((uy * pushRaw) >> 16) * f) ~/ 100;
+          final ncx = nx >> 16;
+          final ncy = ny >> 16;
+          if (ncx < 1 || ncx >= mapWidth - 1 || ncy < 1 || ncy >= mapHeight - 1) {
+            continue;
+          }
+          if (terrainBlocked[ncy * mapWidth + ncx] != 0) continue;
+          posXRaw[s] = nx;
+          posYRaw[s] = ny;
+          break;
+        }
+      }
+    }
   }
 
   /// v7.0.0: Applies balanced 1 Hz thermal hazard (`16` raw damage) inside the inner
@@ -7409,13 +7650,12 @@ class SimulationWorld {
 
       final cTeam = nuclearCraterTeam[c];
       if (cTeam != team0 && cTeam != team1) continue;
-      final radMilli = (nuclearCraterRadiusMilli[c] * 780) ~/ 1000;
-      if (radMilli <= 0) continue;
+      final radMilli = nuclearCraterResidualRadiusMilli;
       final radRaw = Fix32.fromMilli(radMilli).raw;
       final radSq = radRaw * radRaw;
       final cxRaw = nuclearCraterXRaw[c];
       final cyRaw = nuclearCraterYRaw[c];
-      const dmg = 16;
+      const dmg = nuclearCraterResidualDamage;
 
       final atkSpecIdx = ultIdx >= 0
           ? ultIdx
@@ -7829,31 +8069,39 @@ class SimulationWorld {
       }
 
       if (ft >= total) {
-        final hitX = icbmTargetXRaw[m];
-        final hitY = icbmTargetYRaw[m];
+        var hitX = icbmTargetXRaw[m];
+        var hitY = icbmTargetYRaw[m];
         final specIdx = icbmSpecIndex[m];
         final spec = catalog.byIndex(specIdx);
         final kind = icbmKind[m];
         icbmActive[m] = 0;
 
         final isObelisco = kind == homingKindSolarObeliscoMissile;
-        _applyAreaSplashDamage(
-          team,
-          hitX,
-          hitY,
-          icbmSplashMilli[m],
-          icbmDamage[m],
-          minEdgePercent: isObelisco ? 60 : 48,
-          attackerSpecIndex: specIdx,
-          isSpecialWeapon: true,
-        );
-        if (!isObelisco && spec.id == 'ult_solar_vance_helionova') {
+        final isHBomb = !isObelisco && spec.id == 'ult_solar_vance_helionova';
+        if (isHBomb) {
+          // Snap ground zero to the nearest cell center (crater center relief == -3200 exactly).
+          hitX = (((hitX + 0x8000) >> 16).clamp(0, mapWidth - 1)) << 16;
+          hitY = (((hitY + 0x8000) >> 16).clamp(0, mapHeight - 1)) << 16;
+          _applyHydrogenBlast(team, hitX, hitY, specIdx);
+        } else {
+          _applyAreaSplashDamage(
+            team,
+            hitX,
+            hitY,
+            icbmSplashMilli[m],
+            icbmDamage[m],
+            minEdgePercent: isObelisco ? 60 : 48,
+            attackerSpecIndex: specIdx,
+            isSpecialWeapon: true,
+          );
+        }
+        if (isHBomb) {
           _recordNuclearCrater(
             teamId: team,
             factionIndex: factionOfTeam(team).index,
             xRaw: hitX,
             yRaw: hitY,
-            radiusMilli: icbmCraterMilli[m],
+            radiusMilli: nuclearCraterOuterRadiusMilli,
           );
         }
         recentEvents.add(
@@ -7867,7 +8115,9 @@ class SimulationWorld {
             y: Fix32.fromRaw(hitY),
             fromX: Fix32.fromRaw(icbmStartXRaw[m]),
             fromY: Fix32.fromRaw(icbmStartYRaw[m]),
-            radius: Fix32.fromMilli(isObelisco ? icbmSplashMilli[m] : icbmCraterMilli[m]),
+            radius: Fix32.fromMilli(isObelisco
+                ? icbmSplashMilli[m]
+                : (isHBomb ? nuclearCraterOuterRadiusMilli : icbmCraterMilli[m])),
             specId: spec.id,
           ),
         );

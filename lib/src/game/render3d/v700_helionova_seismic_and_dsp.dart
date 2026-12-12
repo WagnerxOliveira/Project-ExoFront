@@ -25,12 +25,12 @@ class MapWideSeismicTremorController {
 
   /// Distance attenuation factor in `[0.06, 1.0]`:
   /// - `d = 0`: `100%` (`1.00`)
-  /// - `d = 55`: `~39%` (`~0.391`)
-  /// - `d = 140`: `~12%` (`~0.120`)
+  /// - `d = 55`: `~42%` (`~0.42`)
+  /// - `d = 140`: `~14%` (`~0.14`)
   /// - `d >= 200`: `>= 6%` (`0.06` floor across whole continent)
   static double distanceFactor(double distanceCells) {
     final d = distanceCells.clamp(0.0, 600.0);
-    final val = 1.0 / (1.0 + math.pow(d / 42.0, 1.65));
+    final val = 1.0 / (1.0 + math.pow(d / 45.0, 1.60));
     return val.clamp(0.06, 1.0).toDouble();
   }
 

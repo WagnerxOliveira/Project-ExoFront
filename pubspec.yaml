@@ -1,7 +1,7 @@
 name: exofront
 description: "TERRAVEIN: SOVEREIGNS OF 3021 — Estratégia em Tempo Real (RTS) na Terra Pós-Singularidade (Android, iOS e WebAssembly)."
 publish_to: 'none'
-version: 7.0.0+48
+version: 7.1.0+49
 
 environment:
   sdk: ^3.13.4
@@ -134,10 +134,10 @@ flutter:
     - assets/atlases/v690/aurelio_q_lightning_4variants_sheet.png
     - assets/atlases/v690/aurelio_q_crater_excavation_8stages_sheet.png
     - assets/atlases/v690/aurelio_q_ground_scars_4variants_sheet.png
-    - assets/atlases/v700/helionova_v700_manifest.json
-    - assets/atlases/v700/helionova_blast_sequence_v700_sheet.png
-    - assets/atlases/v700/helionova_blast_octants_v700_sheet.png
-    - assets/atlases/v700/helionova_deep_crater_and_fire_v700_sheet.png
+    - assets/atlases/v710/helionova_hbomb_v710_manifest.json
+    - assets/atlases/v710/helionova_hbomb_mushroom_a_v710_sheet.png
+    - assets/atlases/v710/helionova_hbomb_mushroom_b_v710_sheet.png
+    - assets/atlases/v710/helionova_hbomb_crater_v710_sheet.png
   fonts:
     - family: Orbitron
       fonts:

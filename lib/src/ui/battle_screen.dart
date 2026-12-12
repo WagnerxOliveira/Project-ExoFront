@@ -900,7 +900,8 @@ class _BattleScreenState extends State<BattleScreen>
               Positioned.fill(
                 child: MouseRegion(
                   onHover: (hover) {
-                    if (_game.pendingBuildSpecId != null) {
+                    if (_game.pendingBuildSpecId != null ||
+                        _game.pendingIcbmReactorEntityId != null) {
                       _game.buildHoverWorldCell =
                           _game.screenToWorldCell(hover.localPosition);
                     }

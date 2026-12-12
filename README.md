@@ -6,7 +6,7 @@
   **Estratégia em Tempo Real (RTS) Isométrico 3D na Terra Pós-Singularidade — Navegador Web, Android e iOS**
 
   [![Jogar Agora na Web (Vercel)](https://img.shields.io/badge/%F0%9F%8C%90%20JOGAR%20AGORA%20NA%20WEB-project--exofront.vercel.app-10B981?style=for-the-badge)](https://project-exofront.vercel.app)
-  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v7.0.0%2B48-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
+  [![Baixar App Mobile (APK & iOS)](https://img.shields.io/badge/%F0%9F%93%B2%20BAIXAR%20CELULAR-v7.1.0%2B49-00E5FF?style=for-the-badge)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)
 
   [![Plataformas](https://img.shields.io/badge/Plataformas-WebAssembly%20%7C%20Android%20%7C%20iOS-FACC15)](./docs/SETUP_AND_STACK.md)
   [![Segurança Supabase](https://img.shields.io/badge/Supabase%20RLS-Zero--Trust%20100%25-10B981)](./docs/SECURITY_AND_SUPABASE.md)
@@ -18,9 +18,9 @@
 ## 🌐 Jogar Agora no Navegador (Vercel) ou Atualizar no Celular
 
 - **▶️ Jogar Online Agora (WebAssembly 60–144 FPS, sem instalar nada):** **[https://project-exofront.vercel.app](https://project-exofront.vercel.app)**
-- **📲 Instalar ou Atualizar no Celular (`v7.0.0+48`):**
-  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v7.0.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
-  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v7.0.0+48`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
+- **📲 Instalar ou Atualizar no Celular (`v7.1.0+49`):**
+  - **Já tem o app instalado?** Ao abrir o jogo no celular, o **Prompt Automático de Atualização (`Atualizar para v7.1.0`)** aparece automaticamente com download seguro verificado por criptografia `SHA-256` *fail-closed* em 1 toque!
+  - **Primeira instalação Android / iOS:** Acesse **[GitHub Releases (`v7.1.0+49`)](https://github.com/WagnerxOliveira/Project-ExoFront/releases/latest)** ou siga o **[Tutorial Mobile Passo a Passo](./docs/MOBILE_INSTALL_AND_UPDATES.md)**.
 
 ---
 
@@ -30,14 +30,15 @@
 
 ---
 
-## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v7.0.0+48`)
+## 🎯 O Que Você Encontra em `TERRAVEIN: SOVEREIGNS OF 3021` (`v7.1.0+49`)
 
 Ambientado na **Terra no ano de 3021**, onde o avanço tecnológico exponencial deu origem às **Veias de Tecnologia (*TerraVeins*)** — condutos sub-crustais vivos que cruzam florestas bioluminescentes, águas hiper-cristalinas e domos solares pulsando com correntes elétricas **azuis, verdes e amarelas**:
 
+- **☢️ Bomba de Hidrogênio Helionova Vance-Ω corrigida e monumental (7.1.0+49 • Catálogo **`7.1.0|748feb0c|149`**):** cogumelo 3D Blender 26 × 32,5 células na camada de alta altitude, clarão radial (sem faixa branca), raio de dano 26 células em 3 zonas, cratera navegável −3,2 m e reticle de mira nuclear — detalhes em [MAP_OBJECTS_AND_DESTRUCTION.md](./docs/MAP_OBJECTS_AND_DESTRUCTION.md).
 - **☢️🔊 Explosão Termonuclear AAA `ULTIMATE: Reator Helionova Vance-Ω` (`ult_solar_vance_helionova`), Rigging 3D `HelionovaExplosionRig` (`42` Ossos), Cratera `-3.2 m` com Fogo Eterno nas Fendas, Tremor Sísmico por Distância & DSP Espacial por Clique no Mapa (`v7.0.0+48` • Catálogo `6.8.0|adc7834c|149` preservado):**
-  - **Modelagem 3D Volumétrica & Rigging `42` Ossos no Blender `3.6.23` (`V700HelionovaNuclearRenderer`):** Evolução completa em **6 fases (`0.0s → 16.0s`)** com 8 octantes azimutais (`0°..315°`), duplo anel de condensação de Wilson, cúpula supersônica refrativa e convecção toroidal guiada por `HelionovaExplosionRig` (`STRETCH_TO` + `COPY_LOCATION`), sincronizada exclusivamente ao novo áudio masterizado [`assets/audio/sfx/helionova_nuclear_detonation_som.mp3`](./assets/audio/sfx/helionova_nuclear_detonation_som.mp3) (`16.00s`, LUT `Uint8List(128)`, `0%` de áudio do vídeo mudo de referência; [`obelisco_helio_sentinela_impact.mp3`](./assets/audio/sfx/obelisco_helio_sentinela_impact.mp3) substituído integralmente) — pranchas oficiais em [`v700_helionova_explosion_6phases_multiangle.png`](./docs/assets/v700_helionova_explosion_6phases_multiangle.png) e [`v700_helionova_explosion_3d_skeleton_phases.png`](./docs/assets/v700_helionova_explosion_3d_skeleton_phases.png).
+  - **Modelagem 3D Volumétrica & Rigging `42` Ossos no Blender `3.6.23` (`V710HelionovaHBombRenderer`):** Evolução completa em **6 fases (`0.0s → 16.0s`)** com 8 octantes azimutais (`0°..315°`), duplo anel de condensação de Wilson, cúpula supersônica refrativa e convecção toroidal guiada por `HelionovaExplosionRig` (`STRETCH_TO` + `COPY_LOCATION`), sincronizada exclusivamente ao novo áudio masterizado [`assets/audio/sfx/helionova_nuclear_detonation_som.mp3`](./assets/audio/sfx/helionova_nuclear_detonation_som.mp3) (`16.00s`, LUT `Uint8List(128)`, `0%` de áudio do vídeo mudo de referência; [`obelisco_helio_sentinela_impact.mp3`](./assets/audio/sfx/obelisco_helio_sentinela_impact.mp3) substituído integralmente) — pranchas oficiais em [`v710_helionova_hbomb_explosion_6phases_multiangle.png`](./docs/assets/v710_helionova_hbomb_explosion_6phases_multiangle.png) e [`v710_helionova_hbomb_explosion_3d_skeleton_phases.png`](./docs/assets/v710_helionova_hbomb_explosion_3d_skeleton_phases.png).
   - **Cratera 3D Profunda Fixa (`-3.2 m`), Fogo Sutil Eterno (`<800 K`) & Clarão Solar Atenuado:** Escavação progressiva em 3 degraus basálticos com *holdout* labial, loop periódico eterno de `12` quadros em `Canvas.drawAtlas` Zero-GC (`t > 25s+`), clarão atmosférico inicial até `0.78` (`d = 0` → `0.08` a `d >= 160` cél.) e zona térmica determinística `Fix32` (`terrainBlocked = 0`, `16` dano `1 Hz` após `+36` ticks apenas em inimigos terrestres, preservando `MatchReplay` bit-a-bit).
-  - **Tremor Sísmico Global Atenuado (`100% → 6%`) & Motor DSP Espacial ao Clicar no Mapa (`HelionovaSpatialDspController`):** Tremor em todo o continente `512×336` com `distanceFactor(d)` + atraso sísmico de chegada e anel expansivo no minimapa; clicar em qualquer região distante do mapa reduz suavemente (`tau = 55 ms`) o volume até `-18.5 dB`, aplica filtro Biquad Low-Pass (`18.000 Hz → 235 Hz`), reforço Low-Shelf `85 Hz` (`+3.5 dB`) e camada sub-grave `0.94×` deixando a explosão **mais baixa, abafada e mais funda** ([`v700_helionova_deep_crater_fire_tremor_and_dsp_audit.png`](./docs/assets/v700_helionova_deep_crater_fire_tremor_and_dsp_audit.png)).
+  - **Tremor Sísmico Global Atenuado (`100% → 6%`) & Motor DSP Espacial ao Clicar no Mapa (`HelionovaSpatialDspController`):** Tremor em todo o continente `512×336` com `distanceFactor(d)` + atraso sísmico de chegada e anel expansivo no minimapa; clicar em qualquer região distante do mapa reduz suavemente (`tau = 55 ms`) o volume até `-18.5 dB`, aplica filtro Biquad Low-Pass (`18.000 Hz → 235 Hz`), reforço Low-Shelf `85 Hz` (`+3.5 dB`) e camada sub-grave `0.94×` deixando a explosão **mais baixa, abafada e mais funda** ([`v710_helionova_hbomb_deep_crater_fire_tremor_and_dsp_audit.png`](./docs/assets/v710_helionova_hbomb_deep_crater_fire_tremor_and_dsp_audit.png)).
 
 - **🖱️⚡ Retângulo Azul Claro de Seleção `RMB` & Poder Especial `[Q]` de Aurélio Vance no Blender `3.6.23` (`v6.9.0+47` • Catálogo `6.8.0|adc7834c|149` preservado):**
   - **Seleção em Grupo por Retângulo Azul Claro (`RMB Marquee Box`):** Clicar, segurar e arrastar o **Botão Direito (`RMB`)** (`>= 6 px`) a partir de qualquer ponto do campo de batalha (chão vazio, sobre tropas ou sobre o Soberano — mesmo com unidades ou o Soberano já selecionados) desenha um contorno retangular azul claro (`#38BDF8` / `#7DD3FC` / `#E0F2FE`) que seleciona continuamente todas as tropas aliadas e o Soberano incluídos (sem disparar movimento durante o arraste); clique curto `RMB` (`< 6 px`) move o grupo de forma coesa (`Alt + RMB` preserva o acompanhamento contínuo).

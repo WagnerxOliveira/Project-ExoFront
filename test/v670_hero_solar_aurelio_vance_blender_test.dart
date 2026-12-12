@@ -105,9 +105,9 @@ void main() {
     ]);
   });
 
-  test('v6.7.0+45: catalog 6.8.0|adc7834c|149 & hero_solar stats remain untouched', () {
-    expect(catalog.checksumHex, equals('adc7834c'));
-    expect(catalog.schemaVersion, equals('6.8.0'));
+  test('v6.7.0+45: catalog 6.8.0|748feb0c|149 & hero_solar stats remain untouched', () {
+    expect(catalog.checksumHex, equals('748feb0c'));
+    expect(catalog.schemaVersion, equals('7.1.0'));
     final hero = catalog.byId('hero_solar');
     expect(hero.maxHp, equals(3500));
     expect(hero.maxShield, equals(1450));

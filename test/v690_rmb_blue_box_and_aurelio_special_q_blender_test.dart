@@ -517,8 +517,8 @@ void main() {
 
   group('v6.9.0+47 — RMB Light-Blue Marquee Box & Aurelio Vance [Q]', () {
     test('A. 4 mastered MP3 assets, 64-bin RMS envelopes, audio routing & monotonic craterProgress curves', () {
-      expect(catalog.schemaVersion, equals('6.8.0'));
-      expect(catalog.checksumHex, equals('adc7834c'));
+      expect(catalog.schemaVersion, equals('7.1.0'));
+      expect(catalog.checksumHex, equals('748feb0c'));
       expect(
         V690AurelioSpecialQEnvelopes.assetPaths,
         hasLength(V690AurelioSpecialQEnvelopes.variantCount),

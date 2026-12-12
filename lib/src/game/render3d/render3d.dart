@@ -24,7 +24,7 @@ export 'v670_hero_solar_renderer.dart';
 export 'v690_aurelio_special_q_envelopes.dart';
 export 'v690_aurelio_special_q_renderer.dart';
 export 'v700_helionova_explosion_envelopes.dart';
-export 'v700_helionova_nuclear_renderer.dart';
+export 'v710_helionova_hbomb_renderer.dart';
 export 'v700_helionova_seismic_and_dsp.dart';
 export 'vehicle_wheel_system_3d.dart';
 export 'vfx_3d_models.dart';

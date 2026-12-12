@@ -2,7 +2,7 @@
 
 > Catálogo determinístico oficial ([`assets/data/game_objects.json`](../assets/data/game_objects.json), **versão corrente `6.8.0|adc7834c|149` — 149 entidades**, preservado integralmente na release `v7.0.0+48`; a tabela histórica inicial abaixo documenta os 125 objetos base com adições listadas nas atualizações subsequentes).
 >
-> **Auditoria Visual `v7.0.0+48` — `ult_solar_vance_helionova` (Explosão 3D 6 Fases, Rig `42` Ossos, Cratera `-3.2 m` & DSP Espacial):** [`v700_helionova_explosion_6phases_multiangle.png`](./assets/v700_helionova_explosion_6phases_multiangle.png) • [`v700_helionova_explosion_3d_skeleton_phases.png`](./assets/v700_helionova_explosion_3d_skeleton_phases.png) • [`v700_helionova_deep_crater_fire_tremor_and_dsp_audit.png`](./assets/v700_helionova_deep_crater_fire_tremor_and_dsp_audit.png)
+> **Auditoria Visual `v7.0.0+48` — `ult_solar_vance_helionova` (Explosão 3D 6 Fases, Rig `42` Ossos, Cratera `-3.2 m` & DSP Espacial):** [`v710_helionova_hbomb_explosion_6phases_multiangle.png`](./assets/v710_helionova_hbomb_explosion_6phases_multiangle.png) • [`v710_helionova_hbomb_explosion_3d_skeleton_phases.png`](./assets/v710_helionova_hbomb_explosion_3d_skeleton_phases.png) • [`v710_helionova_hbomb_deep_crater_fire_tremor_and_dsp_audit.png`](./assets/v710_helionova_hbomb_deep_crater_fire_tremor_and_dsp_audit.png)
 >
 > **Auditoria Visual `v6.9.0+47` — Poder Especial `[Q]` de Aurélio Vance (`hero_solar` • Blender `3.6.23`):** [`v690_aurelio_special_q_4_intensities_craters_and_scars.png`](./assets/v690_aurelio_special_q_4_intensities_craters_and_scars.png)
 >
@@ -270,9 +270,19 @@ O catálogo foi expandido de **125 → 149 entidades** (`+24` objetos: `6` Artil
 
 ---
 
+## Atualização `v7.1.0+49` — Bomba de Hidrogênio `ult_solar_vance_helionova` (Catálogo **`7.1.0|748feb0c|149`**)
+
+- **Causa-raiz corrigida:** o *frustum culling* do cogumelo comparava coordenadas em **células** com um retângulo visível em **pixels** (cogumelo sempre descartado) e a faixa branca horizontal era um `drawRect` anamórfico de tela cheia. Agora o clarão é um gradiente **radial** (`ui.Gradient.radial` + `BlendMode.plus`, `HelionovaIgnitionGlareRenderer`) e o cogumelo é desenhado na **High-Altitude VFX Layer** (acima de terreno, cratera, construções, tropas e névoa) com `64` quadros Blender `3.6.23` (`HelionovaExplosionRig`, `42` ossos, 6 fases) em quadro de **`26,0 × 32,5` células** e onda de choque até **`32` células** (`V710HelionovaHBombRenderer`, [`tool/blender_build_helionova_h_bomb_3d_atlas.py`](../tool/blender_build_helionova_h_bomb_3d_atlas.py)). O **som existente da bomba foi preservado** (`helionova_nuclear_detonation_som.mp3`) e todo o visual segue sua LUT de envelope (pico de choque ≈ `4,8–4,94 s`); `0%` do áudio do vídeo de referência.
+- **Dano de bomba de hidrogênio `Fix32` (inteiros):** raio total **`26,0` células** — Zona 1 (`≤ 8,5`) `2800`; Zona 2 (`8,5–17,5`) interpolação `2800 → 950` com empuxo radial `3,0 → 1,5` células; Zona 3 (`17,5–26`) `950 → 260` + drenagem de escudo; alvo a `30` células ileso. Ordem canônica por slot ascendente (`MatchReplay` bit-a-bit).
+- **Cratera profunda navegável:** `R = 6,5` células, borda `+480`, paredes em terraços até a bacia a **`−3200` milli** (`terrainElevationMilliAtO1(cx, cy) == −3200`), `terrainBlocked = 0` (aliados, inimigos e o Soberano entram e saem), `canPlaceStructure` bloqueado em `r < 5,8`, subida a `0,88×` da velocidade, afundamento em Z das unidades, *Split-Rim* (crista traseira + frontal), ~`12%` de escurecimento e fogo sutil eterno (`12` quadros `drawAtlas`); dano residual `35` a cada `20` ticks em `r ≤ 5,5`.
+- **Reticle de mira nuclear** rente ao terreno (externo `26`, interno `8,5`, cratera `6,5`, glifo, sem pontilhados) e tremor global `distanceFactor(d) = max(0,06, 1/(1+(d/45)^1,60))`, DSP espacial preservado (`−18,5 dB`, Biquad LPF `18000 → 235 Hz`).
+![Blender 3.6.23 — Bomba H: 6 fases & multi-ângulos v7.1.0+49](./assets/v710_helionova_hbomb_explosion_6phases_multiangle.png)
+
+![Zonas de dano, relevo da cratera & reticle v7.1.0+49](./assets/v710_helionova_hbomb_damage_zones_relief_and_reticle.png)
+
 ## Atualização `v7.0.0+48` — Explosão Nuclear 3D `ult_solar_vance_helionova` (`HelionovaExplosionRig` `42` Ossos, Cratera `-3.2 m` & DSP Espacial • `6.8.0|adc7834c|149` intacto)
 
 - **Isolamento Estrito & Catálogo Intacto (`6.8.0|adc7834c|149`):** Evolução exclusiva da detonação termonuclear de `ult_solar_vance_helionova` (*ULTIMATE: Reator Helionova Vance-Ω*, Aurélio Vance), mantendo inalteradas as outras 5 super-armas, `V620.renderGuidedMissile3D`, `V650`, `V670`, `V690` e todas as 149 entidades do JSON.
-- **Pipeline Multimídia & `Fix32`:** Substituição integral do legado `obelisco_helio_sentinela_impact.mp3` por `helionova_nuclear_detonation_som.mp3` + `_sub_som.mp3` (`16.00s`, `0%` áudio do vídeo mudo), 3 folhas Blender `3.6.23` (`assets/atlases/v700/`), `maxNuclearCraters = 8` em `SimulationWorld` (`terrainBlocked = 0`, `16` dano `1 Hz` após `+36` ticks em `computeStateHash()`), clarão solar `0.78 → 0.08`, tremor sísmico `100% → 6%` e filtro Biquad Low-Pass em tempo real (`18.000 Hz → 235 Hz`, `-18.5 dB`) ao clicar em regiões distantes do mapa.
+- **Pipeline Multimídia & `Fix32`:** Substituição integral do legado `obelisco_helio_sentinela_impact.mp3` por `helionova_nuclear_detonation_som.mp3` + `_sub_som.mp3` (`16.00s`, `0%` áudio do vídeo mudo), 3 folhas Blender `3.6.23` (`assets/atlases/v710/`), `maxNuclearCraters = 8` em `SimulationWorld` (`terrainBlocked = 0`, `16` dano `1 Hz` após `+36` ticks em `computeStateHash()`), clarão solar `0.78 → 0.08`, tremor sísmico `100% → 6%` e filtro Biquad Low-Pass em tempo real (`18.000 Hz → 235 Hz`, `-18.5 dB`) ao clicar em regiões distantes do mapa.
 
-![Auditoria Visual v7.0.0+48 — Explosão Nuclear 6 Fases e Multi-Ângulos](./assets/v700_helionova_explosion_6phases_multiangle.png)
+![Auditoria Visual v7.0.0+48 — Explosão Nuclear 6 Fases e Multi-Ângulos](./assets/v710_helionova_hbomb_explosion_6phases_multiangle.png)
